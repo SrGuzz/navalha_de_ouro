@@ -1,0 +1,206 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+@import '@fontsource/marcellus';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: 'Inter Variable', 'Inter', sans-serif;
+  --font-display: 'Marcellus', serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Barbershop-specific tokens */
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-gold: var(--ink-gold);
+  --color-muted-2: var(--muted-2);
+  --color-faint: var(--faint);
+  --color-gold: var(--gold);
+  --color-gold-hover: var(--gold-hover);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-text: var(--gold-text);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-amber: var(--amber);
+  --color-purple: var(--purple);
+
+  --color-status-agendado-bg: var(--status-agendado-bg);
+  --color-status-agendado-border: var(--status-agendado-border);
+  --color-status-agendado-text: var(--status-agendado-text);
+  --color-status-confirmado-bg: var(--status-confirmado-bg);
+  --color-status-confirmado-border: var(--status-confirmado-border);
+  --color-status-confirmado-text: var(--status-confirmado-text);
+  --color-status-andamento-bg: var(--status-andamento-bg);
+  --color-status-andamento-border: var(--status-andamento-border);
+  --color-status-andamento-text: var(--status-andamento-text);
+  --color-status-concluido-bg: var(--status-concluido-bg);
+  --color-status-concluido-border: var(--status-concluido-border);
+  --color-status-concluido-text: var(--status-concluido-text);
+  --color-status-noshow-bg: var(--status-noshow-bg);
+  --color-status-noshow-border: var(--status-noshow-border);
+  --color-status-noshow-text: var(--status-noshow-text);
+  --color-status-bloqueio-bg: var(--status-bloqueio-bg);
+  --color-status-bloqueio-border: var(--status-bloqueio-border);
+  --color-status-bloqueio-text: var(--status-bloqueio-text);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --animate-fade-up: fade-up 0.4s ease both;
+  --animate-pop: pop 0.5s ease both;
+  --animate-slide-in: slide-in 0.22s ease both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pop {
+    0% {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+    70% {
+      transform: scale(1.12);
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(30px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+
+:root {
+  --radius: 0.625rem;
+
+  /* surfaces */
+  --background: #101010;
+  --surface-1: #161616;
+  --surface-2: #191919;
+  --surface-3: #1f1f1f;
+  --card: var(--surface-2);
+  --popover: #1d1d1d;
+
+  /* text */
+  --foreground: #ececea;
+  --ink: #f3eedf;
+  --ink-gold: #f0e4bc;
+  --muted-2: #77776f;
+  --faint: #6c6c72;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --muted: var(--surface-2);
+  --muted-foreground: #8d8d88;
+
+  /* accent */
+  --gold: #c9a227;
+  --gold-hover: #dab332;
+  --gold-soft: rgba(201, 162, 39, 0.08);
+  --gold-text: #b9a86a;
+  --primary: var(--gold);
+  --primary-foreground: #161307;
+  --secondary: var(--surface-3);
+  --secondary-foreground: var(--foreground);
+  --accent: #22221c;
+  --accent-foreground: var(--ink-gold);
+
+  /* status */
+  --blue: #5b8def;
+  --blue-soft: rgba(91, 141, 239, 0.13);
+  --green: #3fa96f;
+  --green-soft: #7fcaa3;
+  --red: #d9534f;
+  --red-soft: #e79490;
+  --amber: #e2a93b;
+  --purple: #b36ae2;
+  --destructive: var(--red);
+  --destructive-foreground: #ffffff;
+
+  --border: #2e2e2e;
+  --input: #2e2e2e;
+  --ring: var(--gold);
+
+  --status-agendado-bg: #26262a;
+  --status-agendado-border: #63636d;
+  --status-agendado-text: #c9c9cf;
+  --status-confirmado-bg: rgba(201, 162, 39, 0.13);
+  --status-confirmado-border: #c9a227;
+  --status-confirmado-text: #e8cf7a;
+  --status-andamento-bg: rgba(91, 141, 239, 0.13);
+  --status-andamento-border: #5b8def;
+  --status-andamento-text: #9db9f2;
+  --status-concluido-bg: rgba(63, 169, 111, 0.12);
+  --status-concluido-border: #3fa96f;
+  --status-concluido-text: #7fcaa3;
+  --status-noshow-bg: rgba(217, 83, 79, 0.12);
+  --status-noshow-border: #d9534f;
+  --status-noshow-text: #e79490;
+  --status-bloqueio-bg: #1c1c1c;
+  --status-bloqueio-border: #3a3a3a;
+  --status-bloqueio-text: #77776f;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--surface-3);
+    border-radius: 6px;
+    border: 2px solid var(--background);
+  }
+}

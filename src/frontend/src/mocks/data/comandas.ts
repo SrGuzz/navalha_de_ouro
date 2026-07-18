@@ -1,0 +1,52 @@
+import type { Comanda } from '@/types/domain'
+
+export const comandas: Comanda[] = [
+  {
+    id: 'cd1',
+    numero: '#0147',
+    clienteId: 'c1',
+    clienteNome: 'Thiago Prado',
+    barbeiroId: 'b1',
+    barbeiroNome: 'Rafael Torres',
+    status: 'aberta',
+    assinante: true,
+    itens: [
+      { id: 'i1', nome: 'Corte + Barba', tipo: 'servico', valor: 0, coberto: true, observacao: 'Incluído no plano — Plano Clube' },
+      { id: 'i2', nome: 'Cerveja artesanal Lager', tipo: 'produto', valor: 18, coberto: false, observacao: 'Consumo no salão' },
+      { id: 'i3', nome: 'Pomada Modeladora 120g', tipo: 'produto', valor: 40.5, coberto: false, observacao: '10% off assinante (de R$ 45,00)' },
+    ],
+  },
+  {
+    id: 'cd2',
+    numero: '#0148',
+    clienteId: 'c13',
+    clienteNome: 'Pedro Zanetti',
+    barbeiroId: 'b2',
+    barbeiroNome: 'Diego Nunes',
+    status: 'aberta',
+    assinante: false,
+    itens: [{ id: 'i4', nome: 'Corte + Barba', tipo: 'servico', valor: 65, coberto: false }],
+  },
+  {
+    id: 'cd3',
+    numero: '#0149',
+    clienteId: 'c6',
+    clienteNome: 'Samuel Braga',
+    barbeiroId: 'b3',
+    barbeiroNome: 'Caio Martins',
+    status: 'aberta',
+    assinante: true,
+    itens: [{ id: 'i5', nome: 'Sobrancelha', tipo: 'servico', valor: 18, coberto: false }],
+  },
+  {
+    id: 'cd4',
+    numero: '#0150',
+    clienteId: 'c21',
+    clienteNome: 'Válter Nogueira',
+    barbeiroId: 'b4',
+    barbeiroNome: 'André Luz',
+    status: 'aberta',
+    assinante: false,
+    itens: [{ id: 'i6', nome: 'Corte Clássico', tipo: 'servico', valor: 55, coberto: false }],
+  },
+]

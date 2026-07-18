@@ -1,0 +1,48 @@
+import type { Barbeiro } from '@/types/domain'
+
+export const barbeiros: Barbeiro[] = [
+  {
+    id: 'b1',
+    nome: 'Rafael Torres',
+    iniciais: 'RT',
+    cor: '#C9A227',
+    especialidades: 'Degradê · Navalhado',
+    notaMedia: 4.9,
+    avaliacoes: 124,
+    horario: 'Ter–Sáb, 9h–19h',
+    ativo: true,
+  },
+  {
+    id: 'b2',
+    nome: 'Diego Nunes',
+    iniciais: 'DN',
+    cor: '#5B8DEF',
+    especialidades: 'Barba · Toalha quente',
+    notaMedia: 4.8,
+    avaliacoes: 98,
+    horario: 'Seg–Sex, 8h–18h',
+    ativo: true,
+  },
+  {
+    id: 'b3',
+    nome: 'Caio Martins',
+    iniciais: 'CM',
+    cor: '#3FA96F',
+    especialidades: 'Corte clássico · Infantil',
+    notaMedia: 4.7,
+    avaliacoes: 86,
+    horario: 'Ter–Sáb, 10h–20h',
+    ativo: true,
+  },
+  {
+    id: 'b4',
+    nome: 'André Luz',
+    iniciais: 'AL',
+    cor: '#B36AE2',
+    especialidades: 'Colorimetria · Camuflagem',
+    notaMedia: 4.9,
+    avaliacoes: 77,
+    horario: 'Qua–Dom, 9h–19h',
+    ativo: true,
+  },
+]

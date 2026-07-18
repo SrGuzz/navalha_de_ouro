@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\HasStringId;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class ComandaItem extends Model
+{
+    use HasStringId;
+
+    protected $table = 'comanda_itens';
+
+    public $timestamps = false;
+
+    protected $fillable = ['id', 'comanda_id', 'nome', 'tipo', 'valor', 'coberto', 'observacao'];
+
+    protected $casts = [
+        'valor' => 'float',
+        'coberto' => 'boolean',
+    ];
+
+    public function comanda(): BelongsTo
+    {
+        return $this->belongsTo(Comanda::class);
+    }
+}

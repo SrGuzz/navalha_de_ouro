@@ -1,0 +1,87 @@
+import { NavLink } from 'react-router-dom'
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Users,
+  Award,
+  Scissors,
+  UserCog,
+  Wallet,
+  Package,
+  BarChart3,
+  Settings,
+} from 'lucide-react'
+import { getNavItems } from '@/store/session-store'
+import type { Perfil } from '@/types/domain'
+import { cn } from '@/lib/utils'
+import { useUIStore } from '@/store/ui-store'
+
+const ICONS: Record<string, typeof LayoutDashboard> = {
+  dashboard: LayoutDashboard,
+  agenda: CalendarDays,
+  clientes: Users,
+  assinaturas: Award,
+  servicos: Scissors,
+  equipe: UserCog,
+  caixa: Wallet,
+  estoque: Package,
+  relatorios: BarChart3,
+  config: Settings,
+}
+
+export function AdminSidebar({ perfil }: { perfil: Perfil }) {
+  const navItems = getNavItems(perfil)
+  const collapsed = useUIStore((s) => s.sidebarCollapsed)
+
+  return (
+    <aside
+      className={cn(
+        'sticky top-0 flex h-screen flex-none flex-col border-r border-border bg-surface-1 transition-[width] duration-200',
+        collapsed ? 'w-[68px]' : 'w-56',
+      )}
+    >
+      <div className="flex items-center gap-2.5 border-b border-border px-4.5 py-4">
+        <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold">
+          N
+        </div>
+        {!collapsed && (
+          <div className="min-w-0">
+            <div className="truncate font-display text-sm tracking-wide text-ink">NAVALHA DE OURO</div>
+            <div className="text-[10px] tracking-wide text-muted-2">GESTÃO</div>
+          </div>
+        )}
+      </div>
+
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
+        {navItems.map((item) => {
+          const Icon = ICONS[item.id]
+          return (
+            <NavLink
+              key={item.id}
+              to={item.path}
+              end={item.id === 'dashboard'}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] transition-colors hover:bg-white/5',
+                  isActive ? 'bg-accent font-semibold text-ink-gold' : 'text-foreground/80 font-normal',
+                )
+              }
+              title={collapsed ? item.label : undefined}
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon className="size-4 flex-none" strokeWidth={1.7} color={isActive ? 'var(--gold)' : '#8d8d88'} />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                </>
+              )}
+            </NavLink>
+          )
+        })}
+      </nav>
+
+      {!collapsed && (
+        <div className="border-t border-border p-3.5 text-[11.5px] text-muted-2">Unidade Pinheiros — São Paulo</div>
+      )}
+    </aside>
+  )
+}

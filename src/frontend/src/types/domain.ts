@@ -1,0 +1,143 @@
+export type Perfil = 'dono' | 'gerente' | 'barbeiro' | 'recepcao' | 'cliente'
+
+export type StatusAgendamento =
+  | 'agendado'
+  | 'confirmado'
+  | 'andamento'
+  | 'concluido'
+  | 'noshow'
+  | 'bloqueio'
+
+export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'local' | 'plano'
+
+export interface Usuario {
+  id: string
+  nome: string
+  email: string
+  perfil: Perfil
+  barbeiroId?: string
+}
+
+export interface Barbeiro {
+  id: string
+  nome: string
+  iniciais: string
+  cor: string
+  especialidades: string
+  notaMedia: number
+  avaliacoes: number
+  horario: string
+  ativo: boolean
+}
+
+export interface Servico {
+  id: string
+  nome: string
+  duracaoMin: number
+  preco: number
+  comissaoPct: number
+  tipo: 'servico' | 'combo'
+  ativo: boolean
+  cobrePorAssinatura: boolean
+}
+
+export type Combo = Servico & { tipo: 'combo' }
+
+export interface PreferenciasCliente {
+  maquina?: string
+  estilo?: string
+  barba?: string
+  barbeiroPreferidoId?: string
+}
+
+export interface Cliente {
+  id: string
+  nome: string
+  telefone: string
+  email?: string
+  clienteDesde: string
+  visitas: number
+  faltas: number
+  observacoes?: string
+  preferencias?: PreferenciasCliente
+  planoId?: string
+  fidelidadeSelos: number
+  creditos: number
+}
+
+export interface Agendamento {
+  id: string
+  clienteId: string
+  clienteNome: string
+  servicoId: string
+  servicoNome: string
+  barbeiroId: string
+  data: string
+  inicioMin: number
+  duracaoMin: number
+  status: StatusAgendamento
+  pago: boolean
+  assinante: boolean
+  observacoes?: string
+  formaPagamento?: FormaPagamento
+}
+
+export interface ItemPlano {
+  servicoId: string
+  servicoNome: string
+  quantidade: number | 'ilimitado'
+}
+
+export interface PlanoAssinatura {
+  id: string
+  nome: string
+  precoMensal: number
+  ciclo: 'mensal' | 'trimestral' | 'anual'
+  servicosIncluidos: ItemPlano[]
+  beneficiosExtras?: string
+  assinantesAtivos: number
+}
+
+export type StatusAssinante = 'ativo' | 'inadimplente' | 'cancelado'
+
+export interface Assinante {
+  id: string
+  clienteId: string
+  clienteNome: string
+  planoId: string
+  planoNome: string
+  status: StatusAssinante
+  usoCicloLabel: string
+  proximaCobranca: string
+}
+
+export interface ComandaItem {
+  id: string
+  nome: string
+  tipo: 'servico' | 'produto'
+  valor: number
+  coberto: boolean
+  observacao?: string
+}
+
+export interface Comanda {
+  id: string
+  numero: string
+  clienteId: string
+  clienteNome: string
+  barbeiroId: string
+  barbeiroNome: string
+  status: 'aberta' | 'fechada'
+  itens: ComandaItem[]
+  assinante: boolean
+}
+
+export interface Produto {
+  id: string
+  nome: string
+  categoria: 'revenda' | 'insumo'
+  quantidade: number
+  minimo: number
+  custo: number
+  venda?: number
+}

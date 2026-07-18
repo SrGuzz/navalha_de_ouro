@@ -1,0 +1,387 @@
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { CreditCard, Store } from 'lucide-react'
+import { useBarbeiros, useServicos } from '@/features/catalogo/api'
+import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
+import { cn } from '@/lib/utils'
+import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
+import { calcularSlots } from './availability'
+import { DEMO_CLIENTE_ID, useBookingStore } from './store'
+import { horaParaMinutos } from '@/features/agenda/constants'
+
+const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
+
+export function BookingWizardPage() {
+  const navigate = useNavigate()
+  const { data: servicos = [] } = useServicos()
+  const { data: barbeiros = [] } = useBarbeiros()
+  const criar = useCreateAgendamento()
+
+  const {
+    step,
+    servicoId,
+    barbeiroId,
+    dia,
+    horario,
+    simularAssinante,
+    setStep,
+    setServico,
+    setBarbeiro,
+    setDia,
+    setHorario,
+    setFormaPagamento,
+    toggleAssinante,
+    setAgendamentoCriadoId,
+  } = useBookingStore()
+
+  const dias = gerarDiasDisponiveis()
+  const diaSelecionado = dia ?? dias[0].key
+
+  useEffect(() => {
+    if (!dia) setDia(dias[0].key)
+  }, [])
+
+  const { data: agendamentosDoDia = [] } = useAgendamentos(diaSelecionado)
+  const slots = calcularSlots(barbeiroId, agendamentosDoDia)
+
+  const servico = servicos.find((s) => s.id === servicoId)
+  const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
+  const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
+  const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
+
+  const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
+  const ctaLabel = canNext
+    ? 'Continuar'
+    : step === 1
+      ? 'Selecione um serviço'
+      : step === 2
+        ? 'Selecione um profissional'
+        : 'Selecione um horário'
+
+  function voltar() {
+    if (step > 1) setStep((step - 1) as 1 | 2 | 3)
+    else navigate('/')
+  }
+
+  function criarAgendamento(forma: 'cartao' | 'local' | 'plano', onDone: (id: string) => void) {
+    if (!servico) return
+    criar.mutate(
+      {
+        clienteId: DEMO_CLIENTE_ID,
+        clienteNome: 'Thiago Prado',
+        servicoId: servico.id,
+        servicoNome: servico.nome,
+        barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),
+        data: diaSelecionado,
+        inicioMin: horaParaMinutos(horario ?? '09:00'),
+        duracaoMin: servico.duracaoMin,
+        status: 'agendado',
+        pago: forma !== 'local',
+        assinante: forma === 'plano',
+        formaPagamento: forma,
+      },
+      { onSuccess: (novo) => onDone(novo.id) },
+    )
+  }
+
+  function pagarPix() {
+    setFormaPagamento('pix')
+    if (!servico) return
+    criar.mutate(
+      {
+        clienteId: DEMO_CLIENTE_ID,
+        clienteNome: 'Thiago Prado',
+        servicoId: servico.id,
+        servicoNome: servico.nome,
+        barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),
+        data: diaSelecionado,
+        inicioMin: horaParaMinutos(horario ?? '09:00'),
+        duracaoMin: servico.duracaoMin,
+        status: 'agendado',
+        pago: false,
+        assinante: false,
+        formaPagamento: 'pix',
+      },
+      {
+        onSuccess: (novo) => {
+          setAgendamentoCriadoId(novo.id)
+          navigate('/agendar/pix')
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="pb-27.5">
+      <div className="px-5 pt-4.5">
+        <div className="mb-3.5 flex items-center gap-3">
+          <button
+            onClick={voltar}
+            className="flex size-8.5 items-center justify-center rounded-lg border border-border text-foreground/80 hover:border-gold hover:text-gold"
+          >
+            ←
+          </button>
+          <div className="flex-1">
+            <div className="text-[15px] font-bold">{TITULOS[step - 1]}</div>
+            <div className="text-[11.5px] text-muted-foreground">Passo {step} de 4</div>
+          </div>
+          <div className="font-display text-[13px] tracking-wide text-gold">N·OURO</div>
+        </div>
+        <div className="h-1 overflow-hidden rounded-full bg-surface-3">
+          <div className="h-full rounded-full bg-gold transition-[width] duration-300" style={{ width: `${step * 25}%` }} />
+        </div>
+      </div>
+
+      {step === 1 && (
+        <div className="flex flex-col gap-2.5 p-5">
+          {servicos
+            .filter((s) => s.ativo)
+            .map((s) => {
+              const on = s.id === servicoId
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => setServico(s.id)}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border p-3.5 text-left',
+                    on ? 'border-gold bg-gold-soft' : 'border-border bg-surface-2 hover:border-gold',
+                  )}
+                >
+                  <div
+                    className={cn(
+                      'flex size-5 flex-none items-center justify-center rounded-full border-[1.5px]',
+                      on ? 'border-gold' : 'border-[#4a4a4a]',
+                    )}
+                  >
+                    {on && <div className="size-2.5 rounded-full bg-gold" />}
+                  </div>
+                  <div className="flex-1">
+                    <div className="text-sm font-semibold">
+                      {s.nome}{' '}
+                      {s.tipo === 'combo' && (
+                        <span className="rounded-full bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold">
+                          COMBO
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">{s.duracaoMin} min</div>
+                  </div>
+                  <div className="text-[14.5px] font-bold text-ink-gold">R$ {s.preco}</div>
+                </button>
+              )
+            })}
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="grid grid-cols-2 gap-2.5 p-5">
+          {[...barbeiros, { id: 'any', nome: 'Qualquer disponível', iniciais: '✦', especialidades: 'O primeiro barbeiro livre', cor: '#8d8d88', notaMedia: undefined as unknown as number }].map(
+            (b) => {
+              const on = b.id === barbeiroId
+              return (
+                <button
+                  key={b.id}
+                  onClick={() => setBarbeiro(b.id)}
+                  className={cn(
+                    'rounded-xl border p-4 text-center',
+                    on ? 'border-gold bg-gold-soft' : 'border-border bg-surface-2 hover:border-gold',
+                  )}
+                >
+                  <div
+                    className="mx-auto mb-2 flex size-13 items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-[15px] font-bold"
+                    style={{ borderColor: b.cor, color: b.cor }}
+                  >
+                    {b.iniciais}
+                  </div>
+                  <div className="text-[13.5px] font-semibold">{b.nome}</div>
+                  <div className="mt-0.5 text-[11px] text-gold">{b.notaMedia ? `★ ${b.notaMedia}` : 'mais horários'}</div>
+                  <div className="mt-0.5 text-[10.5px] leading-tight text-muted-2">{b.especialidades}</div>
+                </button>
+              )
+            },
+          )}
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="p-5">
+          <div className="mb-3.5 flex gap-2 overflow-x-auto pb-1">
+            {dias.map((d) => {
+              const on = d.key === diaSelecionado
+              return (
+                <button
+                  key={d.key}
+                  onClick={() => setDia(d.key)}
+                  className={cn(
+                    'w-15 flex-none rounded-xl border-[1.5px] py-2.5 text-center',
+                    on ? 'border-gold bg-gold' : 'border-border bg-surface-2',
+                  )}
+                >
+                  <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-[#5c4c10]' : 'text-muted-2')}>
+                    {d.weekday}
+                  </div>
+                  <div className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}>
+                    {d.num}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          <div className="mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            Horários disponíveis — {nomeBarbeiro}
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {slots.map((s) => {
+              const on = s.hora === horario
+              return (
+                <button
+                  key={s.hora}
+                  disabled={s.ocupado}
+                  onClick={() => setHorario(s.hora)}
+                  className={cn(
+                    'rounded-lg border-[1.5px] py-2.5 text-center text-[13px] font-semibold',
+                    s.ocupado
+                      ? 'cursor-default border-[#1f1f1f] bg-[#161616] text-[#4a4a4a] line-through'
+                      : on
+                        ? 'border-gold bg-gold text-primary-foreground'
+                        : 'border-border bg-surface-2 text-foreground/85',
+                  )}
+                >
+                  {s.hora}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {step === 4 && servico && (
+        <div className="p-5">
+          <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-4 text-[13.5px]">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Serviço</span>
+              <span className="font-semibold">{servico.nome}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Profissional</span>
+              <span className="font-semibold">{nomeBarbeiro}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Data e horário</span>
+              <span className="font-semibold">
+                {formatarDiaLongo(diaSelecionado)} · {horario}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Duração</span>
+              <span className="font-semibold">{servico.duracaoMin} min</span>
+            </div>
+            <div className="flex items-baseline justify-between border-t border-border pt-2.5">
+              <span className="text-muted-foreground">Total</span>
+              <span className={cn('text-[19px] font-bold', cobrePorAssinatura ? 'text-gold' : 'text-ink')}>
+                {cobrePorAssinatura ? 'R$ 0,00' : `R$ ${servico.preco},00`}
+              </span>
+            </div>
+          </div>
+
+          <button
+            onClick={toggleAssinante}
+            className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed border-[#33333a] bg-[#17171a] p-3"
+          >
+            <div className={cn('relative h-5 w-8.5 flex-none rounded-full transition-colors', simularAssinante ? 'bg-gold' : 'bg-[#33333a]')}>
+              <div
+                className={cn(
+                  'absolute top-0.5 size-4 rounded-full bg-white transition-all',
+                  simularAssinante ? 'left-4' : 'left-0.5',
+                )}
+              />
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Simular cliente <b className="text-gold">assinante do Plano Clube</b>
+            </div>
+          </button>
+
+          {cobrePorAssinatura ? (
+            <>
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-gold/40 bg-gold-soft p-3.5">
+                <div className="flex size-5.5 flex-none items-center justify-center rounded-full bg-gold text-xs font-bold text-primary-foreground">
+                  ✓
+                </div>
+                <div>
+                  <div className="text-[13.5px] font-bold text-ink-gold">Incluído no seu plano — sem custo adicional</div>
+                  <div className="mt-0.5 text-xs text-gold-text">Plano Clube: este será seu 3º de 4 cortes do ciclo atual.</div>
+                </div>
+              </div>
+              <button
+                onClick={() => criarAgendamento('plano', () => navigate('/agendar/sucesso'))}
+                className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+              >
+                Confirmar agendamento
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="mt-4.5 mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Pagamento</div>
+              <div className="flex flex-col gap-2.5">
+                <button
+                  onClick={pagarPix}
+                  className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80"
+                >
+                  <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
+                    PIX
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="text-sm font-bold text-ink-gold">Pagar agora com PIX</div>
+                    <div className="mt-0.5 text-[11.5px] text-gold-text">Garanta seu horário — confirmação imediata</div>
+                  </div>
+                  <div className="text-gold">›</div>
+                </button>
+                <button
+                  onClick={() => criarAgendamento('cartao', () => navigate('/agendar/sucesso'))}
+                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f]"
+                >
+                  <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
+                    <CreditCard className="size-4 text-foreground/80" strokeWidth={1.8} />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="text-sm font-semibold">Pagar com cartão</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Crédito ou débito</div>
+                  </div>
+                  <div className="text-muted-2">›</div>
+                </button>
+                <button
+                  onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
+                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f]"
+                >
+                  <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
+                    <Store className="size-4 text-foreground/80" strokeWidth={1.8} />
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="text-sm font-semibold">Pagar na barbearia</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Sujeito à política de no-show</div>
+                  </div>
+                  <div className="text-muted-2">›</div>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {step < 4 && (
+        <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
+          <button
+            disabled={!canNext}
+            onClick={() => canNext && setStep((step + 1) as 2 | 3 | 4)}
+            className={cn(
+              'w-full rounded-xl py-3.5 text-[15px] font-bold',
+              canNext ? 'cursor-pointer bg-gold text-primary-foreground' : 'cursor-default bg-surface-3 text-muted-2',
+            )}
+          >
+            {ctaLabel}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
