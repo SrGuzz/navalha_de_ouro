@@ -3,12 +3,17 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasStringId;
+use Database\Factories\ClienteFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cliente extends Model
 {
+    /** @use HasFactory<ClienteFactory> */
+    use HasFactory;
+
     use HasStringId;
 
     protected $fillable = [

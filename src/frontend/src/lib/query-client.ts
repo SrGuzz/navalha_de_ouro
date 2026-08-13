@@ -1,6 +1,16 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 export const queryClient = new QueryClient({
+  // Rede de segurança para escritas: sem isto, uma mutação que falha (422 de
+  // validação, 500 do backend, rede fora) não deixa rastro nenhum na tela — a
+  // ação simplesmente parece não ter acontecido. Os call sites continuam
+  // livres para tratar o erro por conta própria quando quiserem algo melhor.
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível concluir a ação.')
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

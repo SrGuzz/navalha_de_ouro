@@ -5,6 +5,7 @@ export type StatusAgendamento =
   | 'confirmado'
   | 'andamento'
   | 'concluido'
+  | 'cancelado'
   | 'noshow'
   | 'bloqueio'
 
@@ -18,6 +19,22 @@ export interface Usuario {
   barbeiroId?: string
 }
 
+/** Índice na lista = dia da semana (0 = domingo), igual ao Date#getDay(). */
+export interface HorarioFuncionamento {
+  aberto: boolean
+  inicioMin: number
+  fimMin: number
+}
+
+export interface Barbearia {
+  id: string
+  nome: string
+  cnpj?: string | null
+  whatsapp?: string | null
+  endereco?: string | null
+  horarios: HorarioFuncionamento[]
+}
+
 export interface Barbeiro {
   id: string
   nome: string
@@ -26,7 +43,12 @@ export interface Barbeiro {
   especialidades: string
   notaMedia: number
   avaliacoes: number
+  /** Rótulo legível derivado da escala — gerado pelo backend. */
   horario: string
+  /** Dias da semana trabalhados (0 = domingo). */
+  diasTrabalho: number[]
+  inicioMin: number
+  fimMin: number
   ativo: boolean
 }
 

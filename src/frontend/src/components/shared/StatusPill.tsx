@@ -33,6 +33,13 @@ export const STATUS_META: Record<
     borderLeft: 'border-l-status-concluido-border',
     text: 'text-status-concluido-text',
   },
+  cancelado: {
+    label: 'Cancelado',
+    bg: 'bg-status-cancelado-bg',
+    border: 'border-status-cancelado-border',
+    borderLeft: 'border-l-status-cancelado-border',
+    text: 'text-status-cancelado-text',
+  },
   noshow: {
     label: 'No-show',
     bg: 'bg-status-noshow-bg',
@@ -47,6 +54,22 @@ export const STATUS_META: Record<
     borderLeft: 'border-l-status-bloqueio-border',
     text: 'text-status-bloqueio-text',
   },
+}
+
+/**
+ * Bloqueio não é atendimento e cancelado não chegou a acontecer — nenhum dos
+ * dois entra nas contagens de "N atendimentos". Espelha o DashboardController.
+ */
+export function contaComoAtendimento(status: StatusAgendamento): boolean {
+  return status !== 'bloqueio' && status !== 'cancelado'
+}
+
+/**
+ * Cancelado e no-show devolvem a vaga para a agenda — mesma regra do
+ * assertSemConflito no backend.
+ */
+export function ocupaHorario(status: StatusAgendamento): boolean {
+  return status !== 'cancelado' && status !== 'noshow'
 }
 
 export function StatusPill({ status, className }: { status: StatusAgendamento; className?: string }) {

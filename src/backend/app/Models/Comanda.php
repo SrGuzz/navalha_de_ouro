@@ -3,11 +3,16 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasStringId;
+use Database\Factories\ComandaFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Comanda extends Model
 {
+    /** @use HasFactory<ComandaFactory> */
+    use HasFactory;
+
     use HasStringId;
 
     protected $fillable = [

@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BarbeiroDialog } from './BarbeiroDialog'
+import type { Barbeiro } from '@/types/domain'
+
+const barbeiroExistente: Barbeiro = {
+  id: 'b1',
+  nome: 'Rafael Torres',
+  iniciais: 'RT',
+  cor: '#C9A227',
+  especialidades: 'Degradê · Navalhado',
+  notaMedia: 4.9,
+  avaliacoes: 124,
+  horario: 'Ter–Sáb, 9h–19h',
+  diasTrabalho: [2, 3, 4, 5, 6],
+  inicioMin: 540,
+  fimMin: 1140,
+  ativo: true,
+}
+
+let escritas: Array<{ method: string; url: string; body: Record<string, unknown> }> = []
+
+function stubFetch() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      if (method === 'GET') {
+        return new Response(JSON.stringify([]), { headers: { 'Content-Type': 'application/json' } })
+      }
+      escritas.push({ method, url: input, body: JSON.parse(String(init?.body ?? '{}')) })
+      return new Response(JSON.stringify({ id: 'b9' }), { headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+}
+
+function renderDialog(barbeiro: Barbeiro | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <BarbeiroDialog open onOpenChange={() => {}} barbeiro={barbeiro} />
+    </QueryClientProvider>,
+  )
+}
+
+describe('BarbeiroDialog', () => {
+  beforeEach(() => {
+    escritas = []
+    stubFetch()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('exige nome e especialidades ao criar', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    expect(await screen.findByText('Informe o nome do barbeiro')).toBeInTheDocument()
+    expect(screen.getByText('Informe ao menos uma especialidade')).toBeInTheDocument()
+    expect(escritas).toHaveLength(0)
+  })
+
+  it('deriva a prévia das iniciais a partir do nome', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome'), 'joão pedro ramos')
+
+    expect(await screen.findByText('JP')).toBeInTheDocument()
+  })
+
+  it('cria enviando iniciais indefinidas para o backend derivar', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
+    await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].method).toBe('POST')
+    expect(escritas[0].url).toMatch(/\/api\/barbeiros$/)
+    expect(escritas[0].body).toMatchObject({ nome: 'Caio Martins', especialidades: 'Corte clássico', ativo: true })
+    expect(escritas[0].body.iniciais).toBeUndefined()
+  })
+
+  it('preenche o formulário com o barbeiro em edição', () => {
+    renderDialog(barbeiroExistente)
+
+    expect(screen.getByLabelText('Nome')).toHaveValue('Rafael Torres')
+    expect(screen.getByLabelText('Iniciais')).toHaveValue('RT')
+    expect(screen.getByLabelText('Especialidades')).toHaveValue('Degradê · Navalhado')
+    // Escala estruturada: Ter–Sáb marcados, Dom/Seg não.
+    expect(screen.getByRole('button', { name: 'Ter' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Sáb' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Dom' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText('Início do expediente')).toHaveValue('540')
+    expect(screen.getByLabelText('Fim do expediente')).toHaveValue('1140')
+  })
+
+  it('alterna dias de trabalho e envia a escala estruturada', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente)
+
+    await user.click(screen.getByRole('button', { name: 'Ter' })) // desmarca
+    await user.click(screen.getByRole('button', { name: 'Seg' })) // marca
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ diasTrabalho: [1, 3, 4, 5, 6] })
+  })
+
+  it('exige ao menos um dia de trabalho', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente)
+
+    for (const dia of ['Ter', 'Qua', 'Qui', 'Sex', 'Sáb']) {
+      await user.click(screen.getByRole('button', { name: dia }))
+    }
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    expect(await screen.findByText('Selecione ao menos um dia de trabalho')).toBeInTheDocument()
+    expect(escritas).toHaveLength(0)
+  })
+
+  it('permite trocar a cor e salva a escolhida', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente)
+
+    await user.click(screen.getByRole('button', { name: 'Cor #5B8DEF' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].method).toBe('PATCH')
+    expect(escritas[0].url).toMatch(/\/api\/barbeiros\/b1$/)
+    expect(escritas[0].body).toMatchObject({ cor: '#5B8DEF', nome: 'Rafael Torres', ativo: true })
+  })
+
+  it('envia ativo=false ao desligar pelo switch', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente)
+
+    await user.click(screen.getByRole('switch'))
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ ativo: false })
+  })
+
+  it('não mostra o switch de ativo ao criar', () => {
+    renderDialog(null)
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+})

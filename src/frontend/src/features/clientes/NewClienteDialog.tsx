@@ -9,9 +9,15 @@ import { Label } from '@/components/ui/label'
 import { useCreateCliente } from './api'
 
 const schema = z.object({
-  nome: z.string().min(2, 'Informe o nome completo'),
-  telefone: z.string().min(8, 'Informe um telefone válido'),
-  email: z.string().email('E-mail inválido').optional().or(z.literal('')),
+  nome: z.string().trim().min(3, 'Informe o nome completo'),
+  telefone: z
+    .string()
+    .trim()
+    .refine((v) => {
+      const digitos = v.replace(/\D/g, '')
+      return digitos.length >= 10 && digitos.length <= 11
+    }, 'Telefone inválido — informe DDD + número'),
+  email: z.string().trim().email('E-mail inválido').optional().or(z.literal('')),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -33,6 +39,10 @@ export function NewClienteDialog({ open, onOpenChange }: { open: boolean; onOpen
           toast.success(`${values.nome} cadastrado com sucesso`)
           reset()
           onOpenChange(false)
+        },
+        onError: (err) => {
+          // Ex.: 422 quando o telefone já pertence a outro cliente.
+          toast.error(err instanceof Error ? err.message : 'Não foi possível cadastrar o cliente')
         },
       },
     )

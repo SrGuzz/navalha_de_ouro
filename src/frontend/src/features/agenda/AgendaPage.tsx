@@ -1,16 +1,32 @@
 import { useMemo, useState } from 'react'
+import {
+  addDays,
+  addMonths,
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
+  format,
+  isSameDay,
+  startOfMonth,
+  startOfWeek,
+} from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import { CalendarX2 } from 'lucide-react'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
-import { STATUS_META } from '@/components/shared/StatusPill'
-import { useAgendamentos } from './api'
+import { STATUS_META, contaComoAtendimento } from '@/components/shared/StatusPill'
+import { useAgendamentos, useAgendamentosIntervalo, useAgendamentosSemana } from './api'
 import { useBarbeiros } from '@/features/catalogo/api'
 import { useSessionStore, ROLE_INFO } from '@/store/session-store'
 import { formatDateLong } from '@/lib/format'
-import { gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
+import { distribuirEmFaixas, gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
 import { NewAppointmentDialog } from './NewAppointmentDialog'
 import { AppointmentSidePanel } from './AppointmentSidePanel'
+import { AgendaSemana } from './AgendaSemana'
+import { AgendaMes } from './AgendaMes'
 import type { Agendamento } from '@/types/domain'
+
+type Modo = 'dia' | 'semana' | 'mes'
 
 function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -18,9 +34,11 @@ function capitalize(s: string) {
 
 export function AgendaPage() {
   const perfil = useSessionStore((s) => s.perfil)
+  const [modo, setModo] = useState<Modo>('dia')
   const [dataAtual, setDataAtual] = useState(() => new Date())
-  const dataISO = dataAtual.toISOString().slice(0, 10)
-  const isHoje = dataISO === new Date().toISOString().slice(0, 10)
+  const [semanaBarbeiroId, setSemanaBarbeiroId] = useState<string | null>(null)
+  const dataISO = format(dataAtual, 'yyyy-MM-dd')
+  const isHoje = isSameDay(dataAtual, new Date())
 
   const { data: agendamentos = [] } = useAgendamentos(dataISO)
   const { data: barbeirosTodos = [] } = useBarbeiros()
@@ -30,24 +48,73 @@ export function AgendaPage() {
   const barbeiros =
     perfil === 'barbeiro' ? barbeirosTodos.filter((b) => b.nome === ROLE_INFO.barbeiro.nome) : barbeirosTodos
 
+  // Semana (segunda a domingo) que contém a data atual.
+  const diasSemana = useMemo(() => {
+    const inicio = startOfWeek(dataAtual, { weekStartsOn: 1 })
+    return Array.from({ length: 7 }, (_, i) => addDays(inicio, i))
+  }, [dataAtual])
+  const diasSemanaISO = useMemo(() => diasSemana.map((d) => format(d, 'yyyy-MM-dd')), [diasSemana])
+
+  const semanaResults = useAgendamentosSemana(diasSemanaISO, modo === 'semana')
+
+  const barbeiroSemana = barbeiros.find((b) => b.id === semanaBarbeiroId) ?? barbeiros[0]
+  const agendamentosPorDia = diasSemana.map((_, i) =>
+    (semanaResults[i]?.data ?? []).filter((a) => a.barbeiroId === barbeiroSemana?.id),
+  )
+  const totalSemana = agendamentosPorDia.reduce(
+    (acc, arr) => acc + arr.filter((a) => contaComoAtendimento(a.status)).length,
+    0,
+  )
+
+  // Mês: grade que cobre o mês inteiro em semanas completas (segunda a domingo).
+  const diasMes = useMemo(() => {
+    const inicio = startOfWeek(startOfMonth(dataAtual), { weekStartsOn: 1 })
+    const fim = endOfWeek(endOfMonth(dataAtual), { weekStartsOn: 1 })
+    return eachDayOfInterval({ start: inicio, end: fim })
+  }, [dataAtual])
+  const mesQuery = useAgendamentosIntervalo(
+    format(diasMes[0], 'yyyy-MM-dd'),
+    format(diasMes[diasMes.length - 1], 'yyyy-MM-dd'),
+    modo === 'mes',
+  )
+  const idsBarbeiros = new Set(barbeiros.map((b) => b.id))
+  const agendamentosMes = (mesQuery.data ?? []).filter((a) => idsBarbeiros.has(a.barbeiroId))
+  const totalMes = agendamentosMes.filter(
+    (a) => contaComoAtendimento(a.status) && a.data.slice(0, 7) === format(dataAtual, 'yyyy-MM'),
+  ).length
+
   const horas = useMemo(() => horasMarcadas(), [])
   const agora = new Date()
   const nowMin = agora.getHours() * 60 + agora.getMinutes()
 
-  const naoBloqueio = agendamentos.filter((a) => a.status !== 'bloqueio')
+  const atendimentos = agendamentos.filter((a) => contaComoAtendimento(a.status))
+
+  function navegar(dir: 1 | -1) {
+    setDataAtual((d) => (modo === 'mes' ? addMonths(d, dir) : addDays(d, dir * (modo === 'semana' ? 7 : 1))))
+  }
 
   return (
     <div>
       <div className="mb-3.5 flex flex-wrap items-center gap-3.5">
-        <div>
+        {/* Largura fixa: o texto da data/contagem varia de tamanho, mas o bloco
+            não — assim as setas e o botão "Hoje" ficam ancorados no lugar.
+            Dimensionado para o maior rótulo (ex.: "Segunda-feira, 30 de
+            novembro · 24 atendimentos"); truncate é a rede de segurança. */}
+        <div className="w-80 shrink-0">
           <h1 className="font-display text-2xl text-ink">{perfil === 'barbeiro' ? 'Minha agenda' : 'Agenda'}</h1>
-          <div className="mt-0.5 text-[13px] text-muted-foreground">
-            {capitalize(formatDateLong(dataAtual))} · {naoBloqueio.length} atendimentos
+          <div className="mt-0.5 truncate text-[13px] text-muted-foreground">
+            {modo === 'dia'
+              ? `${capitalize(formatDateLong(dataAtual))} · ${atendimentos.length} atendimentos`
+              : modo === 'semana'
+                ? `${format(diasSemana[0], 'd MMM', { locale: ptBR })} – ${format(diasSemana[6], 'd MMM', {
+                    locale: ptBR,
+                  })} · ${totalSemana} atendimentos`
+                : `${capitalize(format(dataAtual, "MMMM 'de' yyyy", { locale: ptBR }))} · ${totalMes} atendimentos`}
           </div>
         </div>
         <div className="ml-2 flex items-center gap-1.5">
           <button
-            onClick={() => setDataAtual((d) => new Date(d.getTime() - 86400000))}
+            onClick={() => navegar(-1)}
             className="flex size-7.5 items-center justify-center rounded-md border border-border text-foreground/80 hover:border-gold hover:text-gold"
           >
             ‹
@@ -59,15 +126,39 @@ export function AgendaPage() {
             Hoje
           </button>
           <button
-            onClick={() => setDataAtual((d) => new Date(d.getTime() + 86400000))}
+            onClick={() => navegar(1)}
             className="flex size-7.5 items-center justify-center rounded-md border border-border text-foreground/80 hover:border-gold hover:text-gold"
           >
             ›
           </button>
         </div>
         <div className="flex rounded-lg border border-border bg-surface-3 p-0.5">
-          <div className="rounded-md bg-gold px-3.5 py-1.5 text-[12.5px] font-semibold text-primary-foreground">Dia</div>
-          <div className="cursor-not-allowed px-3.5 py-1.5 text-[12.5px] text-muted-foreground">Semana</div>
+          <button
+            onClick={() => setModo('dia')}
+            className={`rounded-md px-3.5 py-1.5 text-[12.5px] ${
+              modo === 'dia' ? 'bg-gold font-semibold text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Dia
+          </button>
+          <button
+            onClick={() => setModo('semana')}
+            className={`rounded-md px-3.5 py-1.5 text-[12.5px] ${
+              modo === 'semana'
+                ? 'bg-gold font-semibold text-primary-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Semana
+          </button>
+          <button
+            onClick={() => setModo('mes')}
+            className={`rounded-md px-3.5 py-1.5 text-[12.5px] ${
+              modo === 'mes' ? 'bg-gold font-semibold text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Mês
+          </button>
         </div>
         <div className="flex-1" />
         <Button onClick={() => setNovoOpen(true)}>+ Novo agendamento</Button>
@@ -85,7 +176,47 @@ export function AgendaPage() {
         })}
       </div>
 
-      {naoBloqueio.length === 0 ? (
+      {modo === 'mes' ? (
+        <AgendaMes
+          dias={diasMes}
+          dataAtual={dataAtual}
+          agendamentos={agendamentosMes}
+          onSelecionarDia={(d) => {
+            setDataAtual(d)
+            setModo('dia')
+          }}
+          onSelecionarAgendamento={setSelecionado}
+        />
+      ) : modo === 'semana' ? (
+        <>
+          {barbeiros.length > 1 && (
+            <div className="mb-3.5 flex flex-wrap items-center gap-2">
+              <span className="text-[12px] text-muted-foreground">Barbeiro:</span>
+              {barbeiros.map((b) => {
+                const ativo = b.id === barbeiroSemana?.id
+                return (
+                  <button
+                    key={b.id}
+                    onClick={() => setSemanaBarbeiroId(b.id)}
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${
+                      ativo ? 'border-gold bg-gold-soft text-ink-gold' : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span
+                      className="flex size-5 items-center justify-center rounded-full border-[1.5px] text-[9px] font-bold"
+                      style={{ borderColor: b.cor, color: b.cor }}
+                    >
+                      {b.iniciais}
+                    </span>
+                    {b.nome}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <AgendaSemana dias={diasSemana} agendamentosPorDia={agendamentosPorDia} onSelect={setSelecionado} />
+        </>
+      ) : atendimentos.length === 0 ? (
         <EmptyState
           icon={CalendarX2}
           title="Nenhum agendamento hoje"
@@ -97,7 +228,7 @@ export function AgendaPage() {
           <div className="flex border-b border-border bg-surface-2">
             <div className="w-14 flex-none" />
             {barbeiros.map((b) => {
-              const n = agendamentos.filter((a) => a.barbeiroId === b.id && a.status !== 'bloqueio').length
+              const n = agendamentos.filter((a) => a.barbeiroId === b.id && contaComoAtendimento(a.status)).length
               return (
                 <div key={b.id} className="flex min-w-0 flex-1 items-center gap-2.5 border-l border-border px-3 py-2.5">
                   <div
@@ -139,43 +270,53 @@ export function AgendaPage() {
             )}
             {barbeiros.map((b) => (
               <div key={b.id} className="relative min-w-0 flex-1 border-l border-border">
-                {agendamentos
-                  .filter((a) => a.barbeiroId === b.id)
-                  .map((a) => {
+                {distribuirEmFaixas(agendamentos.filter((a) => a.barbeiroId === b.id)).map(
+                  ({ item: a, faixa, faixas }) => {
                     const meta = STATUS_META[a.status]
                     const bloqueio = a.status === 'bloqueio'
+                    const cancelado = a.status === 'cancelado'
                     return (
                       <button
                         key={a.id}
                         disabled={bloqueio}
                         onClick={() => setSelecionado(a)}
-                        className={`absolute right-1.5 left-1.5 z-2 overflow-hidden rounded-md border-l-[3px] px-2 py-1.5 text-left ${meta.bg} ${meta.borderLeft} ${bloqueio ? 'cursor-default' : 'cursor-pointer hover:brightness-125'}`}
-                        style={{ top: topFromMinutes(a.inicioMin), height: heightFromDuration(a.duracaoMin) - 3 }}
+                        className={`absolute z-2 overflow-hidden rounded-md border-l-[3px] px-2 py-1.5 text-left ${meta.bg} ${meta.borderLeft} ${bloqueio ? 'cursor-default' : 'cursor-pointer hover:brightness-125'} ${cancelado ? 'border-dashed opacity-70' : ''}`}
+                        style={{
+                          top: topFromMinutes(a.inicioMin),
+                          height: heightFromDuration(a.duracaoMin) - 3,
+                          left: `calc(${(faixa / faixas) * 100}% + 6px)`,
+                          width: `calc(${100 / faixas}% - 12px)`,
+                        }}
                       >
                         <div className="flex items-baseline justify-between gap-1.5">
                           <span className={`text-[10.5px] font-bold ${meta.text}`}>
                             {Math.floor(a.inicioMin / 60)}:{String(a.inicioMin % 60).padStart(2, '0')}
                           </span>
                           <span className={`text-[9.5px] whitespace-nowrap ${meta.text}`}>
-                            {a.assinante ? '⭐ Assinante' : a.pago ? '💳 Pago' : ''}
+                            {cancelado ? 'cancelado' : a.assinante ? '⭐ Assinante' : a.pago ? '💳 Pago' : ''}
                           </span>
                         </div>
                         {!bloqueio && (
-                          <div className="mt-0.5 truncate text-[11.5px] font-semibold text-foreground">
+                          <div
+                            className={`mt-0.5 truncate text-[11.5px] font-semibold ${cancelado ? 'text-muted-foreground line-through' : 'text-foreground'}`}
+                          >
                             {a.clienteNome}
                           </div>
                         )}
-                        <div className={`truncate text-[10.5px] ${meta.text}`}>{a.servicoNome}</div>
+                        <div className={`truncate text-[10.5px] ${meta.text} ${cancelado ? 'line-through' : ''}`}>
+                          {a.servicoNome}
+                        </div>
                       </button>
                     )
-                  })}
+                  },
+                )}
               </div>
             ))}
           </div>
         </div>
       )}
 
-      <NewAppointmentDialog open={novoOpen} onOpenChange={setNovoOpen} />
+      <NewAppointmentDialog open={novoOpen} onOpenChange={setNovoOpen} dataInicial={dataISO} />
       <AppointmentSidePanel agendamento={selecionado} onClose={() => setSelecionado(null)} />
     </div>
   )

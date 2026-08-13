@@ -23,15 +23,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      APP_ENV: local
-      APP_DEBUG: "true"
-      DB_CONNECTION: pgsql
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_DATABASE: navalha
-      DB_USERNAME: navalha
-      DB_PASSWORD: secret
+    # A configuração da API (banco, Faker pt_BR, etc.) vem do .env — criado no
+    # primeiro boot a partir de .env.docker. Intencionalmente NÃO expomos DB_*
+    # aqui: variáveis do compose viram env vars de SO e sobrescreveriam o
+    # phpunit.xml em `docker exec ... php artisan test`, fazendo a suíte rodar
+    # contra o banco de desenvolvimento (o phpunit isola em sqlite :memory:).
     ports:
       - "8000:8000"
     volumes:

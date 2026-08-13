@@ -3,8 +3,25 @@ set -e
 
 cd /var/www/html
 
-echo "→ Aguardando o PostgreSQL em ${DB_HOST}:${DB_PORT}..."
-until php -r "try { new PDO('pgsql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';dbname='.getenv('DB_DATABASE'), getenv('DB_USERNAME'), getenv('DB_PASSWORD')); } catch (Throwable \$e) { exit(1); }" 2>/dev/null; do
+# Arquivo .env (o .env é gitignored). No primeiro boot criamos a partir do
+# template do Docker (.env.docker), que já aponta o banco para o Postgres do
+# compose — o `php artisan serve` relê o .env por requisição e não repassa as
+# DB_* do ambiente ao worker HTTP, então o .env precisa ser autossuficiente.
+if [ ! -f .env ]; then
+  if [ -f .env.docker ]; then
+    echo "→ Criando .env a partir de .env.docker..."
+    cp .env.docker .env
+  else
+    echo "→ Criando .env a partir de .env.example..."
+    cp .env.example .env
+  fi
+fi
+
+# O compose já espera o healthcheck do banco (depends_on: service_healthy);
+# esta checagem TCP é só uma rede de segurança e não depende de env vars —
+# host/porta são constantes da topologia do compose (serviço `db`).
+echo "→ Aguardando o PostgreSQL em db:5432..."
+until php -r "exit(@fsockopen('db', 5432) ? 0 : 1);" 2>/dev/null; do
   sleep 2
 done
 echo "→ PostgreSQL pronto."

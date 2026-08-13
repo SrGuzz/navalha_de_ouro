@@ -1,16 +1,20 @@
+import { useCallback, useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Combobox } from '@/components/ui/combobox'
+import { DatePicker } from '@/components/ui/date-picker'
 import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
+import { useBarbearia } from '@/features/configuracoes/api'
 import { useCreateAgendamento } from './api'
-import { gerarSlots, horaParaMinutos } from './constants'
+import { horaParaMinutos } from './constants'
+import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, DIAS_LONGOS } from '@/lib/expediente'
 import { cn } from '@/lib/utils'
 
 const schema = z.object({
@@ -24,16 +28,25 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function NewAppointmentDialog({
+  open,
+  onOpenChange,
+  dataInicial,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  dataInicial?: string
+}) {
   const { data: clientes = [] } = useClientes()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
+  const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
-  const slots = gerarSlots()
+
+  const hojeISO = new Date().toISOString().slice(0, 10)
 
   const {
     control,
-    register,
     handleSubmit,
     reset,
     setValue,
@@ -42,12 +55,64 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      data: new Date().toISOString().slice(0, 10),
+      data: dataInicial ?? hojeISO,
       formaPagamento: 'antecipado',
     },
   })
 
+  // Ao abrir, sincroniza a data com o dia que está sendo visto na agenda, para
+  // que o novo agendamento apareça onde o usuário está olhando.
+  useEffect(() => {
+    if (open) setValue('data', dataInicial ?? hojeISO)
+  }, [open, dataInicial, hojeISO, setValue])
+
   const formaPagamento = watch('formaPagamento')
+  const dataSelecionada = watch('data')
+  const barbeiroId = watch('barbeiroId')
+  const servicoId = watch('servicoId')
+  const horarioSelecionado = watch('horario')
+
+  // Só oferece horários que a API aceitaria: interseção entre funcionamento da
+  // barbearia e escala do barbeiro, já descontando a duração do serviço.
+  const barbeiroSelecionado = barbeiros.find((b) => b.id === barbeiroId)
+  const servicoSelecionado = servicos.find((s) => s.id === servicoId)
+  const diaSemana = dataSelecionada ? diaDaSemanaISO(dataSelecionada) : null
+  const janela = diaSemana === null ? null : janelaDoDia(diaSemana, barbearia, barbeiroSelecionado)
+  const slots = slotsDaJanela(janela, servicoSelecionado?.duracaoMin ?? 30)
+
+  // O calendário bloqueia o dia pela mesma regra que a API aplica: fechado na
+  // barbearia, ou fora da escala do barbeiro escolhido.
+  const diaBloqueado = useCallback(
+    (data: Date) => !janelaDoDia(data.getDay(), barbearia, barbeiroSelecionado),
+    [barbearia, barbeiroSelecionado],
+  )
+
+  const diasFechados = (barbearia?.horarios ?? [])
+    .map((h, dia) => (h.aberto ? null : DIAS_LONGOS[dia]))
+    .filter(Boolean)
+    .join(' e ')
+
+  const legendaCalendario = !barbearia
+    ? undefined
+    : barbeiroSelecionado
+      ? `Riscados: a barbearia não abre${diasFechados ? ` (${diasFechados})` : ''} ou ${barbeiroSelecionado.nome} não atende — escala ${barbeiroSelecionado.horario}.`
+      : diasFechados
+        ? `Riscados: a barbearia não abre ${diasFechados}. Escolha o barbeiro para ver também a escala dele.`
+        : undefined
+
+  let motivoIndisponivel: string | null = null
+  if (barbearia && diaSemana !== null) {
+    if (!barbearia.horarios?.[diaSemana]?.aberto) {
+      motivoIndisponivel = `A barbearia não abre neste dia (${DIAS_LONGOS[diaSemana]}).`
+    } else if (barbeiroSelecionado && !janela) {
+      motivoIndisponivel = `${barbeiroSelecionado.nome} não trabalha neste dia. Escala: ${barbeiroSelecionado.horario}.`
+    }
+  }
+
+  // Trocar de dia/barbeiro pode invalidar o horário já escolhido.
+  useEffect(() => {
+    if (horarioSelecionado && !slots.includes(horarioSelecionado)) setValue('horario', '')
+  }, [horarioSelecionado, slots, setValue])
 
   function onSubmit(values: FormValues) {
     const cliente = clientes.find((c) => c.id === values.clienteId)
@@ -77,6 +142,10 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
           reset()
           onOpenChange(false)
         },
+        onError: (err) => {
+          // Ex.: 422 quando o horário conflita com outro do mesmo barbeiro.
+          toast.error(err instanceof Error ? err.message : 'Não foi possível criar o agendamento')
+        },
       },
     )
   }
@@ -94,18 +163,14 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
               control={control}
               name="clienteId"
               render={({ field }) => (
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Buscar por nome…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clientes.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Combobox
+                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone }))}
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Buscar por nome…"
+                  searchPlaceholder="Nome ou telefone…"
+                  emptyText="Nenhum cliente encontrado"
+                />
               )}
             />
             {errors.clienteId && <p className="mt-1 text-xs text-red-soft">{errors.clienteId.message}</p>}
@@ -159,8 +224,22 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
               {errors.barbeiroId && <p className="mt-1 text-xs text-red-soft">{errors.barbeiroId.message}</p>}
             </div>
             <div>
-              <Label className="mb-1.5 text-xs font-semibold">Data</Label>
-              <Input type="date" {...register('data')} />
+              <Label htmlFor="agendamento-data" className="mb-1.5 text-xs font-semibold">
+                Data
+              </Label>
+              <Controller
+                control={control}
+                name="data"
+                render={({ field }) => (
+                  <DatePicker
+                    id="agendamento-data"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={diaBloqueado}
+                    legenda={legendaCalendario}
+                  />
+                )}
+              />
             </div>
             <div>
               <Label className="mb-1.5 text-xs font-semibold">Horário</Label>
@@ -168,9 +247,9 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
                 control={control}
                 name="horario"
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value} disabled={slots.length === 0}>
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Selecione" />
+                      <SelectValue placeholder={slots.length === 0 ? 'Indisponível' : 'Selecione'} />
                     </SelectTrigger>
                     <SelectContent>
                       {slots.map((s) => (
@@ -185,6 +264,17 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
               {errors.horario && <p className="mt-1 text-xs text-red-soft">{errors.horario.message}</p>}
             </div>
           </div>
+
+          {motivoIndisponivel && (
+            <div className="rounded-lg border border-[#3a2626] bg-red/8 p-2.5 text-[12.5px] text-red-soft">
+              {motivoIndisponivel}
+            </div>
+          )}
+          {!motivoIndisponivel && barbeiroSelecionado && janela && (
+            <p className="-mt-1 text-[11.5px] text-muted-foreground">
+              {barbeiroSelecionado.nome} atende {barbeiroSelecionado.horario} — horários fora disso não aparecem.
+            </p>
+          )}
 
           <div>
             <Label className="mb-1.5 text-xs font-semibold">Pagamento</Label>
@@ -222,7 +312,7 @@ export function NewAppointmentDialog({ open, onOpenChange }: { open: boolean; on
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={criar.isPending}>
+            <Button type="submit" disabled={criar.isPending || slots.length === 0}>
               {formaPagamento === 'antecipado' ? 'Agendar e enviar link' : 'Agendar'}
             </Button>
           </DialogFooter>

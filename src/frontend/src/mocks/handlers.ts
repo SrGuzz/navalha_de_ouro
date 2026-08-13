@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { barbeiros } from './data/barbeiros'
+import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
 import { agendamentos as agendamentosSeed } from './data/agendamentos'
@@ -7,9 +7,23 @@ import { planos as planosSeed } from './data/planos'
 import { produtos as produtosSeed } from './data/produtos'
 import { assinantes as assinantesSeed } from './data/assinantes'
 import { comandas as comandasSeed } from './data/comandas'
-import type { Agendamento, Cliente, Comanda, PlanoAssinatura, Produto, Servico } from '@/types/domain'
+import { usuarios as usuariosSeed } from './data/usuarios'
+import { barbearia as barbeariaSeed } from './data/barbearia'
+import { diaDaSemanaISO, janelaDoDia, rotuloEscala, DIAS_CURTOS } from '@/lib/expediente'
+import type {
+  Agendamento,
+  Barbeiro,
+  Cliente,
+  Comanda,
+  PlanoAssinatura,
+  Produto,
+  Servico,
+  Usuario,
+} from '@/types/domain'
 
 // mutable in-memory copies so writes persist for the session
+const barbeiros = barbeirosSeed.map((b) => ({ ...b }))
+const barbearia = { ...barbeariaSeed, horarios: barbeariaSeed.horarios.map((h) => ({ ...h })) }
 const clientes = [...clientesSeed]
 const agendamentos = [...agendamentosSeed]
 const servicos = servicosSeed.map((s) => ({ ...s }))
@@ -17,16 +31,229 @@ const planos = planosSeed.map((p) => ({ ...p }))
 const produtos = produtosSeed.map((p) => ({ ...p }))
 const assinantes = assinantesSeed.map((a) => ({ ...a }))
 const comandas = comandasSeed.map((c) => ({ ...c, itens: [...c.itens] }))
+const usuarios = usuariosSeed.map((u) => ({ ...u }))
 
 function delay(min = 150, max = 380) {
   const ms = Math.floor(Math.random() * (max - min)) + min
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+function erro422(message: string) {
+  return HttpResponse.json({ message, errors: {} }, { status: 422 })
+}
+
+/** Iniciais informadas, ou derivadas do nome — igual ao BarbeiroController. */
+function iniciaisDe(body: Partial<Barbeiro>): string {
+  const informadas = (body.iniciais ?? '').trim()
+  if (informadas) return informadas.toUpperCase()
+
+  return (body.nome ?? '')
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+}
+
+/**
+ * Espelha as regras do ServicoController. Na edição valida só os campos
+ * presentes — o switch do card manda apenas `ativo`.
+ */
+function validarServico(body: Partial<Servico>, { criando = false } = {}) {
+  const exigido = (campo: keyof Servico) => criando || body[campo] !== undefined
+
+  if (exigido('nome') && (body.nome ?? '').trim().length < 2) {
+    return erro422('O nome deve ter ao menos 2 caracteres.')
+  }
+  if (exigido('duracaoMin') && (body.duracaoMin ?? 0) < 5) {
+    return erro422('A duração mínima é de 5 minutos.')
+  }
+  if (exigido('preco') && (body.preco ?? 0) < 0) {
+    return erro422('O preço não pode ser negativo.')
+  }
+  if (exigido('comissaoPct')) {
+    const pct = body.comissaoPct ?? 0
+    if (pct < 0) return erro422('A comissão não pode ser negativa.')
+    if (pct > 100) return erro422('A comissão não pode passar de 100%.')
+  }
+  if (exigido('tipo') && !['servico', 'combo'].includes(body.tipo ?? '')) {
+    return erro422('Tipo inválido — use serviço ou combo.')
+  }
+  return null
+}
+
+function validarBarbeiro(body: Partial<Barbeiro>) {
+  if ((body.nome ?? '').trim().length < 3) return erro422('O nome deve ter ao menos 3 caracteres.')
+  if (!/^#[0-9A-Fa-f]{6}$/.test(body.cor ?? '')) return erro422('Cor inválida — use o formato #RRGGBB.')
+  if ((body.especialidades ?? '').trim().length < 3) return erro422('Informe ao menos uma especialidade.')
+  if ((body.diasTrabalho ?? []).length === 0) return erro422('Selecione ao menos um dia de trabalho.')
+  if ((body.fimMin ?? 0) <= (body.inicioMin ?? 0)) return erro422('O término deve ser depois do início.')
+  if ((body.iniciais ?? '').trim().length > 4) return erro422('As iniciais devem ter no máximo 4 caracteres.')
+  return null
+}
+
+const PERFIS_STAFF = ['dono', 'gerente', 'barbeiro', 'recepcao']
+
+/**
+ * Espelha as regras do UserController — inclusive as que só aparecem em erro
+ * (e-mail duplicado, barbeiro já vinculado, último dono), senão o mock deixaria
+ * passar coisas que a API real recusa.
+ *
+ * @param atual null ao criar; o usuário sendo editado caso contrário.
+ */
+function validarUsuario(body: Partial<Usuario> & { senha?: string | null }, atual: Usuario | null) {
+  const nome = (body.nome ?? '').trim()
+  const email = (body.email ?? '').trim()
+  const senha = (body.senha ?? '').trim()
+
+  if (nome.length < 3) return erro422('O nome deve ter ao menos 3 caracteres.')
+  if (!/^\S+@\S+\.\S+$/.test(email)) return erro422('E-mail inválido.')
+  if (usuarios.some((u) => u.email === email && u.id !== atual?.id)) {
+    return erro422('Já existe um usuário com esse e-mail.')
+  }
+  if (!atual && senha.length === 0) return erro422('Defina uma senha de acesso.')
+  if (senha.length > 0 && senha.length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
+  if (!body.perfil || !PERFIS_STAFF.includes(body.perfil)) return erro422('Perfil inválido.')
+
+  if (body.perfil === 'barbeiro') {
+    if (!body.barbeiroId) return erro422('Selecione o barbeiro vinculado a este login.')
+    if (usuarios.some((u) => u.barbeiroId === body.barbeiroId && u.id !== atual?.id)) {
+      return erro422('Este barbeiro já está vinculado a outro usuário.')
+    }
+  }
+
+  if (atual?.perfil === 'dono' && body.perfil !== 'dono') {
+    const outrosDonos = usuarios.filter((u) => u.perfil === 'dono' && u.id !== atual.id).length
+    if (outrosDonos === 0) {
+      return erro422('Este é o único usuário com perfil Dono — promova outro antes de alterar este.')
+    }
+  }
+
+  return null
+}
+
+/**
+ * Espelha AgendamentoController::assertDentroDoExpediente. Sem isto o mock
+ * aceitaria dia fechado / de folga, escondendo o bug em desenvolvimento.
+ */
+function validarExpediente(data: string, barbeiroId: string, inicioMin: number, duracaoMin: number) {
+  const diaSemana = diaDaSemanaISO(data)
+  const nomeDia = DIAS_CURTOS[diaSemana]
+
+  if (!barbearia.horarios[diaSemana]?.aberto) {
+    return erro422(`A barbearia não abre neste dia da semana (${nomeDia}).`)
+  }
+
+  const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
+  if (!barbeiro) return null
+
+  const janela = janelaDoDia(diaSemana, barbearia, barbeiro)
+  if (!janela) return erro422(`${barbeiro.nome} não trabalha em ${nomeDia}. Escala: ${barbeiro.horario}.`)
+
+  if (inicioMin < janela.inicioMin || inicioMin + duracaoMin > janela.fimMin) {
+    return erro422(`Fora da escala de ${barbeiro.nome} (${barbeiro.horario}).`)
+  }
+
+  return null
+}
+
 export const handlers = [
-  http.get('/api/barbeiros', async () => {
+  http.get('/api/barbearia', async () => {
     await delay()
-    return HttpResponse.json(barbeiros)
+    return HttpResponse.json(barbearia)
+  }),
+
+  http.patch('/api/barbearia', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<typeof barbearia>
+    if (body.horarios) {
+      if (body.horarios.length !== 7) return erro422('Os horários devem cobrir os 7 dias da semana.')
+      if (body.horarios.some((h) => h.fimMin <= h.inicioMin)) {
+        return erro422('O fechamento deve ser depois da abertura.')
+      }
+      barbearia.horarios = body.horarios.map((h) => ({ ...h }))
+    }
+    Object.assign(barbearia, { ...body, horarios: barbearia.horarios })
+    return HttpResponse.json(barbearia)
+  }),
+
+  http.get('/api/barbeiros', async ({ request }) => {
+    await delay()
+    // Mesma regra do BarbeiroController: só ativos, salvo pedido explícito.
+    const incluirInativos = new URL(request.url).searchParams.get('incluirInativos')
+    return HttpResponse.json(incluirInativos ? barbeiros : barbeiros.filter((b) => b.ativo))
+  }),
+
+  http.post('/api/barbeiros', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<Barbeiro>
+    const erro = validarBarbeiro(body)
+    if (erro) return erro
+
+    const dias = [...new Set(body.diasTrabalho ?? [])].sort((a, b) => a - b)
+    const novo: Barbeiro = {
+      id: `b${barbeiros.length + 1}`,
+      nome: (body.nome ?? '').trim(),
+      iniciais: iniciaisDe(body),
+      cor: body.cor ?? '#C9A227',
+      especialidades: (body.especialidades ?? '').trim(),
+      diasTrabalho: dias,
+      inicioMin: body.inicioMin ?? 540,
+      fimMin: body.fimMin ?? 1140,
+      // Derivado, nunca vindo do cliente — igual ao backend.
+      horario: rotuloEscala(dias, body.inicioMin ?? 540, body.fimMin ?? 1140),
+      ativo: body.ativo ?? true,
+      notaMedia: 0,
+      avaliacoes: 0,
+    }
+    barbeiros.push(novo)
+    return HttpResponse.json(novo, { status: 201 })
+  }),
+
+  http.patch('/api/barbeiros/:id', async ({ params, request }) => {
+    await delay()
+    const idx = barbeiros.findIndex((b) => b.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+
+    const body = (await request.json()) as Partial<Barbeiro>
+    const erro = validarBarbeiro(body)
+    if (erro) return erro
+
+    // Espelha o bloqueio do backend: não desativa quem tem agenda em aberto.
+    if (body.ativo === false && barbeiros[idx].ativo) {
+      const hoje = new Date().toISOString().slice(0, 10)
+      const pendentes = agendamentos.filter(
+        (a) =>
+          a.barbeiroId === params.id &&
+          a.data >= hoje &&
+          ['agendado', 'confirmado', 'andamento'].includes(a.status),
+      ).length
+      if (pendentes > 0) {
+        return erro422(
+          `${barbeiros[idx].nome} tem ${pendentes} atendimento(s) em aberto na agenda — remarque ou cancele antes de desativar.`,
+        )
+      }
+    }
+
+    const diasEditados = [...new Set(body.diasTrabalho ?? barbeiros[idx].diasTrabalho)].sort((a, b) => a - b)
+    const inicio = body.inicioMin ?? barbeiros[idx].inicioMin
+    const fim = body.fimMin ?? barbeiros[idx].fimMin
+
+    barbeiros[idx] = {
+      ...barbeiros[idx],
+      nome: (body.nome ?? barbeiros[idx].nome).trim(),
+      iniciais: iniciaisDe(body),
+      cor: body.cor ?? barbeiros[idx].cor,
+      especialidades: (body.especialidades ?? barbeiros[idx].especialidades).trim(),
+      diasTrabalho: diasEditados,
+      inicioMin: inicio,
+      fimMin: fim,
+      horario: rotuloEscala(diasEditados, inicio, fim),
+      ativo: body.ativo ?? true,
+    }
+    return HttpResponse.json(barbeiros[idx])
   }),
 
   http.get('/api/servicos', async () => {
@@ -37,6 +264,8 @@ export const handlers = [
   http.post('/api/servicos', async ({ request }) => {
     await delay()
     const body = (await request.json()) as Partial<Servico>
+    const erro = validarServico(body, { criando: true })
+    if (erro) return erro
     const novo: Servico = {
       id: `s${servicos.length + 1}`,
       nome: body.nome ?? '',
@@ -56,6 +285,9 @@ export const handlers = [
     const idx = servicos.findIndex((s) => s.id === params.id)
     if (idx === -1) return new HttpResponse(null, { status: 404 })
     const patch = (await request.json()) as Partial<Servico>
+    // Edição parcial: só valida o que veio (o switch do card manda só `ativo`).
+    const erro = validarServico(patch)
+    if (erro) return erro
     servicos[idx] = { ...servicos[idx], ...patch }
     return HttpResponse.json(servicos[idx])
   }),
@@ -84,10 +316,19 @@ export const handlers = [
   http.post('/api/clientes', async ({ request }) => {
     await delay()
     const body = (await request.json()) as Partial<Cliente>
+    const nome = (body.nome ?? '').trim()
+    const telefone = (body.telefone ?? '').trim()
+
+    // Mesmas regras do backend (mantém mock e API real em paridade).
+    const erro = (message: string) => HttpResponse.json({ message, errors: {} }, { status: 422 })
+    if (nome.length < 3) return erro('O nome deve ter ao menos 3 caracteres.')
+    if (telefone.replace(/\D/g, '').length < 10) return erro('Informe um telefone válido (com DDD).')
+    if (clientes.some((c) => c.telefone === telefone)) return erro('Já existe um cliente com esse telefone.')
+
     const novo: Cliente = {
       id: `c${clientes.length + 1}`,
-      nome: body.nome ?? '',
-      telefone: body.telefone ?? '',
+      nome,
+      telefone,
       email: body.email,
       clienteDesde: new Date().toISOString().slice(0, 10),
       visitas: 0,
@@ -104,8 +345,11 @@ export const handlers = [
     const url = new URL(request.url)
     const data = url.searchParams.get('data')
     const clienteId = url.searchParams.get('clienteId')
+    const de = url.searchParams.get('de')
+    const ate = url.searchParams.get('ate')
     let result = agendamentos
     if (data) result = result.filter((a) => a.data === data)
+    if (de && ate) result = result.filter((a) => a.data >= de && a.data <= ate)
     if (clienteId) result = result.filter((a) => a.clienteId === clienteId)
     return HttpResponse.json(result)
   }),
@@ -113,6 +357,41 @@ export const handlers = [
   http.post('/api/agendamentos', async ({ request }) => {
     await delay()
     const body = (await request.json()) as Partial<Agendamento>
+
+    const inicio = body.inicioMin ?? 540
+    const duracao = body.duracaoMin ?? 45
+    const fim = inicio + duracao
+
+    const foraDoExpediente = validarExpediente(
+      body.data ?? new Date().toISOString().slice(0, 10),
+      body.barbeiroId ?? '',
+      inicio,
+      duracao,
+    )
+    if (foraDoExpediente) return foraDoExpediente
+
+    // Espelha a regra do backend: recusa horário que sobrepõe outro do mesmo
+    // barbeiro no dia (exceto no-show e cancelado, que liberam a vaga).
+    // Mantém mock e API real em paridade.
+    const conflito = agendamentos.some(
+      (a) =>
+        a.barbeiroId === body.barbeiroId &&
+        a.data === body.data &&
+        a.status !== 'noshow' &&
+        a.status !== 'cancelado' &&
+        inicio < a.inicioMin + a.duracaoMin &&
+        a.inicioMin < fim,
+    )
+    if (conflito) {
+      return HttpResponse.json(
+        {
+          message: 'Este horário conflita com outro agendamento do barbeiro.',
+          errors: { inicioMin: ['Este horário conflita com outro agendamento do barbeiro.'] },
+        },
+        { status: 422 },
+      )
+    }
+
     const novo: Agendamento = {
       id: `ag${agendamentos.length + 1}`,
       clienteId: body.clienteId ?? '',
@@ -206,6 +485,47 @@ export const handlers = [
     const patch = (await request.json()) as Partial<Produto>
     produtos[idx] = { ...produtos[idx], ...patch }
     return HttpResponse.json(produtos[idx])
+  }),
+
+  http.get('/api/usuarios', async () => {
+    await delay()
+    return HttpResponse.json(usuarios)
+  }),
+
+  http.post('/api/usuarios', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<Usuario> & { senha?: string }
+    const erro = validarUsuario(body, null)
+    if (erro) return erro
+
+    const novo: Usuario = {
+      id: String(Math.max(0, ...usuarios.map((u) => Number(u.id))) + 1),
+      nome: (body.nome ?? '').trim(),
+      email: (body.email ?? '').trim(),
+      perfil: body.perfil ?? 'recepcao',
+      barbeiroId: body.perfil === 'barbeiro' ? (body.barbeiroId ?? undefined) : undefined,
+    }
+    usuarios.push(novo)
+    return HttpResponse.json(novo, { status: 201 })
+  }),
+
+  http.patch('/api/usuarios/:id', async ({ params, request }) => {
+    await delay()
+    const idx = usuarios.findIndex((u) => u.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+
+    const body = (await request.json()) as Partial<Usuario> & { senha?: string }
+    const erro = validarUsuario(body, usuarios[idx])
+    if (erro) return erro
+
+    usuarios[idx] = {
+      ...usuarios[idx],
+      nome: (body.nome ?? usuarios[idx].nome).trim(),
+      email: (body.email ?? usuarios[idx].email).trim(),
+      perfil: body.perfil ?? usuarios[idx].perfil,
+      barbeiroId: body.perfil === 'barbeiro' ? (body.barbeiroId ?? undefined) : undefined,
+    }
+    return HttpResponse.json(usuarios[idx])
   }),
 
   http.get('/api/comandas', async () => {

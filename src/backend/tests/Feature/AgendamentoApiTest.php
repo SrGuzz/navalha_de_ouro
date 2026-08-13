@@ -17,10 +17,13 @@ class AgendamentoApiTest extends TestCase
     {
         parent::setUp();
 
+        // Escala ampla de propósito: os casos abaixo testam conflito e ciclo de
+        // vida, não expediente (isso fica no ExpedienteAgendamentoTest).
         Barbeiro::create([
             'id' => 'b1', 'barbearia_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
             'cor' => '#C9A227', 'especialidades' => 'Degradê', 'nota_media' => 4.9, 'avaliacoes' => 10,
             'horario' => 'Ter–Sáb', 'ativo' => true,
+            'dias_trabalho' => [0, 1, 2, 3, 4, 5, 6], 'inicio_min' => 480, 'fim_min' => 1200,
         ]);
 
         Servico::create([
@@ -84,5 +87,69 @@ class AgendamentoApiTest extends TestCase
         // preço do serviço (65) volta como crédito
         $this->assertEquals(65.0, Cliente::find('c1')->creditos);
         $this->assertDatabaseMissing('agendamentos', ['id' => 'ag1']);
+    }
+
+    public function test_cancelar_preserva_o_agendamento_no_historico_e_credita(): void
+    {
+        $ag = Agendamento::create([
+            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
+            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado', 'pago' => true,
+        ]);
+
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['status' => 'cancelado'])
+            ->assertOk()
+            ->assertJsonFragment(['status' => 'cancelado']);
+
+        $this->assertDatabaseHas('agendamentos', ['id' => 'ag1', 'status' => 'cancelado']);
+        $this->assertEquals(65.0, Cliente::find('c1')->creditos);
+
+        // continua listado na agenda do dia — é isso que dá o controle
+        $this->getJson('/api/agendamentos?data=2026-07-07')
+            ->assertOk()
+            ->assertJsonFragment(['id' => 'ag1', 'status' => 'cancelado']);
+    }
+
+    public function test_credito_de_cancelamento_nao_se_repete_em_patch_duplicado(): void
+    {
+        $ag = Agendamento::create([
+            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
+            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado', 'pago' => true,
+        ]);
+
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['status' => 'cancelado'])->assertOk();
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['status' => 'cancelado'])->assertOk();
+
+        $this->assertEquals(65.0, Cliente::find('c1')->creditos);
+    }
+
+    public function test_horario_cancelado_volta_a_ficar_disponivel(): void
+    {
+        Agendamento::create([
+            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'data' => '2026-07-07', 'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'cancelado',
+        ]);
+
+        $this->postJson('/api/agendamentos', [
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => '2026-07-07',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertCreated();
+    }
+
+    public function test_concluir_conta_a_visita_uma_unica_vez(): void
+    {
+        $ag = Agendamento::create([
+            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
+            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'andamento',
+        ]);
+
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['status' => 'concluido'])->assertOk();
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['status' => 'concluido'])->assertOk();
+
+        $cliente = Cliente::find('c1');
+        $this->assertEquals(6, $cliente->visitas);          // partiu de 5
+        $this->assertEquals(4, $cliente->fidelidade_selos); // partiu de 3
     }
 }

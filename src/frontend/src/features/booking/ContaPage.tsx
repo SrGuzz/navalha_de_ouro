@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Star } from 'lucide-react'
 import { useCliente } from '@/features/clientes/api'
 import { useAssinantes } from '@/features/assinaturas/api'
-import { useAgendamentos, useDeleteAgendamento } from '@/features/agenda/api'
+import { useAgendamentos, useUpdateAgendamento } from '@/features/agenda/api'
 import { useBarbeiros } from '@/features/catalogo/api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { formatBRL, formatMinutesToTime, initials } from '@/lib/format'
@@ -22,7 +22,7 @@ export function ContaPage() {
   const { data: barbeiros = [] } = useBarbeiros()
   const hoje = new Date().toISOString().slice(0, 10)
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
-  const removerAgendamento = useDeleteAgendamento()
+  const atualizarAgendamento = useUpdateAgendamento()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [stars, setStars] = useState(0)
   const [comentario, setComentario] = useState('')
@@ -31,7 +31,13 @@ export function ContaPage() {
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
 
   const meusAgendamentos = agendamentosHoje.filter((a) => a.clienteId === DEMO_CLIENTE_ID)
-  const proximo = meusAgendamentos.find((a) => a.status !== 'concluido' && a.status !== 'noshow' && a.inicioMin >= nowMin)
+  const proximo = meusAgendamentos.find(
+    (a) =>
+      a.status !== 'concluido' &&
+      a.status !== 'noshow' &&
+      a.status !== 'cancelado' &&
+      a.inicioMin >= nowMin,
+  )
   const historico = meusAgendamentos.filter((a) => a.id !== proximo?.id)
   const barbeiroProximo = barbeiros.find((b) => b.id === proximo?.barbeiroId)
 
@@ -39,9 +45,10 @@ export function ContaPage() {
 
   function cancelar() {
     if (!proximo) return
-    removerAgendamento.mutate(proximo.id, {
-      onSuccess: () => toast.success('Agendamento cancelado — crédito devolvido à sua conta'),
-    })
+    atualizarAgendamento.mutate(
+      { id: proximo.id, patch: { status: 'cancelado' } },
+      { onSuccess: () => toast.success('Agendamento cancelado — crédito devolvido à sua conta') },
+    )
   }
 
   function enviarAvaliacao() {
@@ -175,10 +182,16 @@ export function ContaPage() {
             <div key={h.id} className="flex items-center gap-2.5 border-t border-[#222] py-2.5">
               <div className="w-10 flex-none text-center text-[10.5px] leading-tight text-muted-foreground">HOJE</div>
               <div className="flex-1">
-                <div className="text-[13px] font-semibold">{h.servicoNome}</div>
+                <div className={`text-[13px] font-semibold ${h.status === 'cancelado' ? 'line-through opacity-70' : ''}`}>
+                  {h.servicoNome}
+                </div>
                 <div className="text-[11px] text-muted-foreground">{barbeiros.find((b) => b.id === h.barbeiroId)?.nome}</div>
               </div>
-              <div className="text-xs font-bold text-gold">{h.assinante ? 'Plano' : formatBRL(65)}</div>
+              {h.status === 'cancelado' ? (
+                <div className="text-xs font-bold text-muted-foreground">Cancelado</div>
+              ) : (
+                <div className="text-xs font-bold text-gold">{h.assinante ? 'Plano' : formatBRL(65)}</div>
+              )}
             </div>
           ))
         )}

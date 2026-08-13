@@ -32,6 +32,9 @@ const RAW: Raw[] = [
   { b: 'b2', s: 660, d: 75, cli: 'Henrique Alves', cliId: 'c4', srv: 'Corte + Barba', st: 'concluido', pago: true },
   { b: 'b2', s: 750, d: 60, srv: 'Almoço', st: 'bloqueio' },
   { b: 'b2', s: 840, d: 30, cli: 'Pedro Zanetti', cliId: 'c13', srv: 'Sobrancelha + Barba', st: 'andamento', pago: true },
+  // Cancelado + o agendamento que reaproveitou o mesmo horário: os dois ficam
+  // visíveis na agenda, lado a lado (ver distribuirEmFaixas).
+  { b: 'b2', s: 930, d: 45, cli: 'Wesley Antunes', cliId: 'c7', srv: 'Corte Clássico', st: 'cancelado', obs: 'Cancelou 3h antes — crédito lançado.' },
   { b: 'b2', s: 930, d: 45, cli: 'Gustavo Reis', cliId: 'c14', srv: 'Corte Degradê', st: 'confirmado', pago: true },
   { b: 'b2', s: 1020, d: 30, cli: 'Caetano Brito', cliId: 'c15', srv: 'Barba Completa', st: 'agendado' },
   { b: 'b3', s: 600, d: 45, cli: 'Vitor Hugo', cliId: 'c16', srv: 'Corte Infantil', st: 'concluido', pago: true },

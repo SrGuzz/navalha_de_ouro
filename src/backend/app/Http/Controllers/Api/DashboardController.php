@@ -14,12 +14,16 @@ class DashboardController extends Controller
     {
         $hoje = now()->toDateString();
 
+        // Bloqueio não é atendimento; cancelado não chegou a acontecer — nenhum
+        // dos dois entra na contagem nem na base da taxa de no-show.
+        $naoAtendimento = ['bloqueio', 'cancelado'];
+
         $agendamentosHoje = Agendamento::whereDate('data', $hoje)
-            ->where('status', '!=', 'bloqueio')
+            ->whereNotIn('status', $naoAtendimento)
             ->count();
 
         $noShow = Agendamento::where('status', 'noshow')->count();
-        $total = max(Agendamento::where('status', '!=', 'bloqueio')->count(), 1);
+        $total = max(Agendamento::whereNotIn('status', $naoAtendimento)->count(), 1);
 
         $mrr = Assinatura::where('status', 'ativo')->get()->sum(function (Assinatura $a) {
             return optional(Plano::find($a->plano_id))->preco_mensal ?? 0;

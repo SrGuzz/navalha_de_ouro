@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ClienteController extends Controller
 {
@@ -22,9 +23,22 @@ class ClienteController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'nome' => ['required', 'string', 'min:2'],
-            'telefone' => ['required', 'string'],
-            'email' => ['nullable', 'email'],
+            'nome' => ['required', 'string', 'min:3', 'max:120'],
+            'telefone' => [
+                'required', 'string', 'max:20',
+                // Um telefone por cliente dentro da barbearia (evita duplicidade
+                // e retorna 422 limpo em vez do erro do índice único no banco).
+                Rule::unique('clientes', 'telefone')->where(
+                    fn ($query) => $query->where('barbearia_id', config('barbearia.id')),
+                ),
+            ],
+            'email' => ['nullable', 'email', 'max:120'],
+        ], [
+            'nome.required' => 'Informe o nome do cliente.',
+            'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
+            'telefone.required' => 'Informe o telefone.',
+            'telefone.unique' => 'Já existe um cliente com esse telefone.',
+            'email.email' => 'E-mail inválido.',
         ]);
 
         $cliente = Cliente::create([

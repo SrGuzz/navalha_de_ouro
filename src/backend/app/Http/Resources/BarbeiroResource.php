@@ -18,7 +18,11 @@ class BarbeiroResource extends JsonResource
             'especialidades' => $this->especialidades,
             'notaMedia' => $this->nota_media,
             'avaliacoes' => $this->avaliacoes,
+            // Rótulo legível derivado da escala estruturada abaixo.
             'horario' => $this->horario,
+            'diasTrabalho' => $this->diasTrabalho(),
+            'inicioMin' => $this->inicio_min,
+            'fimMin' => $this->fim_min,
             'ativo' => $this->ativo,
         ];
     }

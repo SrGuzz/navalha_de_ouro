@@ -1,31 +1,14 @@
-export interface HorarioDia {
-  dia: string
-  faixa: string
-  aberto: boolean
-}
+/**
+ * Perfis atribuíveis na tela de Configurações — espelha UserController::PERFIS.
+ * 'cliente' fica de fora: é o papel da área do cliente, não do painel.
+ */
+export const PERFIS_STAFF = ['dono', 'gerente', 'barbeiro', 'recepcao'] as const
 
-export const horariosIniciais: HorarioDia[] = [
-  { dia: 'Segunda', faixa: 'Fechado', aberto: false },
-  { dia: 'Terça', faixa: '8h — 20h', aberto: true },
-  { dia: 'Quarta', faixa: '8h — 20h', aberto: true },
-  { dia: 'Quinta', faixa: '8h — 20h', aberto: true },
-  { dia: 'Sexta', faixa: '8h — 20h', aberto: true },
-  { dia: 'Sábado', faixa: '8h — 18h', aberto: true },
-  { dia: 'Domingo', faixa: 'Fechado', aberto: false },
-]
+export type PerfilStaff = (typeof PERFIS_STAFF)[number]
 
-export const usuariosIniciais = [
-  { nome: 'Ricardo Amaral', email: 'ricardo@navalhadeouro.com.br', perfil: 'Dono / Admin' },
-  { nome: 'Paula Siqueira', email: 'paula@navalhadeouro.com.br', perfil: 'Gerente' },
-  { nome: 'Camila Duarte', email: 'camila@navalhadeouro.com.br', perfil: 'Recepcionista' },
-  { nome: 'Rafael Torres', email: 'rafael@navalhadeouro.com.br', perfil: 'Barbeiro' },
-  { nome: 'Diego Nunes', email: 'diego@navalhadeouro.com.br', perfil: 'Barbeiro' },
-  { nome: 'André Luz', email: 'andre@navalhadeouro.com.br', perfil: 'Barbeiro' },
-]
-
-export const PERFIL_STYLE: Record<string, string> = {
-  'Dono / Admin': 'bg-gold-soft text-gold',
-  Gerente: 'bg-blue/12 text-blue',
-  Barbeiro: 'bg-surface-3 text-muted-foreground',
-  Recepcionista: 'bg-green/12 text-green-soft',
+export const PERFIL_STYLE: Record<PerfilStaff, string> = {
+  dono: 'bg-gold-soft text-gold',
+  gerente: 'bg-blue/12 text-blue',
+  barbeiro: 'bg-surface-3 text-muted-foreground',
+  recepcao: 'bg-green/12 text-green-soft',
 }

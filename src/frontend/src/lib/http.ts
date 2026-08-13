@@ -7,8 +7,21 @@ function url(path: string): string {
   return API_BASE ? `${API_BASE}${path}` : path
 }
 
+async function toError(res: Response): Promise<Error> {
+  // Extrai a mensagem do corpo (Laravel: { message, errors }); cai para um
+  // texto genérico se a resposta não tiver JSON.
+  let message = `Erro ${res.status}`
+  try {
+    const body = (await res.json()) as { message?: string }
+    if (body?.message) message = body.message
+  } catch {
+    // resposta sem corpo JSON
+  }
+  return new Error(message)
+}
+
 async function handle<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`Erro ${res.status} em ${res.url}`)
+  if (!res.ok) throw await toError(res)
   return (await res.json()) as T
 }
 
@@ -34,5 +47,5 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
 
 export async function apiDelete(path: string): Promise<void> {
   const res = await fetch(url(path), { method: 'DELETE' })
-  if (!res.ok) throw new Error(`Erro ${res.status} em ${res.url}`)
+  if (!res.ok) throw await toError(res)
 }

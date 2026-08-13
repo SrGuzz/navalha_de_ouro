@@ -20,6 +20,8 @@ class DatabaseSeeder extends Seeder
             ProdutoSeeder::class,
             ComandaSeeder::class,
             UserSeeder::class,
+            // Volume fictício por cima do núcleo canônico (roda 1x, guardado).
+            DadosFicticiosSeeder::class,
         ]);
     }
 }

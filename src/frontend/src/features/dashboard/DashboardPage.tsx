@@ -2,7 +2,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis } f
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KpiCard } from '@/components/shared/KpiCard'
-import { StatusPill } from '@/components/shared/StatusPill'
+import { StatusPill, contaComoAtendimento } from '@/components/shared/StatusPill'
 import { useAgendamentos } from '@/features/agenda/api'
 import { useBarbeiros } from '@/features/catalogo/api'
 import { formatDateLong, formatMinutesToTime } from '@/lib/format'
@@ -21,7 +21,7 @@ export function DashboardPage() {
 
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
   const proximos = agendamentos
-    .filter((a) => a.status !== 'bloqueio' && a.inicioMin >= nowMin - 60)
+    .filter((a) => contaComoAtendimento(a.status) && a.inicioMin >= nowMin - 60)
     .sort((a, b) => a.inicioMin - b.inicioMin)
     .slice(0, 5)
 

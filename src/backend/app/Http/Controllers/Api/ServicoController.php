@@ -16,15 +16,7 @@ class ServicoController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'nome' => ['required', 'string'],
-            'duracaoMin' => ['required', 'integer', 'min:5'],
-            'preco' => ['required', 'numeric', 'min:0'],
-            'comissaoPct' => ['required', 'integer', 'min:0', 'max:100'],
-            'tipo' => ['required', 'in:servico,combo'],
-            'ativo' => ['boolean'],
-            'cobrePorAssinatura' => ['boolean'],
-        ]);
+        $data = $request->validate($this->regras(), $this->mensagens());
 
         $servico = Servico::create([
             'barbearia_id' => config('barbearia.id'),
@@ -40,17 +32,14 @@ class ServicoController extends Controller
         return (new ServicoResource($servico))->response()->setStatusCode(201);
     }
 
+    /**
+     * Aceita edição parcial — o switch do card manda só `ativo`, o diálogo
+     * manda o resto. Cada campo presente passa pelas MESMAS regras da criação:
+     * antes, o update deixava gravar duração 0 ou comissão 300%.
+     */
     public function update(Request $request, Servico $servico)
     {
-        $data = $request->validate([
-            'nome' => ['sometimes', 'string'],
-            'duracaoMin' => ['sometimes', 'integer'],
-            'preco' => ['sometimes', 'numeric'],
-            'comissaoPct' => ['sometimes', 'integer'],
-            'tipo' => ['sometimes', 'in:servico,combo'],
-            'ativo' => ['sometimes', 'boolean'],
-            'cobrePorAssinatura' => ['sometimes', 'boolean'],
-        ]);
+        $data = $request->validate($this->regras(parcial: true), $this->mensagens());
 
         $servico->update(array_filter([
             'nome' => $data['nome'] ?? null,
@@ -63,5 +52,42 @@ class ServicoController extends Controller
         ], fn ($v) => $v !== null));
 
         return new ServicoResource($servico->fresh());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function regras(bool $parcial = false): array
+    {
+        $obrigatorio = $parcial ? 'sometimes' : 'required';
+
+        return [
+            'nome' => [$obrigatorio, 'string', 'min:2', 'max:120'],
+            'duracaoMin' => [$obrigatorio, 'integer', 'min:5', 'max:480'],
+            'preco' => [$obrigatorio, 'numeric', 'min:0', 'max:100000'],
+            'comissaoPct' => [$obrigatorio, 'integer', 'min:0', 'max:100'],
+            'tipo' => [$obrigatorio, 'in:servico,combo'],
+            'ativo' => ['sometimes', 'boolean'],
+            'cobrePorAssinatura' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function mensagens(): array
+    {
+        return [
+            'nome.required' => 'Informe o nome do serviço.',
+            'nome.min' => 'O nome deve ter ao menos 2 caracteres.',
+            'duracaoMin.required' => 'Informe a duração.',
+            'duracaoMin.min' => 'A duração mínima é de 5 minutos.',
+            'duracaoMin.max' => 'A duração máxima é de 8 horas.',
+            'preco.required' => 'Informe o preço.',
+            'preco.min' => 'O preço não pode ser negativo.',
+            'comissaoPct.min' => 'A comissão não pode ser negativa.',
+            'comissaoPct.max' => 'A comissão não pode passar de 100%.',
+            'tipo.in' => 'Tipo inválido — use serviço ou combo.',
+        ];
     }
 }

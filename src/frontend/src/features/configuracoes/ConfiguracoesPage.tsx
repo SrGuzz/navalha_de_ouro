@@ -5,7 +5,16 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { horariosIniciais, PERFIL_STYLE, usuariosIniciais } from './data'
+import { DIAS_LONGOS, formatarMinutos } from '@/lib/expediente'
+import { ROLE_INFO } from '@/store/session-store'
+import { useBarbearia, useUpdateBarbearia, useUsuarios } from './api'
+import { UsuarioDialog } from './UsuarioDialog'
+import { PERFIL_STYLE } from './data'
+import type { PerfilStaff } from './data'
+import type { HorarioFuncionamento, Usuario } from '@/types/domain'
+
+/** Opções de meia em meia hora, das 6h às 23h. */
+const OPCOES_HORA = Array.from({ length: 35 }, (_, i) => 360 + i * 30)
 
 const TABS = [
   { id: 'dados', label: 'Dados da barbearia' },
@@ -17,10 +26,43 @@ const TABS = [
 
 export function ConfiguracoesPage() {
   const [tab, setTab] = useState('dados')
-  const [horarios, setHorarios] = useState(horariosIniciais)
   const [antecedencia, setAntecedencia] = useState('2h')
   const [sinal, setSinal] = useState<'opcional' | 'obrigatorio' | 'faltas'>('faltas')
   const [percentual, setPercentual] = useState(50)
+
+  const { data: barbearia } = useBarbearia()
+  const salvarBarbearia = useUpdateBarbearia()
+
+  // Rascunho local: o usuário mexe nos toggles e salva de uma vez.
+  const [horarios, setHorarios] = useState<HorarioFuncionamento[] | null>(null)
+  const horariosEditaveis = horarios ?? barbearia?.horarios ?? []
+
+  function alterarDia(indice: number, mudanca: Partial<HorarioFuncionamento>) {
+    setHorarios(horariosEditaveis.map((h, i) => (i === indice ? { ...h, ...mudanca } : h)))
+  }
+
+  function salvarHorarios() {
+    salvarBarbearia.mutate(
+      { horarios: horariosEditaveis },
+      {
+        onSuccess: () => {
+          toast.success('Horário de funcionamento atualizado')
+          setHorarios(null) // volta a espelhar o servidor
+        },
+        onError: () => {},
+      },
+    )
+  }
+
+  const { data: usuarios = [], isLoading: carregandoUsuarios } = useUsuarios()
+  const [usuarioDialogOpen, setUsuarioDialogOpen] = useState(false)
+  // null = criar; preenchido = editar aquele usuário.
+  const [usuarioEmEdicao, setUsuarioEmEdicao] = useState<Usuario | null>(null)
+
+  function abrirUsuario(usuario: Usuario | null) {
+    setUsuarioEmEdicao(usuario)
+    setUsuarioDialogOpen(true)
+  }
 
   return (
     <div>
@@ -69,18 +111,76 @@ export function ConfiguracoesPage() {
 
       {tab === 'horarios' && (
         <div className="max-w-160 rounded-xl border border-border bg-surface-2 p-5">
-          {horarios.map((h, idx) => (
-            <div key={h.dia} className="grid grid-cols-[110px_1fr_auto] items-center gap-3 border-b border-[#222] py-2.5 last:border-0">
-              <div className={cn('text-[13px] font-semibold', h.aberto ? 'text-foreground' : 'text-muted-2')}>{h.dia}</div>
-              <div className="text-[13px] text-foreground/80">{h.aberto ? h.faixa : 'Fechado'}</div>
-              <Switch
-                checked={h.aberto}
-                onCheckedChange={(v) =>
-                  setHorarios((prev) => prev.map((d, i) => (i === idx ? { ...d, aberto: v } : d)))
-                }
-              />
+          <p className="mb-3 text-[12.5px] text-muted-foreground">
+            Marque em quais dias a barbearia abre e o horário de cada um. Dias fechados bloqueiam agendamento — na
+            agenda interna e no site.
+          </p>
+          {/* Cabeçalho: sem ele o switch da direita fica sem significado —
+              parecia "habilitar edição" em vez de "abre neste dia". */}
+          <div className="grid grid-cols-[110px_1fr_128px] items-center gap-3 border-b border-border pb-1.5 text-[11px] font-semibold tracking-wide text-muted-2 uppercase">
+            <div>Dia</div>
+            <div>Horário de atendimento</div>
+            <div className="text-right">Abre neste dia?</div>
+          </div>
+
+          {horariosEditaveis.map((h, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-[110px_1fr_128px] items-center gap-3 border-b border-[#222] py-2.5 last:border-0"
+            >
+              <div className={cn('text-[13px] font-semibold', h.aberto ? 'text-foreground' : 'text-muted-2')}>
+                {DIAS_LONGOS[idx]}
+              </div>
+              {h.aberto ? (
+                <div className="flex items-center gap-1.5 text-[13px]">
+                  <select
+                    aria-label={`Abertura ${DIAS_LONGOS[idx]}`}
+                    value={h.inicioMin}
+                    onChange={(e) => alterarDia(idx, { inicioMin: Number(e.target.value) })}
+                    className="rounded-md border border-border bg-surface-3 px-2 py-1 outline-none focus:border-gold"
+                  >
+                    {OPCOES_HORA.map((m) => (
+                      <option key={m} value={m}>
+                        {formatarMinutos(m)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-muted-2">até</span>
+                  <select
+                    aria-label={`Fechamento ${DIAS_LONGOS[idx]}`}
+                    value={h.fimMin}
+                    onChange={(e) => alterarDia(idx, { fimMin: Number(e.target.value) })}
+                    className="rounded-md border border-border bg-surface-3 px-2 py-1 outline-none focus:border-gold"
+                  >
+                    {OPCOES_HORA.filter((m) => m > h.inicioMin).map((m) => (
+                      <option key={m} value={m}>
+                        {formatarMinutos(m)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="text-[13px] text-muted-2">Não atende neste dia</div>
+              )}
+              {/* O estado vem escrito ao lado do switch: sozinho, um toggle não
+                  diz se o que está ligado é "aberto" ou outra coisa. */}
+              <label className="flex cursor-pointer items-center justify-end gap-2">
+                <span
+                  className={cn('text-[12.5px] font-semibold', h.aberto ? 'text-green-soft' : 'text-muted-2')}
+                >
+                  {h.aberto ? 'Aberto' : 'Fechado'}
+                </span>
+                <Switch
+                  aria-label={`Abrir ${DIAS_LONGOS[idx]}`}
+                  checked={h.aberto}
+                  onCheckedChange={(v) => alterarDia(idx, { aberto: v })}
+                />
+              </label>
             </div>
           ))}
+          <Button className="mt-4.5" onClick={salvarHorarios} disabled={salvarBarbearia.isPending}>
+            Salvar horários
+          </Button>
         </div>
       )}
 
@@ -174,35 +274,70 @@ export function ConfiguracoesPage() {
       )}
 
       {tab === 'usuarios' && (
-        <div className="max-w-180 overflow-hidden rounded-xl border border-border bg-surface-1">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="bg-surface-2 text-[11px] font-semibold tracking-wide text-muted-2 uppercase">
-                <th className="px-4 py-2.5 text-left">Usuário</th>
-                <th className="px-4 py-2.5 text-left">E-mail</th>
-                <th className="px-4 py-2.5 text-left">Perfil</th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {usuariosIniciais.map((u) => (
-                <tr key={u.email} className="border-b border-[#202020] last:border-0">
-                  <td className="px-4 py-3 font-semibold">{u.nome}</td>
-                  <td className="px-4 py-3 text-[12.5px] text-muted-foreground">{u.email}</td>
-                  <td className="px-4 py-3">
-                    <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-semibold', PERFIL_STYLE[u.perfil])}>{u.perfil}</span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => toast.success(`Editando ${u.nome}`)} className="text-xs text-muted-foreground hover:text-gold">
-                      Editar
-                    </button>
-                  </td>
+        <div className="max-w-180">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-[12.5px] text-muted-foreground">
+              Quem tem acesso ao painel e o que cada perfil enxerga.
+            </p>
+            <Button onClick={() => abrirUsuario(null)}>+ Novo usuário</Button>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="bg-surface-2 text-[11px] font-semibold tracking-wide text-muted-2 uppercase">
+                  <th className="px-4 py-2.5 text-left">Usuário</th>
+                  <th className="px-4 py-2.5 text-left">E-mail</th>
+                  <th className="px-4 py-2.5 text-left">Perfil</th>
+                  <th className="px-4 py-2.5" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {carregandoUsuarios && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                      Carregando…
+                    </td>
+                  </tr>
+                )}
+                {!carregandoUsuarios && usuarios.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                      Nenhum usuário com acesso ao painel.
+                    </td>
+                  </tr>
+                )}
+                {usuarios.map((u) => (
+                  <tr key={u.id} className="border-b border-[#202020] last:border-0">
+                    <td className="px-4 py-3 font-semibold">{u.nome}</td>
+                    <td className="px-4 py-3 text-[12.5px] text-muted-foreground">{u.email}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          'rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                          PERFIL_STYLE[u.perfil as PerfilStaff],
+                        )}
+                      >
+                        {ROLE_INFO[u.perfil].label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        onClick={() => abrirUsuario(u)}
+                        className="text-xs text-muted-foreground hover:text-gold"
+                      >
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
+
+      <UsuarioDialog open={usuarioDialogOpen} onOpenChange={setUsuarioDialogOpen} usuario={usuarioEmEdicao} />
     </div>
   )
 }

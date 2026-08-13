@@ -2,8 +2,10 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CreditCard, Store } from 'lucide-react'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
+import { useBarbearia } from '@/features/configuracoes/api'
 import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
 import { cn } from '@/lib/utils'
+import { diaDaSemanaISO, janelaDoDia } from '@/lib/expediente'
 import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
 import { calcularSlots } from './availability'
 import { DEMO_CLIENTE_ID, useBookingStore } from './store'
@@ -15,6 +17,7 @@ export function BookingWizardPage() {
   const navigate = useNavigate()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
+  const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
 
   const {
@@ -34,18 +37,21 @@ export function BookingWizardPage() {
     setAgendamentoCriadoId,
   } = useBookingStore()
 
-  const dias = gerarDiasDisponiveis()
-  const diaSelecionado = dia ?? dias[0].key
-
-  useEffect(() => {
-    if (!dia) setDia(dias[0].key)
-  }, [])
-
-  const { data: agendamentosDoDia = [] } = useAgendamentos(diaSelecionado)
-  const slots = calcularSlots(barbeiroId, agendamentosDoDia)
-
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
+
+  // Só dias em que a barbearia abre e o profissional escolhido atende.
+  const dias = gerarDiasDisponiveis(barbearia, barbeiro)
+  const diaSelecionado = dia && dias.some((d) => d.key === dia) ? dia : (dias[0]?.key ?? '')
+
+  // Trocar de profissional pode invalidar o dia já escolhido (escalas diferem).
+  useEffect(() => {
+    if (diaSelecionado && diaSelecionado !== dia) setDia(diaSelecionado)
+  }, [diaSelecionado, dia, setDia])
+
+  const { data: agendamentosDoDia = [] } = useAgendamentos(diaSelecionado)
+  const janela = diaSelecionado ? janelaDoDia(diaDaSemanaISO(diaSelecionado), barbearia, barbeiro) : null
+  const slots = calcularSlots(barbeiroId, agendamentosDoDia, janela, servico?.duracaoMin ?? 30)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import { Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { contaComoAtendimento } from '@/components/shared/StatusPill'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatDateShort, initials } from '@/lib/format'
@@ -28,7 +29,7 @@ export function ClientesListPage() {
   const ultimoAtendimentoPorCliente = useMemo(() => {
     const map = new Map<string, string>()
     agendamentosHoje.forEach((a) => {
-      if (a.status === 'bloqueio') return
+      if (!contaComoAtendimento(a.status)) return
       const h = Math.floor(a.inicioMin / 60)
       const m = String(a.inicioMin % 60).padStart(2, '0')
       map.set(a.clienteId, `Hoje, ${h}:${m}`)

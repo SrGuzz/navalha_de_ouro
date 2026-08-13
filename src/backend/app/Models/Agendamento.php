@@ -3,11 +3,16 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasStringId;
+use Database\Factories\AgendamentoFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Agendamento extends Model
 {
+    /** @use HasFactory<AgendamentoFactory> */
+    use HasFactory;
+
     use HasStringId;
 
     protected $fillable = [

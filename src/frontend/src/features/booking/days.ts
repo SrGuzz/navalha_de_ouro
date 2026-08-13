@@ -1,5 +1,7 @@
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { janelaDoDia } from '@/lib/expediente'
+import type { Barbearia, Barbeiro } from '@/types/domain'
 
 export interface DiaDisponivel {
   key: string
@@ -7,20 +9,39 @@ export interface DiaDisponivel {
   num: string
 }
 
-export function gerarDiasDisponiveis(count = 6): DiaDisponivel[] {
+/**
+ * Próximos dias em que dá para agendar.
+ *
+ * Antes esta função pulava domingo e segunda com os índices escritos no código;
+ * agora respeita o funcionamento configurado e, quando um profissional já foi
+ * escolhido, também a escala dele — assim o wizard não oferece um dia que a API
+ * recusaria.
+ *
+ * `janelaMaxDias` limita a varredura para não girar infinito caso a barbearia
+ * esteja com todos os dias fechados.
+ */
+export function gerarDiasDisponiveis(
+  barbearia?: Barbearia,
+  barbeiro?: Barbeiro,
+  count = 6,
+  janelaMaxDias = 60,
+): DiaDisponivel[] {
   const dias: DiaDisponivel[] = []
   const cursor = new Date()
-  while (dias.length < count) {
-    const dow = cursor.getDay()
-    if (dow !== 0 && dow !== 1) {
+  let percorridos = 0
+
+  while (dias.length < count && percorridos < janelaMaxDias) {
+    if (janelaDoDia(cursor.getDay(), barbearia, barbeiro)) {
       dias.push({
-        key: cursor.toISOString().slice(0, 10),
+        key: format(cursor, 'yyyy-MM-dd'),
         weekday: format(cursor, 'EEE', { locale: ptBR }).replace('.', '').toUpperCase(),
         num: String(cursor.getDate()),
       })
     }
     cursor.setDate(cursor.getDate() + 1)
+    percorridos++
   }
+
   return dias
 }
 

@@ -25,8 +25,9 @@ export function ClientePerfilPage() {
     .map((a) => ({
       data: 'Hoje',
       item: a.servicoNome,
-      valor: a.assinante ? 'R$ 0,00' : a.pago ? formatBRL(65) : '—',
-      tag: a.assinante ? 'Plano' : a.pago ? 'PIX' : 'Pendente',
+      cancelado: a.status === 'cancelado',
+      valor: a.status === 'cancelado' ? '—' : a.assinante ? 'R$ 0,00' : a.pago ? formatBRL(65) : '—',
+      tag: a.status === 'cancelado' ? 'Cancelado' : a.assinante ? 'Plano' : a.pago ? 'PIX' : 'Pendente',
     }))
 
   const fidelidade = Array.from({ length: 10 }, (_, i) => i < cliente.fidelidadeSelos)
@@ -147,9 +148,15 @@ export function ClientePerfilPage() {
             historico.map((h, i) => (
               <div key={i} className="grid grid-cols-[80px_1.6fr_1fr_auto] gap-2.5 border-t border-[#222] px-1 py-2.5 text-[12.5px]">
                 <div className="text-muted-foreground">{h.data}</div>
-                <div className="font-semibold">{h.item}</div>
+                <div className={`font-semibold ${h.cancelado ? 'text-muted-foreground line-through' : ''}`}>{h.item}</div>
                 <div className="font-semibold">{h.valor}</div>
-                <div className="rounded-full bg-gold-soft px-2 py-0.5 text-center text-[10.5px] font-semibold text-gold">{h.tag}</div>
+                <div
+                  className={`rounded-full px-2 py-0.5 text-center text-[10.5px] font-semibold ${
+                    h.cancelado ? 'bg-status-cancelado-bg text-status-cancelado-text' : 'bg-gold-soft text-gold'
+                  }`}
+                >
+                  {h.tag}
+                </div>
               </div>
             ))
           )}

@@ -13,13 +13,28 @@ class Barbeiro extends Model
     protected $fillable = [
         'id', 'barbearia_id', 'nome', 'iniciais', 'cor', 'especialidades',
         'nota_media', 'avaliacoes', 'horario', 'ativo',
+        'dias_trabalho', 'inicio_min', 'fim_min',
     ];
 
     protected $casts = [
         'nota_media' => 'float',
         'avaliacoes' => 'integer',
         'ativo' => 'boolean',
+        'dias_trabalho' => 'array',
+        'inicio_min' => 'integer',
+        'fim_min' => 'integer',
     ];
+
+    /** @return list<int> dias da semana trabalhados (0 = domingo) */
+    public function diasTrabalho(): array
+    {
+        return array_values(array_map('intval', $this->dias_trabalho ?? []));
+    }
+
+    public function trabalhaEm(int $diaSemana): bool
+    {
+        return in_array($diaSemana, $this->diasTrabalho(), true);
+    }
 
     public function agendamentos(): HasMany
     {

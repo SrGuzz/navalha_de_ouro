@@ -62,6 +62,9 @@
   --color-status-concluido-bg: var(--status-concluido-bg);
   --color-status-concluido-border: var(--status-concluido-border);
   --color-status-concluido-text: var(--status-concluido-text);
+  --color-status-cancelado-bg: var(--status-cancelado-bg);
+  --color-status-cancelado-border: var(--status-cancelado-border);
+  --color-status-cancelado-text: var(--status-cancelado-text);
   --color-status-noshow-bg: var(--status-noshow-bg);
   --color-status-noshow-border: var(--status-noshow-border);
   --color-status-noshow-text: var(--status-noshow-text);
@@ -175,6 +178,11 @@
   --status-concluido-bg: rgba(63, 169, 111, 0.12);
   --status-concluido-border: #3fa96f;
   --status-concluido-text: #7fcaa3;
+  /* Cancelado: cinza apagado, deliberadamente mais fraco que o no-show — está
+     ali para consulta/controle, não para disputar atenção com o que é ativo. */
+  --status-cancelado-bg: rgba(120, 120, 128, 0.09);
+  --status-cancelado-border: #5a5a62;
+  --status-cancelado-text: #8e8e98;
   --status-noshow-bg: rgba(217, 83, 79, 0.12);
   --status-noshow-border: #d9534f;
   --status-noshow-text: #e79490;

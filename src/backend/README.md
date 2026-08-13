@@ -28,8 +28,13 @@ Isso sobe dois containers:
 - **navalha_db** — PostgreSQL 16 (porta 5432)
 - **navalha_api** — a API Laravel (porta 8000)
 
-O container da API espera o banco ficar pronto, roda as migrations, popula os
+O container da API, no primeiro boot, cria o `.env` a partir de `.env.docker`,
+gera o `APP_KEY`, espera o banco ficar pronto, roda as migrations, popula os
 seeders (idempotentes) e sobe o servidor em <http://localhost:8000>.
+
+> A config da API (banco em pgsql, Faker pt_BR) mora no `.env.docker`, não no
+> bloco `environment:` do compose — assim as variáveis não vazam como env de
+> sistema e não atropelam o `phpunit.xml` ao rodar os testes no container.
 
 Testar:
 
@@ -39,6 +44,24 @@ curl "http://localhost:8000/api/agendamentos?data=$(date +%Y-%m-%d)"
 ```
 
 Parar: `docker compose down` (ou `down -v` para apagar o volume do banco).
+
+## Dados de demonstração (seed)
+
+O seed roda em duas camadas:
+
+1. **Núcleo canônico** (`b1`, `c1`, `s1`, `ag1`…): os mesmos nomes/preços/planos
+   dos mocks do frontend, com IDs idênticos — paridade 1:1 com o SPA. É
+   idempotente (`updateOrCreate`), então reaplica sem duplicar.
+2. **Volume fictício** (`DadosFicticiosSeeder`): via **model factories** com
+   Faker **pt_BR**, gera dados verossímeis *por cima* do núcleo — ~46 clientes
+   extras (parte assinantes), ~1 mês de agenda passada (concluídos/no-show +
+   bloqueios) e 2 semanas futuras, sem sobreposição por barbeiro/dia, avaliações
+   ligadas aos atendimentos e comandas fechadas. Isso dá massa e tendência
+   realistas ao Dashboard e aos Relatórios (KPIs calculados do banco).
+
+O volume fictício roda **uma vez, na primeira subida** (detecta os próprios
+registros pelo prefixo `f-` e não repete em reinícios) e **nunca** em produção
+nem em testes. Para regerar do zero: `docker compose down -v && docker compose up -d`.
 
 ## Conectando o frontend
 
@@ -118,12 +141,14 @@ Operação do painel (abertas nesta demo; proteja com `auth:sanctum` + `role:` e
 # dentro do container
 docker exec navalha_api php artisan test
 
-# ou localmente (usa SQLite em memória, ver phpunit.xml)
+# ou localmente (ver phpunit.xml)
 php artisan test
 ```
 
-Cobrem o formato do JSON, criação de agendamento, bloqueio de conflito e o
-crédito de cancelamento.
+A suíte roda **isolada em SQLite `:memory:`** (`force="true"` no `phpunit.xml`),
+então rodar os testes **não toca** no banco PostgreSQL nem apaga os dados
+semeados. Cobrem o formato do JSON, criação de agendamento, bloqueio de
+conflito e o crédito de cancelamento.
 
 ## Rodando sem Docker (opcional)
 

@@ -1,16 +1,34 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { formatBRL } from '@/lib/format'
-import { useBarbeiros } from '@/features/catalogo/api'
+import { useBarbeiros, useBarbeirosTodos } from '@/features/catalogo/api'
 import { useSessionStore, ROLE_INFO } from '@/store/session-store'
+import { BarbeiroDialog } from './BarbeiroDialog'
 import { comissoes } from './data'
+import type { Barbeiro } from '@/types/domain'
 
 export function EquipePage() {
   const perfil = useSessionStore((s) => s.perfil)
-  const { data: barbeiros = [] } = useBarbeiros()
   const isBarbeiro = perfil === 'barbeiro'
+
+  // O barbeiro vê só a própria linha (lista de ativos); a gestão precisa
+  // enxergar também os desligados para poder reativá-los.
+  const { data: apenasAtivos = [] } = useBarbeiros()
+  const { data: todos = [] } = useBarbeirosTodos()
+  const barbeiros = isBarbeiro ? apenasAtivos : todos
+
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [emEdicao, setEmEdicao] = useState<Barbeiro | null>(null)
+
+  function abrirBarbeiro(barbeiro: Barbeiro | null) {
+    setEmEdicao(barbeiro)
+    setDialogOpen(true)
+  }
+
+  const ativos = barbeiros.filter((b) => b.ativo)
   const meuBarbeiro = barbeiros.find((b) => b.nome === ROLE_INFO.barbeiro.nome)
   const minhaComissao = comissoes.find((c) => c.barbeiroId === meuBarbeiro?.id)
   const linhas = isBarbeiro ? comissoes.filter((c) => c.barbeiroId === meuBarbeiro?.id) : comissoes
@@ -22,9 +40,9 @@ export function EquipePage() {
         subtitle={
           isBarbeiro
             ? `${ROLE_INFO.barbeiro.nome} · fechamento mensal todo dia 31`
-            : `${barbeiros.length} barbeiros ativos · comissões do mês em aberto`
+            : `${ativos.length} barbeiros ativos · comissões do mês em aberto`
         }
-        actions={!isBarbeiro && <Button>+ Novo barbeiro</Button>}
+        actions={!isBarbeiro && <Button onClick={() => abrirBarbeiro(null)}>+ Novo barbeiro</Button>}
       />
 
       {isBarbeiro && minhaComissao && (
@@ -38,7 +56,15 @@ export function EquipePage() {
       {!isBarbeiro && (
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {barbeiros.map((b) => (
-            <div key={b.id} className="rounded-xl border border-border bg-surface-2 p-4.5 text-center">
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => abrirBarbeiro(b)}
+              title={`Editar ${b.nome}`}
+              className={`group rounded-xl border border-border bg-surface-2 p-4.5 text-center hover:border-gold ${
+                b.ativo ? '' : 'opacity-60'
+              }`}
+            >
               <div
                 className="mx-auto mb-2.5 flex size-14 items-center justify-center rounded-full border-2 bg-surface-3 text-base font-bold"
                 style={{ borderColor: b.cor, color: b.cor }}
@@ -46,10 +72,15 @@ export function EquipePage() {
                 {b.iniciais}
               </div>
               <div className="text-[14.5px] font-bold">{b.nome}</div>
-              <div className="mt-1 text-xs text-gold">★ {b.notaMedia}</div>
+              {b.ativo ? (
+                <div className="mt-1 text-xs text-gold">★ {b.notaMedia}</div>
+              ) : (
+                <div className="mt-1 text-xs text-muted-2">Desligado</div>
+              )}
               <div className="mt-1.5 text-[11.5px] text-muted-foreground">{b.especialidades}</div>
               <div className="mt-2 border-t border-border pt-2 text-[11px] text-muted-2">{b.horario}</div>
-            </div>
+              <div className="mt-2 text-[11px] text-muted-2 group-hover:text-gold">Editar</div>
+            </button>
           ))}
         </div>
       )}
@@ -91,6 +122,8 @@ export function EquipePage() {
           </tbody>
         </table>
       </div>
+
+      <BarbeiroDialog open={dialogOpen} onOpenChange={setDialogOpen} barbeiro={emEdicao} />
     </div>
   )
 }

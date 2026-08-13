@@ -4,14 +4,169 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BarbeiroResource;
+use App\Models\Agendamento;
 use App\Models\Barbeiro;
+use App\Support\Expediente;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class BarbeiroController extends Controller
 {
-    public function index()
+    /** Status que ainda ocupam a agenda de um barbeiro daqui para frente. */
+    private const STATUS_PENDENTES = ['agendado', 'confirmado', 'andamento'];
+
+    /**
+     * Por padrão devolve só os ativos — é o que o site público, a grade da
+     * agenda e os seletores precisam. A tela de Equipe passa `incluirInativos`
+     * para poder reativar quem foi desligado; sem isso o barbeiro desativado
+     * sumiria da única tela capaz de trazê-lo de volta.
+     */
+    public function index(Request $request)
     {
-        return BarbeiroResource::collection(
-            Barbeiro::where('ativo', true)->orderBy('nome')->get()
-        );
+        $query = Barbeiro::query();
+
+        if (! $request->boolean('incluirInativos')) {
+            $query->where('ativo', true);
+        }
+
+        return BarbeiroResource::collection($query->orderBy('nome')->get());
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate($this->regras(), $this->mensagens());
+
+        $barbeiro = Barbeiro::create([
+            'barbearia_id' => config('barbearia.id'),
+            'nome' => $data['nome'],
+            'iniciais' => $this->iniciais($data),
+            'cor' => $data['cor'],
+            'especialidades' => $data['especialidades'],
+            ...$this->escala($data),
+            'ativo' => $data['ativo'] ?? true,
+            // Reputação nasce zerada e só cresce por avaliações reais.
+            'nota_media' => 0,
+            'avaliacoes' => 0,
+        ]);
+
+        return (new BarbeiroResource($barbeiro))->response()->setStatusCode(201);
+    }
+
+    public function update(Request $request, Barbeiro $barbeiro)
+    {
+        $data = $request->validate($this->regras(), $this->mensagens());
+
+        if (($data['ativo'] ?? true) === false && $barbeiro->ativo) {
+            $this->assertSemAgendaPendente($barbeiro);
+        }
+
+        $barbeiro->update([
+            'nome' => $data['nome'],
+            'iniciais' => $this->iniciais($data),
+            'cor' => $data['cor'],
+            'especialidades' => $data['especialidades'],
+            ...$this->escala($data),
+            'ativo' => $data['ativo'] ?? true,
+        ]);
+
+        return new BarbeiroResource($barbeiro->fresh());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function regras(): array
+    {
+        return [
+            'nome' => ['required', 'string', 'min:3', 'max:120'],
+            // Em branco: derivamos das iniciais do nome.
+            'iniciais' => ['nullable', 'string', 'max:4'],
+            'cor' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'especialidades' => ['required', 'string', 'max:120'],
+            // Escala estruturada: é o que a validação de agendamento consulta.
+            // O rótulo `horario` é derivado dela, não recebido do cliente.
+            'diasTrabalho' => ['required', 'array', 'min:1'],
+            'diasTrabalho.*' => ['integer', 'between:0,6'],
+            'inicioMin' => ['required', 'integer', 'min:0', 'max:1439'],
+            'fimMin' => ['required', 'integer', 'gt:inicioMin', 'max:1440'],
+            'ativo' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function mensagens(): array
+    {
+        return [
+            'nome.required' => 'Informe o nome do barbeiro.',
+            'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
+            'cor.required' => 'Escolha a cor de identificação na agenda.',
+            'cor.regex' => 'Cor inválida — use o formato #RRGGBB.',
+            'especialidades.required' => 'Informe ao menos uma especialidade.',
+            'diasTrabalho.required' => 'Selecione ao menos um dia de trabalho.',
+            'diasTrabalho.min' => 'Selecione ao menos um dia de trabalho.',
+            'inicioMin.required' => 'Informe o horário de início.',
+            'fimMin.required' => 'Informe o horário de término.',
+            'fimMin.gt' => 'O término deve ser depois do início.',
+            'iniciais.max' => 'As iniciais devem ter no máximo 4 caracteres.',
+        ];
+    }
+
+    /**
+     * Campos de escala já com o rótulo derivado — nunca aceitamos o texto
+     * pronto do cliente, senão ele poderia dizer "Ter–Sáb" enquanto a regra
+     * gravada permite domingo.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function escala(array $data): array
+    {
+        $dias = array_values(array_unique(array_map('intval', $data['diasTrabalho'])));
+        sort($dias);
+
+        return [
+            'dias_trabalho' => $dias,
+            'inicio_min' => (int) $data['inicioMin'],
+            'fim_min' => (int) $data['fimMin'],
+            'horario' => Expediente::rotuloEscala($dias, (int) $data['inicioMin'], (int) $data['fimMin']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function iniciais(array $data): string
+    {
+        $informadas = trim((string) ($data['iniciais'] ?? ''));
+
+        if ($informadas !== '') {
+            return Str::upper($informadas);
+        }
+
+        $partes = preg_split('/\s+/', trim($data['nome'])) ?: [];
+        $letras = array_map(fn ($p) => Str::substr($p, 0, 1), array_slice($partes, 0, 2));
+
+        return Str::upper(implode('', $letras));
+    }
+
+    /**
+     * Desativar tira o barbeiro da grade da agenda — os atendimentos futuros
+     * dele sumiriam da tela junto. Bloqueia até que sejam remarcados.
+     */
+    private function assertSemAgendaPendente(Barbeiro $barbeiro): void
+    {
+        $pendentes = Agendamento::where('barbeiro_id', $barbeiro->id)
+            ->whereDate('data', '>=', now()->toDateString())
+            ->whereIn('status', self::STATUS_PENDENTES)
+            ->count();
+
+        if ($pendentes > 0) {
+            throw ValidationException::withMessages([
+                'ativo' => "{$barbeiro->nome} tem {$pendentes} atendimento(s) em aberto na agenda — remarque ou cancele antes de desativar.",
+            ]);
+        }
     }
 }
