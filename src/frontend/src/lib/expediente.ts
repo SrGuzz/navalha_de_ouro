@@ -25,6 +25,14 @@ export function diaDaSemanaISO(iso: string): number {
 }
 
 /**
+ * Minutos desde a meia-noite do horário local — usado para descartar horários
+ * que já passaram quando o dia agendado é hoje.
+ */
+export function minutosAgora(base: Date = new Date()): number {
+  return base.getHours() * 60 + base.getMinutes()
+}
+
+/**
  * Espelha Expediente::rotuloEscala do backend — usado só para pré-visualizar o
  * rótulo enquanto o usuário edita a escala. O valor gravado vem sempre do
  * backend, que é a fonte da verdade.
@@ -84,16 +92,24 @@ export function janelaDoDia(
   return fimMin > inicioMin ? { inicioMin, fimMin } : null
 }
 
-/** Slots de 30 em 30 dentro da janela, respeitando a duração do serviço. */
+/**
+ * Slots de 30 em 30 dentro da janela, respeitando a duração do serviço.
+ *
+ * `minInicioMin` descarta os horários que começam antes desse minuto — passe
+ * `minutosAgora()` quando o dia for hoje para não oferecer horário que já
+ * passou. A grade continua alinhada ao início da janela (só omite os antigos).
+ */
 export function slotsDaJanela(
   janela: { inicioMin: number; fimMin: number } | null,
   duracaoMin = 30,
   passoMin = 30,
+  minInicioMin = 0,
 ): string[] {
   if (!janela) return []
 
   const slots: string[] = []
   for (let m = janela.inicioMin; m + duracaoMin <= janela.fimMin; m += passoMin) {
+    if (m < minInicioMin) continue
     slots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
   }
   return slots

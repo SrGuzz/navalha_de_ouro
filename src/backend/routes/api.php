@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AvaliacaoController;
 use App\Http\Controllers\Api\BarbeariaController;
 use App\Http\Controllers\Api\BarbeiroController;
+use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\PlanoController;
@@ -22,6 +24,15 @@ use Illuminate\Support\Facades\Route;
 | Espelham o contrato consumido pelo SPA em src/frontend (ver src/mocks).
 */
 Route::post('/auth/login', [AuthController::class, 'login']);
+
+// Login e auto-cadastro da área do cliente (e-mail ou telefone + senha).
+Route::post('/auth/cliente/login', [ClienteAuthController::class, 'login']);
+Route::post('/auth/cliente/registrar', [ClienteAuthController::class, 'registrar']);
+
+// Login com Google (OAuth). O redirect/callback são acessados pelo navegador.
+Route::get('/auth/google/status', [GoogleAuthController::class, 'status']);
+Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect']);
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback']);
 
 // Dados e expediente da unidade — o site e o wizard precisam saber quais dias
 // a barbearia abre antes de oferecer horários.
@@ -41,6 +52,8 @@ Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'des
 Route::get('/clientes/{cliente}', [ClienteController::class, 'show']);
 Route::patch('/clientes/{cliente}', [ClienteController::class, 'update']);
 Route::get('/assinantes', [AssinanteController::class, 'index']);
+Route::get('/avaliacoes/destaques', [AvaliacaoController::class, 'destaques']);
+Route::get('/avaliacoes', [AvaliacaoController::class, 'index']);
 Route::post('/avaliacoes', [AvaliacaoController::class, 'store']);
 
 /*
@@ -53,6 +66,11 @@ Route::post('/avaliacoes', [AvaliacaoController::class, 'store']);
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // Conta autenticada do cliente (token emitido no login do cliente).
+    Route::get('/auth/cliente/me', [ClienteAuthController::class, 'me']);
+    Route::patch('/auth/cliente/me', [ClienteAuthController::class, 'atualizarPerfil']);
+    Route::post('/auth/cliente/logout', [ClienteAuthController::class, 'logout']);
 });
 
 /*

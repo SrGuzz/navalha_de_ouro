@@ -32,6 +32,14 @@ const produtos = produtosSeed.map((p) => ({ ...p }))
 const assinantes = assinantesSeed.map((a) => ({ ...a }))
 const comandas = comandasSeed.map((c) => ({ ...c, itens: [...c.itens] }))
 const usuarios = usuariosSeed.map((u) => ({ ...u }))
+const avaliacoes: Array<{
+  id: string
+  clienteId: string
+  agendamentoId: string
+  barbeiroId?: string
+  estrelas: number
+  comentario?: string
+}> = []
 
 function delay(min = 150, max = 380) {
   const ms = Math.floor(Math.random() * (max - min)) + min
@@ -89,6 +97,15 @@ function validarBarbeiro(body: Partial<Barbeiro>) {
   if (!/^#[0-9A-Fa-f]{6}$/.test(body.cor ?? '')) return erro422('Cor inválida — use o formato #RRGGBB.')
   if ((body.especialidades ?? '').trim().length < 3) return erro422('Informe ao menos uma especialidade.')
   if ((body.diasTrabalho ?? []).length === 0) return erro422('Selecione ao menos um dia de trabalho.')
+  // Espelha BarbeiroController::assertDiasDentroDoFuncionamento — a escala não
+  // pode incluir um dia em que a unidade não abre.
+  const fechados = (body.diasTrabalho ?? []).filter((d) => !barbearia.horarios[d]?.aberto)
+  if (fechados.length) {
+    return erro422(
+      `A barbearia não abre em: ${fechados.map((d) => DIAS_CURTOS[d]).join(', ')}.` +
+        ' Ajuste os dias de trabalho ou o horário de funcionamento da unidade.',
+    )
+  }
   if ((body.fimMin ?? 0) <= (body.inicioMin ?? 0)) return erro422('O término deve ser depois do início.')
   if ((body.iniciais ?? '').trim().length > 4) return erro422('As iniciais devem ter no máximo 4 caracteres.')
   return null
@@ -134,6 +151,23 @@ function validarUsuario(body: Partial<Usuario> & { senha?: string | null }, atua
   return null
 }
 
+/** Espelha AgendamentoController::assertNaoNoPassado — usa o dia local. */
+function dataNoPassado(data?: string): boolean {
+  if (!data) return false
+  const hoje = new Date()
+  const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
+  return data < hojeISO
+}
+
+/** Espelha AgendamentoController::assertHorarioNaoPassou — só morde quando é hoje. */
+function horarioDeHojeJaPassou(data?: string, inicioMin?: number): boolean {
+  if (!data || inicioMin == null) return false
+  const agora = new Date()
+  const hojeISO = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
+  if (data !== hojeISO) return false
+  return inicioMin < agora.getHours() * 60 + agora.getMinutes()
+}
+
 /**
  * Espelha AgendamentoController::assertDentroDoExpediente. Sem isto o mock
  * aceitaria dia fechado / de folga, escondendo o bug em desenvolvimento.
@@ -160,6 +194,75 @@ function validarExpediente(data: string, barbeiroId: string, inicioMin: number, 
 }
 
 export const handlers = [
+  // --- Autenticação (espelha AuthController / ClienteAuthController) ---
+  // No demo/mock a senha aceita é "senha1234" (mesma do backfill do backend).
+  http.post('/api/auth/login', async ({ request }) => {
+    await delay()
+    const { email, password } = (await request.json()) as { email?: string; password?: string }
+    const user = usuarios.find((u) => u.email.toLowerCase() === (email ?? '').trim().toLowerCase())
+    if (!user || password !== 'senha1234') return erro422('Credenciais inválidas.')
+    return HttpResponse.json({ token: `mock-admin-${user.id}`, user })
+  }),
+
+  http.post('/api/auth/cliente/login', async ({ request }) => {
+    await delay()
+    const { identificador, password } = (await request.json()) as { identificador?: string; password?: string }
+    const idLower = (identificador ?? '').trim().toLowerCase()
+    const digitos = (identificador ?? '').replace(/\D/g, '')
+    const cliente = clientes.find(
+      (c) =>
+        (!!c.email && c.email.toLowerCase() === idLower) ||
+        c.telefone === identificador ||
+        (digitos !== '' && c.telefone.replace(/\D/g, '') === digitos),
+    )
+    if (!cliente || password !== 'senha1234') return erro422('E-mail/telefone ou senha inválidos.')
+    return HttpResponse.json({ token: `mock-cliente-${cliente.id}`, cliente })
+  }),
+
+  http.post('/api/auth/cliente/registrar', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<Cliente> & { password?: string }
+    const nome = (body.nome ?? '').trim()
+    const email = (body.email ?? '').trim().toLowerCase()
+    const telefone = (body.telefone ?? '').trim()
+
+    if (nome.length < 3) return erro422('O nome deve ter ao menos 3 caracteres.')
+    if (!/^\S+@\S+\.\S+$/.test(email)) return erro422('E-mail inválido.')
+    if ((body.password ?? '').length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
+    if (clientes.some((c) => c.email?.toLowerCase() === email)) return erro422('Já existe uma conta com esse e-mail.')
+    if (clientes.some((c) => c.telefone === telefone)) return erro422('Já existe uma conta com esse telefone.')
+
+    const novo: Cliente = {
+      id: `c${clientes.length + 1}`,
+      nome,
+      telefone,
+      email,
+      clienteDesde: new Date().toISOString().slice(0, 10),
+      visitas: 0,
+      faltas: 0,
+      fidelidadeSelos: 0,
+      creditos: 0,
+    }
+    clientes.push(novo)
+    return HttpResponse.json({ token: `mock-cliente-${novo.id}`, cliente: novo }, { status: 201 })
+  }),
+
+  // No mock não há Google configurado — o botão fica oculto.
+  http.get('/api/auth/google/status', async () => HttpResponse.json({ ativo: false })),
+
+  http.post('/api/auth/logout', async () => new HttpResponse(null, { status: 204 })),
+  http.post('/api/auth/cliente/logout', async () => new HttpResponse(null, { status: 204 })),
+  http.get('/api/auth/me', async () => HttpResponse.json(usuarios[0])),
+  http.get('/api/auth/cliente/me', async () => HttpResponse.json(clientes[0])),
+  http.patch('/api/auth/cliente/me', async ({ request }) => {
+    await delay()
+    const patch = (await request.json()) as Partial<Cliente> & { password?: string; senhaAtual?: string }
+    delete patch.password
+    delete patch.senhaAtual
+    clientes[0] = { ...clientes[0], ...patch }
+    return HttpResponse.json(clientes[0])
+  }),
+
   http.get('/api/barbearia', async () => {
     await delay()
     return HttpResponse.json(barbearia)
@@ -362,6 +465,11 @@ export const handlers = [
     const duracao = body.duracaoMin ?? 45
     const fim = inicio + duracao
 
+    if (dataNoPassado(body.data)) return erro422('Não é possível agendar em uma data que já passou.')
+    if (horarioDeHojeJaPassou(body.data, body.inicioMin)) {
+      return erro422('Esse horário de hoje já passou. Escolha um horário mais tarde.')
+    }
+
     const foraDoExpediente = validarExpediente(
       body.data ?? new Date().toISOString().slice(0, 10),
       body.barbeiroId ?? '',
@@ -417,6 +525,18 @@ export const handlers = [
     const idx = agendamentos.findIndex((a) => a.id === params.id)
     if (idx === -1) return new HttpResponse(null, { status: 404 })
     const patch = (await request.json()) as Partial<Agendamento>
+    // Remarcar para uma data passada é recusado, igual ao backend; editar
+    // horário/status sem mexer na data segue liberado.
+    if (patch.data && dataNoPassado(patch.data)) {
+      return erro422('Não é possível agendar em uma data que já passou.')
+    }
+    if (patch.data || patch.inicioMin != null) {
+      const dataFinal = patch.data ?? agendamentos[idx].data
+      const inicioFinal = patch.inicioMin ?? agendamentos[idx].inicioMin
+      if (horarioDeHojeJaPassou(dataFinal, inicioFinal)) {
+        return erro422('Esse horário de hoje já passou. Escolha um horário mais tarde.')
+      }
+    }
     agendamentos[idx] = { ...agendamentos[idx], ...patch }
     return HttpResponse.json(agendamentos[idx])
   }),
@@ -462,6 +582,72 @@ export const handlers = [
   http.get('/api/assinantes', async () => {
     await delay()
     return HttpResponse.json(assinantes)
+  }),
+
+  http.get('/api/avaliacoes/destaques', async () => {
+    await delay()
+    return HttpResponse.json(
+      [...avaliacoes]
+        .reverse()
+        .filter((a) => a.estrelas === 5 && !!a.comentario)
+        .slice(0, 5)
+        .map((a) => ({
+          id: a.id,
+          nome: clientes.find((c) => c.id === a.clienteId)?.nome ?? 'Cliente',
+          estrelas: a.estrelas,
+          comentario: a.comentario,
+        })),
+    )
+  }),
+
+  http.get('/api/avaliacoes', async ({ request }) => {
+    await delay()
+    const clienteId = new URL(request.url).searchParams.get('clienteId')
+    return HttpResponse.json(
+      avaliacoes
+        .filter((a) => a.clienteId === clienteId)
+        .map((a) => ({
+          id: a.id,
+          agendamentoId: a.agendamentoId,
+          barbeiroId: a.barbeiroId,
+          estrelas: a.estrelas,
+          comentario: a.comentario,
+        })),
+    )
+  }),
+
+  http.post('/api/avaliacoes', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as {
+      clienteId?: string
+      agendamentoId?: string
+      estrelas?: number
+      comentario?: string
+    }
+    const ag = agendamentos.find((a) => a.id === body.agendamentoId)
+    if (!ag || ag.clienteId !== body.clienteId) return erro422('Atendimento não encontrado para este cliente.')
+    if (ag.status !== 'concluido') return erro422('Só é possível avaliar um atendimento concluído.')
+    if (avaliacoes.some((a) => a.agendamentoId === ag.id)) return erro422('Este atendimento já foi avaliado.')
+
+    const nova = {
+      id: `av${avaliacoes.length + 1}`,
+      clienteId: body.clienteId ?? '',
+      agendamentoId: ag.id,
+      barbeiroId: ag.barbeiroId,
+      estrelas: body.estrelas ?? 5,
+      comentario: body.comentario,
+    }
+    avaliacoes.push(nova)
+
+    // Média corrida da reputação do barbeiro (mesma regra do backend).
+    const b = barbeiros.find((x) => x.id === ag.barbeiroId)
+    if (b) {
+      const total = b.avaliacoes + 1
+      b.notaMedia = Math.round((((b.notaMedia * b.avaliacoes) + nova.estrelas) / total) * 10) / 10
+      b.avaliacoes = total
+    }
+
+    return HttpResponse.json({ id: nova.id }, { status: 201 })
   }),
 
   http.patch('/api/assinantes/:id', async ({ params, request }) => {

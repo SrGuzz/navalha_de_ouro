@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    // Login com Google (OAuth). Basta preencher as credenciais no .env — o
+    // fluxo já está implementado em GoogleAuthController. O redirect_uri precisa
+    // bater exatamente com o cadastrado no Google Cloud Console.
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', 'http://localhost:8000/api/auth/google/callback'),
+    ],
+
 ];

@@ -3,20 +3,22 @@ import { usePlanos } from '@/features/catalogo/api'
 import { useUpdateCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { DEMO_CLIENTE_ID } from './store'
+import { useAuthStore } from '@/store/auth-store'
 
 export function CheckoutPage() {
   const { planoId } = useParams()
   const navigate = useNavigate()
   const { data: planos = [] } = usePlanos()
   const atualizarCliente = useUpdateCliente()
+  const clienteId = useAuthStore((s) => s.cliente?.id)
   const plano = planos.find((p) => p.id === planoId)
 
   if (!plano) return <EmptyState title="Plano não encontrado" />
 
   function assinar() {
+    if (!clienteId) return
     atualizarCliente.mutate(
-      { id: DEMO_CLIENTE_ID, patch: { planoId: plano!.id } },
+      { id: clienteId, patch: { planoId: plano!.id } },
       { onSuccess: () => navigate('/assinar/sucesso', { state: { planoId: plano!.id } }) },
     )
   }

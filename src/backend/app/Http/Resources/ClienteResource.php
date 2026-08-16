@@ -23,6 +23,9 @@ class ClienteResource extends JsonResource
             'planoId' => $this->plano_id,
             'fidelidadeSelos' => $this->fidelidade_selos,
             'creditos' => $this->creditos,
+            // Indica se já existe senha definida — a área do cliente usa isto
+            // para pedir (ou não) a senha atual ao trocar. Nunca expõe a senha.
+            'temSenha' => filled($this->password),
         ], fn ($v) => $v !== null);
     }
 }

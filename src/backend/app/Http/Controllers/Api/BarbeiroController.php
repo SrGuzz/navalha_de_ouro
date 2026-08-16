@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BarbeiroResource;
 use App\Models\Agendamento;
+use App\Models\Barbearia;
 use App\Models\Barbeiro;
 use App\Support\Expediente;
 use Illuminate\Http\Request;
@@ -37,6 +38,8 @@ class BarbeiroController extends Controller
     {
         $data = $request->validate($this->regras(), $this->mensagens());
 
+        $this->assertDiasDentroDoFuncionamento($data['diasTrabalho']);
+
         $barbeiro = Barbeiro::create([
             'barbearia_id' => config('barbearia.id'),
             'nome' => $data['nome'],
@@ -56,6 +59,8 @@ class BarbeiroController extends Controller
     public function update(Request $request, Barbeiro $barbeiro)
     {
         $data = $request->validate($this->regras(), $this->mensagens());
+
+        $this->assertDiasDentroDoFuncionamento($data['diasTrabalho']);
 
         if (($data['ativo'] ?? true) === false && $barbeiro->ativo) {
             $this->assertSemAgendaPendente($barbeiro);
@@ -133,6 +138,38 @@ class BarbeiroController extends Controller
             'fim_min' => (int) $data['fimMin'],
             'horario' => Expediente::rotuloEscala($dias, (int) $data['inicioMin'], (int) $data['fimMin']),
         ];
+    }
+
+    /**
+     * A escala do barbeiro não pode incluir um dia em que a unidade não abre —
+     * seria uma folga garantida que ainda assim aparece como dia de trabalho e
+     * nunca renderia agendamento (a criação de agendamento já barra o dia
+     * fechado). O funcionamento cai no padrão quando a unidade ainda não gravou
+     * horários próprios.
+     *
+     * @param  list<int|string>  $dias
+     */
+    private function assertDiasDentroDoFuncionamento(array $dias): void
+    {
+        $barbearia = Barbearia::find(config('barbearia.id'));
+
+        $fechados = [];
+        foreach (array_unique(array_map('intval', $dias)) as $dia) {
+            $funcionamento = $barbearia
+                ? $barbearia->horarioDoDia($dia)
+                : Expediente::horariosPadrao()[$dia];
+
+            if (! $funcionamento['aberto']) {
+                $fechados[] = Expediente::DIAS_CURTOS[$dia];
+            }
+        }
+
+        if ($fechados !== []) {
+            throw ValidationException::withMessages([
+                'diasTrabalho' => 'A barbearia não abre em: '.implode(', ', $fechados)
+                    .'. Ajuste os dias de trabalho ou o horário de funcionamento da unidade.',
+            ]);
+        }
     }
 
     /**

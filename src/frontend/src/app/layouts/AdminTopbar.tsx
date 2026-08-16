@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ROLE_INFO, getNavItems, useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
+import { useAuthStore } from '@/store/auth-store'
+import { logoutAdmin } from '@/features/auth/api'
 import { initials } from '@/lib/format'
 import type { Perfil } from '@/types/domain'
 
@@ -24,12 +26,20 @@ export function AdminTopbar() {
   const perfil = useSessionStore((s) => s.perfil)
   const setPerfil = useSessionStore((s) => s.setPerfil)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
+  const admin = useAuthStore((s) => s.admin)
+  const limparAdmin = useAuthStore((s) => s.clearAdmin)
   const role = ROLE_INFO[perfil]
 
   function handlePickRole(p: Perfil) {
     setPerfil(p)
     const items = getNavItems(p)
     if (items[0]) navigate(items[0].path)
+  }
+
+  async function sair() {
+    await logoutAdmin()
+    limparAdmin()
+    navigate('/admin/login', { replace: true })
   }
 
   return (
@@ -85,10 +95,10 @@ export function AdminTopbar() {
         <DropdownMenuTrigger asChild>
           <button className="flex items-center gap-2.5 rounded-lg border border-border py-1.5 pr-2.5 pl-1.5 hover:border-gold">
             <span className="flex size-7 items-center justify-center rounded-full bg-gold text-xs font-bold text-primary-foreground">
-              {initials(role.nome)}
+              {initials(admin?.nome ?? role.nome)}
             </span>
             <span className="text-left">
-              <div className="text-[12.5px] font-semibold">{role.nome}</div>
+              <div className="text-[12.5px] font-semibold">{admin?.nome ?? role.nome}</div>
               <div className="text-[10.5px] text-gold-text">{role.label}</div>
             </span>
             <ChevronDown className="size-2.5 text-muted-2" strokeWidth={2.4} />
@@ -116,6 +126,10 @@ export function AdminTopbar() {
                 </DropdownMenuItem>
               )
             })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={sair} className="text-red-soft focus:text-red-soft">
+            Sair da conta
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>

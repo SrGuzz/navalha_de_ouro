@@ -5,10 +5,12 @@ import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
 import { cn } from '@/lib/utils'
-import { diaDaSemanaISO, janelaDoDia } from '@/lib/expediente'
+import { format } from 'date-fns'
+import { diaDaSemanaISO, janelaDoDia, minutosAgora } from '@/lib/expediente'
 import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
 import { calcularSlots } from './availability'
-import { DEMO_CLIENTE_ID, useBookingStore } from './store'
+import { useBookingStore } from './store'
+import { useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
@@ -19,6 +21,8 @@ export function BookingWizardPage() {
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
+  // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
+  const cliente = useAuthStore((s) => s.cliente)
 
   const {
     step,
@@ -40,8 +44,9 @@ export function BookingWizardPage() {
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
 
-  // Só dias em que a barbearia abre e o profissional escolhido atende.
-  const dias = gerarDiasDisponiveis(barbearia, barbeiro)
+  // Só dias em que a barbearia abre e o profissional escolhido atende — e, no
+  // caso de hoje, apenas se ainda houver horário por vir para a duração do serviço.
+  const dias = gerarDiasDisponiveis(barbearia, barbeiro, servico?.duracaoMin ?? 30)
   const diaSelecionado = dia && dias.some((d) => d.key === dia) ? dia : (dias[0]?.key ?? '')
 
   // Trocar de profissional pode invalidar o dia já escolhido (escalas diferem).
@@ -51,7 +56,15 @@ export function BookingWizardPage() {
 
   const { data: agendamentosDoDia = [] } = useAgendamentos(diaSelecionado)
   const janela = diaSelecionado ? janelaDoDia(diaDaSemanaISO(diaSelecionado), barbearia, barbeiro) : null
-  const slots = calcularSlots(barbeiroId, agendamentosDoDia, janela, servico?.duracaoMin ?? 30)
+  // No dia de hoje, não oferece horário que já passou.
+  const ehHoje = diaSelecionado === format(new Date(), 'yyyy-MM-dd')
+  const slots = calcularSlots(
+    barbeiroId,
+    agendamentosDoDia,
+    janela,
+    servico?.duracaoMin ?? 30,
+    ehHoje ? minutosAgora() : 0,
+  )
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
 
@@ -73,8 +86,8 @@ export function BookingWizardPage() {
     if (!servico) return
     criar.mutate(
       {
-        clienteId: DEMO_CLIENTE_ID,
-        clienteNome: 'Thiago Prado',
+        clienteId: cliente?.id ?? '',
+        clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
         servicoNome: servico.nome,
         barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),
@@ -95,8 +108,8 @@ export function BookingWizardPage() {
     if (!servico) return
     criar.mutate(
       {
-        clienteId: DEMO_CLIENTE_ID,
-        clienteNome: 'Thiago Prado',
+        clienteId: cliente?.id ?? '',
+        clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
         servicoNome: servico.nome,
         barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),

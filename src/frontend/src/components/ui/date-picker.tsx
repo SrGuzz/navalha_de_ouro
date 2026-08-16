@@ -59,8 +59,13 @@ export function DatePicker({
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
           align="start"
+          side="bottom"
           sideOffset={6}
-          className="z-50 rounded-xl border border-border bg-surface-2 shadow-xl"
+          // Mantém distância das bordas da tela e nunca ultrapassa o espaço
+          // disponível — sem isto o calendário "colava" no topo ao abrir para
+          // cima e podia ficar cortado.
+          collisionPadding={8}
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border border-border bg-surface-2 shadow-xl"
         >
           <Calendar
             mode="single"

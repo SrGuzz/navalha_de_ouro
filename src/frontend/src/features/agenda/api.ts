@@ -9,6 +9,16 @@ export function useAgendamentos(data: string) {
   })
 }
 
+// Histórico completo de um cliente (todas as datas). A chave começa com
+// 'agendamentos' para que as mutações da agenda invalidem também esta lista.
+export function useAgendamentosDoCliente(clienteId: string | undefined) {
+  return useQuery({
+    queryKey: ['agendamentos', 'cliente', clienteId],
+    queryFn: () => apiGet<Agendamento[]>(`/api/agendamentos?clienteId=${clienteId}`),
+    enabled: !!clienteId,
+  })
+}
+
 // Visão de semana: uma query por dia, com as MESMAS chaves de cache da visão
 // diária — então alternar entre Dia e Semana reaproveita o que já foi buscado.
 // `enabled` evita disparar as 7 chamadas enquanto o usuário está na visão Dia.

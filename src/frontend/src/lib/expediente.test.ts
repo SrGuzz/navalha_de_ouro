@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diaDaSemanaISO, formatarMinutos, janelaDoDia, rotuloEscala, slotsDaJanela } from './expediente'
+import { diaDaSemanaISO, formatarMinutos, janelaDoDia, minutosAgora, rotuloEscala, slotsDaJanela } from './expediente'
 import type { Barbearia, Barbeiro } from '@/types/domain'
 
 const FECHADO = { aberto: false, inicioMin: 480, fimMin: 1200 }
@@ -119,5 +119,23 @@ describe('slotsDaJanela', () => {
   it('reserva espaço para a duração do serviço', () => {
     const slots = slotsDaJanela({ inicioMin: 540, fimMin: 660 }, 60)
     expect(slots).toEqual(['09:00', '09:30', '10:00'])
+  })
+
+  it('descarta os horários que já passaram, mantendo a grade alinhada', () => {
+    // Agora seriam 9h15 → 9h00 já passou; a grade segue 9h30, 10h00…
+    const slots = slotsDaJanela({ inicioMin: 540, fimMin: 660 }, 30, 30, 555)
+    expect(slots).toEqual(['09:30', '10:00', '10:30'])
+  })
+
+  it('fica vazio quando o expediente do dia já encerrou', () => {
+    // Corte às 20h para uma janela que fecha às 11h → nada sobra.
+    expect(slotsDaJanela({ inicioMin: 540, fimMin: 660 }, 30, 30, 1200)).toEqual([])
+  })
+})
+
+describe('minutosAgora', () => {
+  it('converte hora:minuto em minutos desde a meia-noite', () => {
+    expect(minutosAgora(new Date('2026-08-14T09:15:00'))).toBe(555)
+    expect(minutosAgora(new Date('2026-08-14T00:00:00'))).toBe(0)
   })
 })

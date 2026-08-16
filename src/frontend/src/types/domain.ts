@@ -85,6 +85,8 @@ export interface Cliente {
   planoId?: string
   fidelidadeSelos: number
   creditos: number
+  /** Se a conta já tem senha definida (contas via Google começam sem). */
+  temSenha?: boolean
 }
 
 export interface Agendamento {
@@ -102,6 +104,15 @@ export interface Agendamento {
   assinante: boolean
   observacoes?: string
   formaPagamento?: FormaPagamento
+}
+
+export interface Avaliacao {
+  id: string
+  /** Atendimento avaliado — a avaliação é sempre vinculada a um agendamento. */
+  agendamentoId: string
+  barbeiroId?: string
+  estrelas: number
+  comentario?: string
 }
 
 export interface ItemPlano {

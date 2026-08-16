@@ -10,8 +10,9 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/format'
-import { DIAS_CURTOS, formatarMinutos, rotuloEscala } from '@/lib/expediente'
+import { DIAS_CURTOS, DIAS_LONGOS, formatarMinutos, rotuloEscala } from '@/lib/expediente'
 import { useCreateBarbeiro, useUpdateBarbeiro } from '@/features/catalogo/api'
+import { useBarbearia } from '@/features/configuracoes/api'
 import type { Barbeiro } from '@/types/domain'
 
 /** Meia em meia hora, das 6h às 23h. */
@@ -63,6 +64,18 @@ export function BarbeiroDialog({
   const editando = !!barbeiro
   const criar = useCreateBarbeiro()
   const atualizar = useUpdateBarbeiro()
+  const { data: barbearia } = useBarbearia()
+
+  // Dias em que a unidade não abre: o backend recusa a escala que os inclua, então
+  // aqui eles ficam indisponíveis. Enquanto os horários não carregam, nada é
+  // bloqueado (o backend continua sendo a garantia).
+  const horarios = barbearia?.horarios
+  const diaFechado = (dia: number) =>
+    Array.isArray(horarios) && horarios.length > 0 ? !horarios[dia]?.aberto : false
+  const diasFechadosLabel = (horarios ?? [])
+    .map((h, dia) => (h?.aberto ? null : DIAS_LONGOS[dia]))
+    .filter(Boolean)
+    .join(' · ')
 
   const {
     register,
@@ -196,12 +209,18 @@ export function BarbeiroDialog({
                 <div className="flex gap-1.5">
                   {DIAS_CURTOS.map((label, dia) => {
                     const marcado = field.value.includes(dia)
+                    const fechado = diaFechado(dia)
+                    // Não dá para adicionar um dia fechado; um dia fechado que já
+                    // estava marcado (escala legada) ainda pode ser removido.
+                    const bloqueado = fechado && !marcado
                     return (
                       <button
                         key={dia}
                         type="button"
                         aria-pressed={marcado}
                         aria-label={label}
+                        disabled={bloqueado}
+                        title={fechado ? 'A barbearia não abre neste dia' : undefined}
                         onClick={() =>
                           field.onChange(
                             marcado ? field.value.filter((d) => d !== dia) : [...field.value, dia].sort((a, b) => a - b),
@@ -212,6 +231,7 @@ export function BarbeiroDialog({
                           marcado
                             ? 'border-gold bg-gold-soft text-ink-gold'
                             : 'border-border text-muted-foreground hover:text-foreground',
+                          bloqueado && 'cursor-not-allowed opacity-40 line-through hover:text-muted-foreground',
                         )}
                       >
                         {label}
@@ -222,6 +242,11 @@ export function BarbeiroDialog({
               )}
             />
             {errors.diasTrabalho && <p className="mt-1 text-xs text-red-soft">{errors.diasTrabalho.message}</p>}
+            {diasFechadosLabel && (
+              <p className="mt-1 text-[11.5px] text-muted-foreground">
+                A barbearia não abre {diasFechadosLabel} — esses dias ficam indisponíveis.
+              </p>
+            )}
           </div>
 
           <div>

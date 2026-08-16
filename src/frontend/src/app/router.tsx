@@ -1,7 +1,13 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
-import { LoginPage } from '@/features/auth/LoginPage'
+import { RequireAdmin } from './guards/RequireAdmin'
+import { RequireCliente } from './guards/RequireCliente'
+import { RequireTelefone } from './guards/RequireTelefone'
+import { AdminLoginPage } from '@/features/auth/AdminLoginPage'
+import { ClienteLoginPage } from '@/features/auth/ClienteLoginPage'
+import { ClienteRegisterPage } from '@/features/auth/ClienteRegisterPage'
+import { GoogleCallbackPage } from '@/features/auth/GoogleCallbackPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { AgendaPage } from '@/features/agenda/AgendaPage'
 import { SitePage } from '@/features/booking/SitePage'
@@ -22,35 +28,58 @@ import { RelatoriosPage } from '@/features/relatorios/RelatoriosPage'
 import { ConfiguracoesPage } from '@/features/configuracoes/ConfiguracoesPage'
 
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
+  // Telas de login (rotas distintas: cliente x painel).
+  { path: '/login', element: <ClienteLoginPage /> },
+  { path: '/login/google', element: <GoogleCallbackPage /> },
+  { path: '/cadastrar', element: <ClienteRegisterPage /> },
+  { path: '/admin/login', element: <AdminLoginPage /> },
   {
     path: '/admin',
-    element: <AdminLayout />,
+    // Painel inteiro exige sessão de admin.
+    element: <RequireAdmin />,
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'agenda', element: <AgendaPage /> },
-      { path: 'clientes', element: <ClientesListPage /> },
-      { path: 'clientes/:id', element: <ClientePerfilPage /> },
-      { path: 'assinaturas', element: <AssinaturasPage /> },
-      { path: 'servicos', element: <ServicosPage /> },
-      { path: 'equipe', element: <EquipePage /> },
-      { path: 'caixa', element: <CaixaPage /> },
-      { path: 'estoque', element: <EstoquePage /> },
-      { path: 'relatorios', element: <RelatoriosPage /> },
-      { path: 'configuracoes', element: <ConfiguracoesPage /> },
+      {
+        element: <AdminLayout />,
+        children: [
+          { index: true, element: <DashboardPage /> },
+          { path: 'agenda', element: <AgendaPage /> },
+          { path: 'clientes', element: <ClientesListPage /> },
+          { path: 'clientes/:id', element: <ClientePerfilPage /> },
+          { path: 'assinaturas', element: <AssinaturasPage /> },
+          { path: 'servicos', element: <ServicosPage /> },
+          { path: 'equipe', element: <EquipePage /> },
+          { path: 'caixa', element: <CaixaPage /> },
+          { path: 'estoque', element: <EstoquePage /> },
+          { path: 'relatorios', element: <RelatoriosPage /> },
+          { path: 'configuracoes', element: <ConfiguracoesPage /> },
+        ],
+      },
     ],
   },
   {
     path: '/',
     element: <ClientLayout />,
     children: [
+      // Vitrine pública — não exige login.
       { index: true, element: <SitePage /> },
-      { path: 'agendar', element: <BookingWizardPage /> },
-      { path: 'agendar/pix', element: <PixPage /> },
-      { path: 'agendar/sucesso', element: <BookingSuccessPage /> },
-      { path: 'assinar/:planoId', element: <CheckoutPage /> },
-      { path: 'assinar/sucesso', element: <CheckoutSuccessPage /> },
-      { path: 'conta', element: <ContaPage /> },
+      {
+        // Conta e agendamento exigem cliente logado.
+        element: <RequireCliente />,
+        children: [
+          { path: 'conta', element: <ContaPage /> },
+          { path: 'assinar/:planoId', element: <CheckoutPage /> },
+          { path: 'assinar/sucesso', element: <CheckoutSuccessPage /> },
+          {
+            // Agendar exige, além do login, telefone cadastrado.
+            element: <RequireTelefone />,
+            children: [
+              { path: 'agendar', element: <BookingWizardPage /> },
+              { path: 'agendar/pix', element: <PixPage /> },
+              { path: 'agendar/sucesso', element: <BookingSuccessPage /> },
+            ],
+          },
+        ],
+      },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

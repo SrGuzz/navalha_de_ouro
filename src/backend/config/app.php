@@ -15,6 +15,10 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // URL do SPA (frontend). Usada para redirecionar de volta após o OAuth do
+    // Google — o backend manda o cliente para FRONTEND_URL/login/google?token=...
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

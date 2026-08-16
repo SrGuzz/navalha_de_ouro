@@ -3,13 +3,14 @@ import { motion } from 'framer-motion'
 import { usePlanos } from '@/features/catalogo/api'
 import { useCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
-import { DEMO_CLIENTE_ID } from './store'
+import { useAuthStore } from '@/store/auth-store'
 
 export function CheckoutSuccessPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { data: planos = [] } = usePlanos()
-  const { data: cliente } = useCliente(DEMO_CLIENTE_ID)
+  const clienteId = useAuthStore((s) => s.cliente?.id)
+  const { data: cliente } = useCliente(clienteId)
   const planoId = (location.state as { planoId?: string } | null)?.planoId ?? cliente?.planoId
   const plano = planos.find((p) => p.id === planoId)
 

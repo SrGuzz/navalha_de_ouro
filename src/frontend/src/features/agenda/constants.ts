@@ -1,9 +1,13 @@
 export const HORA_INICIO = 8
 export const HORA_FIM = 20
 export const PX_POR_MIN = 1.3
+// Respiro no topo (e na base) da grade. Sem ele o rótulo das 8:00 (centralizado
+// com -translate-y-1/2) e o topo do primeiro card ficavam colados na borda e
+// eram cortados pelo overflow-hidden do container.
+export const PADDING_TOP = 10
 
 export function topFromMinutes(inicioMin: number): number {
-  return (inicioMin - HORA_INICIO * 60) * PX_POR_MIN
+  return (inicioMin - HORA_INICIO * 60) * PX_POR_MIN + PADDING_TOP
 }
 
 export function heightFromDuration(duracaoMin: number): number {
@@ -11,7 +15,7 @@ export function heightFromDuration(duracaoMin: number): number {
 }
 
 export function gridHeight(): number {
-  return (HORA_FIM - HORA_INICIO) * 60 * PX_POR_MIN
+  return (HORA_FIM - HORA_INICIO) * 60 * PX_POR_MIN + PADDING_TOP * 2
 }
 
 export function horasMarcadas() {

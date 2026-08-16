@@ -55,6 +55,11 @@ class AgendamentoController extends Controller
             'formaPagamento' => ['nullable', 'string'],
         ]);
 
+        $this->assertClientePodeAgendar($request);
+
+        $this->assertNaoNoPassado($data['data']);
+        $this->assertHorarioNaoPassou($data['data'], $data['inicioMin']);
+
         $this->assertDentroDoExpediente(
             $data['barbeiroId'],
             $data['data'],
@@ -107,6 +112,14 @@ class AgendamentoController extends Controller
             $novaData = $data['data'] ?? $agendamento->data->toDateString();
             $novoInicio = (int) ($data['inicioMin'] ?? $agendamento->inicio_min);
             $novaDuracao = (int) ($data['duracaoMin'] ?? $agendamento->duracao_min);
+
+            // Só barra o passado quando a remarcação muda a data — editar horário
+            // ou status de um atendimento antigo (concluir, marcar falta) continua
+            // liberado.
+            if (isset($data['data'])) {
+                $this->assertNaoNoPassado($novaData);
+            }
+            $this->assertHorarioNaoPassou($novaData, $novoInicio);
 
             $this->assertDentroDoExpediente($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
             $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
@@ -174,6 +187,63 @@ class AgendamentoController extends Controller
         if ($preco > 0) {
             Cliente::where('id', $agendamento->cliente_id)
                 ->update(['creditos' => DB::raw("creditos + {$preco}")]);
+        }
+    }
+
+    /**
+     * Quando o agendamento é feito pelo próprio cliente (requisição com token de
+     * cliente), exige telefone cadastrado — espelha o bloqueio da área do
+     * cliente. Não afeta o admin/recepção (token de User) nem o fluxo interno,
+     * que podem agendar para clientes sem telefone (ex.: encaixe/walk-in).
+     */
+    private function assertClientePodeAgendar(Request $request): void
+    {
+        $autenticado = $request->user('sanctum');
+
+        if ($autenticado instanceof Cliente && blank($autenticado->telefone)) {
+            throw ValidationException::withMessages([
+                'telefone' => 'Cadastre seu telefone antes de agendar.',
+            ]);
+        }
+    }
+
+    /**
+     * Não deixa marcar (ou remarcar) para um dia que já passou. "Hoje" é o dia
+     * no fuso da barbearia, não em UTC — senão à noite o próprio dia já contaria
+     * como passado. Compara só a data: um horário mais cedo de hoje ainda é hoje.
+     */
+    private function assertNaoNoPassado(string $data): void
+    {
+        $tz = config('barbearia.timezone');
+        $dia = Carbon::parse($data, $tz)->startOfDay();
+        $hoje = Carbon::now($tz)->startOfDay();
+
+        if ($dia->lt($hoje)) {
+            throw ValidationException::withMessages([
+                'data' => 'Não é possível agendar em uma data que já passou.',
+            ]);
+        }
+    }
+
+    /**
+     * Quando o agendamento é para hoje, o horário de início não pode já ter
+     * passado no relógio da barbearia. Em outros dias não há corte por horário
+     * (o passado inteiro já é barrado por assertNaoNoPassado).
+     */
+    private function assertHorarioNaoPassou(string $data, int $inicio): void
+    {
+        $tz = config('barbearia.timezone');
+        $agora = Carbon::now($tz);
+
+        if (! Carbon::parse($data, $tz)->isSameDay($agora)) {
+            return;
+        }
+
+        $agoraMin = $agora->hour * 60 + $agora->minute;
+        if ($inicio < $agoraMin) {
+            throw ValidationException::withMessages([
+                'inicioMin' => 'Esse horário de hoje já passou. Escolha um horário mais tarde.',
+            ]);
         }
     }
 

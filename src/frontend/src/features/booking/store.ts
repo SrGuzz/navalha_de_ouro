@@ -44,5 +44,3 @@ export const useBookingStore = create<BookingState>((set) => ({
   setAgendamentoCriadoId: (agendamentoCriadoId) => set({ agendamentoCriadoId }),
   reset: () => set(initial),
 }))
-
-export const DEMO_CLIENTE_ID = 'c1'

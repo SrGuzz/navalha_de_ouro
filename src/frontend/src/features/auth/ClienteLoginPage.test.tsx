@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ClienteLoginPage } from './ClienteLoginPage'
+import { useAuthStore } from '@/store/auth-store'
+
+function stubFetch(ok: boolean) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (!ok) {
+        return new Response(JSON.stringify({ message: 'E-mail/telefone ou senha inválidos.', errors: {} }), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(
+        JSON.stringify({
+          token: 't1',
+          cliente: {
+            id: 'c1', nome: 'Thiago Prado', telefone: '(11) 98712-4432', clienteDesde: '2023-03-12',
+            visitas: 1, faltas: 0, fidelidadeSelos: 0, creditos: 0,
+          },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }),
+  )
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/login']}>
+        <ClienteLoginPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('ClienteLoginPage', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('faz login e guarda a sessão do cliente', async () => {
+    stubFetch(true)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.type(screen.getByLabelText('E-mail ou telefone'), 'thiago.prado@gmail.com')
+    await user.type(screen.getByLabelText('Senha'), 'senha1234')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    await waitFor(() => expect(useAuthStore.getState().cliente?.id).toBe('c1'))
+    expect(useAuthStore.getState().clienteToken).toBe('t1')
+  })
+
+  it('mostra o erro do backend e não abre sessão quando a senha é inválida', async () => {
+    stubFetch(false)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.type(screen.getByLabelText('E-mail ou telefone'), 'x@y.com')
+    await user.type(screen.getByLabelText('Senha'), 'errada')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByText('E-mail/telefone ou senha inválidos.')).toBeInTheDocument()
+    expect(useAuthStore.getState().cliente).toBeNull()
+  })
+})

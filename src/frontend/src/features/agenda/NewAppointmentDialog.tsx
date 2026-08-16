@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -12,9 +13,10 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
-import { useCreateAgendamento } from './api'
+import { calcularSlots } from '@/features/booking/availability'
+import { useAgendamentos, useCreateAgendamento } from './api'
 import { horaParaMinutos } from './constants'
-import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, DIAS_LONGOS } from '@/lib/expediente'
+import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
 import { cn } from '@/lib/utils'
 
 const schema = z.object({
@@ -43,7 +45,14 @@ export function NewAppointmentDialog({
   const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
 
-  const hojeISO = new Date().toISOString().slice(0, 10)
+  // "Hoje" no horário local — toISOString jogaria para o dia seguinte à noite
+  // (UTC-3). Datas anteriores a hoje ficam bloqueadas no calendário.
+  const inicioDeHoje = new Date()
+  inicioDeHoje.setHours(0, 0, 0, 0)
+  const hojeISO = format(inicioDeHoje, 'yyyy-MM-dd')
+  // Se a agenda estava aberta num dia que já passou, o novo agendamento não
+  // herda essa data — parte de hoje.
+  const dataPadrao = dataInicial && dataInicial >= hojeISO ? dataInicial : hojeISO
 
   const {
     control,
@@ -55,7 +64,7 @@ export function NewAppointmentDialog({
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      data: dataInicial ?? hojeISO,
+      data: dataPadrao,
       formaPagamento: 'antecipado',
     },
   })
@@ -63,8 +72,8 @@ export function NewAppointmentDialog({
   // Ao abrir, sincroniza a data com o dia que está sendo visto na agenda, para
   // que o novo agendamento apareça onde o usuário está olhando.
   useEffect(() => {
-    if (open) setValue('data', dataInicial ?? hojeISO)
-  }, [open, dataInicial, hojeISO, setValue])
+    if (open) setValue('data', dataPadrao)
+  }, [open, dataPadrao, setValue])
 
   const formaPagamento = watch('formaPagamento')
   const dataSelecionada = watch('data')
@@ -78,14 +87,35 @@ export function NewAppointmentDialog({
   const servicoSelecionado = servicos.find((s) => s.id === servicoId)
   const diaSemana = dataSelecionada ? diaDaSemanaISO(dataSelecionada) : null
   const janela = diaSemana === null ? null : janelaDoDia(diaSemana, barbearia, barbeiroSelecionado)
-  const slots = slotsDaJanela(janela, servicoSelecionado?.duracaoMin ?? 30)
+  const duracaoAtual = servicoSelecionado?.duracaoMin ?? 30
+  // Se o dia escolhido é hoje, corta os horários que já passaram.
+  const ehHoje = dataSelecionada === hojeISO
+
+  // Horários do dia já ocupados pelo barbeiro não podem ser oferecidos — antes
+  // apareciam livres e só davam erro no envio. calcularSlots aplica a mesma
+  // regra de conflito do backend; aqui mantemos apenas os livres.
+  const { data: agendamentosDoDia = [] } = useAgendamentos(dataSelecionada)
+  const slotsInfo = calcularSlots(barbeiroId, agendamentosDoDia, janela, duracaoAtual, ehHoje ? minutosAgora() : 0)
+  const slots = slotsInfo.filter((s) => !s.ocupado).map((s) => s.hora)
 
   // O calendário bloqueia o dia pela mesma regra que a API aplica: fechado na
-  // barbearia, ou fora da escala do barbeiro escolhido.
+  // barbearia, ou fora da escala do barbeiro escolhido. Hoje também é bloqueado
+  // quando o expediente já encerrou (nenhum horário futuro cabe mais).
   const diaBloqueado = useCallback(
-    (data: Date) => !janelaDoDia(data.getDay(), barbearia, barbeiroSelecionado),
-    [barbearia, barbeiroSelecionado],
+    (data: Date) => {
+      const janelaDia = janelaDoDia(data.getDay(), barbearia, barbeiroSelecionado)
+      if (!janelaDia) return true
+      const agora = new Date()
+      const dataEhHoje =
+        data.getFullYear() === agora.getFullYear() &&
+        data.getMonth() === agora.getMonth() &&
+        data.getDate() === agora.getDate()
+      return dataEhHoje && slotsDaJanela(janelaDia, duracaoAtual, 30, minutosAgora(agora)).length === 0
+    },
+    [barbearia, barbeiroSelecionado, duracaoAtual],
   )
+  // Além disso, datas que já passaram nunca são selecionáveis.
+  const diasIndisponiveis = [diaBloqueado, { before: inicioDeHoje }]
 
   const diasFechados = (barbearia?.horarios ?? [])
     .map((h, dia) => (h.aberto ? null : DIAS_LONGOS[dia]))
@@ -106,6 +136,10 @@ export function NewAppointmentDialog({
       motivoIndisponivel = `A barbearia não abre neste dia (${DIAS_LONGOS[diaSemana]}).`
     } else if (barbeiroSelecionado && !janela) {
       motivoIndisponivel = `${barbeiroSelecionado.nome} não trabalha neste dia. Escala: ${barbeiroSelecionado.horario}.`
+    } else if (ehHoje && janela && slotsInfo.length === 0) {
+      motivoIndisponivel = 'O expediente de hoje já encerrou. Escolha outro dia.'
+    } else if (janela && slotsInfo.length > 0 && slots.length === 0) {
+      motivoIndisponivel = 'Todos os horários deste dia já estão ocupados. Escolha outro dia.'
     }
   }
 
@@ -235,7 +269,7 @@ export function NewAppointmentDialog({
                     id="agendamento-data"
                     value={field.value}
                     onChange={field.onChange}
-                    disabled={diaBloqueado}
+                    disabled={diasIndisponiveis}
                     legenda={legendaCalendario}
                   />
                 )}

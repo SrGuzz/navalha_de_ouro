@@ -22,8 +22,10 @@ export function calcularSlots(
   agendamentosDoDia: Agendamento[],
   janela: { inicioMin: number; fimMin: number } | null,
   duracaoMin = 30,
+  /** Minuto mínimo de início — passe `minutosAgora()` quando o dia for hoje. */
+  minInicioMin = 0,
 ): SlotDisponibilidade[] {
-  const slots = slotsDaJanela(janela, duracaoMin)
+  const slots = slotsDaJanela(janela, duracaoMin, 30, minInicioMin)
 
   // Sem barbeiro escolhido ("qualquer disponível"), ainda não dá para saber
   // qual agenda consultar — mostramos a janela inteira como livre.

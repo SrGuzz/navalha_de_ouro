@@ -39,7 +39,11 @@ export function Calendar({
         week: 'mt-1 flex w-full',
         day: cn(
           'p-0',
-          '[&[data-today]>button]:font-bold [&[data-today]>button]:text-gold',
+          // Hoje fica sempre em negrito; o texto dourado só quando NÃO está
+          // selecionado — senão seria dourado sobre o fundo dourado do
+          // selecionado e o número sumiria.
+          '[&[data-today]>button]:font-bold',
+          '[&[data-today]:not([data-selected])>button]:text-gold',
           '[&[data-outside]>button]:text-faint [&[data-outside]>button]:opacity-50',
           '[&[data-selected]>button]:bg-gold [&[data-selected]>button]:font-bold [&[data-selected]>button]:text-primary-foreground',
           '[&[data-selected]>button]:hover:bg-gold',

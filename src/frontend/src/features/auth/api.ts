@@ -1,0 +1,81 @@
+import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import type { AdminUser } from '@/store/auth-store'
+import type { Cliente } from '@/types/domain'
+
+const API_BASE = import.meta.env.VITE_API_URL ?? ''
+
+export interface AdminLoginResposta {
+  token: string
+  user: AdminUser
+}
+
+export interface ClienteLoginResposta {
+  token: string
+  cliente: Cliente
+}
+
+export interface CadastroClientePayload {
+  nome: string
+  email: string
+  telefone: string
+  password: string
+}
+
+/** Login do painel (equipe) — e-mail + senha. */
+export function loginAdmin(email: string, senha: string) {
+  return apiPost<AdminLoginResposta>('/api/auth/login', { email, password: senha })
+}
+
+/** Login da área do cliente — e-mail OU telefone + senha. */
+export function loginCliente(identificador: string, senha: string) {
+  return apiPost<ClienteLoginResposta>('/api/auth/cliente/login', { identificador, password: senha })
+}
+
+/** Auto-cadastro do cliente — cria a conta e já devolve o token. */
+export function registrarCliente(payload: CadastroClientePayload) {
+  return apiPost<ClienteLoginResposta>('/api/auth/cliente/registrar', payload)
+}
+
+export interface AtualizarPerfilPayload {
+  nome: string
+  email: string
+  telefone?: string | null
+  /** Em branco = mantém a senha atual. */
+  password?: string
+  /** Senha vigente — exigida pelo backend ao trocar a senha de uma conta que já tem uma. */
+  senhaAtual?: string
+}
+
+/** O cliente edita os próprios dados (rota autenticada — usa o token da sessão). */
+export function atualizarPerfilCliente(payload: AtualizarPerfilPayload) {
+  return apiPatch<Cliente>('/api/auth/cliente/me', payload)
+}
+
+/** Diz se o login com Google está configurado no backend (.env preenchido). */
+export function googleStatus() {
+  return apiGet<{ ativo: boolean }>('/api/auth/google/status')
+}
+
+/** URL (no backend) que inicia o OAuth do Google — navegação de página inteira. */
+export function googleRedirectUrl(): string {
+  return `${API_BASE}/api/auth/google/redirect`
+}
+
+/** Busca a conta do cliente com um token específico (usado no retorno do Google). */
+export async function meClienteComToken(token: string): Promise<Cliente> {
+  const res = await fetch(`${API_BASE}/api/auth/cliente/me`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  })
+  if (!res.ok) throw new Error('Não foi possível carregar sua conta.')
+  return (await res.json()) as Cliente
+}
+
+// O backend responde 204 no logout (sem corpo JSON); ignoramos qualquer falha
+// porque a sessão local é limpa de qualquer forma pelo chamador.
+export function logoutAdmin() {
+  return apiPost('/api/auth/logout', {}).catch(() => undefined)
+}
+
+export function logoutCliente() {
+  return apiPost('/api/auth/cliente/logout', {}).catch(() => undefined)
+}

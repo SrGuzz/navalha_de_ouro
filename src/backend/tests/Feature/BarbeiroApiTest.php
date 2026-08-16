@@ -3,13 +3,28 @@
 namespace Tests\Feature;
 
 use App\Models\Agendamento;
+use App\Models\Barbearia;
 use App\Models\Barbeiro;
+use App\Support\Expediente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class BarbeiroApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Unidade aberta nos 7 dias: os casos abaixo exercitam escala/rótulo e
+        // não devem esbarrar na regra de dia fechado (coberta em testes próprios).
+        Barbearia::create([
+            'id' => config('barbearia.id'),
+            'nome' => 'Navalha de Ouro',
+            'horarios' => array_fill(0, 7, ['aberto' => true, 'inicioMin' => 0, 'fimMin' => 1440]),
+        ]);
+    }
 
     private function criarBarbeiro(string $id, string $nome, bool $ativo = true): Barbeiro
     {
@@ -200,5 +215,35 @@ class BarbeiroApiTest extends TestCase
         $this->patchJson("/api/barbeiros/{$b->id}", $this->payload(['nome' => 'Ex Funcionário', 'ativo' => true]))
             ->assertOk()
             ->assertJsonFragment(['ativo' => true]);
+    }
+
+    public function test_recusa_dia_de_trabalho_em_dia_fechado(): void
+    {
+        // Volta ao funcionamento padrão (dom e seg fechados) e tenta cadastrar
+        // um barbeiro que trabalharia na segunda — a unidade não abre nesse dia.
+        Barbearia::where('id', config('barbearia.id'))
+            ->update(['horarios' => json_encode(Expediente::horariosPadrao())]);
+
+        $this->postJson('/api/barbeiros', $this->payload(['diasTrabalho' => [1, 2, 3, 4, 5]]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('diasTrabalho');
+
+        $this->assertDatabaseCount('barbeiros', 0);
+    }
+
+    public function test_editar_para_dia_fechado_tambem_e_recusado(): void
+    {
+        Barbearia::where('id', config('barbearia.id'))
+            ->update(['horarios' => json_encode(Expediente::horariosPadrao())]);
+
+        $b = $this->criarBarbeiro('b1', 'Rafael Torres'); // escala válida: Ter–Sáb
+
+        // Tentar incluir o domingo (fechado) na escala é recusado…
+        $this->patchJson("/api/barbeiros/{$b->id}", $this->payload(['diasTrabalho' => [0, 2, 3, 4, 5, 6]]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('diasTrabalho');
+
+        // …e a escala original permanece intacta.
+        $this->assertEquals([2, 3, 4, 5, 6], $b->refresh()->diasTrabalho());
     }
 }

@@ -1,14 +1,37 @@
 import { useNavigate } from 'react-router-dom'
 import { useServicos, useBarbeiros, usePlanos } from '@/features/catalogo/api'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
+import { useAuthStore } from '@/store/auth-store'
+import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
+import { initials } from '@/lib/format'
 import { avaliacoesSite } from './reviews'
 import { useBookingStore } from './store'
+
+/** "Albert Luis" → "Albert L." (sobrenome abreviado no depoimento). */
+function nomeCurto(nome: string): string {
+  const partes = nome.trim().split(/\s+/)
+  if (partes.length < 2) return partes[0] ?? ''
+  return `${partes[0]} ${partes[partes.length - 1][0]}.`
+}
 
 export function SitePage() {
   const navigate = useNavigate()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: planos = [] } = usePlanos()
+  const { data: barbearia } = useBarbearia()
+  const cliente = useAuthStore((s) => s.cliente)
+  const { data: destaques = [] } = useAvaliacoesDestaque()
   const reset = useBookingStore((s) => s.reset)
+
+  const endereco = barbearia?.endereco?.trim() ?? ''
+
+  // Depoimentos reais (5★ com comentário); se ainda não houver, cai nos de exemplo.
+  const depoimentos =
+    destaques.length > 0
+      ? destaques.map((d) => ({ nome: nomeCurto(d.nome), stars: '★'.repeat(d.estrelas), txt: d.comentario }))
+      : avaliacoesSite
 
   function iniciarAgendamento() {
     reset()
@@ -18,6 +41,24 @@ export function SitePage() {
   return (
     <div className="pb-24">
       <div className="relative flex h-57.5 items-end bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)]">
+        {cliente ? (
+          <button
+            onClick={() => navigate('/conta')}
+            className="absolute top-4 right-4 z-10 flex items-center gap-2 rounded-full border border-gold/50 bg-black/40 py-1 pr-3 pl-1 backdrop-blur-sm hover:border-gold"
+          >
+            <span className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] text-[11px] font-bold text-gold">
+              {initials(cliente.nome)}
+            </span>
+            <span className="text-[12.5px] font-semibold text-ink">Minha conta</span>
+          </button>
+        ) : (
+          <button
+            onClick={() => navigate('/login')}
+            className="absolute top-4 right-4 z-10 rounded-full border border-border bg-black/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-foreground/85 backdrop-blur-sm hover:border-gold hover:text-gold"
+          >
+            Entrar
+          </button>
+        )}
         <div className="w-full bg-[linear-gradient(transparent,rgba(10,10,10,.92))] px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-2xl text-gold">
@@ -33,7 +74,20 @@ export function SitePage() {
         </div>
       </div>
       <div className="border-b border-[#222] px-5 py-3.5 text-[12.5px] text-muted-foreground">
-        Rua dos Pinheiros, 742 — Pinheiros, São Paulo · <span className="text-gold">Como chegar</span>
+        {endereco || 'Endereço não informado'}
+        {endereco && (
+          <>
+            {' · '}
+            <a
+              href={mapsDirectionsUrl(endereco)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-gold"
+            >
+              Como chegar
+            </a>
+          </>
+        )}
       </div>
 
       <div className="p-5">
@@ -129,8 +183,8 @@ export function SitePage() {
       <div className="px-5 pb-5">
         <div className="mb-3 font-display text-[17px] text-ink">O que dizem os clientes</div>
         <div className="flex flex-col gap-2">
-          {avaliacoesSite.map((r) => (
-            <div key={r.nome} className="rounded-xl border border-border bg-surface-2 p-3.5">
+          {depoimentos.map((r, i) => (
+            <div key={i} className="rounded-xl border border-border bg-surface-2 p-3.5">
               <div className="flex justify-between text-xs">
                 <span className="font-semibold">{r.nome}</span>
                 <span className="text-gold">{r.stars}</span>
@@ -143,9 +197,20 @@ export function SitePage() {
 
       <div className="px-5 pb-7.5">
         <div className="mb-3 font-display text-[17px] text-ink">Localização e horários</div>
-        <div className="mb-3 flex h-30 items-center justify-center rounded-xl border border-border bg-[repeating-linear-gradient(45deg,#171717_0_10px,#1c1c1c_10px_20px)] font-mono text-[10px] text-[#5d574a]">
-          [ mapa — Rua dos Pinheiros, 742 ]
-        </div>
+        <MapaLocalizacao endereco={endereco} className="mb-2" />
+        {endereco && (
+          <div className="mb-3 flex items-center justify-between gap-2 text-[12px]">
+            <span className="text-muted-foreground">{endereco}</span>
+            <a
+              href={mapsDirectionsUrl(endereco)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-none font-semibold text-gold"
+            >
+              Como chegar ›
+            </a>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5 text-[12.5px]">
           <div className="flex justify-between">
             <span className="text-muted-foreground">Ter – Sex</span>

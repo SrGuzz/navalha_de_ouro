@@ -7,6 +7,8 @@ use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Servico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AgendamentoApiTest extends TestCase
@@ -16,6 +18,11 @@ class AgendamentoApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Congela o "hoje" antes das datas fixas de 2026-07 usadas nos casos, para
+        // que continuem valendo como futuro depois que a regra de data passada
+        // passou a valer. O framework desfaz o travel ao fim de cada teste.
+        $this->travelTo(Carbon::parse('2026-07-01 09:00', config('barbearia.timezone')));
 
         // Escala ampla de propósito: os casos abaixo testam conflito e ciclo de
         // vida, não expediente (isso fica no ExpedienteAgendamentoTest).
@@ -58,6 +65,60 @@ class AgendamentoApiTest extends TestCase
             ->assertJsonFragment(['barbeiroId' => 'b1', 'inicioMin' => 600]);
 
         $this->assertDatabaseHas('agendamentos', ['barbeiro_id' => 'b1', 'inicio_min' => 600]);
+    }
+
+    public function test_recusa_agendamento_em_data_passada(): void
+    {
+        $ontem = Carbon::now(config('barbearia.timezone'))->subDay()->toDateString();
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => $ontem,
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('data');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_recusa_horario_de_hoje_que_ja_passou(): void
+    {
+        // "Agora" é 2026-07-01 09:00 (setUp). 08:00 de hoje já passou.
+        $this->postJson('/api/agendamentos', [
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'data' => Carbon::now(config('barbearia.timezone'))->toDateString(),
+            'inicioMin' => 480, 'duracaoMin' => 45,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('inicioMin');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_aceita_horario_de_hoje_ainda_por_vir(): void
+    {
+        // 10:00 de hoje ainda não chegou (agora são 09:00).
+        $this->postJson('/api/agendamentos', [
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'data' => Carbon::now(config('barbearia.timezone'))->toDateString(),
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertCreated();
+    }
+
+    public function test_remarcar_para_data_passada_e_recusado(): void
+    {
+        $ag = Agendamento::create([
+            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'data' => Carbon::now(config('barbearia.timezone'))->addDay()->toDateString(),
+            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado',
+        ]);
+
+        $ontem = Carbon::now(config('barbearia.timezone'))->subDay()->toDateString();
+
+        $this->patchJson("/api/agendamentos/{$ag->id}", ['data' => $ontem])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('data');
     }
 
     public function test_bloqueia_horario_em_conflito(): void
@@ -151,5 +212,51 @@ class AgendamentoApiTest extends TestCase
         $cliente = Cliente::find('c1');
         $this->assertEquals(6, $cliente->visitas);          // partiu de 5
         $this->assertEquals(4, $cliente->fidelidade_selos); // partiu de 3
+    }
+
+    public function test_cliente_autenticado_sem_telefone_nao_agenda(): void
+    {
+        $semTelefone = Cliente::create([
+            'id' => 'cg', 'barbearia_id' => 'x', 'nome' => 'Google User', 'email' => 'g@x.com',
+            'telefone' => null, 'cliente_desde' => '2026-06-01', 'visitas' => 0, 'faltas' => 0,
+            'fidelidade_selos' => 0, 'creditos' => 0,
+        ]);
+        Sanctum::actingAs($semTelefone, ['*']);
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'cg', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('telefone');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_cliente_autenticado_com_telefone_agenda(): void
+    {
+        // c1 (setUp) tem telefone.
+        Sanctum::actingAs(Cliente::find('c1'), ['*']);
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertCreated();
+    }
+
+    public function test_admin_ou_walkin_agenda_sem_telefone(): void
+    {
+        // Sem token de cliente (admin/recepção): agendar para cliente sem
+        // telefone continua permitido (encaixe/walk-in).
+        Cliente::create([
+            'id' => 'cg', 'barbearia_id' => 'x', 'nome' => 'Sem Telefone', 'telefone' => null,
+            'cliente_desde' => '2026-06-01', 'visitas' => 0, 'faltas' => 0,
+            'fidelidade_selos' => 0, 'creditos' => 0,
+        ]);
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'cg', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertCreated();
     }
 }

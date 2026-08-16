@@ -54,6 +54,38 @@ export function ConfiguracoesPage() {
     )
   }
 
+  // Dados cadastrais: mesmo padrão de rascunho dos horários. O endereço daqui é
+  // o que alimenta o mapa exibido na página de agendamento do cliente.
+  const [dados, setDados] = useState<{ nome: string; cnpj: string; whatsapp: string; endereco: string } | null>(null)
+  const dadosEditaveis = dados ?? {
+    nome: barbearia?.nome ?? '',
+    cnpj: barbearia?.cnpj ?? '',
+    whatsapp: barbearia?.whatsapp ?? '',
+    endereco: barbearia?.endereco ?? '',
+  }
+
+  function alterarDado(campo: keyof typeof dadosEditaveis, valor: string) {
+    setDados({ ...dadosEditaveis, [campo]: valor })
+  }
+
+  function salvarDados() {
+    salvarBarbearia.mutate(
+      {
+        nome: dadosEditaveis.nome,
+        cnpj: dadosEditaveis.cnpj || null,
+        whatsapp: dadosEditaveis.whatsapp || null,
+        endereco: dadosEditaveis.endereco || null,
+      },
+      {
+        onSuccess: () => {
+          toast.success('Dados da barbearia salvos')
+          setDados(null) // volta a espelhar o servidor
+        },
+        onError: () => {},
+      },
+    )
+  }
+
   const { data: usuarios = [], isLoading: carregandoUsuarios } = useUsuarios()
   const [usuarioDialogOpen, setUsuarioDialogOpen] = useState(false)
   // null = criar; preenchido = editar aquele usuário.
@@ -87,23 +119,51 @@ export function ConfiguracoesPage() {
         <div className="max-w-160 rounded-xl border border-border bg-surface-2 p-5">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <Label className="mb-1.5 text-xs font-semibold">Nome da barbearia</Label>
-              <Input defaultValue="Barbearia Navalha de Ouro" />
+              <Label htmlFor="barbearia-nome" className="mb-1.5 text-xs font-semibold">
+                Nome da barbearia
+              </Label>
+              <Input
+                id="barbearia-nome"
+                value={dadosEditaveis.nome}
+                onChange={(e) => alterarDado('nome', e.target.value)}
+              />
             </div>
             <div>
-              <Label className="mb-1.5 text-xs font-semibold">CNPJ</Label>
-              <Input defaultValue="23.481.902/0001-77" />
+              <Label htmlFor="barbearia-cnpj" className="mb-1.5 text-xs font-semibold">
+                CNPJ
+              </Label>
+              <Input
+                id="barbearia-cnpj"
+                value={dadosEditaveis.cnpj}
+                onChange={(e) => alterarDado('cnpj', e.target.value)}
+              />
             </div>
             <div>
-              <Label className="mb-1.5 text-xs font-semibold">WhatsApp</Label>
-              <Input defaultValue="(11) 97430-8821" />
+              <Label htmlFor="barbearia-whatsapp" className="mb-1.5 text-xs font-semibold">
+                WhatsApp
+              </Label>
+              <Input
+                id="barbearia-whatsapp"
+                value={dadosEditaveis.whatsapp}
+                onChange={(e) => alterarDado('whatsapp', e.target.value)}
+              />
             </div>
             <div className="sm:col-span-2">
-              <Label className="mb-1.5 text-xs font-semibold">Endereço</Label>
-              <Input defaultValue="Rua dos Pinheiros, 742 — Pinheiros, São Paulo/SP" />
+              <Label htmlFor="barbearia-endereco" className="mb-1.5 text-xs font-semibold">
+                Endereço
+              </Label>
+              <Input
+                id="barbearia-endereco"
+                value={dadosEditaveis.endereco}
+                onChange={(e) => alterarDado('endereco', e.target.value)}
+                placeholder="Rua, número — bairro, cidade/UF"
+              />
+              <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                Este endereço aparece e localiza o mapa na página de agendamento do cliente.
+              </p>
             </div>
           </div>
-          <Button className="mt-4.5" onClick={() => toast.success('Configurações salvas')}>
+          <Button className="mt-4.5" onClick={salvarDados} disabled={salvarBarbearia.isPending}>
             Salvar alterações
           </Button>
         </div>

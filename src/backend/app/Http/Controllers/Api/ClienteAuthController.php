@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ClienteResource;
+use App\Models\Cliente;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class ClienteAuthController extends Controller
+{
+    /**
+     * Auto-cadastro do cliente. Cria a conta com senha e já devolve o token,
+     * deixando o cliente logado em seguida.
+     */
+    public function registrar(Request $request)
+    {
+        $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)->where(
+            fn ($query) => $query->where('barbearia_id', config('barbearia.id')),
+        );
+
+        $data = $request->validate([
+            'nome' => ['required', 'string', 'min:3', 'max:120'],
+            'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
+            'telefone' => ['required', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            'password' => ['required', 'string', 'min:8'],
+        ], [
+            'nome.required' => 'Informe seu nome.',
+            'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
+            'email.required' => 'Informe seu e-mail.',
+            'email.email' => 'E-mail inválido.',
+            'email.unique' => 'Já existe uma conta com esse e-mail.',
+            'telefone.required' => 'Informe seu telefone.',
+            'telefone.unique' => 'Já existe uma conta com esse telefone.',
+            'password.required' => 'Defina uma senha.',
+            'password.min' => 'A senha deve ter ao menos 8 caracteres.',
+        ]);
+
+        $cliente = Cliente::create([
+            'barbearia_id' => config('barbearia.id'),
+            'nome' => $data['nome'],
+            'email' => mb_strtolower(trim($data['email'])),
+            'telefone' => $data['telefone'],
+            'password' => $data['password'], // cast 'hashed' faz o hash
+            'cliente_desde' => now()->toDateString(),
+            'visitas' => 0,
+            'faltas' => 0,
+            'fidelidade_selos' => 0,
+            'creditos' => 0,
+        ]);
+
+        $token = $cliente->createToken('cliente-spa')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'cliente' => new ClienteResource($cliente),
+        ], 201);
+    }
+
+    /**
+     * Login do cliente por e-mail OU telefone + senha. O telefone é comparado
+     * também por dígitos, então tanto "(11) 98712-4432" quanto "11987124432"
+     * funcionam.
+     */
+    public function login(Request $request)
+    {
+        $data = $request->validate([
+            'identificador' => ['required', 'string'],
+            'password' => ['required', 'string'],
+        ], [
+            'identificador.required' => 'Informe seu e-mail ou telefone.',
+            'password.required' => 'Informe sua senha.',
+        ]);
+
+        $cliente = $this->encontrarPorIdentificador(trim($data['identificador']));
+
+        if (! $cliente || ! $cliente->password || ! Hash::check($data['password'], $cliente->password)) {
+            throw ValidationException::withMessages([
+                'identificador' => 'E-mail/telefone ou senha inválidos.',
+            ]);
+        }
+
+        $token = $cliente->createToken('cliente-spa')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'cliente' => new ClienteResource($cliente),
+        ]);
+    }
+
+    public function me(Request $request)
+    {
+        return new ClienteResource($request->user());
+    }
+
+    /**
+     * O cliente edita os próprios dados cadastrais. Usa o cliente autenticado
+     * (nunca um id da URL), então ninguém altera a conta de outro. A senha é
+     * opcional — informá-la troca a senha (e permite que contas criadas via
+     * Google definam uma).
+     */
+    public function atualizarPerfil(Request $request)
+    {
+        /** @var Cliente $cliente */
+        $cliente = $request->user();
+
+        $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)
+            ->ignore($cliente->id, 'id')
+            ->where(fn ($query) => $query->where('barbearia_id', config('barbearia.id')));
+
+        $data = $request->validate([
+            'nome' => ['required', 'string', 'min:3', 'max:120'],
+            'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
+            'telefone' => ['nullable', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            'password' => ['nullable', 'string', 'min:8'],
+            'senhaAtual' => ['nullable', 'string'],
+        ], [
+            'nome.required' => 'Informe seu nome.',
+            'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
+            'email.required' => 'Informe seu e-mail.',
+            'email.email' => 'E-mail inválido.',
+            'email.unique' => 'Já existe uma conta com esse e-mail.',
+            'telefone.unique' => 'Já existe uma conta com esse telefone.',
+            'password.min' => 'A nova senha deve ter ao menos 8 caracteres.',
+        ]);
+
+        $update = [
+            'nome' => $data['nome'],
+            'email' => mb_strtolower(trim($data['email'])),
+            'telefone' => $data['telefone'] ?? null,
+        ];
+
+        // Só troca a senha quando uma nova é informada. Se a conta já tem senha,
+        // exige confirmar a senha atual (contas criadas via Google ainda não têm
+        // senha, então podem definir a primeira sem confirmar).
+        if (! empty($data['password'])) {
+            if (filled($cliente->password) && ! Hash::check($data['senhaAtual'] ?? '', $cliente->password)) {
+                throw ValidationException::withMessages([
+                    'senhaAtual' => 'Senha atual incorreta.',
+                ]);
+            }
+            $update['password'] = $data['password']; // cast 'hashed' faz o hash
+        }
+
+        $cliente->update($update);
+
+        return new ClienteResource($cliente->fresh());
+    }
+
+    public function logout(Request $request)
+    {
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->noContent();
+    }
+
+    private function encontrarPorIdentificador(string $identificador): ?Cliente
+    {
+        $base = Cliente::where('barbearia_id', config('barbearia.id'));
+
+        // E-mail (case-insensitive) ou telefone exatamente como cadastrado.
+        $cliente = (clone $base)
+            ->where(function ($q) use ($identificador) {
+                $q->whereRaw('LOWER(email) = ?', [mb_strtolower($identificador)])
+                    ->orWhere('telefone', $identificador);
+            })
+            ->first();
+
+        if ($cliente) {
+            return $cliente;
+        }
+
+        // Fallback: compara só os dígitos do telefone (aceita formato livre).
+        $digitos = preg_replace('/\D/', '', $identificador);
+        if ($digitos === '') {
+            return null;
+        }
+
+        return (clone $base)->get()->first(
+            fn (Cliente $c) => preg_replace('/\D/', '', (string) $c->telefone) === $digitos,
+        );
+    }
+}

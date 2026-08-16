@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { janelaDoDia } from '@/lib/expediente'
+import { janelaDoDia, slotsDaJanela, minutosAgora } from '@/lib/expediente'
 import type { Barbearia, Barbeiro } from '@/types/domain'
 
 export interface DiaDisponivel {
@@ -23,15 +23,27 @@ export interface DiaDisponivel {
 export function gerarDiasDisponiveis(
   barbearia?: Barbearia,
   barbeiro?: Barbeiro,
+  duracaoMin = 30,
   count = 6,
   janelaMaxDias = 60,
 ): DiaDisponivel[] {
   const dias: DiaDisponivel[] = []
   const cursor = new Date()
+  const agora = new Date()
   let percorridos = 0
 
   while (dias.length < count && percorridos < janelaMaxDias) {
-    if (janelaDoDia(cursor.getDay(), barbearia, barbeiro)) {
+    const janela = janelaDoDia(cursor.getDay(), barbearia, barbeiro)
+    // Hoje só entra se ainda houver horário por vir; nos demais dias, "agora"
+    // não corta nada.
+    const ehHoje =
+      cursor.getFullYear() === agora.getFullYear() &&
+      cursor.getMonth() === agora.getMonth() &&
+      cursor.getDate() === agora.getDate()
+    const temHorario =
+      !!janela && slotsDaJanela(janela, duracaoMin, 30, ehHoje ? minutosAgora(agora) : 0).length > 0
+
+    if (temHorario) {
       dias.push({
         key: format(cursor, 'yyyy-MM-dd'),
         weekday: format(cursor, 'EEE', { locale: ptBR }).replace('.', '').toUpperCase(),

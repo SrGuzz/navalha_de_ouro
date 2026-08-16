@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { distribuirEmFaixas, gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
+import { PADDING_TOP, distribuirEmFaixas, gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
 
 describe('agenda positioning', () => {
-  it('places 8:00 at the top of the grid', () => {
-    expect(topFromMinutes(8 * 60)).toBe(0)
+  it('afasta as 8:00 da borda com um respiro no topo', () => {
+    expect(topFromMinutes(8 * 60)).toBe(PADDING_TOP)
   })
 
   it('scales position by minutes elapsed since opening', () => {
-    expect(topFromMinutes(9 * 60)).toBeCloseTo(60 * 1.3)
-    expect(topFromMinutes(8 * 60 + 30)).toBeCloseTo(30 * 1.3)
+    expect(topFromMinutes(9 * 60)).toBeCloseTo(60 * 1.3 + PADDING_TOP)
+    expect(topFromMinutes(8 * 60 + 30)).toBeCloseTo(30 * 1.3 + PADDING_TOP)
   })
 
   it('scales block height by duration', () => {
@@ -16,8 +16,8 @@ describe('agenda positioning', () => {
     expect(heightFromDuration(90)).toBeCloseTo(90 * 1.3)
   })
 
-  it('spans the full 8h-20h window', () => {
-    expect(gridHeight()).toBeCloseTo((20 - 8) * 60 * 1.3)
+  it('spans the full 8h-20h window plus the vertical padding', () => {
+    expect(gridHeight()).toBeCloseTo((20 - 8) * 60 * 1.3 + PADDING_TOP * 2)
   })
 
   it('marks one label per hour from 8 to 20', () => {

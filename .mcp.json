@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "neon": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "mcp-remote@latest", "https://mcp.neon.tech/mcp"]
+    }
+  }
+}
