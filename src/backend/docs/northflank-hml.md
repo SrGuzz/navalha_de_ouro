@@ -1,0 +1,256 @@
+# Homologação no Northflank (Fase J.B) — HML ATIVO
+
+HML roda no **Northflank** (Developer Sandbox / free tier). Substitui o Koyeb, que
+fica só como alternativa histórica ([docs/koyeb-hml.md](koyeb-hml.md)). **Sem VM,
+Nginx, systemd ou Certbot.** Banco = branch **`hml`** já existente no Neon
+(NÃO criar Postgres no Northflank).
+
+Nenhuma regra de negócio muda — só a infraestrutura de deploy. O modelo
+**single-service** (Laravel serve SPA + API) e o **Dockerfile** (agora neutro em
+[`deploy/docker/Dockerfile`](../../../deploy/docker/Dockerfile)) são reaproveitados.
+
+```
+Internet → DNS (*.hml) → Northflank Edge LB (TLS/wildcard) → Web Service
+                                                              ├── Worker Service (queue:work)
+                                                              └── Cron Job (schedule:run, * * * * *)
+                                                       Neon Postgres (branch hml)
+```
+
+## Arquitetura (cabe no free tier: 2 Services + 1 Job)
+
+| Recurso | Tipo Northflank | Comando | Porta | RUN_MIGRATIONS |
+|--------|------------------|---------|-------|----------------|
+| **web** | Service (build+deploy) | *(CMD padrão)* `frankenphp php-server --listen :8000 --root public/` | 8000 (público) | `true` |
+| **worker** | Service (deploy image) | `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120` | — | `false` |
+| **scheduler** | **Cron Job** `* * * * *` | `php artisan schedule:run` | — | `false` |
+
+- Uma imagem só: o **web** faz o build (Dockerfile); **worker** e **cron**
+  reaproveitam a imagem construída (Northflank registry) só trocando o comando.
+- **Scheduler = Cron Job nativo** (`* * * * *`), não `schedule:work`. O Northflank
+  aceita expressão cron de 5 campos → a cada minuto. O **heartbeat** do scheduler
+  (`routes/console.php`) segue igual e alimenta `ops:status`.
+
+## 3. Web Service (single-service, preservado)
+Serve `/`→SPA, `/admin`→SPA, `/assets/*`→build, `/api/*`→Laravel (fallback SPA em
+`routes/web.php`). Já validado localmente. **Sem Octane** (FrankenPHP clássico).
+
+## 4. Worker Service
+Service sem porta, mesma imagem, comando `queue:work` (tries/backoff/timeout/sleep/
+max-time já definidos). Lifecycle é do Northflank (restart automático) — **sem
+systemd**. Usa as mesmas envs/secrets do backend.
+
+## 5. Scheduler (Cron Job)
+Cron Job nativo `* * * * *` executando `php artisan schedule:run`. Se algum dia o
+free tier limitar o intervalo mínimo, o impacto é só latência dos disparos
+(reminders/reconciliações rodam menos vezes) — as regras são idempotentes e não
+quebram. Heartbeat preservado.
+
+## 6. Health checks
+- **Liveness**: `GET /api/health` (porta 8000) — configure no health check do Web Service.
+- **Readiness**: `GET /api/health/ready` (banco+cache) — use se o Northflank
+  suportar readiness separada. Sem dados sensíveis.
+
+## 7. Domínios (wildcard — suportado no Northflank)
+O Northflank suporta **wildcard subdomain + wildcard TLS via DCV** — ideal para
+tenant dinâmico. Arquitetura desejada funciona:
+```
+*.hml.SEUDOMINIO → Northflank → Web Service → Laravel → TenantResolver
+```
+Assim `navalha.hml…`, `imperial.hml…`, `teste.hml…` roteiam **sem cadastrar cada
+tenant**. `app.hml…`/`admin.hml…` também são cobertos pelo wildcard (a app
+distingue por rota/prefixo, não por host — só `/api/*` de tenant passa pelo
+ResolveTenant).
+
+Passos (painel Northflank → Domains):
+1. **Add domain** → advanced → routing = **wildcard redirect** (escolha a região).
+2. Certificate generation = **wildcard via DCV**.
+3. Verifique o domínio (registros DNS abaixo).
+4. **Add subdomain** com valor `*` → **assign to the Web Service port (8000)**.
+
+## 8. DNS
+No seu provedor (valores exatos aparecem no painel Northflank ao adicionar o domínio):
+
+| Nome | Tipo | Valor |
+|------|------|-------|
+| `*.hml` | `CNAME` | target fornecido pelo Northflank |
+| *(DCV)* nome mostrado | `CNAME` | conteúdo "wildcard certificate DCV verification" do Northflank |
+| *(ownership)* nome mostrado | `CNAME`/`TXT` | conteúdo de verificação de posse |
+
+Se o wildcard cobrir tudo, **não** precisa de CNAME por subdomínio. Nada de
+domínio hardcoded — a app usa `TENANT_DOMAIN=hml.SEUDOMINIO`.
+
+## 9. TLS
+Gerenciado pelo Northflank (Let's Encrypt on-demand + wildcard via DCV). **Sem
+certbot/nginx**. Verificar: no painel o domínio fica "certificate issued"; testar
+`curl -I https://navalha.hml.SEUDOMINIO/api/health` (200 + cadeia TLS válida);
+confirmar redirect HTTP→HTTPS.
+
+## 10. TRUSTED_PROXIES (reavaliado para Northflank)
+Evidência (doc Northflank): o LB **anexa** `X-Forwarded-For` com o IP do cliente
+capturado no edge; TLS termina no edge. **Não documenta** posição
+(leftmost/rightmost), overwrite/append, XFP/XFH, nem **CIDRs estáveis** do LB.
+
+Decisão (sem supor): **manter `TRUSTED_PROXIES=*`** — não há faixa de proxy
+publicada para whitelist e o container só recebe tráfego pelo edge do Northflank
+(ingress-only). Controle compensatório idêntico ao raciocínio anterior:
+isolamento de rede + auth por **token Bearer** (nunca por IP). `getHost()`/
+`isSecure()` vêm dos headers encaminhados. **A confirmar no Northflank real** (via
+diagnóstico): XFP presente (senão `isSecure()=false` → avaliar `URL::forceScheme`)
+e XFH não forjável (isolamento de tenant).
+
+## 11. RequestIp (a VERIFICAR — não alterado)
+`RequestIp::trusted()` hoje pega o **último** elemento do XFF (semântica do
+Koyeb). O Northflank **não documenta** a posição do IP real → **não mudei nada**.
+Antes de confiar, valide no Northflank real (curl abaixo):
+- Se o IP real vier como **último** (append, igual Koyeb) → mantém como está.
+- Se vier como **primeiro** e o Northflank **sobrescrever** o XFF do cliente →
+  `request()->ip()` já é seguro; aí simplifica-se `RequestIp` para usá-lo (com
+  teste). Decisão **só com evidência**. IP segue sendo best-effort (rate limit/
+  observabilidade), nunca autorização.
+
+## 12. Diagnóstico
+`GET /api/diagnostics/request` continua **404 por padrão**. Para validar no
+Northflank, setar `DIAGNOSTICS_TOKEN` temporariamente e:
+```bash
+# Descobrir a posição do IP real e se XFF do cliente é sobrescrito:
+curl -s https://app.hml.SEUDOMINIO/api/diagnostics/request \
+  -H "X-Diagnostics-Token: SEU_TOKEN" -H "X-Forwarded-For: 9.9.9.9"
+#   → compare ip_request (1º) x ip_trusted (último) x o IP real esperado.
+
+# Host forjado não pode mudar o tenant (isolamento):
+curl -s https://navalha.hml.SEUDOMINIO/api/diagnostics/request \
+  -H "X-Diagnostics-Token: SEU_TOKEN" -H "X-Forwarded-Host: imperial.hml.SEUDOMINIO"
+#   → host deve permanecer navalha.hml.SEUDOMINIO.
+
+# Proto/secure:
+curl -s https://app.hml.SEUDOMINIO/api/diagnostics/request -H "X-Diagnostics-Token: SEU_TOKEN"
+#   → secure=true e xfp_present=true (se false, avaliar URL::forceScheme('https')).
+```
+Depois da validação: **remover `DIAGNOSTICS_TOKEN`** (endpoint volta a 404). Está
+no go-live checklist.
+
+## 13. Envs / Secrets (cadastrar no Northflank — Secret Group ligado aos 3 recursos)
+
+**Secrets (mecanismo de secrets do Northflank — nunca no repo):**
+```
+APP_KEY, DB_PASSWORD, GOOGLE_CLIENT_SECRET,
+META_WHATSAPP_ACCESS_TOKEN, META_WHATSAPP_VERIFY_TOKEN, META_APP_SECRET,
+ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN,
+SAAS_BILLING_ASAAS_API_KEY, SAAS_BILLING_ASAAS_WEBHOOK_TOKEN,
+DIAGNOSTICS_TOKEN            # só durante a validação; depois remover
+```
+
+**Envs (por grupo):**
+```
+# APP
+APP_NAME=Navalha de Ouro
+APP_ENV=staging
+APP_DEBUG=false
+APP_URL=https://app.hml.SEUDOMINIO
+LOG_CHANNEL=stderr
+LOG_LEVEL=info
+# TENANCY
+TENANT_DOMAIN=hml.SEUDOMINIO
+TENANT_LOCAL_SUBDOMAIN=            # vazio → exige subdomínio real
+TENANT_TIMEZONE=America/Sao_Paulo
+# DATABASE (branch hml — host NÃO-pooled; NUNCA production)
+DB_CONNECTION=pgsql
+DB_HOST=ep-sweet-night-ac7v5cdu.sa-east-1.aws.neon.tech
+DB_PORT=5432
+DB_DATABASE=neondb
+DB_USERNAME=neondb_owner
+DB_SSLMODE=require
+# CACHE / SESSION / QUEUE
+CACHE_STORE=database
+SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+QUEUE_CONNECTION=database
+# FRONTEND / SECURITY
+FRONTEND_URL=https://app.hml.SEUDOMINIO
+CORS_ALLOWED_ORIGINS=https://app.hml.SEUDOMINIO,https://admin.hml.SEUDOMINIO
+TRUSTED_PROXIES=*
+RATE_LIMIT_LOGIN=10
+RATE_LIMIT_OTP=8
+RATE_LIMIT_AVAILABILITY=60
+RATE_LIMIT_BOOKING=30
+RATE_LIMIT_WEBHOOK=300
+# META / ASAAS / SAAS BILLING (sandbox)
+WHATSAPP_PROVIDER=meta
+WHATSAPP_TEMPLATE_LANGUAGE=pt_BR
+WHATSAPP_REMINDER_LEAD_HOURS=24
+META_GRAPH_URL=https://graph.facebook.com
+META_GRAPH_VERSION=v21.0
+META_WHATSAPP_PHONE_NUMBER_ID=...
+META_WHATSAPP_WABA_ID=...
+META_WHATSAPP_BUSINESS_ID=...
+PAYMENT_PROVIDER=asaas
+ASAAS_ENVIRONMENT=sandbox
+PAYMENT_RECONCILIATION_WINDOW_HOURS=24
+SAAS_BILLING_PROVIDER=asaas
+SAAS_BILLING_ASAAS_ENVIRONMENT=sandbox
+SAAS_BILLING_GRACE_DAYS=7
+# GOOGLE / MAIL (opcionais)
+GOOGLE_CLIENT_ID=...
+GOOGLE_REDIRECT_URI=https://app.hml.SEUDOMINIO/api/auth/google/callback
+MAIL_MAILER=log
+# Só no WEB:
+RUN_MIGRATIONS=true               # worker/cron = false
+```
+A senha do branch `hml` está no Neon console (Project *navalha.ouro* → branch
+`hml` → Connection string). Host **não-pooled** acima (migrations + Laravel).
+
+## 14. Neon (branch hml — já existe, não recriar)
+Antes do deploy, confirmar (não usar `migrate:fresh`):
+```bash
+# Aponte DB_* para o branch hml e rode:
+php artisan migrate:status     # deve listar tudo aplicado (batch 11)
+php artisan migrate --force    # só se aparecer algo pendente
+```
+O branch `hml` já foi verificado schema-completo (50 migrations). `production`
+nunca é usado pelo HML.
+
+## 15. Build
+O Dockerfile faz: composer (--no-dev), npm ci + `npm run build` do SPA, copia
+`dist/` para `public/`, prepara Laravel. **MSW desligado em produção**
+(`import.meta.env.PROD` em `main.tsx`). Nada muda por trocar de plataforma.
+
+## 16. Start command
+Web = CMD padrão do Dockerfile (`frankenphp php-server --listen :8000 --root public/`).
+Worker/cron sobrescrevem o comando (tabela acima). **Mesma stack (FrankenPHP)** —
+não trocar servidor por trocar de plataforma.
+
+## 17. Passo a passo no painel do Northflank
+1. **Project** → criar (escolher região).
+2. **Secret Group** → adicionar todas as envs/secrets (§13); linkar aos 3 recursos.
+3. **Web Service** (Combined/Build+Deploy):
+   - Source: repositório Git; Build: **Dockerfile**, path `deploy/docker/Dockerfile`, context `/`.
+   - Port **8000**, público, HTTP; Health check **GET /api/health**.
+   - Env: `RUN_MIGRATIONS=true`; instâncias: 1.
+4. **Worker Service** (Deploy image = imagem buildada pelo web):
+   - Command: `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120`.
+   - Sem porta; `RUN_MIGRATIONS` ausente/false; 1 instância.
+5. **Cron Job** (Deploy image = mesma imagem):
+   - Schedule `* * * * *`; Command: `php artisan schedule:run`.
+6. **Custom Domains** (§7) → wildcard redirect + wildcard DCV → DNS (§8) → assign `*` ao Web Service.
+7. Verificar TLS (§9) e health; rodar os curls de diagnóstico (§12); **remover `DIAGNOSTICS_TOKEN`**.
+
+## 18. Free tier (Developer Sandbox)
+Plano: web (Service 1) + worker (Service 2) + scheduler (Job 1) = **2 Services + 1
+Job** → cabe no limite informado (2 Services + 2 Jobs). Não criar recursos extras
+que forcem plano pago. Confirme na página de pricing do Northflank os limites de
+CPU/RAM por recurso do Sandbox.
+
+## Testes executados (repo)
+- Backend **314 verdes** (inclui `TrustedProxyTest`/`HealthCheckTest`); SPA build ok;
+  single-service validado localmente (`/`, `/admin`, `/assets`, `/api`, 404 JSON).
+- Nada específico do Northflank pode ser testado sem o ambiente real (domínios,
+  TLS, XFF, cron) — ver §19.
+
+## 19. Só verificável após o deploy real
+- Wildcard TLS emitido para `*.hml.SEUDOMINIO` (DCV).
+- XFF: posição do IP real e se XFF do cliente é sobrescrito (§11) → confirma/ajusta `RequestIp`.
+- XFH não forjável (isolamento) e XFP presente/`isSecure()` (§10).
+- Cron Job dispara de fato a cada minuto (heartbeat/`ops:status`).
+- Build do Dockerfile no Northflank (provável 1 iteração).
+- Isolamento entre 2 tenants, onboarding/handoff, Platform Admin, concorrência
+  (Postgres real), Playwright, webhooks Meta/Asaas.

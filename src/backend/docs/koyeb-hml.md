@@ -1,6 +1,11 @@
-# Homologação no Koyeb (Fase J.B)
+# Homologação no Koyeb (Fase J.B) — ALTERNATIVA HISTÓRICA
 
-HML roda no **Koyeb** (PaaS de containers). **Não há VM/Nginx/systemd/Certbot** —
+> ⚠️ **Não é mais o HML ativo.** O ambiente ativo é o **Northflank** — ver
+> [northflank-hml.md](northflank-hml.md). Este documento fica só como referência
+> da alternativa Koyeb (a ressalva do wildcard TLS abaixo foi o principal motivo
+> da troca). O Dockerfile agora é neutro em `deploy/docker/Dockerfile`.
+
+HML no Koyeb seria um **PaaS de containers**. **Não há VM/Nginx/systemd/Certbot** —
 o edge do Koyeb faz DNS de entrada, TLS automático, load-balancing e health
 checks. Os artefatos `deploy/nginx/*` e `deploy/systemd/*` **não são usados** aqui
 (ver [`deploy/README.md`](../../../deploy/README.md)); ficam para um eventual
@@ -18,7 +23,7 @@ Internet → DNS → Koyeb Edge (TLS, LB, health) → Koyeb App
                                             Neon Postgres (branch hml)
 ```
 
-Uma imagem só (`deploy/koyeb/Dockerfile`) roda os 3 serviços — muda só o comando.
+Uma imagem só (`deploy/docker/Dockerfile`, neutra) roda os 3 serviços — muda só o comando.
 
 ---
 
@@ -260,7 +265,7 @@ GOOGLE_REDIRECT_URI=https://app.hml.SEUDOMINIO/api/auth/google/callback
 ## Deploy / redeploy
 
 - Conecte o repositório Git ao Koyeb; **Builder: Dockerfile**, path
-  `deploy/koyeb/Dockerfile`, **context = raiz do repo**.
+  `deploy/docker/Dockerfile`, **context = raiz do repo**.
 - Push na branch de deploy → build + rolling deploy (zero-downtime) gated pelo
   health check. `migrate --force` roda no entrypoint do web (idempotente).
 

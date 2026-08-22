@@ -1,14 +1,15 @@
 # =============================================================================
-# Koyeb — imagem única para os 3 serviços (web / worker / scheduler).
+# Imagem única (web / worker / scheduler) — NEUTRA de plataforma.
+# Usada pelo Northflank (HML ativo) e reaproveitável em Koyeb/VM.
 # Build context = RAIZ do repositório (enxerga src/backend e src/frontend).
-#   Koyeb → Dockerfile location: deploy/koyeb/Dockerfile ; context: repo root.
+#   Dockerfile path: deploy/docker/Dockerfile ; context: repo root.
 #
-# ⚠️ NÃO testada neste ambiente (não há build de container aqui). Espere UMA
-#    iteração contra os logs de build do Koyeb; me mande o erro e eu ajusto.
+# ⚠️ NÃO testada em build de container neste ambiente. Espere UMA iteração
+#    contra os logs de build da plataforma; me mande o erro e eu ajusto.
 #
-# Por que FrankenPHP em modo CLÁSSICO (não worker/Octane): o app usa o singleton
-# CurrentTenant por requisição. Octane/worker mantém estado entre requests e
-# vazaria tenant. Modo clássico processa cada request isolado (como php-fpm).
+# FrankenPHP em modo CLÁSSICO (não worker/Octane): o app usa o singleton
+# CurrentTenant por requisição. Octane manteria estado entre requests e vazaria
+# tenant. Modo clássico processa cada request isolado (como php-fpm).
 # =============================================================================
 
 # ---- Stage 1: build do SPA (React/Vite) ------------------------------------
@@ -42,13 +43,13 @@ COPY --from=spa /spa/dist/ /app/public/
 RUN chown -R www-data:www-data storage bootstrap/cache
 
 # Entrypoint faz migrate (só no web) + caches, depois executa o CMD do serviço.
-COPY deploy/koyeb/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY deploy/docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
-# HTTP puro na :8000 (o edge do Koyeb termina o TLS e encaminha em HTTP).
+# HTTP puro na :8000 (o edge da plataforma termina o TLS e encaminha em HTTP).
 ENV SERVER_NAME=:8000
 EXPOSE 8000
 
 ENTRYPOINT ["entrypoint.sh"]
-# CMD padrão = serviço WEB. Worker/Scheduler sobrescrevem o comando no Koyeb.
+# CMD padrão = serviço WEB. Worker/Scheduler sobrescrevem o comando na plataforma.
 CMD ["frankenphp", "php-server", "--listen", ":8000", "--root", "public/"]

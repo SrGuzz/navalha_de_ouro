@@ -1,6 +1,7 @@
 #!/bin/sh
-# Entrypoint comum aos 3 serviços Koyeb. Roda com as ENVs do Koyeb já injetadas
-# (por isso o config:cache aqui captura a config correta, não a do build).
+# Entrypoint comum aos 3 recursos (web/worker/scheduler). Roda com as ENVs da
+# plataforma já injetadas (por isso o config:cache aqui captura a config correta,
+# não a do build).
 set -e
 
 # Migrations só no serviço WEB (RUN_MIGRATIONS=true) — evita corrida entre
@@ -16,5 +17,5 @@ php artisan config:cache
 php artisan route:cache
 php artisan event:cache
 
-# Executa o comando do serviço (web = frankenphp; worker/scheduler = artisan).
+# Executa o comando do recurso (web = frankenphp; worker/scheduler = artisan).
 exec "$@"
