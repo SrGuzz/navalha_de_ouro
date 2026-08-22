@@ -23,7 +23,7 @@ COPY src/frontend/ ./
 RUN npm run build   # → /spa/dist
 
 # ---- Stage 2: runtime PHP (FrankenPHP, modo clássico) ----------------------
-FROM dunglas/frankenphp:1-php8.3 AS app
+FROM dunglas/frankenphp:1-php8.4 AS app
 
 # Extensões PHP necessárias (Postgres/Neon, filas, i18n, performance).
 RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath
