@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\WhatsAppMessageStatus;
+use App\Enums\WhatsAppMode;
+use App\Http\Controllers\Controller;
+use App\Models\PaymentAccount;
+use App\Models\Tenant;
+use App\Models\WhatsAppAccount;
+use App\Models\WhatsAppMessage;
+use App\Support\CurrentTenant;
+use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\TenantAudit;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Configurações do tenant que NÃO são o perfil/horário da barbearia (esses ficam
+ * em BarbeariaController): regras de agendamento, pagamento online e WhatsApp.
+ * O backend é a autoridade — o frontend nunca liga pagamento sem conta válida
+ * nem troca o modo de WhatsApp sem feature + conta ativa.
+ */
+class TenantSettingsController extends Controller
+{
+    // -- Agendamento ---------------------------------------------------------
+
+    public function agendamento()
+    {
+        return response()->json($this->payloadAgendamento($this->tenant()));
+    }
+
+    public function atualizarAgendamento(Request $request)
+    {
+        $data = $request->validate([
+            'minAdvanceMinutes' => ['sometimes', 'integer', 'min:0', 'max:20160'],
+            'maxAdvanceDays' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'slotMinutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
+            'allowCancellation' => ['sometimes', 'boolean'],
+            'cancellationLimitHours' => ['sometimes', 'integer', 'min:0', 'max:168'],
+            'allowReschedule' => ['sometimes', 'boolean'],
+            'allowNoPreference' => ['sometimes', 'boolean'],
+            'requireVerifiedPhone' => ['sometimes', 'boolean'],
+        ]);
+
+        $tenant = $this->tenant();
+        $tenant->update(array_filter([
+            'min_advance_minutes' => $data['minAdvanceMinutes'] ?? null,
+            'max_advance_days' => $data['maxAdvanceDays'] ?? null,
+            'slot_minutes' => $data['slotMinutes'] ?? null,
+            'allow_cancellation' => array_key_exists('allowCancellation', $data) ? $data['allowCancellation'] : null,
+            'cancellation_limit_hours' => $data['cancellationLimitHours'] ?? null,
+            'allow_reschedule' => array_key_exists('allowReschedule', $data) ? $data['allowReschedule'] : null,
+            'allow_no_preference' => array_key_exists('allowNoPreference', $data) ? $data['allowNoPreference'] : null,
+            'require_verified_phone' => array_key_exists('requireVerifiedPhone', $data) ? $data['requireVerifiedPhone'] : null,
+        ], fn ($v) => $v !== null));
+
+        TenantAudit::log('appointment_settings_changed', 'tenant', $tenant->id, array_keys($data));
+
+        return response()->json($this->payloadAgendamento($tenant->fresh()));
+    }
+
+    // -- Pagamento -----------------------------------------------------------
+
+    public function pagamento()
+    {
+        return response()->json($this->payloadPagamento($this->tenant()));
+    }
+
+    public function atualizarPagamento(Request $request)
+    {
+        $data = $request->validate([
+            'onlinePaymentEnabled' => ['sometimes', 'boolean'],
+            'requireDeposit' => ['sometimes', 'boolean'],
+            'depositType' => ['sometimes', 'in:fixed,percent'],
+            'depositValue' => ['sometimes', 'numeric', 'min:0'],
+            'autoConfirmAfterPayment' => ['sometimes', 'boolean'],
+            'paymentExpirationMinutes' => ['sometimes', 'integer', 'min:5', 'max:1440'],
+        ]);
+
+        $tenant = $this->tenant();
+
+        // Só é possível LIGAR pagamento online com uma conta de recebimento ativa.
+        // Sem isso, o cliente veria "pague agora" sem destino do dinheiro.
+        if (($data['onlinePaymentEnabled'] ?? false) === true && ! $this->temContaPagamentoAtiva()) {
+            throw ValidationException::withMessages([
+                'onlinePaymentEnabled' => 'Conecte uma conta de recebimento ativa antes de habilitar pagamento online.',
+            ]);
+        }
+
+        $tenant->update(array_filter([
+            'online_payment_enabled' => array_key_exists('onlinePaymentEnabled', $data) ? $data['onlinePaymentEnabled'] : null,
+            'require_deposit' => array_key_exists('requireDeposit', $data) ? $data['requireDeposit'] : null,
+            'deposit_type' => $data['depositType'] ?? null,
+            'deposit_value' => $data['depositValue'] ?? null,
+            'auto_confirm_after_payment' => array_key_exists('autoConfirmAfterPayment', $data) ? $data['autoConfirmAfterPayment'] : null,
+            'payment_expiration_minutes' => $data['paymentExpirationMinutes'] ?? null,
+        ], fn ($v) => $v !== null));
+
+        TenantAudit::log('payment_settings_changed', 'tenant', $tenant->id, array_keys($data));
+
+        return response()->json($this->payloadPagamento($tenant->fresh()));
+    }
+
+    // -- WhatsApp ------------------------------------------------------------
+
+    public function whatsapp()
+    {
+        return response()->json($this->payloadWhatsapp($this->tenant()));
+    }
+
+    public function atualizarWhatsapp(Request $request)
+    {
+        $data = $request->validate([
+            'mode' => ['required', 'in:platform,tenant'],
+        ]);
+
+        $tenant = $this->tenant();
+        $novoModo = WhatsAppMode::from($data['mode']);
+
+        // platform → tenant exige o recurso no plano (custom_whatsapp) E uma conta
+        // WhatsApp própria ativa. Voltar para platform é sempre permitido.
+        if ($novoModo === WhatsAppMode::Tenant) {
+            if (! $tenant->hasFeature('custom_whatsapp')) {
+                throw ValidationException::withMessages([
+                    'mode' => 'Seu plano não inclui WhatsApp próprio.',
+                ]);
+            }
+            if (! $this->temContaWhatsappAtiva()) {
+                throw ValidationException::withMessages([
+                    'mode' => 'Conecte uma conta WhatsApp ativa antes de usar número próprio.',
+                ]);
+            }
+        }
+
+        if ($tenant->whatsapp_mode !== $novoModo) {
+            $anterior = $tenant->whatsapp_mode?->value;
+            $tenant->update(['whatsapp_mode' => $novoModo]);
+            TenantAudit::log('whatsapp_mode_changed', 'tenant', $tenant->id, [
+                'from' => $anterior,
+                'to' => $novoModo->value,
+            ]);
+        }
+
+        return response()->json($this->payloadWhatsapp($tenant->fresh()));
+    }
+
+    // -- Helpers -------------------------------------------------------------
+
+    private function tenant(): Tenant
+    {
+        return app(CurrentTenant::class)->getOrFail();
+    }
+
+    private function temContaPagamentoAtiva(): bool
+    {
+        return PaymentAccount::where('status', 'active')->exists();
+    }
+
+    private function temContaWhatsappAtiva(): bool
+    {
+        return WhatsAppAccount::where('status', 'active')->exists();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadAgendamento(Tenant $tenant): array
+    {
+        return [
+            'minAdvanceMinutes' => (int) $tenant->min_advance_minutes,
+            'maxAdvanceDays' => (int) $tenant->max_advance_days,
+            'slotMinutes' => (int) ($tenant->slot_minutes ?: 30),
+            'allowCancellation' => (bool) $tenant->allow_cancellation,
+            'cancellationLimitHours' => (int) $tenant->cancellation_limit_hours,
+            'allowReschedule' => (bool) $tenant->allow_reschedule,
+            'allowNoPreference' => (bool) $tenant->allow_no_preference,
+            'requireVerifiedPhone' => (bool) $tenant->require_verified_phone,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadPagamento(Tenant $tenant): array
+    {
+        return [
+            'onlinePaymentEnabled' => (bool) $tenant->online_payment_enabled,
+            'requireDeposit' => (bool) $tenant->require_deposit,
+            'depositType' => $tenant->deposit_type?->value,
+            'depositValue' => (string) ($tenant->deposit_value ?? '0'),
+            'autoConfirmAfterPayment' => (bool) $tenant->auto_confirm_after_payment,
+            'paymentExpirationMinutes' => (int) ($tenant->payment_expiration_minutes ?: 30),
+            // Estado da conta de recebimento — sem NENHUM segredo.
+            'hasActiveAccount' => $this->temContaPagamentoAtiva(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadWhatsapp(Tenant $tenant): array
+    {
+        $conta = WhatsAppAccount::first();
+        $usoMensagens = UsageLimitManager::for($tenant)->usage('whatsapp_messages');
+
+        return [
+            'mode' => $tenant->whatsapp_mode?->value ?? WhatsAppMode::Platform->value,
+            'canUseCustom' => $tenant->hasFeature('custom_whatsapp'),
+            // Conta própria: só metadados públicos (jamais o access_token).
+            'account' => $conta ? [
+                'status' => $conta->status,
+                'phoneNumber' => $conta->phone_number,
+                'displayName' => $conta->display_name,
+            ] : null,
+            'usage' => $usoMensagens,
+            'recentErrors' => WhatsAppMessage::where('status', WhatsAppMessageStatus::Failed->value)
+                ->where('created_at', '>=', now()->subDays(7))
+                ->count(),
+        ];
+    }
+}

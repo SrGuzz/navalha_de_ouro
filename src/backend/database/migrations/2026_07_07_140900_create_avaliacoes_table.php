@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('avaliacoes', function (Blueprint $table) {
             $table->string('id')->primary();
+            $table->string('tenant_id')->index();
             $table->string('cliente_id')->index();
             $table->string('agendamento_id')->nullable();
             $table->string('barbeiro_id')->nullable();

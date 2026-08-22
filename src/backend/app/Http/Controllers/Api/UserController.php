@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\CurrentTenant;
+use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +35,14 @@ class UserController extends Controller
             $this->regras(),
             $this->mensagens(),
         );
+
+        // Limite do plano SaaS (max_users) — checagem central.
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (! UsageLimitManager::for($tenant)->canCreate('users')) {
+            throw ValidationException::withMessages([
+                'plano' => 'Limite de usuários do seu plano atingido. Faça upgrade para adicionar mais.',
+            ]);
+        }
 
         $user = User::create([
             'name' => $data['nome'],
@@ -64,7 +75,15 @@ class UserController extends Controller
         // Fora do array_filter: desvincular o barbeiro grava null de propósito.
         $user->update(['barbeiro_id' => $data['perfil'] === 'barbeiro' ? $data['barbeiroId'] : null]);
 
+        $perfilAnterior = $user->getRoleNames()->first();
         $user->syncRoles([$data['perfil']]);
+
+        if ($perfilAnterior !== $data['perfil']) {
+            TenantAudit::log('user_role_changed', 'user', $user->id, [
+                'from' => $perfilAnterior,
+                'to' => $data['perfil'],
+            ]);
+        }
 
         return new UserResource($user->fresh());
     }
@@ -78,7 +97,9 @@ class UserController extends Controller
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'email' => [
                 'required', 'email', 'max:120',
-                Rule::unique('users', 'email')->ignore($user?->id),
+                Rule::unique('users', 'email')
+                    ->ignore($user?->id)
+                    ->where(fn ($q) => $q->where('tenant_id', app(CurrentTenant::class)->id())),
             ],
             // Obrigatória ao criar; ao editar, em branco mantém a senha atual.
             'senha' => [$user ? 'nullable' : 'required', 'string', 'min:8', 'max:72'],

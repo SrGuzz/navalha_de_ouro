@@ -4,12 +4,26 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 
+/**
+ * Seed de DESENVOLVIMENTO/DEMO — dados fictícios completos. NUNCA roda em
+ * produção (para essenciais use ProductionSeeder + platform:create-admin).
+ */
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            $this->command?->warn(
+                'Produção: dados fictícios bloqueados. Use ProductionSeeder e platform:create-admin.'
+            );
+
+            return;
+        }
+
         $this->call([
-            BarbeariaSeeder::class,
+            SaasPlanSeeder::class,
+            TenantSeeder::class,
+            PlatformAdminSeeder::class,
             RolePermissionSeeder::class,
             BarbeiroSeeder::class,
             ServicoSeeder::class,

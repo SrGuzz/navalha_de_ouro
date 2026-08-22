@@ -1,0 +1,79 @@
+# =============================================================================
+# Nginx — Homologação (HML)  ·  Navalha de Ouro (SaaS multi-tenant)
+# -----------------------------------------------------------------------------
+# Um único app atende TODOS os subdomínios de tenant + admin + onboarding.
+# O tenant é resolvido pelo Host (ResolveTenant) → é ESSENCIAL repassar o Host
+# original e o X-Forwarded-Proto para o Laravel (ver TRUSTED_PROXIES).
+#
+# Ajuste: seudominio.com.br → seu domínio; caminhos dos certificados e do build.
+# =============================================================================
+
+# --- HTTP → HTTPS (todos os hosts de HML) -----------------------------------
+server {
+    listen 80;
+    listen [::]:80;
+    server_name .hml.seudominio.com.br;   # o ponto inicial cobre o wildcard *.
+
+    # ACME/Let's Encrypt (renovação do wildcard via DNS-01 não precisa disto,
+    # mas HTTP-01 de hosts específicos, sim).
+    location /.well-known/acme-challenge/ { root /var/www/acme; }
+
+    location / { return 301 https://$host$request_uri; }
+}
+
+# --- HTTPS (wildcard de tenants + app + admin) ------------------------------
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+
+    # .hml cobre: navalha.hml…, imperial.hml…, app.hml…, admin.hml…
+    server_name .hml.seudominio.com.br;
+
+    # Certificado WILDCARD (*.hml) + o apex hml. Emitido via DNS-01.
+    ssl_certificate     /etc/letsencrypt/live/hml.seudominio.com.br/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hml.seudominio.com.br/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    # HSTS também no proxy (o app reforça em respostas de API).
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    client_max_body_size 15m;
+
+    # ---- SPA (build estático do frontend) ----------------------------------
+    root /var/www/navalha/spa;         # saída do `npm run build` (dist/)
+    index index.html;
+
+    # CSP fica AQUI (host do SPA), não na API. Ajuste conforme os assets do build.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://*.hml.seudominio.com.br" always;
+
+    location / {
+        try_files $uri $uri/ /index.html;   # rotas do SPA (react-router)
+    }
+
+    # ---- API Laravel (proxy para php artisan/Octane/roadrunner na :8000) ----
+    # Alternativa PHP-FPM: use um bloco fastcgi apontando SCRIPT_FILENAME para
+    # /var/www/navalha/api/public/index.php (ver docs/production-runbook.md).
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+
+        # ESSENCIAL para multi-tenancy e HTTPS corretos no Laravel:
+        proxy_set_header Host              $host;               # subdomínio do tenant
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;             # https → isSecure()
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Port  $server_port;
+
+        proxy_read_timeout 60s;
+    }
+
+    # Webhooks e OAuth callback também caem em /api/ (mesmo proxy acima).
+
+    # Health check do balanceador (não cacheia).
+    location = /api/health { proxy_pass http://127.0.0.1:8000; add_header Cache-Control "no-store"; }
+}

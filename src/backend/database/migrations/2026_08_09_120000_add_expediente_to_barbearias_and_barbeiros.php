@@ -16,7 +16,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('barbearias', function (Blueprint $table) {
+        Schema::table('tenants', function (Blueprint $table) {
             // Lista de 7 posições; o índice é o dia da semana (0 = domingo),
             // igual ao Carbon::dayOfWeek e ao Date#getDay() do JS.
             $table->json('horarios')->nullable();
@@ -31,7 +31,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('barbearias', function (Blueprint $table) {
+        Schema::table('tenants', function (Blueprint $table) {
             $table->dropColumn('horarios');
         });
 

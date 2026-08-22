@@ -1,0 +1,12 @@
+# Laravel Scheduler — dispara uma vez (oneshot). Acionado pelo .timer a cada
+# minuto. Ele decide o que roda (reminders, reconciliação, billing, heartbeat).
+[Unit]
+Description=Navalha Laravel scheduler (schedule:run)
+After=network.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/navalha/api
+ExecStart=/usr/bin/php /var/www/navalha/api/artisan schedule:run

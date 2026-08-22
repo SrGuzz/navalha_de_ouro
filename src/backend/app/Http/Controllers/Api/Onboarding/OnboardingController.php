@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Http\Controllers\Api\Onboarding;
+
+use App\Http\Controllers\Controller;
+use App\Models\SaasPlan;
+use App\Models\Scopes\TenantScope;
+use App\Models\User;
+use App\Rules\Subdomain;
+use App\Support\Platform\SubdomainValidator;
+use App\Support\Platform\SystemTenant;
+use App\Support\Platform\TenantProvisioningService;
+use App\Support\TenantUrlGenerator;
+use App\Support\WhatsApp\OtpService;
+use App\Support\WhatsApp\WhatsAppNotConfiguredException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Onboarding PÚBLICO de barbearias — fora do ResolveTenant (CurrentTenant vazio).
+ * Reutiliza TenantProvisioningService (criação única), OtpService (OTP da Fase D,
+ * sob o tenant de sistema) e TenantUrlGenerator (redirect). O frontend nunca
+ * define tenant_id, role, preço ou trial — tudo vem do banco/serviço.
+ */
+class OnboardingController extends Controller
+{
+    public function __construct(private readonly OtpService $otp) {}
+
+    /** Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco). */
+    public function plans()
+    {
+        return response()->json(
+            SaasPlan::where('ativo', true)->orderBy('preco')->get()->map(fn (SaasPlan $p) => [
+                'id' => $p->id,
+                'nome' => $p->nome,
+                'preco' => $p->preco,
+                'billingInterval' => $p->billingInterval()->value,
+                'trialDays' => $p->trial_days,
+                'maxBarbers' => $p->max_barbers,
+                'maxUsers' => $p->max_users,
+                'features' => $p->features ?? [],
+            ])
+        );
+    }
+
+    /** Versões vigentes de Termos/Privacidade (o cadastro deve enviá-las de volta). */
+    public function terms()
+    {
+        return response()->json([
+            'termsVersion' => config('onboarding.terms_version'),
+            'privacyVersion' => config('onboarding.privacy_version'),
+        ]);
+    }
+
+    /** Disponibilidade do subdomínio (apenas UX — a garantia é o UNIQUE no banco). */
+    public function checkSubdomain(Request $request)
+    {
+        $normalizado = SubdomainValidator::normalize((string) $request->input('subdomain', ''));
+        $reason = SubdomainValidator::unavailableReason($normalizado);
+
+        return response()->json([
+            'subdomain' => $normalizado,
+            'available' => $reason === null,
+            'reason' => $reason,
+        ]);
+    }
+
+    public function phoneSend(Request $request)
+    {
+        $data = $request->validate(['telefone' => ['required', 'string', 'max:20']]);
+
+        try {
+            $this->otp->request(SystemTenant::get(), $data['telefone']);
+        } catch (WhatsAppNotConfiguredException) {
+            return response()->json(['message' => 'Serviço de verificação indisponível no momento.'], 503);
+        } catch (ValidationException) {
+            return response()->json(['message' => 'Aguarde antes de solicitar um novo código.'], 429);
+        }
+
+        return response()->json(['message' => 'Enviamos um código por WhatsApp para o número informado.']);
+    }
+
+    public function phoneVerify(Request $request)
+    {
+        $data = $request->validate([
+            'telefone' => ['required', 'string', 'max:20'],
+            'code' => ['required', 'string', 'max:10'],
+        ]);
+
+        $resultado = $this->otp->verify(SystemTenant::get(), $data['telefone'], $data['code']);
+
+        if (! $resultado->ok) {
+            return response()->json(['message' => 'Código inválido ou expirado.'], 422);
+        }
+
+        return response()->json(['verified' => true, 'verificationToken' => $resultado->token]);
+    }
+
+    public function register(Request $request, TenantProvisioningService $provisioning)
+    {
+        $data = $request->validate([
+            'owner.nome' => ['required', 'string', 'min:3', 'max:120'],
+            'owner.email' => ['required', 'email', 'max:120'],
+            'owner.telefone' => ['required', 'string', 'max:20'],
+            'owner.password' => ['required', 'string', 'min:8', 'confirmed'],
+            'barbearia.nome' => ['required', 'string', 'min:3', 'max:120'],
+            'barbearia.subdomain' => ['required', 'string', new Subdomain],
+            'saasPlanId' => ['required', 'string'],
+            'verificationToken' => ['required', 'string'],
+            'acceptedTerms' => ['accepted'], // aceite explícito do usuário (item 19)
+            'termsVersion' => ['required', 'string'],
+            'privacyVersion' => ['required', 'string'],
+        ], [
+            'owner.password.confirmed' => 'A confirmação de senha não confere.',
+            'acceptedTerms.accepted' => 'É necessário aceitar os Termos de Uso e a Política de Privacidade.',
+        ]);
+
+        $sub = SubdomainValidator::normalize($data['barbearia']['subdomain']);
+        if (! SubdomainValidator::isAvailable($sub)) {
+            throw ValidationException::withMessages([
+                'barbearia.subdomain' => match (SubdomainValidator::unavailableReason($sub)) {
+                    'reserved' => 'Este subdomínio é reservado.',
+                    'taken' => 'Este subdomínio já está em uso.',
+                    default => 'Subdomínio inválido.',
+                },
+            ]);
+        }
+
+        // Plano deve existir E estar ativo (nunca confiar em preço/trial do frontend).
+        $plan = SaasPlan::where('id', $data['saasPlanId'])->where('ativo', true)->first();
+        if (! $plan) {
+            throw ValidationException::withMessages(['saasPlanId' => 'Plano indisponível.']);
+        }
+
+        // Versões de termos precisam bater com as vigentes.
+        if ($data['termsVersion'] !== config('onboarding.terms_version')
+            || $data['privacyVersion'] !== config('onboarding.privacy_version')) {
+            throw ValidationException::withMessages(['acceptedTerms' => 'Versão dos termos desatualizada. Recarregue a página.']);
+        }
+
+        // Telefone verificado por OTP: o token é de uso único e amarrado a ESTE telefone.
+        if (! $this->otp->consume(SystemTenant::get(), $data['owner']['telefone'], $data['verificationToken'])) {
+            throw ValidationException::withMessages(['verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.']);
+        }
+
+        try {
+            $resultado = $provisioning->provision([
+                'id' => $sub,
+                'nome' => $data['barbearia']['nome'],
+                'subdomain' => $sub,
+                'saasPlanId' => $plan->id,
+                'owner' => [
+                    'nome' => $data['owner']['nome'],
+                    'email' => $data['owner']['email'],
+                    'telefone' => $data['owner']['telefone'],
+                    'password' => $data['owner']['password'],
+                    'telefoneVerificadoEm' => now(),
+                ],
+                'terms' => [
+                    'acceptedAt' => now(),
+                    'termsVersion' => $data['termsVersion'],
+                    'privacyVersion' => $data['privacyVersion'],
+                ],
+            ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Corrida/double-submit: subdomínio ou e-mail já usados nesse instante.
+            throw ValidationException::withMessages(['barbearia.subdomain' => 'Este subdomínio acabou de ser registrado. Tente outro.']);
+        }
+
+        // Handoff seguro: código de uso único (curta duração) trocado por token no
+        // subdomínio — o token real NUNCA vai na URL.
+        $code = Str::random(64);
+        Cache::put("onboarding:handoff:{$code}", ['userId' => $resultado->owner->id], (int) config('onboarding.handoff_ttl_seconds', 300));
+
+        return response()->json([
+            'tenant' => ['id' => $resultado->tenant->id, 'nome' => $resultado->tenant->nome, 'subdomain' => $resultado->tenant->subdomain],
+            'handoffToken' => $code,
+            'redirectUrl' => app(TenantUrlGenerator::class)->frontend($resultado->tenant, '/admin/primeiros-passos'),
+        ], 201);
+    }
+
+    /** Troca o código de handoff (uso único) por um token de sessão do owner. */
+    public function handoff(Request $request)
+    {
+        $code = $request->validate(['code' => ['required', 'string']])['code'];
+
+        $payload = Cache::pull("onboarding:handoff:{$code}"); // uso único
+        if (! $payload) {
+            throw ValidationException::withMessages(['code' => 'Sessão de onboarding inválida ou expirada.']);
+        }
+
+        $user = User::withoutGlobalScope(TenantScope::class)->find($payload['userId']);
+        if (! $user) {
+            throw ValidationException::withMessages(['code' => 'Usuário não encontrado.']);
+        }
+
+        $token = $user->createToken('onboarding-handoff')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user' => [
+                'id' => $user->id,
+                'nome' => $user->name,
+                'email' => $user->email,
+                'perfil' => 'dono',
+                'barbeiroId' => null,
+            ],
+        ]);
+    }
+}

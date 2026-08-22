@@ -11,6 +11,14 @@ export interface AdminUser {
   barbeiroId?: string | null
 }
 
+/** Super Admin da plataforma (retornado pelo /api/platform/auth/login). */
+export interface PlatformUser {
+  id: string | number
+  nome: string
+  email: string
+  tipo: string
+}
+
 interface AuthState {
   /** Sessão do painel (admin/equipe). */
   adminToken: string | null
@@ -18,10 +26,15 @@ interface AuthState {
   /** Sessão da área do cliente. */
   clienteToken: string | null
   cliente: Cliente | null
+  /** Sessão da PLATAFORMA (super admin). */
+  platformToken: string | null
+  platform: PlatformUser | null
   setAdmin: (token: string, admin: AdminUser) => void
   clearAdmin: () => void
   setCliente: (token: string, cliente: Cliente) => void
   clearCliente: () => void
+  setPlatform: (token: string, platform: PlatformUser) => void
+  clearPlatform: () => void
 }
 
 // Persistido no localStorage: recarregar a página mantém a sessão até o logout.
@@ -32,10 +45,14 @@ export const useAuthStore = create<AuthState>()(
       admin: null,
       clienteToken: null,
       cliente: null,
+      platformToken: null,
+      platform: null,
       setAdmin: (adminToken, admin) => set({ adminToken, admin }),
       clearAdmin: () => set({ adminToken: null, admin: null }),
       setCliente: (clienteToken, cliente) => set({ clienteToken, cliente }),
       clearCliente: () => set({ clienteToken: null, cliente: null }),
+      setPlatform: (platformToken, platform) => set({ platformToken, platform }),
+      clearPlatform: () => set({ platformToken: null, platform: null }),
     }),
     { name: 'navalha-auth' },
   ),
@@ -47,9 +64,9 @@ export const useAuthStore = create<AuthState>()(
  * o restante (área do cliente) usa o token do cliente.
  */
 export function getAuthToken(): string | null {
-  const { adminToken, clienteToken } = useAuthStore.getState()
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-    return adminToken
-  }
+  const { adminToken, clienteToken, platformToken } = useAuthStore.getState()
+  const path = typeof window !== 'undefined' ? window.location.pathname : ''
+  if (path.startsWith('/platform')) return platformToken
+  if (path.startsWith('/admin')) return adminToken
   return clienteToken
 }

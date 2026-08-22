@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Database\Factories\AgendamentoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,10 +14,11 @@ class Agendamento extends Model
     /** @use HasFactory<AgendamentoFactory> */
     use HasFactory;
 
+    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
-        'id', 'barbearia_id', 'cliente_id', 'cliente_nome', 'servico_id', 'servico_nome',
+        'id', 'tenant_id', 'cliente_id', 'cliente_nome', 'servico_id', 'servico_nome',
         'barbeiro_id', 'data', 'inicio_min', 'duracao_min', 'status', 'pago',
         'assinante', 'observacoes', 'forma_pagamento',
     ];

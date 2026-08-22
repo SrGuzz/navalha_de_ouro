@@ -38,7 +38,7 @@ class ClienteSeeder extends Seeder
 
         foreach ($clientes as $c) {
             Cliente::updateOrCreate(['id' => $c['id']], array_merge($c, [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
             ]));
         }
     }

@@ -22,24 +22,24 @@ class AgendamentoApiTest extends TestCase
         // Congela o "hoje" antes das datas fixas de 2026-07 usadas nos casos, para
         // que continuem valendo como futuro depois que a regra de data passada
         // passou a valer. O framework desfaz o travel ao fim de cada teste.
-        $this->travelTo(Carbon::parse('2026-07-01 09:00', config('barbearia.timezone')));
+        $this->travelTo(Carbon::parse('2026-07-01 09:00', config('tenant.timezone')));
 
         // Escala ampla de propósito: os casos abaixo testam conflito e ciclo de
         // vida, não expediente (isso fica no ExpedienteAgendamentoTest).
         Barbeiro::create([
-            'id' => 'b1', 'barbearia_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
+            'id' => 'b1', 'tenant_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
             'cor' => '#C9A227', 'especialidades' => 'Degradê', 'nota_media' => 4.9, 'avaliacoes' => 10,
             'horario' => 'Ter–Sáb', 'ativo' => true,
             'dias_trabalho' => [0, 1, 2, 3, 4, 5, 6], 'inicio_min' => 480, 'fim_min' => 1200,
         ]);
 
         Servico::create([
-            'id' => 's1', 'barbearia_id' => 'x', 'nome' => 'Corte', 'duracao_min' => 45,
+            'id' => 's1', 'tenant_id' => 'x', 'nome' => 'Corte', 'duracao_min' => 45,
             'preco' => 65, 'comissao_pct' => 45, 'tipo' => 'servico', 'ativo' => true, 'cobre_por_assinatura' => true,
         ]);
 
         Cliente::create([
-            'id' => 'c1', 'barbearia_id' => 'x', 'nome' => 'Thiago Prado', 'telefone' => '(11) 90000-0000',
+            'id' => 'c1', 'tenant_id' => 'x', 'nome' => 'Thiago Prado', 'telefone' => '(11) 90000-0000',
             'cliente_desde' => '2023-01-01', 'visitas' => 5, 'faltas' => 0, 'fidelidade_selos' => 3, 'creditos' => 0,
         ]);
     }
@@ -69,7 +69,7 @@ class AgendamentoApiTest extends TestCase
 
     public function test_recusa_agendamento_em_data_passada(): void
     {
-        $ontem = Carbon::now(config('barbearia.timezone'))->subDay()->toDateString();
+        $ontem = Carbon::now(config('tenant.timezone'))->subDay()->toDateString();
 
         $this->postJson('/api/agendamentos', [
             'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
@@ -87,7 +87,7 @@ class AgendamentoApiTest extends TestCase
         // "Agora" é 2026-07-01 09:00 (setUp). 08:00 de hoje já passou.
         $this->postJson('/api/agendamentos', [
             'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
-            'data' => Carbon::now(config('barbearia.timezone'))->toDateString(),
+            'data' => Carbon::now(config('tenant.timezone'))->toDateString(),
             'inicioMin' => 480, 'duracaoMin' => 45,
         ])
             ->assertStatus(422)
@@ -101,7 +101,7 @@ class AgendamentoApiTest extends TestCase
         // 10:00 de hoje ainda não chegou (agora são 09:00).
         $this->postJson('/api/agendamentos', [
             'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
-            'data' => Carbon::now(config('barbearia.timezone'))->toDateString(),
+            'data' => Carbon::now(config('tenant.timezone'))->toDateString(),
             'inicioMin' => 600, 'duracaoMin' => 45,
         ])->assertCreated();
     }
@@ -109,12 +109,12 @@ class AgendamentoApiTest extends TestCase
     public function test_remarcar_para_data_passada_e_recusado(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
-            'data' => Carbon::now(config('barbearia.timezone'))->addDay()->toDateString(),
+            'id' => 'ag1', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'data' => Carbon::now(config('tenant.timezone'))->addDay()->toDateString(),
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado',
         ]);
 
-        $ontem = Carbon::now(config('barbearia.timezone'))->subDay()->toDateString();
+        $ontem = Carbon::now(config('tenant.timezone'))->subDay()->toDateString();
 
         $this->patchJson("/api/agendamentos/{$ag->id}", ['data' => $ontem])
             ->assertStatus(422)
@@ -124,7 +124,7 @@ class AgendamentoApiTest extends TestCase
     public function test_bloqueia_horario_em_conflito(): void
     {
         Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'id' => 'ag1', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => '2026-07-07', 'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'agendado',
         ]);
 
@@ -138,7 +138,7 @@ class AgendamentoApiTest extends TestCase
     public function test_cancelamento_de_horario_pago_credita_o_cliente(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado', 'pago' => true,
         ]);
@@ -153,7 +153,7 @@ class AgendamentoApiTest extends TestCase
     public function test_cancelar_preserva_o_agendamento_no_historico_e_credita(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado', 'pago' => true,
         ]);
@@ -174,7 +174,7 @@ class AgendamentoApiTest extends TestCase
     public function test_credito_de_cancelamento_nao_se_repete_em_patch_duplicado(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado', 'pago' => true,
         ]);
@@ -188,7 +188,7 @@ class AgendamentoApiTest extends TestCase
     public function test_horario_cancelado_volta_a_ficar_disponivel(): void
     {
         Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'id' => 'ag1', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => '2026-07-07', 'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'cancelado',
         ]);
 
@@ -201,7 +201,7 @@ class AgendamentoApiTest extends TestCase
     public function test_concluir_conta_a_visita_uma_unica_vez(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_id' => 's1', 'servico_nome' => 'Corte', 'data' => '2026-07-07',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'andamento',
         ]);
@@ -217,7 +217,7 @@ class AgendamentoApiTest extends TestCase
     public function test_cliente_autenticado_sem_telefone_nao_agenda(): void
     {
         $semTelefone = Cliente::create([
-            'id' => 'cg', 'barbearia_id' => 'x', 'nome' => 'Google User', 'email' => 'g@x.com',
+            'id' => 'cg', 'tenant_id' => 'x', 'nome' => 'Google User', 'email' => 'g@x.com',
             'telefone' => null, 'cliente_desde' => '2026-06-01', 'visitas' => 0, 'faltas' => 0,
             'fidelidade_selos' => 0, 'creditos' => 0,
         ]);
@@ -249,7 +249,7 @@ class AgendamentoApiTest extends TestCase
         // Sem token de cliente (admin/recepção): agendar para cliente sem
         // telefone continua permitido (encaixe/walk-in).
         Cliente::create([
-            'id' => 'cg', 'barbearia_id' => 'x', 'nome' => 'Sem Telefone', 'telefone' => null,
+            'id' => 'cg', 'tenant_id' => 'x', 'nome' => 'Sem Telefone', 'telefone' => null,
             'cliente_desde' => '2026-06-01', 'visitas' => 0, 'faltas' => 0,
             'fidelidade_selos' => 0, 'creditos' => 0,
         ]);

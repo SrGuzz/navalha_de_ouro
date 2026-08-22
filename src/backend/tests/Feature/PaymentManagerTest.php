@@ -1,0 +1,172 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DepositType;
+use App\Enums\PaymentStatus;
+use App\Models\Agendamento;
+use App\Models\Cliente;
+use App\Models\Payment;
+use App\Models\PaymentAccount;
+use App\Models\Servico;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
+use App\Support\Payments\PaymentManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * Fase E — PaymentManager cria a cobrança PIX pela conta do tenant, isolando
+ * providers/contas. Nenhuma chamada real: Http::fake intercepta o Asaas.
+ */
+class PaymentManagerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('payments.asaas.environment', 'sandbox');
+    }
+
+    private function fakeAsaasOk(): void
+    {
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/payments/*/pixQrCode' => Http::response(['payload' => 'PIXCOPIACOLA', 'encodedImage' => 'QRBASE64', 'expirationDate' => '2030-01-01 00:00:00'], 200),
+            '*/payments' => Http::response(['id' => 'pay_1', 'status' => 'PENDING'], 200),
+        ]);
+    }
+
+    private function conta(Tenant $tenant, string $token): PaymentAccount
+    {
+        return app(CurrentTenant::class)->run($tenant, fn () => PaymentAccount::create([
+            'provider' => 'asaas', 'access_token' => $token, 'status' => 'active',
+        ]));
+    }
+
+    private function agendamentoComServico(Tenant $tenant, string $precoReais): Agendamento
+    {
+        return app(CurrentTenant::class)->run($tenant, function () use ($precoReais) {
+            $servico = Servico::create([
+                'nome' => 'Corte', 'duracao_min' => 30, 'preco' => $precoReais, 'comissao_pct' => 50,
+            ]);
+            $cliente = Cliente::factory()->create(['telefone' => '11999990000']);
+
+            return Agendamento::factory()->create([
+                'cliente_id' => $cliente->id, 'servico_id' => $servico->id,
+                'servico_nome' => 'Corte', 'status' => 'agendado',
+            ]);
+        });
+    }
+
+    public function test_cria_cobranca_pix_pela_conta_do_tenant(): void
+    {
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame(PaymentStatus::Pending, $payment->status);
+        $this->assertSame('pay_1', $payment->provider_payment_id);
+        $this->assertSame('PIXCOPIACOLA', $payment->pix_payload);
+        $this->assertSame('QRBASE64', $payment->pix_qr_code);
+        $this->assertSame('asaas', $payment->provider); // provider correto
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'sandbox.asaas.com')
+            && $req->hasHeader('access_token', 'KEY_A'));
+    }
+
+    public function test_tenant_a_nunca_usa_conta_de_b(): void
+    {
+        $this->fakeAsaasOk();
+        $tenantB = $this->criarTenant('tenant-b', 'tenant-b');
+        $this->conta($this->tenant, 'KEY_A');
+        $this->conta($tenantB, 'KEY_B');
+        $ag = $this->agendamentoComServico($this->tenant, '80.00');
+
+        PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        Http::assertSent(fn ($req) => $req->hasHeader('access_token', 'KEY_A'));
+        Http::assertNotSent(fn ($req) => $req->hasHeader('access_token', 'KEY_B'));
+    }
+
+    public function test_payment_recebe_tenant_id_correto(): void
+    {
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame($this->tenant->id, $payment->tenant_id);
+    }
+
+    public function test_valor_cobranca_total_correto(): void
+    {
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00'); // sem sinal → total
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame('100.00', $payment->amount);
+        // Valor enviado ao Asaas é 100.
+        Http::assertSent(fn ($req) => ! str_contains($req->url(), 'pixQrCode')
+            && str_ends_with($req->url(), '/payments')
+            && (float) data_get($req->data(), 'value') === 100.0);
+    }
+
+    public function test_sinal_percentual_reflete_no_valor_da_cobranca(): void
+    {
+        $this->fakeAsaasOk();
+        $this->tenant->update(['require_deposit' => true, 'deposit_type' => DepositType::Percentage, 'deposit_value' => '30']);
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame('30.00', $payment->amount); // 30% de 100
+        $this->assertSame('30.00', $payment->net_amount);
+        $this->assertSame('0.00', $payment->platform_fee);
+    }
+
+    public function test_falha_do_provider_e_registrada(): void
+    {
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/payments' => Http::response(['errors' => [['code' => 'invalid', 'description' => 'erro']]], 400),
+        ]);
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame(PaymentStatus::Failed, $payment->status);
+        $this->assertNull($payment->provider_payment_id);
+    }
+
+    public function test_credenciais_nao_sao_serializadas(): void
+    {
+        $conta = $this->conta($this->tenant, 'SECRET_KEY');
+
+        $this->assertArrayNotHasKey('access_token', $conta->toArray());
+        $this->assertStringNotContainsString('SECRET_KEY', $conta->toJson());
+
+        // Cifrado em repouso, mas utilizável pela aplicação.
+        $raw = DB::table('payment_accounts')->where('id', $conta->id)->value('access_token');
+        $this->assertNotSame('SECRET_KEY', $raw);
+        $this->assertSame('SECRET_KEY', $conta->fresh()->access_token);
+    }
+
+    public function test_sem_conta_configurada_falha_explicitamente(): void
+    {
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $this->expectException(\App\Support\Payments\PaymentNotConfiguredException::class);
+
+        PaymentManager::for($this->tenant)->createPixPayment($ag);
+    }
+}

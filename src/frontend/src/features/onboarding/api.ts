@@ -1,0 +1,60 @@
+import { apiGet, apiPost } from '@/lib/http'
+import type { AdminUser } from '@/store/auth-store'
+
+export interface OnboardingPlan {
+  id: string
+  nome: string
+  preco: string
+  billingInterval: string
+  trialDays: number
+  maxBarbers: number | null
+  maxUsers: number | null
+  features: string[]
+}
+
+export function fetchPlans() {
+  return apiGet<OnboardingPlan[]>('/api/onboarding/plans')
+}
+
+export function fetchTerms() {
+  return apiGet<{ termsVersion: string; privacyVersion: string }>('/api/onboarding/terms')
+}
+
+export interface SubdomainCheck {
+  subdomain: string
+  available: boolean
+  reason: string | null
+}
+export function checkSubdomain(subdomain: string) {
+  return apiPost<SubdomainCheck>('/api/onboarding/subdomain/check', { subdomain })
+}
+
+export function sendPhoneCode(telefone: string) {
+  return apiPost<{ message: string }>('/api/onboarding/phone/send', { telefone })
+}
+export function verifyPhoneCode(telefone: string, code: string) {
+  return apiPost<{ verified: boolean; verificationToken: string }>('/api/onboarding/phone/verify', { telefone, code })
+}
+
+export interface RegisterPayload {
+  owner: { nome: string; email: string; telefone: string; password: string; password_confirmation: string }
+  barbearia: { nome: string; subdomain: string }
+  saasPlanId: string
+  verificationToken: string
+  acceptedTerms: boolean
+  termsVersion: string
+  privacyVersion: string
+}
+export interface RegisterResponse {
+  tenant: { id: string; nome: string; subdomain: string }
+  handoffToken: string
+  redirectUrl: string
+}
+export function registerTenant(payload: RegisterPayload) {
+  return apiPost<RegisterResponse>('/api/onboarding/register', payload)
+}
+
+/** Troca o código de handoff pela sessão do owner (executado no destino). */
+export function exchangeHandoff(code: string) {
+  return apiPost<{ token: string; user: AdminUser }>('/api/onboarding/handoff', { code })
+}

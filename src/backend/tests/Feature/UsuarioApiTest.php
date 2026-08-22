@@ -22,7 +22,7 @@ class UsuarioApiTest extends TestCase
         }
 
         Barbeiro::create([
-            'id' => 'b1', 'barbearia_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
+            'id' => 'b1', 'tenant_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
             'cor' => '#C9A227', 'especialidades' => 'Degradê', 'nota_media' => 4.9, 'avaliacoes' => 10,
             'horario' => 'Ter–Sáb', 'ativo' => true,
         ]);

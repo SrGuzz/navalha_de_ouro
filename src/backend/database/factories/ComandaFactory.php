@@ -18,7 +18,7 @@ class ComandaFactory extends PtBrFactory
     public function definition(): array
     {
         return [
-            'barbearia_id' => $this->barbearia(),
+            'tenant_id' => $this->tenantId(),
             'numero' => '#'.$this->faker->unique()->numerify('0###'),
             'cliente_id' => null,
             'cliente_nome' => $this->nomeCompleto(),

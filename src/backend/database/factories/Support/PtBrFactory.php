@@ -19,10 +19,10 @@ abstract class PtBrFactory extends Factory
         return FakerFactory::create('pt_BR');
     }
 
-    /** Unidade padrão (single-tenant) usada por todos os registros. */
-    protected function barbearia(): string
+    /** Tenant padrão usado pelos registros das factories nesta fase. */
+    protected function tenantId(): string
     {
-        return config('barbearia.id');
+        return config('tenant.default_id');
     }
 
     /**

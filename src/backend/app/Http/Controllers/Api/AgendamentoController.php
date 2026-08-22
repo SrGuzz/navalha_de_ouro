@@ -2,13 +2,19 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\AppointmentCancelled;
+use App\Events\AppointmentConfirmed;
+use App\Events\AppointmentRescheduled;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AgendamentoResource;
 use App\Models\Agendamento;
-use App\Models\Barbearia;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\ScheduleException;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
 use App\Support\Expediente;
+use App\Support\Tenant\AvailabilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +43,23 @@ class AgendamentoController extends Controller
         return AgendamentoResource::collection($query->orderBy('inicio_min')->get());
     }
 
+    /**
+     * Horários disponíveis calculados no BACKEND (fonte da verdade). O frontend
+     * apenas exibe — a criação revalida tudo de novo em store().
+     */
+    public function disponibilidade(Request $request, AvailabilityService $availability)
+    {
+        $data = $request->validate([
+            'barbeiroId' => ['required', 'string'],
+            'data' => ['required', 'date'],
+            'duracaoMin' => ['required', 'integer', 'min:1'],
+        ]);
+
+        return response()->json([
+            'slots' => $availability->slots($data['barbeiroId'], $data['data'], $data['duracaoMin']),
+        ]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -48,7 +71,7 @@ class AgendamentoController extends Controller
             'data' => ['required', 'date'],
             'inicioMin' => ['required', 'integer'],
             'duracaoMin' => ['required', 'integer', 'min:1'],
-            'status' => ['nullable', 'in:agendado,confirmado,andamento,concluido,cancelado,noshow,bloqueio'],
+            'status' => ['nullable', 'in:agendado,aguardando_pagamento,confirmado,andamento,concluido,cancelado,noshow,bloqueio'],
             'pago' => ['boolean'],
             'assinante' => ['boolean'],
             'observacoes' => ['nullable', 'string'],
@@ -56,9 +79,11 @@ class AgendamentoController extends Controller
         ]);
 
         $this->assertClientePodeAgendar($request);
+        $this->assertTelefoneVerificado($request);
 
         $this->assertNaoNoPassado($data['data']);
         $this->assertHorarioNaoPassou($data['data'], $data['inicioMin']);
+        $this->assertDentroDaAntecedencia($data['data'], $data['inicioMin']);
 
         $this->assertDentroDoExpediente(
             $data['barbeiroId'],
@@ -67,29 +92,49 @@ class AgendamentoController extends Controller
             $data['duracaoMin'],
         );
 
-        $this->assertSemConflito(
+        $this->assertSemExcecao(
             $data['barbeiroId'],
             $data['data'],
             $data['inicioMin'],
             $data['duracaoMin'],
         );
 
-        $agendamento = Agendamento::create([
-            'barbearia_id' => config('barbearia.id'),
-            'cliente_id' => $data['clienteId'] ?? null,
-            'cliente_nome' => $data['clienteNome'] ?? null,
-            'servico_id' => $data['servicoId'] ?? null,
-            'servico_nome' => $data['servicoNome'],
-            'barbeiro_id' => $data['barbeiroId'],
-            'data' => $data['data'],
-            'inicio_min' => $data['inicioMin'],
-            'duracao_min' => $data['duracaoMin'],
-            'status' => $data['status'] ?? 'agendado',
-            'pago' => $data['pago'] ?? false,
-            'assinante' => $data['assinante'] ?? false,
-            'observacoes' => $data['observacoes'] ?? null,
-            'forma_pagamento' => $data['formaPagamento'] ?? null,
-        ]);
+        // A checagem de conflito e a criação vivem na MESMA transação, com a linha
+        // do barbeiro travada (lockForUpdate): duas reservas concorrentes do mesmo
+        // horário serializam aqui, então a segunda revalida já vendo a primeira e
+        // é rejeitada — sem dupla marcação.
+        $agendamento = DB::transaction(function () use ($data) {
+            Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
+
+            $this->assertSemConflito(
+                $data['barbeiroId'],
+                $data['data'],
+                $data['inicioMin'],
+                $data['duracaoMin'],
+            );
+
+            return Agendamento::create([
+                'cliente_id' => $data['clienteId'] ?? null,
+                'cliente_nome' => $data['clienteNome'] ?? null,
+                'servico_id' => $data['servicoId'] ?? null,
+                'servico_nome' => $data['servicoNome'],
+                'barbeiro_id' => $data['barbeiroId'],
+                'data' => $data['data'],
+                'inicio_min' => $data['inicioMin'],
+                'duracao_min' => $data['duracaoMin'],
+                'status' => $data['status'] ?? 'agendado',
+                'pago' => $data['pago'] ?? false,
+                'assinante' => $data['assinante'] ?? false,
+                'observacoes' => $data['observacoes'] ?? null,
+                'forma_pagamento' => $data['formaPagamento'] ?? null,
+            ]);
+        });
+
+        // Confirmação por WhatsApp (evento → listener → job → fila) quando o
+        // agendamento tem um cliente vinculado.
+        if ($agendamento->cliente_id) {
+            AppointmentConfirmed::dispatch($agendamento->tenant_id, $agendamento->id);
+        }
 
         return (new AgendamentoResource($agendamento))->response()->setStatusCode(201);
     }
@@ -97,7 +142,7 @@ class AgendamentoController extends Controller
     public function update(Request $request, Agendamento $agendamento)
     {
         $data = $request->validate([
-            'status' => ['sometimes', 'in:agendado,confirmado,andamento,concluido,cancelado,noshow,bloqueio'],
+            'status' => ['sometimes', 'in:agendado,aguardando_pagamento,confirmado,andamento,concluido,cancelado,noshow,bloqueio'],
             'pago' => ['sometimes', 'boolean'],
             'formaPagamento' => ['sometimes', 'nullable', 'string'],
             'inicioMin' => ['sometimes', 'integer'],
@@ -106,9 +151,24 @@ class AgendamentoController extends Controller
             'observacoes' => ['sometimes', 'nullable', 'string'],
         ]);
 
+        $remarcando = isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin']);
+        $cancelando = ($data['status'] ?? null) === 'cancelado' && $agendamento->status !== 'cancelado';
+
+        // Políticas do tenant (allow_reschedule / allow_cancellation /
+        // cancellation_limit_hours) só valem quando é o PRÓPRIO cliente agindo.
+        // Admin/recepção (token de User) remarca e cancela sem restrição.
+        if ($request->user('sanctum') instanceof Cliente) {
+            if ($remarcando) {
+                $this->assertClientePodeReagendar();
+            }
+            if ($cancelando) {
+                $this->assertClientePodeCancelar($agendamento);
+            }
+        }
+
         // Remarcar por PATCH passa pelas mesmas regras da criação: o horário
         // novo precisa caber no expediente e não colidir com outro.
-        if (isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin'])) {
+        if ($remarcando) {
             $novaData = $data['data'] ?? $agendamento->data->toDateString();
             $novoInicio = (int) ($data['inicioMin'] ?? $agendamento->inicio_min);
             $novaDuracao = (int) ($data['duracaoMin'] ?? $agendamento->duracao_min);
@@ -122,43 +182,63 @@ class AgendamentoController extends Controller
             $this->assertHorarioNaoPassou($novaData, $novoInicio);
 
             $this->assertDentroDoExpediente($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
+            $this->assertSemExcecao($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
             $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
         }
 
-        // Guardado antes do update: os efeitos colaterais abaixo (visita,
-        // selo, crédito) só valem na transição, não a cada PATCH repetido.
+        // Guardados antes do update: os efeitos colaterais (visita, selo, crédito)
+        // só valem na transição; o horário anterior detecta o reagendamento.
         $statusAnterior = $agendamento->status;
         $novoStatus = $data['status'] ?? null;
         $mudouStatus = $novoStatus !== null && $novoStatus !== $statusAnterior;
+        $dataAnterior = $agendamento->data->toDateString();
+        $inicioAnterior = (int) $agendamento->inicio_min;
 
-        $agendamento->update(array_filter([
-            'status' => $data['status'] ?? null,
-            'pago' => array_key_exists('pago', $data) ? $data['pago'] : null,
-            'forma_pagamento' => $data['formaPagamento'] ?? null,
-            'inicio_min' => $data['inicioMin'] ?? null,
-            'duracao_min' => $data['duracaoMin'] ?? null,
-            'data' => $data['data'] ?? null,
-            'observacoes' => $data['observacoes'] ?? null,
-        ], fn ($v) => $v !== null));
+        // Agendamento e lembretes mudam de forma consistente (mesma transação): o
+        // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
+        // "agendamento novo + lembretes antigos ativos + novos ausentes".
+        DB::transaction(function () use ($agendamento, $data, $mudouStatus, $novoStatus, $dataAnterior, $inicioAnterior) {
+            $agendamento->update(array_filter([
+                'status' => $data['status'] ?? null,
+                'pago' => array_key_exists('pago', $data) ? $data['pago'] : null,
+                'forma_pagamento' => $data['formaPagamento'] ?? null,
+                'inicio_min' => $data['inicioMin'] ?? null,
+                'duracao_min' => $data['duracaoMin'] ?? null,
+                'data' => $data['data'] ?? null,
+                'observacoes' => $data['observacoes'] ?? null,
+            ], fn ($v) => $v !== null));
 
-        // Ao concluir, credita selo de fidelidade e conta a visita. O teto do
-        // selo é aplicado em PHP porque LEAST() não existe no SQLite — driver
-        // padrão do .env.example e da suíte de testes.
-        if ($mudouStatus && $novoStatus === 'concluido' && $agendamento->cliente_id) {
-            $cliente = Cliente::find($agendamento->cliente_id);
-            if ($cliente) {
-                $cliente->update([
-                    'visitas' => $cliente->visitas + 1,
-                    'fidelidade_selos' => min($cliente->fidelidade_selos + 1, 10),
-                ]);
+            // Ao concluir, credita selo de fidelidade e conta a visita. O teto do
+            // selo é aplicado em PHP porque LEAST() não existe no SQLite — driver
+            // padrão do .env.example e da suíte de testes.
+            if ($mudouStatus && $novoStatus === 'concluido' && $agendamento->cliente_id) {
+                $cliente = Cliente::find($agendamento->cliente_id);
+                if ($cliente) {
+                    $cliente->update([
+                        'visitas' => $cliente->visitas + 1,
+                        'fidelidade_selos' => min($cliente->fidelidade_selos + 1, 10),
+                    ]);
+                }
             }
-        }
 
-        // Cancelar mantém o agendamento no histórico (some da agenda só o
-        // horário, que volta a ficar livre) e devolve o valor pago em crédito.
-        if ($mudouStatus && $novoStatus === 'cancelado') {
-            $this->devolverCreditoSePago($agendamento);
-        }
+            // Cancelar mantém o agendamento no histórico (some da agenda só o
+            // horário, que volta a ficar livre) e devolve o valor pago em crédito.
+            if ($mudouStatus && $novoStatus === 'cancelado') {
+                $this->devolverCreditoSePago($agendamento);
+
+                if ($agendamento->cliente_id) {
+                    AppointmentCancelled::dispatch($agendamento->tenant_id, $agendamento->id);
+                }
+            }
+
+            // Mudou a data ou o horário de início? Reconstrói os lembretes: os
+            // antigos (ainda não enviados) são cancelados e um novo é criado.
+            $mudouHorario = $agendamento->data->toDateString() !== $dataAnterior
+                || (int) $agendamento->inicio_min !== $inicioAnterior;
+            if ($mudouHorario && $agendamento->cliente_id) {
+                AppointmentRescheduled::dispatch($agendamento->tenant_id, $agendamento->id);
+            }
+        });
 
         return new AgendamentoResource($agendamento->fresh());
     }
@@ -208,13 +288,129 @@ class AgendamentoController extends Controller
     }
 
     /**
+     * Remarcação pelo próprio cliente respeita a política do tenant
+     * (allow_reschedule). Desligada = só admin/recepção remarca.
+     */
+    private function assertClientePodeReagendar(): void
+    {
+        if (! app(CurrentTenant::class)->getOrFail()->allow_reschedule) {
+            throw ValidationException::withMessages([
+                'data' => 'Remarcação online está desativada. Fale com a barbearia.',
+            ]);
+        }
+    }
+
+    /**
+     * Cancelamento pelo próprio cliente respeita a política do tenant:
+     * allow_cancellation (liga/desliga) e cancellation_limit_hours (antecedência
+     * mínima). Admin/recepção não passa por aqui.
+     */
+    private function assertClientePodeCancelar(Agendamento $agendamento): void
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+
+        if (! $tenant->allow_cancellation) {
+            throw ValidationException::withMessages([
+                'status' => 'Cancelamento online está desativado. Fale com a barbearia.',
+            ]);
+        }
+
+        $limiteHoras = (int) $tenant->cancellation_limit_hours;
+        if ($limiteHoras > 0) {
+            $tz = app(CurrentTenant::class)->timezone();
+            $inicio = Carbon::parse($agendamento->data->toDateString(), $tz)->addMinutes((int) $agendamento->inicio_min);
+            $minutosAte = Carbon::now($tz)->diffInMinutes($inicio, false);
+
+            if ($minutosAte < $limiteHoras * 60) {
+                throw ValidationException::withMessages([
+                    'status' => "Cancelamento permitido só até {$limiteHoras}h antes do horário. Fale com a barbearia.",
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Quando o tenant exige telefone verificado (require_verified_phone) e o
+     * agendamento parte do próprio cliente, o telefone precisa ter passado pelo
+     * OTP. Admin/recepção (token de User) seguem livres para encaixar walk-ins.
+     */
+    private function assertTelefoneVerificado(Request $request): void
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (! $tenant->require_verified_phone) {
+            return;
+        }
+
+        $autenticado = $request->user('sanctum');
+        if ($autenticado instanceof Cliente && blank($autenticado->telefone_verificado_em)) {
+            throw ValidationException::withMessages([
+                'telefone' => 'Confirme seu telefone (código por WhatsApp) antes de agendar.',
+            ]);
+        }
+    }
+
+    /**
+     * Respeita a janela de antecedência do tenant: nem cedo demais
+     * (min_advance_minutes, só relevante quando é hoje) nem tarde demais
+     * (max_advance_days a partir de hoje).
+     */
+    private function assertDentroDaAntecedencia(string $data, int $inicio): void
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $tz = app(CurrentTenant::class)->timezone();
+        $agora = Carbon::now($tz);
+        $dia = Carbon::parse($data, $tz);
+
+        $minAdvance = (int) $tenant->min_advance_minutes;
+        if ($minAdvance > 0 && $dia->isSameDay($agora)) {
+            $agoraMin = $agora->hour * 60 + $agora->minute;
+            if ($inicio < $agoraMin + $minAdvance) {
+                throw ValidationException::withMessages([
+                    'inicioMin' => "É preciso agendar com pelo menos {$minAdvance} min de antecedência.",
+                ]);
+            }
+        }
+
+        $maxDays = (int) $tenant->max_advance_days;
+        if ($maxDays > 0) {
+            $limite = $agora->copy()->startOfDay()->addDays($maxDays);
+            if ($dia->startOfDay()->gt($limite)) {
+                throw ValidationException::withMessages([
+                    'data' => "Só é possível agendar até {$maxDays} dias à frente.",
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Bloqueia o horário quando há exceção de agenda (folga/férias/feriado/
+     * bloqueio/ausência) cobrindo o intervalo — do barbeiro ou da barbearia
+     * inteira (barbeiro_id null).
+     */
+    private function assertSemExcecao(string $barbeiroId, string $data, int $inicio, int $duracao): void
+    {
+        $fim = $inicio + $duracao;
+
+        $excecao = ScheduleException::whereDate('data', $data)
+            ->where(fn ($q) => $q->whereNull('barbeiro_id')->orWhere('barbeiro_id', $barbeiroId))
+            ->get()
+            ->first(fn (ScheduleException $e) => $e->cobre($inicio, $fim));
+
+        if ($excecao) {
+            throw ValidationException::withMessages([
+                'data' => 'Este horário está bloqueado na agenda (folga/feriado/bloqueio).',
+            ]);
+        }
+    }
+
+    /**
      * Não deixa marcar (ou remarcar) para um dia que já passou. "Hoje" é o dia
      * no fuso da barbearia, não em UTC — senão à noite o próprio dia já contaria
      * como passado. Compara só a data: um horário mais cedo de hoje ainda é hoje.
      */
     private function assertNaoNoPassado(string $data): void
     {
-        $tz = config('barbearia.timezone');
+        $tz = app(CurrentTenant::class)->timezone();
         $dia = Carbon::parse($data, $tz)->startOfDay();
         $hoje = Carbon::now($tz)->startOfDay();
 
@@ -232,7 +428,7 @@ class AgendamentoController extends Controller
      */
     private function assertHorarioNaoPassou(string $data, int $inicio): void
     {
-        $tz = config('barbearia.timezone');
+        $tz = app(CurrentTenant::class)->timezone();
         $agora = Carbon::now($tz);
 
         if (! Carbon::parse($data, $tz)->isSameDay($agora)) {
@@ -258,7 +454,7 @@ class AgendamentoController extends Controller
         $diaSemana = Carbon::parse($data)->dayOfWeek;
         $nomeDia = Expediente::DIAS_CURTOS[$diaSemana];
 
-        $barbearia = Barbearia::find(config('barbearia.id'));
+        $barbearia = app(CurrentTenant::class)->getOrFail();
         $funcionamento = $barbearia
             ? $barbearia->horarioDoDia($diaSemana)
             : Expediente::horariosPadrao()[$diaSemana];
@@ -312,6 +508,7 @@ class AgendamentoController extends Controller
             ->get()
             ->first(function (Agendamento $a) use ($inicio, $fim) {
                 $aFim = $a->inicio_min + $a->duracao_min;
+
                 return $inicio < $aFim && $a->inicio_min < $fim;
             });
 

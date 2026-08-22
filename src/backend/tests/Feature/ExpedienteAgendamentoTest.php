@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Agendamento;
-use App\Models\Barbearia;
+use App\Models\Tenant;
 use App\Models\Barbeiro;
 use App\Support\Expediente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,17 +35,13 @@ class ExpedienteAgendamentoTest extends TestCase
 
         // As datas de referência abaixo (2026-07) precisam valer como futuro para
         // não esbarrar na regra de data passada — congela "hoje" antes delas.
-        $this->travelTo(Carbon::parse('2026-07-01 09:00', config('barbearia.timezone')));
+        $this->travelTo(Carbon::parse('2026-07-01 09:00', config('tenant.timezone')));
 
-        Barbearia::create([
-            'id' => config('barbearia.id'),
-            'nome' => 'Navalha de Ouro',
-            'horarios' => Expediente::horariosPadrao(), // dom e seg fechados
-        ]);
+        // O tenant (dom/seg fechados por padrão) já vem do TestCase base.
 
         // Rafael: Ter–Sáb, 9h–19h
         Barbeiro::create([
-            'id' => 'b1', 'barbearia_id' => config('barbearia.id'), 'nome' => 'Rafael Torres',
+            'id' => 'b1', 'tenant_id' => config('tenant.default_id'), 'nome' => 'Rafael Torres',
             'iniciais' => 'RT', 'cor' => '#C9A227', 'especialidades' => 'Degradê',
             'nota_media' => 4.9, 'avaliacoes' => 10, 'horario' => 'Ter–Sáb, 9h–19h', 'ativo' => true,
             'dias_trabalho' => [2, 3, 4, 5, 6], 'inicio_min' => 540, 'fim_min' => 1140,
@@ -53,7 +49,7 @@ class ExpedienteAgendamentoTest extends TestCase
 
         // Diego: Seg–Sex, 8h–18h (trabalha na segunda, mas a loja está fechada)
         Barbeiro::create([
-            'id' => 'b2', 'barbearia_id' => config('barbearia.id'), 'nome' => 'Diego Nunes',
+            'id' => 'b2', 'tenant_id' => config('tenant.default_id'), 'nome' => 'Diego Nunes',
             'iniciais' => 'DN', 'cor' => '#5B8DEF', 'especialidades' => 'Barba',
             'nota_media' => 4.8, 'avaliacoes' => 8, 'horario' => 'Seg–Sex, 8h–18h', 'ativo' => true,
             'dias_trabalho' => [1, 2, 3, 4, 5], 'inicio_min' => 480, 'fim_min' => 1080,
@@ -128,7 +124,7 @@ class ExpedienteAgendamentoTest extends TestCase
     public function test_remarcar_para_dia_fechado_tambem_e_recusado(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => config('barbearia.id'), 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => config('tenant.default_id'), 'barbeiro_id' => 'b1',
             'servico_nome' => 'Corte', 'data' => self::TERCA, 'inicio_min' => 600,
             'duracao_min' => 45, 'status' => 'confirmado',
         ]);
@@ -143,7 +139,7 @@ class ExpedienteAgendamentoTest extends TestCase
     public function test_remarcar_nao_conflita_consigo_mesmo(): void
     {
         $ag = Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => config('barbearia.id'), 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => config('tenant.default_id'), 'barbeiro_id' => 'b1',
             'servico_nome' => 'Corte', 'data' => self::TERCA, 'inicio_min' => 600,
             'duracao_min' => 45, 'status' => 'confirmado',
         ]);

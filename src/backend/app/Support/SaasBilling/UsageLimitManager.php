@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Support\SaasBilling;
+
+use App\Models\Barbeiro;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\WhatsAppMessage;
+use App\Support\CurrentTenant;
+
+/**
+ * Camada central de LIMITES quantitativos do plano (max_barbers, max_users,
+ * max_whatsapp_messages). Não espalha contagem/checagem pelos controllers.
+ * Limite null (ilimitado ou sem plano) nunca bloqueia.
+ */
+class UsageLimitManager
+{
+    public function __construct(private readonly Tenant $tenant) {}
+
+    public static function for(Tenant $tenant): self
+    {
+        return new self($tenant);
+    }
+
+    /** Pode criar mais um recurso deste tipo sem estourar o limite do plano? */
+    public function canCreate(string $recurso): bool
+    {
+        $limite = $this->tenant->limit($this->chaveLimite($recurso));
+        if ($limite === null) {
+            return true; // ilimitado / sem plano
+        }
+
+        return $this->currentUsage($recurso) < $limite;
+    }
+
+    /** Uso atual x limite — para exibir "342 / 500" e decidir políticas. */
+    public function usage(string $recurso): array
+    {
+        return [
+            'used' => $this->currentUsage($recurso),
+            'limit' => $this->tenant->limit($this->chaveLimite($recurso)),
+        ];
+    }
+
+    private function currentUsage(string $recurso): int
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($recurso) {
+            return match ($recurso) {
+                'barbers' => Barbeiro::count(),
+                'users' => User::count(), // escopado ao tenant (BelongsToTenant)
+                'whatsapp_messages' => WhatsAppMessage::where('direction', 'outbound')
+                    ->where('created_at', '>=', now()->startOfMonth())
+                    ->count(),
+                default => 0,
+            };
+        });
+    }
+
+    private function chaveLimite(string $recurso): string
+    {
+        return match ($recurso) {
+            'barbers' => 'max_barbers',
+            'users' => 'max_users',
+            'whatsapp_messages' => 'max_whatsapp_messages',
+            default => $recurso,
+        };
+    }
+}

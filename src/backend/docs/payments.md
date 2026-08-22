@@ -1,0 +1,138 @@
+# Pagamentos (cliente → barbearia)
+
+Domínio financeiro do **fluxo A**: o cliente paga a barbearia (corte, barba, sinal
+de reserva). É **separado** do billing do SaaS (barbearia → plataforma), que vive
+em `saas_plans`/`saas_subscriptions` e será tratado depois. `payments` **não**
+representa mensalidade de SaaS.
+
+## Arquitetura
+
+```
+Agendamento → Tenant → PaymentManager → PaymentAccount → PaymentProvider → Asaas
+```
+
+- **`PaymentManager::for($tenant)->createPixPayment($agendamento)`** — ponto único
+  de decisão de conta/provider. Nenhum `if ($provider === 'asaas')` espalhado.
+- **`PaymentProvider`** (interface) — `createPixPayment`, `findPayment`,
+  `cancelPayment`, `refundPayment`. Primeiro provider: **`AsaasPaymentProvider`**.
+  Mercado Pago/Stripe entram como novas implementações, sem tocar o domínio.
+- **`PaymentAccount`** (por tenant) — conta de recebimento. `access_token` cifrado
+  e nunca exposto; `provider_account_id` (wallet/subconta) para o split futuro. Um
+  tenant nunca usa a conta de outro (isolamento por `tenant_id` + global scope).
+- **`Payment`** — histórico financeiro. Valores em `decimal` (nunca float);
+  `platform_fee`/`net_amount` já preveem split. Status via enum `PaymentStatus`
+  (`pending|paid|failed|cancelled|expired|refunded`).
+
+## Sinal de reserva (por tenant)
+
+Colunas em `tenants`: `online_payment_enabled`, `require_deposit`, `deposit_type`
+(`fixed|percentage`), `deposit_value`, `auto_confirm_after_payment`,
+`payment_expiration_minutes`. O cálculo (total / sinal fixo / sinal percentual)
+fica em `TenantPaymentPolicy::chargeableCents()` — em centavos, com arredondamento
+ao centavo.
+
+## Fluxo PIX
+
+```
+Cliente agenda → (tenant exige pagamento) → PaymentManager cria cobrança PIX
+→ QR Code / copia-e-cola (PaymentResource) → Cliente paga → Webhook → Payment=paid
+→ (auto_confirm) Appointment=confirmed → WhatsApp de confirmação
+```
+
+O agendamento vai para `aguardando_pagamento` ao criar a cobrança e, quando pago
+com `auto_confirm_after_payment`, para `confirmado`. O estado financeiro vive em
+`payments`, não no agendamento.
+
+## Webhook (fonte da verdade)
+
+- Rota **global** (fora do ResolveTenant): `POST /api/webhooks/payments/asaas`.
+- O tenant é resolvido pelo **próprio pagamento** (`provider_payment_id` →
+  `Payment` → `tenant_id`), nunca por subdomínio.
+- Controller enxuto → `AsaasWebhookHandler`.
+- **Autenticação**: header `asaas-access-token` == `ASAAS_WEBHOOK_TOKEN`
+  (`VerifyAsaasWebhook`, fail-closed). O frontend **nunca** declara um pagamento
+  como pago.
+- **Idempotência**: `payment_webhook_events` com `UNIQUE(provider, dedup_key)`
+  (id do evento do provider ou hash do conteúdo). Evento repetido não reprocessa.
+- **Concorrência**: transação + `lockForUpdate` no `Payment` + guarda de estado
+  (`pending → paid` só uma vez).
+
+## Persistência de Customer no provider
+
+Para não recriar o "customer" no provider a cada cobrança, o vínculo é guardado em
+**`customer_payment_profiles`** (multi-provider, isolado por tenant):
+
+```
+Cliente ── CustomerPaymentProfile ── PaymentAccount ── customer no Asaas
+```
+
+`UNIQUE(tenant_id, cliente_id, payment_account_id, provider)` impede duplicar o
+vínculo. Ao cobrar, o `PaymentManager`:
+1. procura um profile existente → **reutiliza** o `provider_customer_id`;
+2. se não houver, cria o customer no provider e **persiste** o profile
+   (corrida tratada pelo UNIQUE — o segundo processo reaproveita o vencedor);
+3. se o provider disser que o customer remoto não existe mais, **recria/reassocia**
+   uma vez e refaz a cobrança.
+
+Um mesmo cliente pode ter profiles distintos por provider (Asaas / Mercado Pago /
+Stripe) sem alterar a tabela `clientes`.
+
+## Reconciliação ativa (não depende só do webhook)
+
+```
+Scheduler (payments:reconcile-pix) → acha PIX pending elegíveis → dispatch Jobs
+→ Queue → PaymentManager consulta o Asaas → PaymentStatusSynchronizer → estado local
+```
+
+- O **Scheduler não faz HTTP**: só encontra e despacha; quem consulta o provider é
+  o Job (`ReconcilePixPayment`), na fila.
+- **Elegíveis**: `method=pix`, `status=pending`, `provider_payment_id != null` e
+  dentro de `PAYMENT_RECONCILIATION_WINDOW_HOURS` (default 24h). `paid`, `cancelled`,
+  `refunded`, `expired` **não** entram.
+- **Falha de comunicação ≠ pagamento falho**: se o Asaas estiver indisponível, o
+  Job **não** marca `failed` — lança e a fila retenta (backoff limitado); o
+  pagamento continua `pending`.
+
+## Regra única de transição (webhook + reconciliação)
+
+Webhook e reconciliação **compartilham** o `PaymentStatusSynchronizer` — não há
+duas implementações para `pending → paid`. Ele concentra idempotência, update do
+`Payment`, `paid_at`, o disparo de `PaymentPaid` e (por consequência) a confirmação
+do agendamento e as notificações. Protegido por **transação + `lockForUpdate` +
+guarda de estado**: se webhook e reconciliação detectarem o mesmo pagamento ao
+mesmo tempo, o resultado é **uma** transição e **um** `PaymentPaid`.
+
+## Eventos (desacoplamento)
+
+```
+PaymentCreated → SendPaymentInstructions (WhatsApp, via fila)
+PaymentPaid    → ConfirmAppointment → (AppointmentConfirmed → WhatsApp da Fase D)
+```
+
+`PaymentManager`/webhook não falam com a Meta diretamente.
+
+## Variáveis de ambiente (sandbox)
+
+```
+PAYMENT_PROVIDER=asaas
+ASAAS_ENVIRONMENT=sandbox        # sandbox | production
+ASAAS_API_KEY=                   # fallback de plataforma (subconta/split futuro)
+ASAAS_WEBHOOK_TOKEN=             # header asaas-access-token do webhook
+PAYMENT_RECONCILIATION_WINDOW_HOURS=24   # janela da reconciliação ativa de PIX
+# credenciais por tenant ficam (cifradas) em payment_accounts.access_token
+```
+
+> **Operação:** a reconciliação exige o **cron** (`schedule:run`) e um **queue
+> worker** rodando — ver [deployment.md](deployment.md).
+
+Nenhuma credencial é commitada. Em produção, configure o webhook do Asaas
+apontando para `POST /api/webhooks/payments/asaas` com o mesmo token.
+
+## Não implementado nesta fase (por decisão)
+
+- **Cartão/boleto**: a abstração suporta (`PaymentMethod`), mas só PIX foi feito.
+- **Split/comissão**: `platform_fee`/`net_amount` já preveem; usaremos o split
+  nativo do provider quando implementarmos. Sem wallet própria, sem repasse manual.
+- **SaaS billing**: continua em `saas_*`, fora deste domínio.
+- **Template `payment_instructions`**: precisa ser criado/aprovado na Meta antes do
+  envio real (ver [whatsapp-templates.md](whatsapp-templates.md)).

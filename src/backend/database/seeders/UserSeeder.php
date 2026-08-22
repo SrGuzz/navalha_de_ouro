@@ -25,7 +25,10 @@ class UserSeeder extends Seeder
         foreach ($usuarios as $u) {
             $user = User::updateOrCreate(
                 ['email' => $u['email']],
-                ['name' => $u['nome'], 'password' => $senha, 'barbeiro_id' => $u['barbeiro_id']],
+                [
+                    'tenant_id' => config('tenant.default_id'),
+                    'name' => $u['nome'], 'password' => $senha, 'barbeiro_id' => $u['barbeiro_id'],
+                ],
             );
             $user->syncRoles([$u['role']]);
         }

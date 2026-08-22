@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('assinaturas', function (Blueprint $table) {
             $table->string('id')->primary();
+            $table->string('tenant_id')->index();
             $table->string('cliente_id')->index();
             $table->string('cliente_nome');
             $table->string('plano_id')->index();

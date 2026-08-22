@@ -1,0 +1,14 @@
+# Aciona o scheduler a cada minuto (equivalente ao cron do Laravel).
+#   sudo cp navalha-scheduler.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now navalha-scheduler.timer
+[Unit]
+Description=Roda o Laravel scheduler a cada minuto
+
+[Timer]
+OnCalendar=*:0/1
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,73 @@
+<?php
+
+use App\Http\Controllers\Api\Platform\DashboardController;
+use App\Http\Controllers\Api\Platform\PaymentObservabilityController;
+use App\Http\Controllers\Api\Platform\PlatformAdminController;
+use App\Http\Controllers\Api\Platform\PlatformAuditController;
+use App\Http\Controllers\Api\Platform\PlatformAuthController;
+use App\Http\Controllers\Api\Platform\SaasInvoiceController;
+use App\Http\Controllers\Api\Platform\SaasPlanController;
+use App\Http\Controllers\Api\Platform\SaasSubscriptionController;
+use App\Http\Controllers\Api\Platform\TenantController;
+use App\Http\Controllers\Api\Platform\WhatsAppMonitorController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Rotas da PLATAFORMA (admin.meudominio.com.br) — SEM ResolveTenant.
+|--------------------------------------------------------------------------
+| Contexto global (CurrentTenant vazio). Login exige platform_admin; as demais
+| exigem Sanctum + EnsurePlatformAdmin. Prefixo aplicado no bootstrap: /api/platform.
+*/
+Route::post('/auth/login', [PlatformAuthController::class, 'login']);
+
+Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
+    Route::get('/auth/me', [PlatformAuthController::class, 'me']);
+    Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
+
+    Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    // Gestão de tenants (sem DELETE — ciclo de vida por status).
+    Route::get('/tenants', [TenantController::class, 'index']);
+    Route::post('/tenants', [TenantController::class, 'store']);
+    Route::get('/tenants/{tenant}', [TenantController::class, 'show']);
+    Route::patch('/tenants/{tenant}', [TenantController::class, 'update']);
+    Route::post('/tenants/{tenant}/activate', [TenantController::class, 'activate']);
+    Route::post('/tenants/{tenant}/suspend', [TenantController::class, 'suspend']);
+
+    // Billing SaaS por tenant (usa o SaasBillingManager — regra + Asaas + auditoria).
+    Route::get('/tenants/{tenant}/billing', [SaasSubscriptionController::class, 'tenant']);
+    Route::post('/tenants/{tenant}/subscription', [SaasSubscriptionController::class, 'subscribe']);
+    Route::post('/tenants/{tenant}/subscription/change-plan', [SaasSubscriptionController::class, 'changePlan']);
+    Route::post('/tenants/{tenant}/subscription/grant-trial', [SaasSubscriptionController::class, 'grantTrial']);
+    Route::post('/tenants/{tenant}/subscription/suspend', [SaasSubscriptionController::class, 'suspend']);
+    Route::post('/tenants/{tenant}/subscription/reactivate', [SaasSubscriptionController::class, 'reactivate']);
+
+    // Planos SaaS (CRUD sem exclusão física).
+    Route::get('/saas-plans', [SaasPlanController::class, 'index']);
+    Route::post('/saas-plans', [SaasPlanController::class, 'store']);
+    Route::get('/saas-plans/{saasPlan}', [SaasPlanController::class, 'show']);
+    Route::patch('/saas-plans/{saasPlan}', [SaasPlanController::class, 'update']);
+    Route::post('/saas-plans/{saasPlan}/toggle', [SaasPlanController::class, 'toggle']);
+
+    // Assinaturas + faturas (leitura; status financeiro vem do provider).
+    Route::get('/saas-subscriptions', [SaasSubscriptionController::class, 'index']);
+    Route::get('/saas-subscriptions/delinquentes', [SaasSubscriptionController::class, 'delinquentes']);
+    Route::get('/saas-invoices', [SaasInvoiceController::class, 'index']);
+    Route::get('/saas-invoices/{saasInvoice}', [SaasInvoiceController::class, 'show']);
+
+    // Observabilidade dos pagamentos dos clientes (Fase E) — separado de faturas SaaS.
+    Route::get('/payments', [PaymentObservabilityController::class, 'index']);
+
+    // Monitoramento de WhatsApp (sem expor tokens).
+    Route::get('/whatsapp/overview', [WhatsAppMonitorController::class, 'overview']);
+    Route::get('/whatsapp/messages', [WhatsAppMonitorController::class, 'messages']);
+
+    // Platform admins.
+    Route::get('/platform-admins', [PlatformAdminController::class, 'index']);
+    Route::post('/platform-admins', [PlatformAdminController::class, 'store']);
+    Route::post('/platform-admins/{user}/toggle', [PlatformAdminController::class, 'toggle']);
+
+    // Auditoria administrativa.
+    Route::get('/audit-logs', [PlatformAuditController::class, 'index']);
+});

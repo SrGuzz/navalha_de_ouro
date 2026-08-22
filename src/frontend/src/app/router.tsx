@@ -1,10 +1,25 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AdminLayout } from './layouts/AdminLayout'
 import { ClientLayout } from './layouts/ClientLayout'
+import { PlatformLayout } from './layouts/PlatformLayout'
 import { RequireAdmin } from './guards/RequireAdmin'
 import { RequireCliente } from './guards/RequireCliente'
 import { RequireTelefone } from './guards/RequireTelefone'
+import { RequirePlatformAdmin } from './guards/RequirePlatformAdmin'
+import { PlatformLoginPage } from '@/features/platform/PlatformLoginPage'
+import { PlatformDashboardPage } from '@/features/platform/DashboardPage'
+import { TenantsPage } from '@/features/platform/TenantsPage'
+import { TenantDetailPage } from '@/features/platform/TenantDetailPage'
+import { PlansPage } from '@/features/platform/PlansPage'
+import { SubscriptionsPage } from '@/features/platform/SubscriptionsPage'
+import { InvoicesPage } from '@/features/platform/InvoicesPage'
+import { PaymentsPage } from '@/features/platform/PaymentsPage'
+import { WhatsAppPage } from '@/features/platform/WhatsAppPage'
+import { AdminsPage } from '@/features/platform/AdminsPage'
+import { AuditPage } from '@/features/platform/AuditPage'
 import { AdminLoginPage } from '@/features/auth/AdminLoginPage'
+import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
+import { PrimeirosPassosPage } from '@/features/onboarding/PrimeirosPassosPage'
 import { ClienteLoginPage } from '@/features/auth/ClienteLoginPage'
 import { ClienteRegisterPage } from '@/features/auth/ClienteRegisterPage'
 import { GoogleCallbackPage } from '@/features/auth/GoogleCallbackPage'
@@ -33,6 +48,31 @@ export const router = createBrowserRouter([
   { path: '/login/google', element: <GoogleCallbackPage /> },
   { path: '/cadastrar', element: <ClienteRegisterPage /> },
   { path: '/admin/login', element: <AdminLoginPage /> },
+  // Onboarding público de novas barbearias (fora do contexto de tenant).
+  { path: '/cadastrar-barbearia', element: <OnboardingPage /> },
+  // Painel da PLATAFORMA (admin.dominio) — sessão de platform admin, separada.
+  { path: '/platform/login', element: <PlatformLoginPage /> },
+  {
+    path: '/platform',
+    element: <RequirePlatformAdmin />,
+    children: [
+      {
+        element: <PlatformLayout />,
+        children: [
+          { index: true, element: <PlatformDashboardPage /> },
+          { path: 'tenants', element: <TenantsPage /> },
+          { path: 'tenants/:id', element: <TenantDetailPage /> },
+          { path: 'planos', element: <PlansPage /> },
+          { path: 'assinaturas', element: <SubscriptionsPage /> },
+          { path: 'faturas', element: <InvoicesPage /> },
+          { path: 'pagamentos', element: <PaymentsPage /> },
+          { path: 'whatsapp', element: <WhatsAppPage /> },
+          { path: 'admins', element: <AdminsPage /> },
+          { path: 'auditoria', element: <AuditPage /> },
+        ],
+      },
+    ],
+  },
   {
     path: '/admin',
     // Painel inteiro exige sessão de admin.
@@ -42,6 +82,7 @@ export const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
+          { path: 'primeiros-passos', element: <PrimeirosPassosPage /> },
           { path: 'agenda', element: <AgendaPage /> },
           { path: 'clientes', element: <ClientesListPage /> },
           { path: 'clientes/:id', element: <ClientePerfilPage /> },

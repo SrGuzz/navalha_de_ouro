@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('agendamentos', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->string('barbearia_id')->index();
+            $table->string('tenant_id')->index();
             $table->string('cliente_id')->nullable()->index();
             $table->string('cliente_nome')->nullable();
             $table->string('servico_id')->nullable();

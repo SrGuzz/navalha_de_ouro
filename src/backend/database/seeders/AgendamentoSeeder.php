@@ -41,7 +41,7 @@ class AgendamentoSeeder extends Seeder
 
         foreach ($raw as $i => $r) {
             Agendamento::updateOrCreate(['id' => 'ag'.($i + 1)], [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
                 'cliente_id' => $r['cliId'] ?? null,
                 'cliente_nome' => $r['cli'] ?? null,
                 'servico_id' => null,

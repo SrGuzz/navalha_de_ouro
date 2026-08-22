@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Support\Payments\Providers;
+
+use App\Support\Payments\Contracts\PaymentProvider;
+use App\Support\Payments\PaymentCredentials;
+use App\Support\Payments\PaymentCustomer;
+use App\Support\Payments\PaymentRequest;
+use App\Support\Payments\PaymentResult;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Asaas (https://asaas.com) — primeiro provider. Toda a especificidade da API
+ * fica AQUI; o domínio só conhece a interface PaymentProvider. Autentica pelo
+ * header `access_token` (a chave nunca é logada).
+ */
+class AsaasPaymentProvider implements PaymentProvider
+{
+    public function createCustomer(PaymentCredentials $creds, PaymentCustomer $customer): PaymentResult
+    {
+        try {
+            $resp = $this->client($creds)->post('/customers', array_filter([
+                'name' => $customer->name,
+                'email' => $customer->email,
+                'mobilePhone' => $customer->phone,
+                'cpfCnpj' => $customer->cpfCnpj,
+                'externalReference' => $customer->externalReference,
+            ], fn ($v) => $v !== null));
+
+            return $resp->successful()
+                ? PaymentResult::ok((string) data_get($resp->json(), 'id'))
+                : $this->falhaHttp($resp);
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function createPixPayment(PaymentCredentials $creds, PaymentRequest $request): PaymentResult
+    {
+        try {
+            // O customer já vem resolvido (reutilizado do CustomerPaymentProfile).
+            $customerId = $request->providerCustomerId;
+            if ($customerId === null || $customerId === '') {
+                return PaymentResult::fail('customer_missing', 'Customer do provider não informado.');
+            }
+
+            $resp = $this->client($creds)->post('/payments', array_filter([
+                'customer' => $customerId,
+                'billingType' => 'PIX',
+                'value' => $request->amount(),
+                'dueDate' => $request->dueDate,
+                'description' => $request->description,
+                'externalReference' => $request->externalReference,
+                'walletId' => $creds->walletId,
+            ], fn ($v) => $v !== null));
+
+            if (! $resp->successful()) {
+                return $this->falhaHttp($resp);
+            }
+
+            $paymentId = (string) data_get($resp->json(), 'id');
+            $status = (string) data_get($resp->json(), 'status');
+
+            // 3) Busca o copia-e-cola + QR do PIX.
+            $pix = $this->client($creds)->get("/payments/{$paymentId}/pixQrCode");
+            $payload = $pix->successful() ? (string) data_get($pix->json(), 'payload') : null;
+            $encoded = $pix->successful() ? (string) data_get($pix->json(), 'encodedImage') : null;
+            $expira = $pix->successful() ? data_get($pix->json(), 'expirationDate') : null;
+
+            return PaymentResult::ok($paymentId, $status, $payload, $encoded, $expira);
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function findPayment(PaymentCredentials $creds, string $providerPaymentId): PaymentResult
+    {
+        try {
+            $resp = $this->client($creds)->get("/payments/{$providerPaymentId}");
+            if (! $resp->successful()) {
+                return $this->falhaHttp($resp);
+            }
+
+            return PaymentResult::ok($providerPaymentId, (string) data_get($resp->json(), 'status'));
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function cancelPayment(PaymentCredentials $creds, string $providerPaymentId): PaymentResult
+    {
+        try {
+            $resp = $this->client($creds)->delete("/payments/{$providerPaymentId}");
+
+            return $resp->successful()
+                ? PaymentResult::ok($providerPaymentId, 'DELETED')
+                : $this->falhaHttp($resp);
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function refundPayment(PaymentCredentials $creds, string $providerPaymentId): PaymentResult
+    {
+        try {
+            $resp = $this->client($creds)->post("/payments/{$providerPaymentId}/refund");
+
+            return $resp->successful()
+                ? PaymentResult::ok($providerPaymentId, (string) data_get($resp->json(), 'status', 'REFUNDED'))
+                : $this->falhaHttp($resp);
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    private function client(PaymentCredentials $creds): PendingRequest
+    {
+        return Http::baseUrl($creds->baseUrl)
+            ->asJson()
+            ->withHeaders(['access_token' => $creds->apiKey]);
+    }
+
+    private function falhaHttp(\Illuminate\Http\Client\Response $resp): PaymentResult
+    {
+        $codigo = (string) data_get($resp->json(), 'errors.0.code', (string) $resp->status());
+        $mensagem = (string) data_get($resp->json(), 'errors.0.description');
+
+        return PaymentResult::fail($codigo, $mensagem);
+    }
+}

@@ -1,0 +1,35 @@
+# Queue worker supervisionado (systemd) — Navalha de Ouro
+# Unit "template": inicie N workers com  systemctl enable --now navalha-worker@{1..3}
+# Documentação operacional: docs/production-runbook.md → Queue.
+#
+#   sudo cp navalha-worker@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now navalha-worker@1 navalha-worker@2
+#
+[Unit]
+Description=Navalha queue worker %i
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/navalha/api
+# --max-time recicla o processo a cada hora (evita vazamento de memória); o
+# systemd o reinicia. --tries + --backoff dão retry com espera antes de falhar
+# de vez (o job vai para failed_jobs após esgotar as tentativas).
+ExecStart=/usr/bin/php /var/www/navalha/api/artisan queue:work \
+    --queue=default \
+    --sleep=3 \
+    --tries=3 \
+    --backoff=10 \
+    --max-time=3600 \
+    --timeout=120
+Restart=always
+RestartSec=5
+# Encerramento gracioso: o worker termina o job atual antes de sair (deploy).
+ExecReload=/usr/bin/php /var/www/navalha/api/artisan queue:restart
+KillSignal=SIGTERM
+TimeoutStopSec=130
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Support\Payments;
+
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Events\PaymentCreated;
+use App\Models\Agendamento;
+use App\Models\Cliente;
+use App\Models\CustomerPaymentProfile;
+use App\Models\Payment;
+use App\Models\PaymentAccount;
+use App\Models\Servico;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
+use App\Support\Payments\Contracts\PaymentProvider;
+use App\Support\Payments\Providers\AsaasPaymentProvider;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Ponto ÚNICO de decisão de conta/provider para pagamentos:
+ *
+ *   PaymentManager::for($tenant)->createPixPayment($agendamento);
+ *
+ * O resto do sistema não sabe qual provider é usado nem qual conta do tenant.
+ * Reutiliza o customer do provider (CustomerPaymentProfile) em vez de recriá-lo a
+ * cada cobrança. Tudo roda sob o contexto do tenant (isolamento).
+ */
+class PaymentManager
+{
+    public function __construct(private readonly Tenant $tenant) {}
+
+    public static function for(Tenant $tenant): self
+    {
+        return new self($tenant);
+    }
+
+    public function createPixPayment(Agendamento $agendamento, ?int $baseCentsOverride = null): Payment
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $baseCentsOverride) {
+            $conta = $this->contaAtiva();
+            $creds = $this->credenciais($conta); // credencial ausente → falha explícita (propaga)
+
+            $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
+            if (! $cliente) {
+                throw new \InvalidArgumentException('Cobrança online exige um cliente vinculado ao agendamento.');
+            }
+
+            $policy = $this->tenant->paymentPolicy();
+            $valorCents = $policy->chargeableCents($baseCentsOverride ?? $this->precoBaseCents($agendamento));
+            if ($valorCents <= 0) {
+                throw new \InvalidArgumentException('Valor de cobrança inválido (base 0).');
+            }
+            $valor = number_format($valorCents / 100, 2, '.', '');
+
+            // Payment + estado de reserva do agendamento numa transação.
+            $payment = DB::transaction(function () use ($agendamento, $conta, $valor, $policy) {
+                $payment = Payment::create([
+                    'agendamento_id' => $agendamento->id,
+                    'cliente_id' => $agendamento->cliente_id,
+                    'payment_account_id' => $conta->id,
+                    'provider' => $conta->provider,
+                    'amount' => $valor,
+                    'platform_fee' => '0.00',
+                    'net_amount' => $valor, // split ainda não implementado → net = amount
+                    'method' => PaymentMethod::Pix,
+                    'status' => PaymentStatus::Pending,
+                    'expires_at' => now()->addMinutes($policy->expirationMinutes),
+                ]);
+
+                if (in_array($agendamento->status, ['agendado'], true)) {
+                    $agendamento->update(['status' => 'aguardando_pagamento']);
+                }
+
+                return $payment;
+            });
+
+            try {
+                $customerId = $this->resolverProviderCustomer($conta, $creds, $cliente);
+                $resultado = $this->cobrar($conta, $creds, $agendamento, $payment, $valorCents, $customerId);
+
+                // Customer remoto inexistente/inválido → recria uma vez e tenta de novo.
+                if (! $resultado->success && $this->customerInvalido($resultado)) {
+                    $customerId = $this->recriarProviderCustomer($conta, $creds, $cliente);
+                    $resultado = $this->cobrar($conta, $creds, $agendamento, $payment, $valorCents, $customerId);
+                }
+            } catch (\Throwable $e) {
+                // Falha do provider (criar customer/cobrança) é registrada, sem segredos.
+                $payment->update(['status' => PaymentStatus::Failed]);
+
+                return $payment;
+            }
+
+            if (! $resultado->success) {
+                $payment->update(['status' => PaymentStatus::Failed]);
+
+                return $payment;
+            }
+
+            $payment->update(array_filter([
+                'provider_payment_id' => $resultado->providerPaymentId,
+                'pix_payload' => $resultado->pixPayload,
+                'pix_qr_code' => $resultado->pixEncodedImage,
+                'expires_at' => $resultado->expiresAt ? Carbon::parse($resultado->expiresAt) : $payment->expires_at,
+            ], fn ($v) => $v !== null));
+
+            PaymentCreated::dispatch($this->tenant->id, $payment->id);
+
+            return $payment->fresh();
+        });
+    }
+
+    /**
+     * Consulta o status do pagamento no provider (usado pela reconciliação). Não
+     * aplica nenhuma transição — só reporta o resultado do provider.
+     */
+    public function providerStatus(Payment $payment): PaymentResult
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
+            $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
+
+            return $this->provider($payment->provider)->findPayment(
+                $this->credenciais($conta),
+                (string) $payment->provider_payment_id,
+            );
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function cobrar(PaymentAccount $conta, PaymentCredentials $creds, Agendamento $agendamento, Payment $payment, int $valorCents, string $customerId): PaymentResult
+    {
+        return $this->provider($conta->provider)->createPixPayment(
+            $creds,
+            $this->request($agendamento, $payment, $valorCents, $customerId),
+        );
+    }
+
+    /** Reutiliza o customer do provider; cria e persiste o vínculo só se faltar. */
+    private function resolverProviderCustomer(PaymentAccount $conta, PaymentCredentials $creds, Cliente $cliente): string
+    {
+        $profile = $this->buscarProfile($conta, $cliente);
+        if ($profile) {
+            return $profile->provider_customer_id; // reutiliza — não cria de novo
+        }
+
+        $resultado = $this->provider($conta->provider)->createCustomer($creds, $this->customerVO($cliente));
+        if (! $resultado->success || ! $resultado->providerPaymentId) {
+            throw new \RuntimeException('Falha ao criar customer no provider: '.($resultado->errorCode ?? 'desconhecido'));
+        }
+
+        return $this->persistirProfile($conta, $cliente, $resultado->providerPaymentId);
+    }
+
+    /** Descarta o vínculo antigo e recria (customer remoto sumiu/ inválido). */
+    private function recriarProviderCustomer(PaymentAccount $conta, PaymentCredentials $creds, Cliente $cliente): string
+    {
+        $this->buscarProfile($conta, $cliente)?->delete();
+
+        return $this->resolverProviderCustomer($conta, $creds, $cliente);
+    }
+
+    private function persistirProfile(PaymentAccount $conta, Cliente $cliente, string $providerCustomerId): string
+    {
+        try {
+            return CustomerPaymentProfile::create([
+                'cliente_id' => $cliente->id,
+                'payment_account_id' => $conta->id,
+                'provider' => $conta->provider,
+                'provider_customer_id' => $providerCustomerId,
+            ])->provider_customer_id;
+        } catch (QueryException $e) {
+            // Corrida: outro processo persistiu primeiro (UNIQUE) → reutiliza o vencedor.
+            return $this->buscarProfile($conta, $cliente)?->provider_customer_id ?? $providerCustomerId;
+        }
+    }
+
+    private function buscarProfile(PaymentAccount $conta, Cliente $cliente): ?CustomerPaymentProfile
+    {
+        return CustomerPaymentProfile::where('cliente_id', $cliente->id)
+            ->where('payment_account_id', $conta->id)
+            ->where('provider', $conta->provider)
+            ->first(); // escopado ao tenant
+    }
+
+    private function customerInvalido(PaymentResult $resultado): bool
+    {
+        $texto = strtolower(($resultado->errorCode ?? '').' '.($resultado->errorMessage ?? ''));
+
+        return str_contains($texto, 'customer');
+    }
+
+    private function customerVO(Cliente $cliente): PaymentCustomer
+    {
+        return new PaymentCustomer(
+            name: (string) $cliente->nome,
+            email: $cliente->email,
+            phone: $cliente->telefone,
+            externalReference: $cliente->id,
+        );
+    }
+
+    /** Conta de recebimento ativa do tenant (escopada). Sem conta → erro operacional. */
+    private function contaAtiva(): PaymentAccount
+    {
+        $conta = PaymentAccount::where('status', 'active')->first(); // escopado ao tenant
+
+        if (! $conta) {
+            throw new PaymentNotConfiguredException(
+                'Nenhuma conta de recebimento (payment_accounts) ativa para este tenant.'
+            );
+        }
+
+        return $conta;
+    }
+
+    private function credenciais(PaymentAccount $conta): PaymentCredentials
+    {
+        $env = config('payments.asaas.environment', 'sandbox');
+        $baseUrl = config('payments.asaas.base_url') ?: ($env === 'production'
+            ? 'https://api.asaas.com/v3'
+            : 'https://sandbox.asaas.com/api/v3');
+
+        // Chave do tenant (cifrada) ou fallback de plataforma (subconta/split futuro).
+        $apiKey = $conta->access_token ?: config('payments.asaas.api_key');
+        if (empty($apiKey)) {
+            throw new PaymentNotConfiguredException('Conta de recebimento sem credencial (ASAAS_API_KEY / token do tenant).');
+        }
+
+        return new PaymentCredentials($conta->provider, $env, $baseUrl, $apiKey, $conta->provider_account_id);
+    }
+
+    /** Registro central de providers — único lugar que "conhece" cada provider. */
+    private function provider(string $nome): PaymentProvider
+    {
+        return match ($nome) {
+            'asaas' => app(AsaasPaymentProvider::class),
+            default => throw new \InvalidArgumentException("Provider de pagamento não suportado: {$nome}"),
+        };
+    }
+
+    private function request(Agendamento $agendamento, Payment $payment, int $valorCents, string $customerId): PaymentRequest
+    {
+        $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
+
+        return new PaymentRequest(
+            method: PaymentMethod::Pix,
+            amountCents: $valorCents,
+            description: trim("{$this->tenant->nome} — ".(string) $agendamento->servico_nome),
+            dueDate: now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
+            customer: $this->customerVO($cliente ?? new Cliente(['nome' => (string) ($agendamento->cliente_nome ?? 'Cliente')])),
+            externalReference: $payment->id,
+            providerCustomerId: $customerId,
+        );
+    }
+
+    private function precoBaseCents(Agendamento $agendamento): int
+    {
+        if (! $agendamento->servico_id) {
+            return 0;
+        }
+
+        $preco = optional(Servico::find($agendamento->servico_id))->preco ?? 0;
+
+        return (int) round(((float) $preco) * 100);
+    }
+}

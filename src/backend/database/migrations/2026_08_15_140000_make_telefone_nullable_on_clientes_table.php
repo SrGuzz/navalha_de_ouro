@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * O login com Google cria a conta do cliente a partir do e-mail — sem telefone.
- * Por isso o telefone passa a ser opcional. O índice único (barbearia_id,
+ * Por isso o telefone passa a ser opcional. O índice único (tenant_id,
  * telefone) segue válido: no Postgres vários NULLs são considerados distintos.
  */
 return new class extends Migration

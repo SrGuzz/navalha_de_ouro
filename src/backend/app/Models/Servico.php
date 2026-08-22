@@ -2,15 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Illuminate\Database\Eloquent\Model;
 
 class Servico extends Model
 {
+    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
-        'id', 'barbearia_id', 'nome', 'duracao_min', 'preco', 'comissao_pct',
+        'id', 'tenant_id', 'nome', 'duracao_min', 'preco', 'comissao_pct',
         'tipo', 'ativo', 'cobre_por_assinatura',
     ];
 

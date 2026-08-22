@@ -18,6 +18,7 @@ class AvaliacaoFactory extends PtBrFactory
         $estrelas = $this->faker->randomElement([5, 5, 5, 5, 4, 4, 4, 3, 3, 2]);
 
         return [
+            'tenant_id' => $this->tenantId(),
             'cliente_id' => null,
             'agendamento_id' => null,
             'barbeiro_id' => $this->faker->randomElement(['b1', 'b2', 'b3', 'b4']),

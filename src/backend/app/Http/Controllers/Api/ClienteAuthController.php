@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Support\WhatsApp\OtpService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +22,7 @@ class ClienteAuthController extends Controller
     public function registrar(Request $request)
     {
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)->where(
-            fn ($query) => $query->where('barbearia_id', config('barbearia.id')),
+            fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id()),
         );
 
         $data = $request->validate([
@@ -27,6 +30,8 @@ class ClienteAuthController extends Controller
             'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
             'telefone' => ['required', 'string', 'max:20', $unicoNaUnidade('telefone')],
             'password' => ['required', 'string', 'min:8'],
+            // Token opcional da verificação de telefone (fluxo pré-cadastro).
+            'verificationToken' => ['nullable', 'string'],
         ], [
             'nome.required' => 'Informe seu nome.',
             'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
@@ -39,18 +44,42 @@ class ClienteAuthController extends Controller
             'password.min' => 'A senha deve ter ao menos 8 caracteres.',
         ]);
 
-        $cliente = Cliente::create([
-            'barbearia_id' => config('barbearia.id'),
-            'nome' => $data['nome'],
-            'email' => mb_strtolower(trim($data['email'])),
-            'telefone' => $data['telefone'],
-            'password' => $data['password'], // cast 'hashed' faz o hash
-            'cliente_desde' => now()->toDateString(),
-            'visitas' => 0,
-            'faltas' => 0,
-            'fidelidade_selos' => 0,
-            'creditos' => 0,
-        ]);
+        // Se veio um token de verificação, ele PRECISA ser válido para exatamente
+        // este telefone (nunca confiamos num "verified=true" do frontend). O
+        // consumo e a criação ficam na mesma transação: se algo falhar, a
+        // verificação não é gasta. Sem token, o telefone fica não verificado.
+        $cliente = DB::transaction(function () use ($data, $request) {
+            $verificadoEm = null;
+
+            if (! empty($data['verificationToken'])) {
+                $ok = app(OtpService::class)->consume(
+                    app(CurrentTenant::class)->getOrFail(),
+                    $data['telefone'],
+                    $data['verificationToken'],
+                );
+
+                if (! $ok) {
+                    throw ValidationException::withMessages([
+                        'verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.',
+                    ]);
+                }
+
+                $verificadoEm = now();
+            }
+
+            return Cliente::create([
+                'nome' => $data['nome'],
+                'email' => mb_strtolower(trim($data['email'])),
+                'telefone' => $data['telefone'],
+                'telefone_verificado_em' => $verificadoEm,
+                'password' => $data['password'], // cast 'hashed' faz o hash
+                'cliente_desde' => now()->toDateString(),
+                'visitas' => 0,
+                'faltas' => 0,
+                'fidelidade_selos' => 0,
+                'creditos' => 0,
+            ]);
+        });
 
         $token = $cliente->createToken('cliente-spa')->plainTextToken;
 
@@ -109,7 +138,7 @@ class ClienteAuthController extends Controller
 
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)
             ->ignore($cliente->id, 'id')
-            ->where(fn ($query) => $query->where('barbearia_id', config('barbearia.id')));
+            ->where(fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id()));
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'min:3', 'max:120'],
@@ -159,7 +188,7 @@ class ClienteAuthController extends Controller
 
     private function encontrarPorIdentificador(string $identificador): ?Cliente
     {
-        $base = Cliente::where('barbearia_id', config('barbearia.id'));
+        $base = Cliente::query();
 
         // E-mail (case-insensitive) ou telefone exatamente como cadastrado.
         $cliente = (clone $base)

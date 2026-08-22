@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BarbeiroResource;
 use App\Models\Agendamento;
-use App\Models\Barbearia;
 use App\Models\Barbeiro;
+use App\Support\CurrentTenant;
 use App\Support\Expediente;
+use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -38,10 +40,17 @@ class BarbeiroController extends Controller
     {
         $data = $request->validate($this->regras(), $this->mensagens());
 
+        // Limite do plano SaaS (max_barbers) — checagem central, sem espalhar contagem.
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (! UsageLimitManager::for($tenant)->canCreate('barbers')) {
+            throw ValidationException::withMessages([
+                'plano' => 'Limite de barbeiros do seu plano atingido. Faça upgrade para adicionar mais.',
+            ]);
+        }
+
         $this->assertDiasDentroDoFuncionamento($data['diasTrabalho']);
 
         $barbeiro = Barbeiro::create([
-            'barbearia_id' => config('barbearia.id'),
             'nome' => $data['nome'],
             'iniciais' => $this->iniciais($data),
             'cor' => $data['cor'],
@@ -62,7 +71,8 @@ class BarbeiroController extends Controller
 
         $this->assertDiasDentroDoFuncionamento($data['diasTrabalho']);
 
-        if (($data['ativo'] ?? true) === false && $barbeiro->ativo) {
+        $desativando = ($data['ativo'] ?? true) === false && $barbeiro->ativo;
+        if ($desativando) {
             $this->assertSemAgendaPendente($barbeiro);
         }
 
@@ -74,6 +84,12 @@ class BarbeiroController extends Controller
             ...$this->escala($data),
             'ativo' => $data['ativo'] ?? true,
         ]);
+
+        if ($desativando) {
+            TenantAudit::log('barber_disabled', 'barbeiro', $barbeiro->id, [
+                'nome' => $barbeiro->nome,
+            ]);
+        }
 
         return new BarbeiroResource($barbeiro->fresh());
     }
@@ -151,7 +167,7 @@ class BarbeiroController extends Controller
      */
     private function assertDiasDentroDoFuncionamento(array $dias): void
     {
-        $barbearia = Barbearia::find(config('barbearia.id'));
+        $barbearia = app(CurrentTenant::class)->getOrFail();
 
         $fechados = [];
         foreach (array_unique(array_map('intval', $dias)) as $dia) {

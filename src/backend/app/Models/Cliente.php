@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Database\Factories\ClienteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,10 +19,11 @@ class Cliente extends Authenticatable
     // Permite ao cliente emitir tokens Sanctum e autenticar na área do cliente.
     use HasApiTokens;
 
+    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
-        'id', 'barbearia_id', 'nome', 'telefone', 'email', 'password', 'cliente_desde',
+        'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'password', 'cliente_desde',
         'visitas', 'faltas', 'observacoes', 'preferencias', 'plano_id',
         'fidelidade_selos', 'creditos',
     ];
@@ -30,6 +32,7 @@ class Cliente extends Authenticatable
 
     protected $casts = [
         'cliente_desde' => 'date:Y-m-d',
+        'telefone_verificado_em' => 'datetime',
         'visitas' => 'integer',
         'faltas' => 'integer',
         'preferencias' => 'array',

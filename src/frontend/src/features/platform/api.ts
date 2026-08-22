@@ -1,0 +1,210 @@
+import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import type { PlatformUser } from '@/store/auth-store'
+
+/** Estrutura do paginador do Laravel. */
+export interface Paginated<T> {
+  data: T[]
+  current_page: number
+  last_page: number
+  per_page: number
+  total: number
+}
+
+export interface UsagePair {
+  used: number
+  limit: number | null
+}
+
+// --- Auth ---
+export function loginPlatform(email: string, senha: string) {
+  return apiPost<{ token: string; user: PlatformUser }>('/api/platform/auth/login', { email, password: senha })
+}
+
+// --- Dashboard ---
+export interface DashboardData {
+  tenants: { total: number; ativos: number; inativos: number; suspensos: number; cancelados: number }
+  subscriptions: { total: number; trialing: number; active: number; pastDue: number; suspended: number; canceled: number }
+  invoices: { pending: number; paid: number }
+  saasPlans: number
+  mrr: string
+}
+export function getDashboard() {
+  return apiGet<DashboardData>('/api/platform/dashboard')
+}
+
+// --- Tenants ---
+export interface TenantRow {
+  id: string
+  nome: string
+  slug: string | null
+  subdomain: string
+  status: string
+  timezone: string
+  whatsappMode: string
+  saasPlanId: string | null
+  criadoEm: string | null
+}
+export interface TenantDetail extends TenantRow {
+  onlinePaymentEnabled: boolean
+  subscription: {
+    id: string
+    status: string
+    saasPlanId: string
+    trialEndsAt: string | null
+    currentPeriodEnd: string | null
+    gracePeriodEndsAt: string | null
+    cancelledAt: string | null
+  } | null
+  usage: { users: UsagePair; barbers: UsagePair; whatsapp_messages: UsagePair }
+}
+
+export function listTenants(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<TenantRow>>(`/api/platform/tenants?${qs}`)
+}
+export function getTenant(id: string) {
+  return apiGet<TenantDetail>(`/api/platform/tenants/${id}`)
+}
+export function suspendTenant(id: string) {
+  return apiPost<TenantRow>(`/api/platform/tenants/${id}/suspend`, {})
+}
+export function activateTenant(id: string) {
+  return apiPost<TenantRow>(`/api/platform/tenants/${id}/activate`, {})
+}
+export function changeTenantPlan(id: string, saasPlanId: string) {
+  return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId })
+}
+export function grantTrial(id: string, saasPlanId: string, dias: number) {
+  return apiPost(`/api/platform/tenants/${id}/subscription/grant-trial`, { saasPlanId, dias })
+}
+
+// --- Plans ---
+export interface PlanRow {
+  id: string
+  nome: string
+  slug: string | null
+  preco: string
+  billingInterval: string
+  trialDays: number
+  maxBarbers: number | null
+  maxUsers: number | null
+  maxWhatsappMessages: number | null
+  allowCustomWhatsapp: boolean
+  allowOnlinePayments: boolean
+  features: string[]
+  ativo: boolean
+}
+export function listPlans() {
+  return apiGet<PlanRow[]>('/api/platform/saas-plans')
+}
+export function createPlan(body: Record<string, unknown>) {
+  return apiPost<PlanRow>('/api/platform/saas-plans', body)
+}
+export function updatePlan(id: string, body: Record<string, unknown>) {
+  return apiPatch<PlanRow>(`/api/platform/saas-plans/${id}`, body)
+}
+export function togglePlan(id: string) {
+  return apiPost<PlanRow>(`/api/platform/saas-plans/${id}/toggle`, {})
+}
+
+// --- Subscriptions ---
+export interface SubscriptionRow {
+  id: string
+  tenantId: string
+  tenantNome: string | null
+  saasPlanId: string
+  planoNome: string | null
+  status: string
+  trialEndsAt: string | null
+  currentPeriodEnd: string | null
+  gracePeriodEndsAt: string | null
+  cancelledAt: string | null
+}
+export function listSubscriptions(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<SubscriptionRow>>(`/api/platform/saas-subscriptions?${qs}`)
+}
+
+// --- Invoices ---
+export interface InvoiceRow {
+  id: string
+  tenantId: string
+  tenantNome: string | null
+  amount: string
+  status: string
+  provider: string
+  providerPaymentId: string | null
+  dueAt: string | null
+  paidAt: string | null
+}
+export function listInvoices(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<InvoiceRow>>(`/api/platform/saas-invoices?${qs}`)
+}
+
+// --- Client payments (observability) ---
+export interface PaymentRow {
+  id: string
+  tenantId: string
+  tenantNome: string | null
+  clienteNome: string | null
+  agendamentoId: string | null
+  amount: string
+  method: string
+  status: string
+  provider: string
+  criadoEm: string | null
+}
+export function listPayments(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<PaymentRow>>(`/api/platform/payments?${qs}`)
+}
+
+// --- WhatsApp ---
+export interface WhatsAppTenantRow {
+  id: string
+  nome: string
+  whatsappMode: string
+  mensagensNoMes: number
+  limite: number | null
+  falhas: number
+  ultimaMensagem: string | null
+  contaPropriaConectada: boolean
+}
+export function whatsappOverview(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<WhatsAppTenantRow>>(`/api/platform/whatsapp/overview?${qs}`)
+}
+
+// --- Platform admins ---
+export interface AdminRow {
+  id: string
+  nome: string
+  email: string
+  ativo: boolean
+  criadoEm: string | null
+}
+export function listAdmins() {
+  return apiGet<AdminRow[]>('/api/platform/platform-admins')
+}
+export function createAdmin(body: { nome: string; email: string; password: string }) {
+  return apiPost<AdminRow>('/api/platform/platform-admins', body)
+}
+export function toggleAdmin(id: string) {
+  return apiPost<AdminRow>(`/api/platform/platform-admins/${id}/toggle`, {})
+}
+
+// --- Audit ---
+export interface AuditRow {
+  id: string
+  actorUserId: string | null
+  action: string
+  targetType: string | null
+  targetId: string | null
+  metadata: Record<string, unknown> | null
+  criadoEm: string | null
+}
+export function listAudit(params: Record<string, string | number>) {
+  const qs = new URLSearchParams(params as Record<string, string>).toString()
+  return apiGet<Paginated<AuditRow>>(`/api/platform/audit-logs?${qs}`)
+}

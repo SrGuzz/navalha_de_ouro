@@ -1,0 +1,3 @@
+# Alternativa ao systemd timer: cron do Laravel scheduler.
+# Instale com:  crontab -u www-data deploy/cron/navalha-scheduler.cron
+* * * * * cd /var/www/navalha/api && /usr/bin/php artisan schedule:run >> /var/log/navalha/scheduler.log 2>&1

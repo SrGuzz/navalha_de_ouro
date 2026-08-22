@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\DatabaseStrategy;
+use App\Enums\DepositType;
+use App\Enums\TenantStatus;
+use App\Enums\WhatsAppMode;
+use App\Models\Concerns\HasStringId;
+use App\Support\Expediente;
+use App\Support\Payments\TenantPaymentPolicy;
+use App\Support\SaasBilling\PlanFeatureManager;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/**
+ * Tenant = cliente/organização do SaaS (a barbearia). É a raiz do isolamento
+ * multi-tenant: todas as tabelas de domínio carregam `tenant_id` apontando para
+ * aqui. Os campos de perfil (nome, cnpj, whatsapp, endereco, horarios) são, por
+ * ora, os da única unidade — quando houver filiais, migram para `unidades`.
+ */
+class Tenant extends Model
+{
+    use HasStringId;
+
+    protected $table = 'tenants';
+
+    protected $fillable = [
+        'id', 'nome', 'slug', 'subdomain', 'status', 'database_strategy',
+        'whatsapp_mode', 'timezone', 'saas_plan_id', 'cnpj', 'whatsapp', 'endereco', 'horarios',
+        'online_payment_enabled', 'require_deposit', 'deposit_type', 'deposit_value',
+        'auto_confirm_after_payment', 'payment_expiration_minutes',
+        'is_system', 'accepted_terms_at', 'terms_version', 'privacy_version', 'onboarding_completed_at',
+        'min_advance_minutes', 'max_advance_days', 'slot_minutes', 'allow_cancellation',
+        'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
+    ];
+
+    protected $casts = [
+        'horarios' => 'array',
+        'status' => TenantStatus::class,
+        'database_strategy' => DatabaseStrategy::class,
+        'whatsapp_mode' => WhatsAppMode::class,
+        'online_payment_enabled' => 'boolean',
+        'require_deposit' => 'boolean',
+        'deposit_type' => DepositType::class,
+        'deposit_value' => 'decimal:2',
+        'auto_confirm_after_payment' => 'boolean',
+        'payment_expiration_minutes' => 'integer',
+        'is_system' => 'boolean',
+        'accepted_terms_at' => 'datetime',
+        'onboarding_completed_at' => 'datetime',
+        'min_advance_minutes' => 'integer',
+        'max_advance_days' => 'integer',
+        'slot_minutes' => 'integer',
+        'allow_cancellation' => 'boolean',
+        'cancellation_limit_hours' => 'integer',
+        'allow_reschedule' => 'boolean',
+        'allow_no_preference' => 'boolean',
+        'require_verified_phone' => 'boolean',
+    ];
+
+    /** Política de pagamento do tenant (regras de sinal, auto-confirmação, etc.). */
+    public function paymentPolicy(): TenantPaymentPolicy
+    {
+        return new TenantPaymentPolicy(
+            onlinePaymentEnabled: (bool) $this->online_payment_enabled,
+            requireDeposit: (bool) $this->require_deposit,
+            depositType: $this->deposit_type instanceof DepositType ? $this->deposit_type : DepositType::Fixed,
+            depositValue: (string) ($this->deposit_value ?? '0'),
+            autoConfirmAfterPayment: (bool) $this->auto_confirm_after_payment,
+            expirationMinutes: (int) ($this->payment_expiration_minutes ?: config('payments.default_expiration_minutes', 30)),
+        );
+    }
+
+    public function saasPlan(): BelongsTo
+    {
+        return $this->belongsTo(SaasPlan::class);
+    }
+
+    public function saasSubscription(): HasOne
+    {
+        return $this->hasOne(SaasSubscription::class);
+    }
+
+    public function saasSubscriptions(): HasMany
+    {
+        return $this->hasMany(SaasSubscription::class);
+    }
+
+    /** Assinatura vigente (não encerrada). É a que dita features/limites/acesso. */
+    public function currentSaasSubscription(): ?SaasSubscription
+    {
+        return $this->saasSubscriptions()->whereNull('ended_at')->latest('created_at')->first();
+    }
+
+    /** Camada central de features — evita `if ($plan->nome === 'PRO')` espalhado. */
+    public function hasFeature(string $feature): bool
+    {
+        return PlanFeatureManager::for($this)->allows($feature);
+    }
+
+    /** Limite quantitativo do plano vigente (null = ilimitado / sem plano). */
+    public function limit(string $chave): ?int
+    {
+        return PlanFeatureManager::for($this)->limit($chave);
+    }
+
+    /**
+     * Funcionamento de um dia da semana (0 = domingo). Cai no padrão quando o
+     * tenant ainda não tem horários gravados.
+     *
+     * @return array{aberto: bool, inicioMin: int, fimMin: int}
+     */
+    public function horarioDoDia(int $diaSemana): array
+    {
+        $horarios = $this->horarios ?: Expediente::horariosPadrao();
+
+        $dia = $horarios[$diaSemana] ?? null;
+
+        if (! is_array($dia)) {
+            return Expediente::horariosPadrao()[$diaSemana];
+        }
+
+        return [
+            'aberto' => (bool) ($dia['aberto'] ?? false),
+            'inicioMin' => (int) ($dia['inicioMin'] ?? 480),
+            'fimMin' => (int) ($dia['fimMin'] ?? 1200),
+        ];
+    }
+}

@@ -14,13 +14,24 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->string('email')->unique();
+            // E-mail único POR tenant (o mesmo e-mail pode ser staff de outra
+            // barbearia). O login é resolvido dentro do tenant atual.
+            $table->string('email');
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            // Tipo de usuário: 'tenant' (staff da barbearia) ou 'platform_admin'
+            // (Super Admin da plataforma). Autorização é explícita por aqui, não
+            // por tenant_id null.
+            $table->string('user_type')->default('tenant')->index();
+            // Tenant ao qual o usuário operacional pertence. Nullable só para o
+            // platform_admin, que não pertence a nenhum tenant.
+            $table->string('tenant_id')->nullable()->index();
             // referência leve ao barbeiro vinculado (perfil "barbeiro")
             $table->string('barbeiro_id')->nullable()->index();
             $table->rememberToken();
             $table->timestamps();
+
+            $table->unique(['tenant_id', 'email']);
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

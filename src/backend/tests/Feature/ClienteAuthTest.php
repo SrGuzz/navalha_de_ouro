@@ -14,7 +14,7 @@ class ClienteAuthTest extends TestCase
     private function criarCliente(): Cliente
     {
         return Cliente::create([
-            'id' => 'c1', 'barbearia_id' => config('barbearia.id'), 'nome' => 'Thiago Prado',
+            'id' => 'c1', 'tenant_id' => config('tenant.default_id'), 'nome' => 'Thiago Prado',
             'telefone' => '(11) 98712-4432', 'email' => 'thiago.prado@gmail.com',
             'password' => 'senha1234', // cast 'hashed' cuida do hash
             'cliente_desde' => '2023-03-12', 'visitas' => 5, 'faltas' => 0,
@@ -189,7 +189,7 @@ class ClienteAuthTest extends TestCase
     {
         // Conta sem senha (como as criadas via Google).
         $cliente = Cliente::create([
-            'id' => 'cg', 'barbearia_id' => config('barbearia.id'), 'nome' => 'Google User',
+            'id' => 'cg', 'tenant_id' => config('tenant.default_id'), 'nome' => 'Google User',
             'email' => 'google.user@gmail.com', 'cliente_desde' => '2026-08-15',
             'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
         ]);
@@ -252,7 +252,7 @@ class ClienteAuthTest extends TestCase
     {
         $this->criarCliente(); // c1 usa thiago.prado@gmail.com
         $outro = Cliente::create([
-            'id' => 'c2', 'barbearia_id' => config('barbearia.id'), 'nome' => 'Outro Cliente',
+            'id' => 'c2', 'tenant_id' => config('tenant.default_id'), 'nome' => 'Outro Cliente',
             'email' => 'outro@gmail.com', 'telefone' => '(11) 91111-2222', 'password' => 'senha1234',
             'cliente_desde' => '2024-01-01', 'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
         ]);

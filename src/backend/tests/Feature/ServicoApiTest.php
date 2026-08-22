@@ -13,7 +13,7 @@ class ServicoApiTest extends TestCase
     private function criarServico(array $overrides = []): Servico
     {
         return Servico::create(array_merge([
-            'id' => 's1', 'barbearia_id' => 'x', 'nome' => 'Corte Clássico',
+            'id' => 's1', 'tenant_id' => 'x', 'nome' => 'Corte Clássico',
             'duracao_min' => 45, 'preco' => 65, 'comissao_pct' => 45,
             'tipo' => 'servico', 'ativo' => true, 'cobre_por_assinatura' => true,
         ], $overrides));

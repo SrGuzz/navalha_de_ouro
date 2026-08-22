@@ -22,7 +22,7 @@ class AgendamentoFactory extends PtBrFactory
         $inicio = $this->faker->numberBetween(18, 36) * 30;
 
         return [
-            'barbearia_id' => $this->barbearia(),
+            'tenant_id' => $this->tenantId(),
             'cliente_id' => null,
             'cliente_nome' => $this->nomeCompleto(),
             'servico_id' => null,

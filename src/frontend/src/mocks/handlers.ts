@@ -41,6 +41,38 @@ const avaliacoes: Array<{
   comentario?: string
 }> = []
 
+// Configurações do tenant (Fase I) — estado em memória para a sessão do mock.
+const appointmentSettings = {
+  minAdvanceMinutes: 0,
+  maxAdvanceDays: 60,
+  slotMinutes: 30,
+  allowCancellation: true,
+  cancellationLimitHours: 2,
+  allowReschedule: true,
+  allowNoPreference: true,
+  requireVerifiedPhone: false,
+}
+
+const paymentSettings = {
+  onlinePaymentEnabled: false,
+  requireDeposit: false,
+  depositType: 'fixed' as 'fixed' | 'percent',
+  depositValue: '0',
+  autoConfirmAfterPayment: false,
+  paymentExpirationMinutes: 30,
+  hasActiveAccount: true, // demo: já há conta conectada
+}
+
+const whatsappSettings = {
+  mode: 'platform' as 'platform' | 'tenant',
+  canUseCustom: true,
+  account: { status: 'active', phoneNumber: '(11) 90000-0000', displayName: 'Barbearia' } as
+    | { status: string; phoneNumber: string | null; displayName: string | null }
+    | null,
+  usage: { used: 128, limit: 1000 } as { used: number; limit: number | null },
+  recentErrors: 0,
+}
+
 function delay(min = 150, max = 380) {
   const ms = Math.floor(Math.random() * (max - min)) + min
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -280,6 +312,74 @@ export const handlers = [
     }
     Object.assign(barbearia, { ...body, horarios: barbearia.horarios })
     return HttpResponse.json(barbearia)
+  }),
+
+  // Prontidão do tenant — derivada do estado atual dos dados (Fase I).
+  http.get('/api/tenant/readiness', async () => {
+    await delay()
+    const hasService = servicos.some((s) => s.ativo)
+    const hasBarber = barbeiros.some((b) => b.ativo)
+    const schedule = barbearia.horarios.some((h) => h.aberto)
+    const whatsappReady = whatsappSettings.mode === 'platform' ? true : whatsappSettings.account?.status === 'active'
+    const paymentReady = !paymentSettings.onlinePaymentEnabled ? true : paymentSettings.hasActiveAccount
+    const bookingReady = hasService && hasBarber && schedule
+    return HttpResponse.json({
+      checks: {
+        profile_configured: !!(barbearia.nome && barbearia.whatsapp),
+        has_active_service: hasService,
+        has_active_barber: hasBarber,
+        schedule_configured: schedule,
+        whatsapp_ready: whatsappReady,
+        payment_ready: paymentReady,
+        booking_ready: bookingReady,
+      },
+      bookingReady,
+      completed: bookingReady,
+    })
+  }),
+
+  // Regras de agendamento.
+  http.get('/api/configuracoes/agendamento', async () => {
+    await delay()
+    return HttpResponse.json(appointmentSettings)
+  }),
+  http.patch('/api/configuracoes/agendamento', async ({ request }) => {
+    await delay()
+    Object.assign(appointmentSettings, (await request.json()) as Partial<typeof appointmentSettings>)
+    return HttpResponse.json(appointmentSettings)
+  }),
+
+  // Pagamento online — só liga com conta ativa (espelha o backend).
+  http.get('/api/configuracoes/pagamento', async () => {
+    await delay()
+    return HttpResponse.json(paymentSettings)
+  }),
+  http.patch('/api/configuracoes/pagamento', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<typeof paymentSettings>
+    if (body.onlinePaymentEnabled === true && !paymentSettings.hasActiveAccount) {
+      return erro422('Conecte uma conta de recebimento ativa antes de habilitar pagamento online.')
+    }
+    Object.assign(paymentSettings, body)
+    return HttpResponse.json(paymentSettings)
+  }),
+
+  // WhatsApp — troca de modo guardada por feature + conta ativa.
+  http.get('/api/configuracoes/whatsapp', async () => {
+    await delay()
+    return HttpResponse.json(whatsappSettings)
+  }),
+  http.patch('/api/configuracoes/whatsapp', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as { mode: 'platform' | 'tenant' }
+    if (body.mode === 'tenant') {
+      if (!whatsappSettings.canUseCustom) return erro422('Seu plano não inclui WhatsApp próprio.')
+      if (whatsappSettings.account?.status !== 'active') {
+        return erro422('Conecte uma conta WhatsApp ativa antes de usar número próprio.')
+      }
+    }
+    whatsappSettings.mode = body.mode
+    return HttpResponse.json(whatsappSettings)
   }),
 
   http.get('/api/barbeiros', async ({ request }) => {

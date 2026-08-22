@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Plano extends Model
 {
+    use BelongsToTenant;
     use HasStringId;
 
     protected $table = 'planos';
 
     protected $fillable = [
-        'id', 'barbearia_id', 'nome', 'preco_mensal', 'ciclo', 'beneficios_extras',
+        'id', 'tenant_id', 'nome', 'preco_mensal', 'ciclo', 'beneficios_extras',
     ];
 
     protected $casts = [

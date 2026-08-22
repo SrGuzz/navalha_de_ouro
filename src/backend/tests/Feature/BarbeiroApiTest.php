@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Agendamento;
-use App\Models\Barbearia;
+use App\Models\Tenant;
 use App\Models\Barbeiro;
 use App\Support\Expediente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,17 +19,14 @@ class BarbeiroApiTest extends TestCase
 
         // Unidade aberta nos 7 dias: os casos abaixo exercitam escala/rótulo e
         // não devem esbarrar na regra de dia fechado (coberta em testes próprios).
-        Barbearia::create([
-            'id' => config('barbearia.id'),
-            'nome' => 'Navalha de Ouro',
-            'horarios' => array_fill(0, 7, ['aberto' => true, 'inicioMin' => 0, 'fimMin' => 1440]),
-        ]);
+        // O tenant já é criado pelo TestCase base; aqui só ajustamos o expediente.
+        $this->tenant->update(['horarios' => array_fill(0, 7, ['aberto' => true, 'inicioMin' => 0, 'fimMin' => 1440])]);
     }
 
     private function criarBarbeiro(string $id, string $nome, bool $ativo = true): Barbeiro
     {
         return Barbeiro::create([
-            'id' => $id, 'barbearia_id' => 'x', 'nome' => $nome, 'iniciais' => 'XX',
+            'id' => $id, 'tenant_id' => 'x', 'nome' => $nome, 'iniciais' => 'XX',
             'cor' => '#C9A227', 'especialidades' => 'Degradê', 'nota_media' => 4.9,
             'avaliacoes' => 10, 'horario' => 'Ter–Sáb, 9h–19h', 'ativo' => $ativo,
             'dias_trabalho' => [2, 3, 4, 5, 6], 'inicio_min' => 540, 'fim_min' => 1140,
@@ -176,7 +173,7 @@ class BarbeiroApiTest extends TestCase
     {
         $b = $this->criarBarbeiro('b1', 'Rafael Torres');
         Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'id' => 'ag1', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => now()->addDay()->toDateString(), 'inicio_min' => 600, 'duracao_min' => 45,
             'status' => 'confirmado',
         ]);
@@ -193,12 +190,12 @@ class BarbeiroApiTest extends TestCase
         $b = $this->criarBarbeiro('b1', 'Rafael Torres');
         // Passado concluído e futuro cancelado não seguram o desligamento.
         Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'id' => 'ag1', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => now()->subWeek()->toDateString(), 'inicio_min' => 600, 'duracao_min' => 45,
             'status' => 'concluido',
         ]);
         Agendamento::create([
-            'id' => 'ag2', 'barbearia_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
+            'id' => 'ag2', 'tenant_id' => 'x', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => now()->addDay()->toDateString(), 'inicio_min' => 700, 'duracao_min' => 45,
             'status' => 'cancelado',
         ]);
@@ -221,8 +218,8 @@ class BarbeiroApiTest extends TestCase
     {
         // Volta ao funcionamento padrão (dom e seg fechados) e tenta cadastrar
         // um barbeiro que trabalharia na segunda — a unidade não abre nesse dia.
-        Barbearia::where('id', config('barbearia.id'))
-            ->update(['horarios' => json_encode(Expediente::horariosPadrao())]);
+        // Atualiza o próprio tenant do contexto (dom/seg fechados).
+        $this->tenant->update(['horarios' => Expediente::horariosPadrao()]);
 
         $this->postJson('/api/barbeiros', $this->payload(['diasTrabalho' => [1, 2, 3, 4, 5]]))
             ->assertStatus(422)
@@ -233,8 +230,8 @@ class BarbeiroApiTest extends TestCase
 
     public function test_editar_para_dia_fechado_tambem_e_recusado(): void
     {
-        Barbearia::where('id', config('barbearia.id'))
-            ->update(['horarios' => json_encode(Expediente::horariosPadrao())]);
+        // Atualiza o próprio tenant do contexto (dom/seg fechados).
+        $this->tenant->update(['horarios' => Expediente::horariosPadrao()]);
 
         $b = $this->criarBarbeiro('b1', 'Rafael Torres'); // escala válida: Ter–Sáb
 

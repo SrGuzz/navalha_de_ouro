@@ -47,7 +47,7 @@ class ComandaSeeder extends Seeder
             unset($c['itens']);
 
             $comanda = Comanda::updateOrCreate(['id' => $c['id']], array_merge($c, [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
             ]));
 
             $comanda->itens()->delete();

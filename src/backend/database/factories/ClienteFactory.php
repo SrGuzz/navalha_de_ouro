@@ -22,7 +22,7 @@ class ClienteFactory extends PtBrFactory
         $visitas = min(60, $this->faker->numberBetween(1, (int) (2 * $mesesDeCasa)));
 
         return [
-            'barbearia_id' => $this->barbearia(),
+            'tenant_id' => $this->tenantId(),
             'nome' => $this->nomeCompleto($this->faker->boolean(85) ? 'male' : 'female'),
             'telefone' => $this->telefone(),
             'email' => $this->faker->optional(0.6)->freeEmail(),
@@ -48,7 +48,7 @@ class ClienteFactory extends PtBrFactory
 
     /**
      * Telefone celular de São Paulo em formato realista e único dentro do lote
-     * (respeita o índice único barbearia_id + telefone).
+     * (respeita o índice único tenant_id + telefone).
      */
     private function telefone(): string
     {

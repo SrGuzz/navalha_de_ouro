@@ -20,7 +20,7 @@ class AssinaturaSeeder extends Seeder
         ];
 
         foreach ($assinaturas as $a) {
-            Assinatura::updateOrCreate(['id' => $a['id']], $a);
+            Assinatura::updateOrCreate(['id' => $a['id']], $a + ['tenant_id' => config('tenant.default_id')]);
         }
     }
 }

@@ -21,7 +21,7 @@ class BarbeiroSeeder extends Seeder
 
         foreach ($barbeiros as $b) {
             Barbeiro::updateOrCreate(['id' => $b['id']], [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
                 'nome' => $b['nome'],
                 'iniciais' => $b['iniciais'],
                 'cor' => $b['cor'],

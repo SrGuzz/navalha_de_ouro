@@ -19,7 +19,6 @@ class ServicoController extends Controller
         $data = $request->validate($this->regras(), $this->mensagens());
 
         $servico = Servico::create([
-            'barbearia_id' => config('barbearia.id'),
             'nome' => $data['nome'],
             'duracao_min' => $data['duracaoMin'],
             'preco' => $data['preco'],

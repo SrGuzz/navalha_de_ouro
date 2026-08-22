@@ -1,0 +1,342 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\SaasSubscriptionStatus;
+use App\Enums\TenantStatus;
+use App\Enums\UserType;
+use App\Enums\WhatsAppMode;
+use App\Models\SaasPlan;
+use App\Models\SaasSubscription;
+use App\Models\Scopes\TenantScope;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\CurrentTenant;
+use App\Support\Platform\TenantProvisioningService;
+use App\Support\TenantUrlGenerator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * Fase H — onboarding público. Testes de API (autorização e comportamento) + um
+ * E2E do fluxo principal. Dependências externas mockadas (Http::fake).
+ */
+class OnboardingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Rate limiting é validado por rota (route:list) — aqui focamos na lógica;
+        // o throttle compartilha estado entre os testes e geraria 429 espúrios.
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        config()->set('whatsapp.platform.provider', 'meta');
+        config()->set('whatsapp.platform.phone_number_id', 'PLATFORM_PN');
+        config()->set('whatsapp.platform.access_token', 'PLATFORM_TOKEN');
+        $i = 0;
+        Http::fake(function () use (&$i) {
+            return Http::response(['messages' => [['id' => 'wamid.'.(++$i)]]], 200);
+        });
+    }
+
+    private function plano(array $o = []): SaasPlan
+    {
+        return SaasPlan::create(array_merge([
+            'nome' => 'Pro', 'slug' => 'pro-'.uniqid(), 'preco' => '129.90', 'billing_interval' => 'monthly',
+            'trial_days' => 14, 'allow_custom_whatsapp' => false, 'allow_online_payments' => true, 'features' => [], 'ativo' => true,
+        ], $o));
+    }
+
+    private function codigoEnviado(): string
+    {
+        $ultima = collect(Http::recorded())->last();
+
+        return (string) data_get($ultima[0]->data(), 'template.components.0.parameters.0.text');
+    }
+
+    /** Executa send+verify pelo endpoint e devolve o token de verificação. */
+    private function verificarTelefone(string $telefone): string
+    {
+        $this->postJson('/api/onboarding/phone/send', ['telefone' => $telefone])->assertOk();
+        $codigo = $this->codigoEnviado();
+
+        return $this->postJson('/api/onboarding/phone/verify', ['telefone' => $telefone, 'code' => $codigo])
+            ->assertOk()->json('verificationToken');
+    }
+
+    private function payload(array $o = []): array
+    {
+        return array_replace_recursive([
+            'owner' => ['nome' => 'Dona da Barbearia', 'email' => 'dona@nova.com', 'telefone' => '11999990000', 'password' => 'segredo123', 'password_confirmation' => 'segredo123'],
+            'barbearia' => ['nome' => 'Nova Barbearia', 'subdomain' => 'novabarbearia'],
+            'saasPlanId' => '',
+            'verificationToken' => '',
+            'acceptedTerms' => true,
+            'termsVersion' => config('onboarding.terms_version'),
+            'privacyVersion' => config('onboarding.privacy_version'),
+        ], $o);
+    }
+
+    /** Cadastro completo pelo endpoint; devolve a resposta. */
+    private function cadastrar(SaasPlan $plano, array $o = [])
+    {
+        $telefone = $o['owner']['telefone'] ?? '11999990000';
+        $token = $this->verificarTelefone($telefone);
+
+        return $this->postJson('/api/onboarding/register', $this->payload(array_merge([
+            'saasPlanId' => $plano->id, 'verificationToken' => $token,
+        ], $o)));
+    }
+
+    // --- Planos ---
+
+    public function test_lista_apenas_planos_ativos(): void
+    {
+        $this->plano(['nome' => 'Ativo']);
+        $this->plano(['nome' => 'Inativo', 'ativo' => false]);
+
+        $resp = $this->getJson('/api/onboarding/plans')->assertOk();
+        $nomes = array_column($resp->json(), 'nome');
+        $this->assertContains('Ativo', $nomes);
+        $this->assertNotContains('Inativo', $nomes);
+    }
+
+    public function test_plano_inativo_nao_pode_ser_escolhido(): void
+    {
+        $plano = $this->plano(['ativo' => false]);
+        $this->cadastrar($plano)->assertStatus(422)->assertJsonValidationErrorFor('saasPlanId');
+    }
+
+    // --- Subdomínio ---
+
+    public function test_subdominio_valido_disponivel(): void
+    {
+        $this->postJson('/api/onboarding/subdomain/check', ['subdomain' => 'MinhaBarbearia'])
+            ->assertOk()->assertJson(['subdomain' => 'minhabarbearia', 'available' => true]);
+    }
+
+    public function test_subdominio_duplicado_rejeitado(): void
+    {
+        $this->criarTenant('t-x', 'jaexiste');
+        $this->cadastrar($this->plano(), ['barbearia' => ['subdomain' => 'jaexiste']])
+            ->assertStatus(422)->assertJsonValidationErrorFor('barbearia.subdomain');
+    }
+
+    public function test_subdominio_reservado_rejeitado(): void
+    {
+        $this->cadastrar($this->plano(), ['barbearia' => ['subdomain' => 'admin']])
+            ->assertStatus(422)->assertJsonValidationErrorFor('barbearia.subdomain');
+    }
+
+    public function test_concorrencia_nao_cria_dois_tenants_com_mesmo_subdominio(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano, ['barbearia' => ['subdomain' => 'unica']])->assertCreated();
+        // Segundo cadastro com o mesmo subdomínio é rejeitado (UNIQUE + checagem).
+        $this->cadastrar($plano, ['owner' => ['email' => 'outra@x.com', 'telefone' => '11988887777'], 'barbearia' => ['subdomain' => 'unica']])
+            ->assertStatus(422);
+        $this->assertSame(1, Tenant::where('subdomain', 'unica')->count());
+    }
+
+    // --- OTP ---
+
+    public function test_otp_valido_permite_concluir(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+    }
+
+    public function test_otp_expirado_bloqueia(): void
+    {
+        $plano = $this->plano();
+        $token = $this->verificarTelefone('11999990000');
+        $this->travel(20)->minutes(); // além do verification_ttl (15)
+
+        $this->postJson('/api/onboarding/register', $this->payload(['saasPlanId' => $plano->id, 'verificationToken' => $token]))
+            ->assertStatus(422)->assertJsonValidationErrorFor('verificationToken');
+    }
+
+    public function test_otp_de_outro_telefone_nao_pode_ser_reutilizado(): void
+    {
+        $plano = $this->plano();
+        $token = $this->verificarTelefone('11999990000'); // verifica A
+
+        // Registra com telefone B usando o token de A.
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $token,
+            'owner' => ['telefone' => '11977776666'],
+        ]))->assertStatus(422)->assertJsonValidationErrorFor('verificationToken');
+    }
+
+    // --- Segurança: frontend não define campos privilegiados ---
+
+    public function test_frontend_nao_define_tenant_id(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano, ['id' => 'HACK', 'tenant_id' => 'HACK', 'barbearia' => ['subdomain' => 'legit']])->assertCreated();
+
+        $this->assertNull(Tenant::find('HACK'));
+        $this->assertNotNull(Tenant::where('subdomain', 'legit')->first()); // id = subdomínio
+    }
+
+    public function test_frontend_nao_define_role_platform_admin(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+        $owner = User::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenant->id)->first();
+
+        $this->assertSame(UserType::Tenant, $owner->user_type);
+        $this->assertTrue($owner->hasRole('dono'));
+        $this->assertFalse($owner->isPlatformAdmin());
+    }
+
+    public function test_frontend_nao_altera_preco_nem_trial(): void
+    {
+        $plano = $this->plano(['preco' => '129.90', 'trial_days' => 14]);
+        $this->cadastrar($plano, ['preco' => 1, 'trialDays' => 999])->assertCreated();
+
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+        $sub = SaasSubscription::where('tenant_id', $tenant->id)->first();
+        // Trial vem do plano (14d), não dos 999 do frontend.
+        $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+        $this->assertEqualsWithDelta(14, now()->diffInDays($sub->trial_ends_at, false), 1);
+    }
+
+    // --- Provisionamento correto + defaults ---
+
+    public function test_provisiona_tenant_owner_e_subscription_corretos(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano)->assertCreated();
+
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+        $this->assertNotNull($tenant);
+        $this->assertSame(TenantStatus::Active, $tenant->status);
+        $this->assertSame(WhatsAppMode::Platform, $tenant->whatsapp_mode);   // default
+        $this->assertFalse((bool) $tenant->online_payment_enabled);          // pagamentos off
+        $this->assertNotNull($tenant->onboarding_completed_at);
+
+        $owner = User::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenant->id)->first();
+        $this->assertSame($tenant->id, $owner->tenant_id);
+        $this->assertNotNull($owner->telefone_verificado_em);
+
+        $sub = SaasSubscription::where('tenant_id', $tenant->id)->first();
+        $this->assertSame($tenant->id, $sub->tenant_id);
+        $this->assertSame($plano->id, $sub->saas_plan_id);
+        $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+    }
+
+    // --- Termos ---
+
+    public function test_termos_precisam_ser_aceitos(): void
+    {
+        $this->cadastrar($this->plano(), ['acceptedTerms' => false])
+            ->assertStatus(422)->assertJsonValidationErrorFor('acceptedTerms');
+    }
+
+    public function test_aceite_dos_termos_e_registrado(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+
+        $this->assertNotNull($tenant->accepted_terms_at);
+        $this->assertSame(config('onboarding.terms_version'), $tenant->terms_version);
+    }
+
+    // --- Redirect / handoff ---
+
+    public function test_redirect_usa_tenant_url_generator(): void
+    {
+        $resp = $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+
+        $this->assertSame(app(TenantUrlGenerator::class)->frontend($tenant, '/admin/primeiros-passos'), $resp->json('redirectUrl'));
+    }
+
+    public function test_handoff_troca_codigo_por_token(): void
+    {
+        $resp = $this->cadastrar($this->plano())->assertCreated();
+        $code = $resp->json('handoffToken');
+
+        $r = $this->postJson('/api/onboarding/handoff', ['code' => $code])
+            ->assertOk()->assertJsonPath('user.perfil', 'dono');
+        $this->assertNotEmpty($r->json('token'));
+
+        // Uso único: segundo uso falha.
+        $this->postJson('/api/onboarding/handoff', ['code' => $code])->assertStatus(422);
+    }
+
+    // --- Rollback / double submit ---
+
+    public function test_falha_no_provisionamento_faz_rollback(): void
+    {
+        $antes = Tenant::count();
+        // Owner sem nome → User::create falha DENTRO da transação.
+        try {
+            app(TenantProvisioningService::class)->provision([
+                'id' => 'rollbacktest', 'nome' => 'X', 'subdomain' => 'rollbacktest',
+                'saasPlanId' => $this->plano()->id,
+                'owner' => ['email' => 'x@x.com', 'password' => 'segredo123'], // sem 'nome'
+            ]);
+            $this->fail('Esperava exceção no provisionamento.');
+        } catch (\Throwable) {
+            // esperado
+        }
+
+        $this->assertSame($antes, Tenant::count()); // nada persistido
+        $this->assertNull(Tenant::find('rollbacktest'));
+    }
+
+    public function test_double_submit_nao_duplica_tenant(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano)->assertCreated();
+        // Reenvio idêntico (token já consumido + subdomínio tomado) → rejeitado.
+        $this->postJson('/api/onboarding/register', $this->payload(['saasPlanId' => $plano->id, 'verificationToken' => 'qualquer']))
+            ->assertStatus(422);
+        $this->assertSame(1, Tenant::where('subdomain', 'novabarbearia')->count());
+    }
+
+    // --- Autorização ---
+
+    public function test_owner_nao_acessa_painel_da_plataforma(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->first();
+        $owner = User::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenant->id)->first();
+
+        Sanctum::actingAs($owner);
+        app(CurrentTenant::class)->forget();
+        $this->getJson('/api/platform/dashboard')->assertForbidden();
+    }
+
+    // --- E2E do fluxo principal (item 32) ---
+
+    public function test_e2e_fluxo_completo_de_onboarding(): void
+    {
+        $plano = $this->plano(['nome' => 'Pro', 'trial_days' => 14]);
+
+        // 1. lista planos
+        $this->getJson('/api/onboarding/plans')->assertOk();
+        // 2. checa subdomínio
+        $this->postJson('/api/onboarding/subdomain/check', ['subdomain' => 'barbearia-e2e'])
+            ->assertOk()->assertJsonPath('available', true);
+        // 3. envia + 4. verifica OTP
+        $token = $this->verificarTelefone('11955554444');
+        // 5. registra
+        $resp = $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $token,
+            'owner' => ['telefone' => '11955554444', 'email' => 'e2e@nova.com'],
+            'barbearia' => ['nome' => 'Barbearia E2E', 'subdomain' => 'barbearia-e2e'],
+        ]))->assertCreated();
+        // 6. handoff → token de sessão
+        $sessao = $this->postJson('/api/onboarding/handoff', ['code' => $resp->json('handoffToken')])->assertOk();
+
+        $this->assertNotEmpty($sessao->json('token'));
+        $this->assertDatabaseHas('tenants', ['subdomain' => 'barbearia-e2e', 'status' => 'active']);
+        $this->assertDatabaseHas('saas_subscriptions', ['tenant_id' => 'barbearia-e2e', 'status' => 'trialing']);
+        $this->assertDatabaseHas('platform_audit_logs', ['action' => 'tenant_provisioned', 'target_id' => 'barbearia-e2e']);
+    }
+}

@@ -4,19 +4,24 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
+use App\Support\TenantUrlGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 /**
- * Login com Google (OAuth 2.0) sem dependências extras — usa o cliente HTTP do
- * Laravel. Fluxo:
- *   1. o SPA manda o navegador para /api/auth/google/redirect;
- *   2. o Google devolve em /api/auth/google/callback com um `code`;
- *   3. trocamos o code por um token, lemos o e-mail, achamos/criamos o cliente,
- *      emitimos um token Sanctum e voltamos para o SPA com ?token=...
+ * Login com Google (OAuth 2.0) multi-tenant, sem dependências extras.
  *
- * Basta preencher GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI
- * no .env — o resto já está pronto.
+ *   Tenant → /api/auth/google/redirect (subdomínio, ResolveTenant) → Google
+ *          → /api/auth/google/callback (rota GLOBAL, sem ResolveTenant)
+ *          → valida `state` assinado → identifica o tenant → cria/acha cliente
+ *          → redireciona para o subdomínio correto (TenantUrlGenerator).
+ *
+ * O `redirect_uri` no Google é ÚNICO (o callback global); o tenant viaja no
+ * `state`, que é cifrado (à prova de adulteração) e expira.
  */
 class GoogleAuthController extends Controller
 {
@@ -28,8 +33,11 @@ class GoogleAuthController extends Controller
 
     public function redirect()
     {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $urls = app(TenantUrlGenerator::class);
+
         if (! filled(config('services.google.client_id'))) {
-            return redirect($this->frontend('/login', ['erro' => 'google_indisponivel']));
+            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google_indisponivel']));
         }
 
         $query = http_build_query([
@@ -40,6 +48,7 @@ class GoogleAuthController extends Controller
             'access_type' => 'online',
             'include_granted_scopes' => 'true',
             'prompt' => 'select_account',
+            'state' => $this->assinarState($tenant),
         ]);
 
         return redirect('https://accounts.google.com/o/oauth2/v2/auth?'.$query);
@@ -48,8 +57,16 @@ class GoogleAuthController extends Controller
     public function callback(Request $request)
     {
         if ($request->filled('error') || ! $request->filled('code')) {
-            return redirect($this->frontend('/login', ['erro' => 'google']));
+            return redirect($this->fallbackLogin('google'));
         }
+
+        // O tenant vem do state assinado — nunca de tenant_id vindo do navegador.
+        $tenant = $this->tenantDoState($request->query('state'));
+        if ($tenant === null) {
+            return redirect($this->fallbackLogin('google'));
+        }
+        app(CurrentTenant::class)->set($tenant);
+        $urls = app(TenantUrlGenerator::class);
 
         $tokenResp = Http::asForm()->post('https://oauth2.googleapis.com/token', [
             'code' => $request->query('code'),
@@ -60,7 +77,7 @@ class GoogleAuthController extends Controller
         ]);
 
         if ($tokenResp->failed() || ! $tokenResp->json('access_token')) {
-            return redirect($this->frontend('/login', ['erro' => 'google']));
+            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google']));
         }
 
         $perfil = Http::withToken($tokenResp->json('access_token'))
@@ -68,42 +85,60 @@ class GoogleAuthController extends Controller
 
         $email = $perfil->json('email');
         if ($perfil->failed() || ! $email) {
-            return redirect($this->frontend('/login', ['erro' => 'google']));
+            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google']));
         }
 
         $email = mb_strtolower($email);
 
-        $cliente = Cliente::where('barbearia_id', config('barbearia.id'))
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->first();
+        // Escopado automaticamente ao tenant do contexto (definido acima).
+        $cliente = Cliente::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $cliente) {
             $cliente = Cliente::create([
-                'barbearia_id' => config('barbearia.id'),
                 'nome' => $perfil->json('name') ?: 'Cliente Google',
                 'email' => $email,
-                // Sem telefone/senha: conta criada via Google. O cliente pode
-                // completar o cadastro depois na sua conta.
+                // Sem telefone/senha: conta via Google; completa depois na conta.
                 'cliente_desde' => now()->toDateString(),
-                'visitas' => 0,
-                'faltas' => 0,
-                'fidelidade_selos' => 0,
-                'creditos' => 0,
+                'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
             ]);
         }
 
         $token = $cliente->createToken('cliente-google')->plainTextToken;
 
-        return redirect($this->frontend('/login/google', ['token' => $token]));
+        return redirect($urls->frontend($tenant, '/login/google', ['token' => $token]));
     }
 
-    /**
-     * @param  array<string, string>  $params
-     */
-    private function frontend(string $path, array $params = []): string
+    /** State cifrado (integridade) com expiração de 10 minutos. */
+    private function assinarState(Tenant $tenant): string
     {
-        $base = rtrim((string) config('app.frontend_url'), '/');
+        return Crypt::encryptString(json_encode([
+            'sub' => $tenant->subdomain,
+            'exp' => now()->addMinutes(10)->getTimestamp(),
+        ]));
+    }
 
-        return $base.$path.($params !== [] ? '?'.http_build_query($params) : '');
+    private function tenantDoState(?string $state): ?Tenant
+    {
+        if (! $state) {
+            return null;
+        }
+
+        try {
+            $payload = json_decode(Crypt::decryptString($state), true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return null; // adulterado / inválido
+        }
+
+        if (! is_array($payload) || (int) ($payload['exp'] ?? 0) < now()->getTimestamp()) {
+            return null; // expirado
+        }
+
+        return Tenant::where('subdomain', $payload['sub'] ?? '')->first();
+    }
+
+    /** Login genérico quando o tenant não pôde ser determinado (state inválido). */
+    private function fallbackLogin(string $erro): string
+    {
+        return rtrim((string) config('app.frontend_url'), '/').'/login?'.http_build_query(['erro' => $erro]);
     }
 }

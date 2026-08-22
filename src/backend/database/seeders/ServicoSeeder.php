@@ -22,7 +22,7 @@ class ServicoSeeder extends Seeder
 
         foreach ($servicos as $s) {
             Servico::updateOrCreate(['id' => $s['id']], array_merge($s, [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
             ]));
         }
     }

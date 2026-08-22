@@ -5,12 +5,15 @@ import './index.css'
 import { router } from '@/app/router'
 import { AppProviders } from '@/app/providers'
 
-// Se VITE_API_URL estiver definido, o app consome o backend Laravel real e o
-// MSW é desligado. Sem ela (padrão), o MSW intercepta /api/* com dados mock.
+// MSW (API mockada) só roda no dev server e apenas quando NÃO há backend real.
+// Em build de produção (import.meta.env.PROD) nunca mocka — mesmo com
+// VITE_API_URL vazio, que é o caso do multi-tenant: as chamadas usam caminho
+// relativo (o host atual = subdomínio do tenant), então VITE_API_URL fica vazio
+// de propósito e o backend é o Laravel servido no mesmo host.
 const usarApiReal = !!import.meta.env.VITE_API_URL
 
 async function enableMocking() {
-  if (usarApiReal) return
+  if (import.meta.env.PROD || usarApiReal) return
   const { worker } = await import('@/mocks/browser')
   return worker.start({ onUnhandledRequest: 'bypass' })
 }

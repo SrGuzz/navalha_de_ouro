@@ -2,16 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Barbeiro extends Model
 {
+    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
-        'id', 'barbearia_id', 'nome', 'iniciais', 'cor', 'especialidades',
+        'id', 'tenant_id', 'nome', 'iniciais', 'cor', 'especialidades',
         'nota_media', 'avaliacoes', 'horario', 'ativo',
         'dias_trabalho', 'inicio_min', 'fim_min',
     ];

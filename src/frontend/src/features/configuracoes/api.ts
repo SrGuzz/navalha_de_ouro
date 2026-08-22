@@ -43,3 +43,119 @@ export function useUpdateUsuario() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['usuarios'] }),
   })
 }
+
+// -- Prontidão do tenant (Primeiros passos, derivada dos dados no backend) -----
+
+export interface TenantReadiness {
+  checks: {
+    profile_configured: boolean
+    has_active_service: boolean
+    has_active_barber: boolean
+    schedule_configured: boolean
+    whatsapp_ready: boolean
+    payment_ready: boolean
+    booking_ready: boolean
+  }
+  bookingReady: boolean
+  completed: boolean
+}
+
+export function useTenantReadiness() {
+  return useQuery({
+    queryKey: ['tenant-readiness'],
+    queryFn: () => apiGet<TenantReadiness>('/api/tenant/readiness'),
+  })
+}
+
+// -- Regras de agendamento (persistidas em colunas do tenant) ------------------
+
+export interface AppointmentSettings {
+  minAdvanceMinutes: number
+  maxAdvanceDays: number
+  slotMinutes: number
+  allowCancellation: boolean
+  cancellationLimitHours: number
+  allowReschedule: boolean
+  allowNoPreference: boolean
+  requireVerifiedPhone: boolean
+}
+
+export function useAppointmentSettings() {
+  return useQuery({
+    queryKey: ['config-agendamento'],
+    queryFn: () => apiGet<AppointmentSettings>('/api/configuracoes/agendamento'),
+  })
+}
+
+export function useUpdateAppointmentSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<AppointmentSettings>) =>
+      apiPatch<AppointmentSettings>('/api/configuracoes/agendamento', patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['config-agendamento'] })
+      qc.invalidateQueries({ queryKey: ['tenant-readiness'] })
+    },
+  })
+}
+
+// -- Pagamento online ----------------------------------------------------------
+
+export interface PaymentSettings {
+  onlinePaymentEnabled: boolean
+  requireDeposit: boolean
+  depositType: 'fixed' | 'percent' | null
+  depositValue: string
+  autoConfirmAfterPayment: boolean
+  paymentExpirationMinutes: number
+  /** Estado da conta de recebimento — sem nenhum segredo. */
+  hasActiveAccount: boolean
+}
+
+export function usePaymentSettings() {
+  return useQuery({
+    queryKey: ['config-pagamento'],
+    queryFn: () => apiGet<PaymentSettings>('/api/configuracoes/pagamento'),
+  })
+}
+
+export function useUpdatePaymentSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<PaymentSettings>) =>
+      apiPatch<PaymentSettings>('/api/configuracoes/pagamento', patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['config-pagamento'] })
+      qc.invalidateQueries({ queryKey: ['tenant-readiness'] })
+    },
+  })
+}
+
+// -- WhatsApp ------------------------------------------------------------------
+
+export interface WhatsAppSettings {
+  mode: 'platform' | 'tenant'
+  canUseCustom: boolean
+  account: { status: string; phoneNumber: string | null; displayName: string | null } | null
+  usage: { used: number; limit: number | null }
+  recentErrors: number
+}
+
+export function useWhatsAppSettings() {
+  return useQuery({
+    queryKey: ['config-whatsapp'],
+    queryFn: () => apiGet<WhatsAppSettings>('/api/configuracoes/whatsapp'),
+  })
+}
+
+export function useUpdateWhatsAppSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: { mode: 'platform' | 'tenant' }) =>
+      apiPatch<WhatsAppSettings>('/api/configuracoes/whatsapp', patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['config-whatsapp'] })
+      qc.invalidateQueries({ queryKey: ['tenant-readiness'] })
+    },
+  })
+}

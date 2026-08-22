@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('planos', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->string('barbearia_id')->index();
+            $table->string('tenant_id')->index();
             $table->string('nome');
             $table->decimal('preco_mensal', 8, 2);
             $table->enum('ciclo', ['mensal', 'trimestral', 'anual'])->default('mensal');

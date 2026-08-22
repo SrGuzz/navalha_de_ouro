@@ -22,7 +22,7 @@ class ProdutoSeeder extends Seeder
 
         foreach ($produtos as $p) {
             Produto::updateOrCreate(['id' => $p['id']], array_merge($p, [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
             ]));
         }
     }

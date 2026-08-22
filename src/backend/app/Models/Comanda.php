@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Database\Factories\ComandaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,10 +14,11 @@ class Comanda extends Model
     /** @use HasFactory<ComandaFactory> */
     use HasFactory;
 
+    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
-        'id', 'barbearia_id', 'numero', 'cliente_id', 'cliente_nome',
+        'id', 'tenant_id', 'numero', 'cliente_id', 'cliente_nome',
         'barbeiro_id', 'barbeiro_nome', 'status', 'assinante',
     ];
 

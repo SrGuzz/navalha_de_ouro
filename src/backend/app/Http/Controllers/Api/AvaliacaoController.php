@@ -78,6 +78,7 @@ class AvaliacaoController extends Controller
         }
 
         $avaliacao = Avaliacao::create([
+            'tenant_id' => $agendamento->tenant_id,
             'cliente_id' => $data['clienteId'],
             'agendamento_id' => $agendamento->id,
             'barbeiro_id' => $agendamento->barbeiro_id,

@@ -18,25 +18,25 @@ class AvaliacaoApiTest extends TestCase
         parent::setUp();
 
         Barbeiro::create([
-            'id' => 'b1', 'barbearia_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
+            'id' => 'b1', 'tenant_id' => 'x', 'nome' => 'Rafael Torres', 'iniciais' => 'RT',
             'cor' => '#C9A227', 'especialidades' => 'Degradê', 'nota_media' => 4.0, 'avaliacoes' => 10,
             'horario' => 'Ter–Sáb', 'ativo' => true, 'dias_trabalho' => [2, 3, 4, 5, 6],
             'inicio_min' => 540, 'fim_min' => 1140,
         ]);
 
         Cliente::create([
-            'id' => 'c1', 'barbearia_id' => 'x', 'nome' => 'Thiago Prado', 'telefone' => '(11) 90000-0000',
+            'id' => 'c1', 'tenant_id' => 'x', 'nome' => 'Thiago Prado', 'telefone' => '(11) 90000-0000',
             'cliente_desde' => '2023-01-01', 'visitas' => 5, 'faltas' => 0, 'fidelidade_selos' => 3, 'creditos' => 0,
         ]);
 
         // Atendimento concluído (avaliável) e um ainda agendado (não avaliável).
         Agendamento::create([
-            'id' => 'ag1', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_nome' => 'Corte', 'data' => '2026-07-07', 'inicio_min' => 600, 'duracao_min' => 45,
             'status' => 'concluido',
         ]);
         Agendamento::create([
-            'id' => 'ag2', 'barbearia_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
+            'id' => 'ag2', 'tenant_id' => 'x', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1',
             'servico_nome' => 'Corte', 'data' => '2026-07-08', 'inicio_min' => 600, 'duracao_min' => 45,
             'status' => 'agendado',
         ]);

@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('comandas', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->string('barbearia_id')->index();
+            $table->string('tenant_id')->index();
             $table->string('numero');
             $table->string('cliente_id')->nullable();
             $table->string('cliente_nome');

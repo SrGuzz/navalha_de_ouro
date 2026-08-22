@@ -1,0 +1,197 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserType;
+use App\Models\Cliente;
+use App\Models\Scopes\TenantScope;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\CurrentTenant;
+use App\Support\TenantUrlGenerator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class PlatformTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function platformAdmin(): User
+    {
+        $admin = new User;
+        $admin->forceFill([
+            'name' => 'Super Admin', 'email' => 'admin@barberflow.com.br',
+            'password' => 'senha1234', 'user_type' => UserType::PlatformAdmin, 'tenant_id' => null,
+        ]);
+        $admin->saveQuietly();
+
+        return $admin;
+    }
+
+    private function usuarioTenant(): User
+    {
+        // Sob o contexto do TestCase (tenant A): user_type = tenant, tenant_id = A.
+        return User::create([
+            'name' => 'Recepção', 'email' => 'recepcao@tenant.com', 'password' => 'senha1234',
+        ]);
+    }
+
+    // --- Super Admin / autorização ---
+
+    public function test_super_admin_faz_login_e_acessa_a_plataforma(): void
+    {
+        $this->platformAdmin();
+
+        $token = $this->postJson('/api/platform/auth/login', [
+            'email' => 'admin@barberflow.com.br', 'password' => 'senha1234',
+        ])->assertOk()->json('token');
+
+        // Contexto de plataforma = sem tenant (em produção o ResolveTenant não
+        // roda nestas rotas). Espelhamos aqui para o token resolver o admin.
+        app(CurrentTenant::class)->forget();
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/platform/dashboard')->assertOk()->assertJsonStructure(['tenants', 'saasPlans']);
+    }
+
+    public function test_super_admin_nao_pertence_a_tenant(): void
+    {
+        $admin = $this->platformAdmin();
+
+        $this->assertNull($admin->tenant_id);
+        $this->assertTrue($admin->isPlatformAdmin());
+    }
+
+    public function test_usuario_tenant_nao_acessa_a_plataforma(): void
+    {
+        Sanctum::actingAs($this->usuarioTenant());
+
+        $this->getJson('/api/platform/dashboard')->assertForbidden();
+    }
+
+    public function test_tenant_id_null_sozinho_nao_concede_acesso_admin(): void
+    {
+        // Usuário com tenant_id null porém user_type=tenant → NÃO é admin.
+        $u = new User;
+        $u->forceFill([
+            'name' => 'Fantasma', 'email' => 'fantasma@x.com', 'password' => 'senha1234',
+            'user_type' => UserType::Tenant, 'tenant_id' => null,
+        ]);
+        $u->saveQuietly();
+
+        Sanctum::actingAs($u);
+        $this->getJson('/api/platform/dashboard')->assertForbidden();
+    }
+
+    // --- Separação de contextos ---
+
+    public function test_rotas_platform_nao_executam_resolve_tenant(): void
+    {
+        // Sem contexto e com host sem tenant válido: rota tenant daria 404,
+        // mas a rota platform NÃO passa pelo ResolveTenant (credenciais → 422).
+        app(CurrentTenant::class)->forget();
+
+        $this->postJson('http://qualquer.coisa/api/platform/auth/login', [
+            'email' => 'x@y.com', 'password' => 'errada',
+        ])->assertStatus(422);
+    }
+
+    public function test_rota_tenant_executa_resolve_tenant(): void
+    {
+        app(CurrentTenant::class)->forget();
+
+        $this->getJson('http://naoexiste.'.config('tenant.domain').'/api/barbeiros')->assertNotFound();
+    }
+
+    public function test_current_tenant_vazio_no_contexto_platform(): void
+    {
+        app(CurrentTenant::class)->forget();
+        Sanctum::actingAs($this->platformAdmin());
+
+        // Funciona mesmo sem tenant no contexto (plataforma é global).
+        $this->getJson('/api/platform/dashboard')->assertOk();
+    }
+
+    public function test_super_admin_ve_todos_os_tenants(): void
+    {
+        $this->criarTenant('tenant-b', 'tenant-b');
+        Sanctum::actingAs($this->platformAdmin());
+
+        // Tenant não é scoped → lista global (A do TestCase + B). Agora paginado.
+        $this->getJson('/api/platform/tenants')->assertOk()->assertJsonCount(2, 'data');
+    }
+
+    public function test_gestao_de_tenant_suspende_e_bloqueia_acesso(): void
+    {
+        Sanctum::actingAs($this->platformAdmin());
+
+        $this->postJson('/api/platform/tenants/'.$this->tenant->id.'/suspend')
+            ->assertOk()->assertJsonFragment(['status' => 'suspended']);
+
+        // Tenant suspenso: acesso tenant bloqueado (403).
+        app(CurrentTenant::class)->forget();
+        $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbeiros')->assertForbidden();
+    }
+
+    // --- OAuth multi-tenant (state assinado) ---
+
+    public function test_oauth_state_resolve_o_tenant_correto(): void
+    {
+        $tenantB = $this->criarTenant('tenant-b', 'tenant-b');
+        config()->set('services.google.client_id', 'cid');
+        config()->set('services.google.client_secret', 'sec');
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake']),
+            'www.googleapis.com/*' => Http::response(['email' => 'joao@gmail.com', 'name' => 'João']),
+        ]);
+
+        $state = Crypt::encryptString(json_encode(['sub' => 'tenant-b', 'exp' => now()->addMinutes(5)->getTimestamp()]));
+
+        $this->get('/api/auth/google/callback?code=abc&state='.urlencode($state))->assertRedirect();
+
+        $existeEmB = app(CurrentTenant::class)->run($tenantB, fn () => Cliente::whereRaw('LOWER(email) = ?', ['joao@gmail.com'])->exists());
+        $existeEmA = app(CurrentTenant::class)->run($this->tenant, fn () => Cliente::whereRaw('LOWER(email) = ?', ['joao@gmail.com'])->exists());
+        $this->assertTrue($existeEmB);
+        $this->assertFalse($existeEmA);
+    }
+
+    public function test_oauth_state_adulterado_e_rejeitado(): void
+    {
+        config()->set('services.google.client_id', 'cid');
+        Http::fake();
+
+        $this->get('/api/auth/google/callback?code=abc&state=adulterado')
+            ->assertRedirect();
+
+        // Nenhum cliente criado (bypass do scope para varrer todos os tenants).
+        $this->assertSame(0, Cliente::withoutGlobalScope(TenantScope::class)->count());
+        Http::assertNothingSent();
+    }
+
+    // --- TenantUrlGenerator ---
+
+    public function test_tenant_url_generator_dev_usa_frontend_url(): void
+    {
+        config()->set('app.frontend_url', 'http://localhost:5173');
+        config()->set('tenant.local_subdomain', 'navalhadeouro');
+
+        $url = app(TenantUrlGenerator::class)->frontend($this->tenant, '/login/google', ['token' => 't']);
+
+        $this->assertSame('http://localhost:5173/login/google?token=t', $url);
+    }
+
+    public function test_tenant_url_generator_producao_usa_subdominio(): void
+    {
+        config()->set('tenant.local_subdomain', '');
+        config()->set('tenant.domain', 'meudominio.com.br');
+        config()->set('tenant.https', true);
+
+        $t = $this->criarTenant('tenant-b', 'barberking');
+        $url = app(TenantUrlGenerator::class)->frontend($t, '/conta');
+
+        $this->assertSame('https://barberking.meudominio.com.br/conta', $url);
+    }
+}

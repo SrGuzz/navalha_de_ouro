@@ -1,22 +1,85 @@
 <?php
 
+use App\Http\Middleware\CheckTenantSubscription;
+use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Http\Middleware\ResolveTenant;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
-        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function () {
+            // TENANT: subdomínio → ResolveTenant ANTES do grupo api (portanto
+            // antes do SubstituteBindings), para que o route model binding já
+            // seja isolado por tenant. CheckTenantSubscription (gate de billing)
+            // roda logo após, com o tenant já resolvido.
+            Route::middleware([
+                ResolveTenant::class,
+                CheckTenantSubscription::class,
+                'api',
+            ])
+                ->prefix('api')
+                ->group(base_path('routes/tenant.php'));
+
+            // PLATAFORMA: contexto global (sem ResolveTenant).
+            Route::middleware('api')
+                ->prefix('api/platform')
+                ->group(base_path('routes/platform.php'));
+
+            // GLOBAIS: webhooks / callbacks (sem ResolveTenant).
+            Route::middleware('api')
+                ->prefix('api')
+                ->group(base_path('routes/webhooks.php'));
+
+            // ONBOARDING PÚBLICO: cadastro de novas barbearias (sem ResolveTenant,
+            // CurrentTenant vazio — o tenant só existe após o provisionamento).
+            Route::middleware('api')
+                ->prefix('api')
+                ->group(base_path('routes/onboarding.php'));
+
+            // HEALTH: liveness/readiness — globais, sem tenant e sem auth.
+            Route::middleware('api')
+                ->prefix('api')
+                ->group(base_path('routes/health.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Atrás de um edge/reverse proxy: confia nos X-Forwarded-* para que
+        // getHost() (ResolveTenant), isSecure() (HSTS/redirects) e o IP real
+        // fiquem corretos.
+        //
+        // HML no Koyeb: a plataforma NÃO publica uma faixa estável de IPs de proxy
+        // e o container só é alcançável através do edge do Koyeb (não há ingresso
+        // direto que permita spoof dos headers). Logo TRUSTED_PROXIES=* é a opção
+        // correta aqui, tendo o isolamento de rede do Koyeb como controle
+        // compensatório. Numa topologia com faixa conhecida (ex.: Cloudflare na
+        // frente), restrinja TRUSTED_PROXIES às CIDRs desse proxy.
+        $middleware->trustProxies(
+            at: env('TRUSTED_PROXIES', '*') === '*' ? '*' : explode(',', (string) env('TRUSTED_PROXIES')),
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+        );
+
+        // Cabeçalhos de segurança em toda resposta de API.
+        $middleware->appendToGroup('api', SecurityHeaders::class);
+
         $middleware->alias([
-            'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
-            'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
-            'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            'role' => RoleMiddleware::class,
+            'permission' => PermissionMiddleware::class,
+            'role_or_permission' => RoleOrPermissionMiddleware::class,
+            'platform_admin' => EnsurePlatformAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

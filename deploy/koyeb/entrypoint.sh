@@ -1,0 +1,20 @@
+#!/bin/sh
+# Entrypoint comum aos 3 serviços Koyeb. Roda com as ENVs do Koyeb já injetadas
+# (por isso o config:cache aqui captura a config correta, não a do build).
+set -e
+
+# Migrations só no serviço WEB (RUN_MIGRATIONS=true) — evita corrida entre
+# worker/scheduler. HML roda 1 instância web, então migrar aqui é seguro.
+# NUNCA migrate:fresh.
+if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+  echo "[entrypoint] php artisan migrate --force"
+  php artisan migrate --force
+fi
+
+# Otimizações (idempotentes). config:cache DEPOIS das envs = valores corretos.
+php artisan config:cache
+php artisan route:cache
+php artisan event:cache
+
+# Executa o comando do serviço (web = frankenphp; worker/scheduler = artisan).
+exec "$@"

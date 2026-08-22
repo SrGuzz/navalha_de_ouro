@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Models\Agendamento;
 use App\Models\Assinatura;
 use App\Models\Avaliacao;
-use App\Models\Barbearia;
+use App\Models\Tenant;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Comanda;
@@ -121,6 +121,7 @@ class DadosFicticiosSeeder extends Seeder
                 $plano = $planos->get($planoId);
                 Assinatura::create([
                     'id' => "f-as-{$asN}",
+                    'tenant_id' => config('tenant.default_id'),
                     'cliente_id' => $cliente->id,
                     'cliente_nome' => $cliente->nome,
                     'plano_id' => $planoId,
@@ -157,7 +158,7 @@ class DadosFicticiosSeeder extends Seeder
             $dias[] = [$hoje->copy()->addDays($d), false];
         }
 
-        $barbearia = Barbearia::find(config('barbearia.id'));
+        $barbearia = Tenant::find(config('tenant.default_id'));
         $barbeiros = Barbeiro::whereIn('id', $barbeiroIds)->get()->keyBy('id');
 
         foreach ($dias as [$data, $passado]) {

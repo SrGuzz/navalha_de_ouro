@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Database\Factories\AvaliacaoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,12 +13,13 @@ class Avaliacao extends Model
     /** @use HasFactory<AvaliacaoFactory> */
     use HasFactory;
 
+    use BelongsToTenant;
     use HasStringId;
 
     protected $table = 'avaliacoes';
 
     protected $fillable = [
-        'id', 'cliente_id', 'agendamento_id', 'barbeiro_id', 'estrelas', 'comentario',
+        'id', 'tenant_id', 'cliente_id', 'agendamento_id', 'barbeiro_id', 'estrelas', 'comentario',
     ];
 
     protected $casts = [

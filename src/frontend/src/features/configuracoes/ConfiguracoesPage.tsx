@@ -9,6 +9,8 @@ import { DIAS_LONGOS, formatarMinutos } from '@/lib/expediente'
 import { ROLE_INFO } from '@/store/session-store'
 import { useBarbearia, useUpdateBarbearia, useUsuarios } from './api'
 import { UsuarioDialog } from './UsuarioDialog'
+import { RegrasAgendamentoTab } from './RegrasAgendamentoTab'
+import { IntegracoesTab } from './IntegracoesTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
@@ -26,9 +28,6 @@ const TABS = [
 
 export function ConfiguracoesPage() {
   const [tab, setTab] = useState('dados')
-  const [antecedencia, setAntecedencia] = useState('2h')
-  const [sinal, setSinal] = useState<'opcional' | 'obrigatorio' | 'faltas'>('faltas')
-  const [percentual, setPercentual] = useState(50)
 
   const { data: barbearia } = useBarbearia()
   const salvarBarbearia = useUpdateBarbearia()
@@ -244,94 +243,9 @@ export function ConfiguracoesPage() {
         </div>
       )}
 
-      {tab === 'regras' && (
-        <div className="max-w-160 rounded-xl border border-border bg-surface-2 p-5">
-          <div className="mb-1.5 text-[13.5px] font-semibold">Cancelamento</div>
-          <div className="mb-2.5 text-[12.5px] text-muted-foreground">Antecedência mínima para cancelar com crédito integral</div>
-          <div className="mb-5.5 flex gap-2">
-            {['1h', '2h', '4h', '24h'].map((v) => (
-              <button
-                key={v}
-                onClick={() => setAntecedencia(v)}
-                className={cn(
-                  'rounded-lg border px-4 py-2 text-[13px]',
-                  v === antecedencia ? 'border-[1.5px] border-gold bg-gold-soft font-semibold text-ink-gold' : 'border-border text-muted-foreground',
-                )}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
+      {tab === 'regras' && <RegrasAgendamentoTab />}
 
-          <div className="mb-1.5 text-[13.5px] font-semibold">Sinal antecipado (PIX)</div>
-          <div className="mb-2.5 text-[12.5px] text-muted-foreground">Exigência de pagamento antecipado no agendamento online</div>
-          <div className="mb-5.5 flex flex-col gap-2">
-            {[
-              { id: 'opcional' as const, label: 'Opcional', desc: 'Cliente escolhe pagar antes ou na barbearia' },
-              { id: 'obrigatorio' as const, label: 'Obrigatório', desc: 'Todo agendamento online exige sinal' },
-              { id: 'faltas' as const, label: 'Apenas para clientes com 2+ faltas', desc: 'Política antifaltas — recomendado' },
-            ].map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSinal(s.id)}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-lg border-[1.5px] p-3 text-left',
-                  s.id === sinal ? 'border-gold bg-gold-soft' : 'border-border',
-                )}
-              >
-                <div
-                  className={cn(
-                    'flex size-4.5 flex-none items-center justify-center rounded-full border-[1.5px]',
-                    s.id === sinal ? 'border-gold' : 'border-[#4a4a4a]',
-                  )}
-                >
-                  {s.id === sinal && <div className="size-2.5 rounded-full bg-gold" />}
-                </div>
-                <div>
-                  <div className="text-[13px] font-semibold">{s.label}</div>
-                  <div className="mt-0.5 text-[11.5px] text-muted-foreground">{s.desc}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          <div className="mb-2.5 text-[13.5px] font-semibold">
-            Percentual do sinal: <span className="text-gold">{percentual}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={percentual}
-            onChange={(e) => setPercentual(Number(e.target.value))}
-            className="max-w-75 accent-gold"
-          />
-        </div>
-      )}
-
-      {tab === 'integracoes' && (
-        <div className="grid max-w-160 grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-border bg-surface-2 p-4.5">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-bold">WhatsApp Business</span>
-              <span className="rounded-full bg-green/12 px-2.5 py-0.5 text-[10.5px] font-bold text-green-soft">CONECTADO</span>
-            </div>
-            <div className="text-[12.5px] leading-relaxed text-muted-foreground">
-              Confirmações, lembretes 24h antes e links de pagamento enviados automaticamente.
-            </div>
-          </div>
-          <div className="rounded-xl border border-border bg-surface-2 p-4.5">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-bold">Gateway de pagamento</span>
-              <span className="rounded-full bg-green/12 px-2.5 py-0.5 text-[10.5px] font-bold text-green-soft">CONECTADO</span>
-            </div>
-            <div className="text-[12.5px] leading-relaxed text-muted-foreground">
-              PIX, cartão e cobrança recorrente das assinaturas. Repasse D+1.
-            </div>
-          </div>
-        </div>
-      )}
+      {tab === 'integracoes' && <IntegracoesTab />}
 
       {tab === 'usuarios' && (
         <div className="max-w-180">

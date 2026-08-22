@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, suspendTenant, type UsagePair,
+} from './api'
+import { PageHeader, StatusBadge, Money } from './components'
+import { formatDateShort } from '@/lib/format'
+
+function UsageBar({ label, usage }: { label: string; usage: UsagePair }) {
+  const pct = usage.limit ? Math.min(100, Math.round((usage.used / Math.max(usage.limit, 1)) * 100)) : 0
+  return (
+    <div>
+      <div className="flex justify-between text-[12.5px]">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="tabular-nums text-ink">{usage.used} / {usage.limit ?? '∞'}</span>
+      </div>
+      <div className="mt-1 h-1.5 rounded-full bg-white/10">
+        <div className="h-1.5 rounded-full bg-gold" style={{ width: usage.limit ? `${pct}%` : '8%' }} />
+      </div>
+    </div>
+  )
+}
+
+export function TenantDetailPage() {
+  const { id = '' } = useParams()
+  const qc = useQueryClient()
+  const { data: tenant, isLoading } = useQuery({ queryKey: ['platform', 'tenant', id], queryFn: () => getTenant(id) })
+  const { data: plans } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
+
+  const [planoSel, setPlanoSel] = useState('')
+  const [trialDias, setTrialDias] = useState('14')
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', id] })
+  const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro na operação.')
+
+  const suspender = useMutation({ mutationFn: () => suspendTenant(id), onSuccess: () => { toast.success('Tenant suspenso.'); invalidate() }, onError: onErr })
+  const ativar = useMutation({ mutationFn: () => activateTenant(id), onSuccess: () => { toast.success('Tenant ativado.'); invalidate() }, onError: onErr })
+  const trocarPlano = useMutation({ mutationFn: () => changeTenantPlan(id, planoSel), onSuccess: () => { toast.success('Plano alterado.'); invalidate() }, onError: onErr })
+  const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
+
+  if (isLoading || !tenant) return <div className="text-sm text-muted-foreground">Carregando…</div>
+
+  return (
+    <div>
+      <PageHeader
+        title={tenant.nome}
+        subtitle={`${tenant.subdomain} · ${tenant.timezone}`}
+        action={<Button asChild variant="outline" size="sm"><Link to="/platform/tenants">← Voltar</Link></Button>}
+      />
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {/* Situação */}
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
+          <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Situação</div>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-muted-foreground">Tenant</span><StatusBadge status={tenant.status} /></div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Assinatura</span>
+              {tenant.subscription ? <StatusBadge status={tenant.subscription.status} /> : <span className="text-muted-2">—</span>}
+            </div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Pagamentos online</span><span className="text-ink">{tenant.onlinePaymentEnabled ? 'Ativo' : 'Inativo'}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">WhatsApp</span><span className="text-ink">{tenant.whatsappMode}</span></div>
+            {tenant.subscription?.trialEndsAt && (
+              <div className="flex justify-between"><span className="text-muted-foreground">Trial até</span><span className="text-ink">{formatDateShort(new Date(tenant.subscription.trialEndsAt))}</span></div>
+            )}
+            {tenant.subscription?.currentPeriodEnd && (
+              <div className="flex justify-between"><span className="text-muted-foreground">Período até</span><span className="text-ink">{formatDateShort(new Date(tenant.subscription.currentPeriodEnd))}</span></div>
+            )}
+          </div>
+        </div>
+
+        {/* Uso */}
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
+          <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Uso / franquias</div>
+          <div className="space-y-3">
+            <UsageBar label="Usuários" usage={tenant.usage.users} />
+            <UsageBar label="Barbeiros" usage={tenant.usage.barbers} />
+            <UsageBar label="WhatsApp (mês)" usage={tenant.usage.whatsapp_messages} />
+          </div>
+        </div>
+
+        {/* Ações */}
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
+          <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Ações administrativas</div>
+          <div className="space-y-3">
+            {tenant.status === 'suspended' ? (
+              <Button className="w-full" variant="outline" onClick={() => ativar.mutate()} disabled={ativar.isPending}>Reativar tenant</Button>
+            ) : (
+              <Button className="w-full" variant="outline" onClick={() => { if (confirm('Suspender este tenant? O acesso normal será bloqueado.')) suspender.mutate() }} disabled={suspender.isPending}>
+                Suspender tenant
+              </Button>
+            )}
+
+            <div className="border-t border-border pt-3">
+              <div className="mb-1.5 text-[12px] text-muted-foreground">Plano</div>
+              <Select value={planoSel} onValueChange={setPlanoSel}>
+                <SelectTrigger className="h-9 w-full"><SelectValue placeholder="Selecionar plano" /></SelectTrigger>
+                <SelectContent>
+                  {(plans ?? []).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.nome} — <Money value={p.preco} /></SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" className="flex-1" disabled={!planoSel || trocarPlano.isPending} onClick={() => trocarPlano.mutate()}>Trocar plano</Button>
+              </div>
+              <div className="mt-3 flex items-end gap-2">
+                <div className="flex-1">
+                  <div className="mb-1.5 text-[12px] text-muted-foreground">Trial (dias)</div>
+                  <Input type="number" value={trialDias} onChange={(e) => setTrialDias(e.target.value)} className="h-9" />
+                </div>
+                <Button size="sm" variant="outline" disabled={!planoSel || estenderTrial.isPending} onClick={() => estenderTrial.mutate()}>Conceder trial</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

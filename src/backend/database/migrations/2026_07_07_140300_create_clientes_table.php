@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('clientes', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->string('barbearia_id')->index();
+            $table->string('tenant_id')->index();
             $table->string('nome');
             $table->string('telefone');
             $table->string('email')->nullable();
@@ -24,7 +24,7 @@ return new class extends Migration
             $table->decimal('creditos', 8, 2)->default(0);
             $table->timestamps();
 
-            $table->unique(['barbearia_id', 'telefone']);
+            $table->unique(['tenant_id', 'telefone']);
         });
     }
 

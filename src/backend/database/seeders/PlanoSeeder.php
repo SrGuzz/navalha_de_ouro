@@ -43,7 +43,7 @@ class PlanoSeeder extends Seeder
             unset($p['itens']);
 
             $plano = Plano::updateOrCreate(['id' => $p['id']], array_merge($p, [
-                'barbearia_id' => config('barbearia.id'),
+                'tenant_id' => config('tenant.default_id'),
             ]));
 
             $plano->itens()->delete();

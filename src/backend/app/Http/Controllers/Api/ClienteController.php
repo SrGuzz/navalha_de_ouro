@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class ClienteController extends Controller
                 // Um telefone por cliente dentro da barbearia (evita duplicidade
                 // e retorna 422 limpo em vez do erro do índice único no banco).
                 Rule::unique('clientes', 'telefone')->where(
-                    fn ($query) => $query->where('barbearia_id', config('barbearia.id')),
+                    fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id()),
                 ),
             ],
             'email' => ['nullable', 'email', 'max:120'],
@@ -42,7 +43,6 @@ class ClienteController extends Controller
         ]);
 
         $cliente = Cliente::create([
-            'barbearia_id' => config('barbearia.id'),
             'nome' => $data['nome'],
             'telefone' => $data['telefone'],
             'email' => $data['email'] ?? null,

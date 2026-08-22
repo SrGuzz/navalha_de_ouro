@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Barbearia;
-use App\Support\Expediente;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 
 class BarbeariaController extends Controller
@@ -41,15 +42,18 @@ class BarbeariaController extends Controller
             'horarios' => isset($data['horarios']) ? $this->normalizarHorarios($data['horarios']) : null,
         ], fn ($v) => $v !== null));
 
+        // Mudança de horário de funcionamento é sensível (afeta disponibilidade).
+        if (isset($data['horarios'])) {
+            TenantAudit::log('schedule_changed', 'tenant', $barbearia->id, ['scope' => 'barbershop_hours']);
+        }
+
         return response()->json($this->payload($barbearia->fresh()));
     }
 
-    private function barbearia(): Barbearia
+    /** Perfil = o tenant do contexto atual (resolvido pelo subdomínio). */
+    private function barbearia(): Tenant
     {
-        return Barbearia::firstOrCreate(
-            ['id' => config('barbearia.id')],
-            ['nome' => config('barbearia.nome'), 'horarios' => Expediente::horariosPadrao()],
-        );
+        return app(CurrentTenant::class)->getOrFail();
     }
 
     /**
@@ -68,7 +72,7 @@ class BarbeariaController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function payload(Barbearia $barbearia): array
+    private function payload(Tenant $barbearia): array
     {
         return [
             'id' => $barbearia->id,

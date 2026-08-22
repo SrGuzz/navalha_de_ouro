@@ -22,7 +22,6 @@ class PlanoController extends Controller
         $data = $this->validatePlano($request);
 
         $plano = Plano::create([
-            'barbearia_id' => config('barbearia.id'),
             'nome' => $data['nome'],
             'preco_mensal' => $data['precoMensal'],
             'ciclo' => $data['ciclo'] ?? 'mensal',
