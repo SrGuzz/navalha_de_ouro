@@ -134,8 +134,12 @@ curl -s https://navalha.hml.SEUDOMINIO/api/diagnostics/request \
 curl -s https://app.hml.SEUDOMINIO/api/diagnostics/request -H "X-Diagnostics-Token: SEU_TOKEN"
 #   → secure=true e xfp_present=true (se false, avaliar URL::forceScheme('https')).
 ```
-Depois da validação: **remover `DIAGNOSTICS_TOKEN`** (endpoint volta a 404). Está
-no go-live checklist.
+
+Validação real em 2026-08-22: XFF forjado foi sobrescrito; `ip_request` e
+`ip_trusted` retornaram o mesmo IP real; XFP presente e `secure=true`; após a
+correção da máscara de proxies, XFH forjado não alterou o host do tenant.
+`DIAGNOSTICS_TOKEN` foi removido do Secret Group. Depois de cada validação, o
+endpoint deve voltar a 404 — item do go-live checklist.
 
 ## 13. Envs / Secrets (cadastrar no Northflank — Secret Group ligado aos 3 recursos)
 
