@@ -10,7 +10,7 @@ Nenhuma regra de negócio muda — só a infraestrutura de deploy. O modelo
 [`deploy/docker/Dockerfile`](../../../deploy/docker/Dockerfile)) são reaproveitados.
 
 ```
-Internet → DNS (*.hml) → Northflank Edge LB (TLS/wildcard) → Web Service
+Internet → DNS (subdomínios HML) → Northflank Edge LB (TLS) → Web Service
                                                               ├── Worker Service (queue:work)
                                                               └── Cron Job (schedule:run, * * * * *)
                                                        Neon Postgres (branch hml)
@@ -50,9 +50,16 @@ quebram. Heartbeat preservado.
 - **Readiness**: `GET /api/health/ready` (banco+cache) — use se o Northflank
   suportar readiness separada. Sem dados sensíveis.
 
-## 7. Domínios (wildcard — suportado no Northflank)
-O Northflank suporta **wildcard subdomain + wildcard TLS via DCV** — ideal para
-tenant dinâmico. Arquitetura desejada funciona:
+## 7. Domínios
+O Northflank suporta **wildcard subdomain + wildcard TLS via DCV**, mas o
+**Developer Sandbox não habilita wildcard redirect**. No HML atual foram
+cadastrados individualmente:
+
+- `app.albert.dev.br` → Web Service, porta 8000;
+- `navalha.albert.dev.br` → Web Service, porta 8000.
+
+Novos tenants precisam de subdomínio + CNAME individual enquanto a conta estiver
+no free tier. Em plano com wildcard habilitado, a arquitetura desejada continua:
 ```
 *.hml.SEUDOMINIO → Northflank → Web Service → Laravel → TenantResolver
 ```
@@ -61,28 +68,27 @@ tenant**. `app.hml…`/`admin.hml…` também são cobertos pelo wildcard (a app
 distingue por rota/prefixo, não por host — só `/api/*` de tenant passa pelo
 ResolveTenant).
 
-Passos (painel Northflank → Domains):
+Passos ao migrar para um plano com wildcard (painel Northflank → Domains):
 1. **Add domain** → advanced → routing = **wildcard redirect** (escolha a região).
 2. Certificate generation = **wildcard via DCV**.
 3. Verifique o domínio (registros DNS abaixo).
 4. **Add subdomain** com valor `*` → **assign to the Web Service port (8000)**.
 
 ## 8. DNS
-No seu provedor (valores exatos aparecem no painel Northflank ao adicionar o domínio):
+Zona atual no Registro.br:
 
 | Nome | Tipo | Valor |
 |------|------|-------|
-| `*.hml` | `CNAME` | target fornecido pelo Northflank |
-| *(DCV)* nome mostrado | `CNAME` | conteúdo "wildcard certificate DCV verification" do Northflank |
-| *(ownership)* nome mostrado | `CNAME`/`TXT` | conteúdo de verificação de posse |
+| `app` | `CNAME` | `app.albert.dev.br.srgu-td7d.dns.northflank.app` |
+| `navalha` | `CNAME` | `navalha.albert.dev.br.srgu-td7d.dns.northflank.app` |
+| *(ownership)* nome mostrado | `TXT` | conteúdo de verificação de posse |
 
-Se o wildcard cobrir tudo, **não** precisa de CNAME por subdomínio. Nada de
-domínio hardcoded — a app usa `TENANT_DOMAIN=hml.SEUDOMINIO`.
+Nada de domínio hardcoded — a app usa `TENANT_DOMAIN=albert.dev.br`.
 
 ## 9. TLS
-Gerenciado pelo Northflank (Let's Encrypt on-demand + wildcard via DCV). **Sem
-certbot/nginx**. Verificar: no painel o domínio fica "certificate issued"; testar
-`curl -I https://navalha.hml.SEUDOMINIO/api/health` (200 + cadeia TLS válida);
+Gerenciado pelo Northflank (Let's Encrypt on-demand). **Sem certbot/nginx**.
+Verificar: no painel o domínio fica "certificate issued"; testar
+`curl -I https://navalha.albert.dev.br/api/health` (200 + cadeia TLS válida);
 confirmar redirect HTTP→HTTPS.
 
 ## 10. TRUSTED_PROXIES (reavaliado para Northflank)
@@ -90,23 +96,25 @@ Evidência (doc Northflank): o LB **anexa** `X-Forwarded-For` com o IP do client
 capturado no edge; TLS termina no edge. **Não documenta** posição
 (leftmost/rightmost), overwrite/append, XFP/XFH, nem **CIDRs estáveis** do LB.
 
-Decisão (sem supor): **manter `TRUSTED_PROXIES=*`** — não há faixa de proxy
-publicada para whitelist e o container só recebe tráfego pelo edge do Northflank
-(ingress-only). Controle compensatório idêntico ao raciocínio anterior:
-isolamento de rede + auth por **token Bearer** (nunca por IP). `getHost()`/
-`isSecure()` vêm dos headers encaminhados. **A confirmar no Northflank real** (via
-diagnóstico): XFP presente (senão `isSecure()=false` → avaliar `URL::forceScheme`)
-e XFH não forjável (isolamento de tenant).
+Validação no ambiente real: o Northflank sobrescreve XFF e XFP, mas preserva um
+`X-Forwarded-Host` enviado pelo cliente. A aplicação mantém
+**`TRUSTED_PROXIES=*`**, porém confia somente em `X-Forwarded-For` e
+`X-Forwarded-Proto`; `X-Forwarded-Host` e `X-Forwarded-Port` foram removidos da
+máscara confiável. Assim `getHost()` usa o `Host` real da conexão e não permite
+troca de tenant via cabeçalho forjado.
 
-## 11. RequestIp (a VERIFICAR — não alterado)
-`RequestIp::trusted()` hoje pega o **último** elemento do XFF (semântica do
-Koyeb). O Northflank **não documenta** a posição do IP real → **não mudei nada**.
-Antes de confiar, valide no Northflank real (curl abaixo):
-- Se o IP real vier como **último** (append, igual Koyeb) → mantém como está.
-- Se vier como **primeiro** e o Northflank **sobrescrever** o XFF do cliente →
-  `request()->ip()` já é seguro; aí simplifica-se `RequestIp` para usá-lo (com
-  teste). Decisão **só com evidência**. IP segue sendo best-effort (rate limit/
-  observabilidade), nunca autorização.
+Não há faixa de proxy publicada para whitelist e o container só recebe tráfego
+pelo edge do Northflank (ingress-only). Controle compensatório:
+isolamento de rede + auth por **token Bearer** (nunca por IP). XFP foi confirmado
+presente e `isSecure()=true`.
+
+## 11. RequestIp (verificado — implementação mantida)
+`RequestIp::trusted()` hoje pega o **último** elemento do XFF. No ambiente real o
+Northflank sobrescreveu o XFF forjado pelo cliente: `request()->ip()` e
+`RequestIp::trusted()` retornaram o mesmo IP real. A implementação atual continua
+compatível e não precisou mudar.
+
+IP segue sendo best-effort (rate limit/observabilidade), nunca autorização.
 
 ## 12. Diagnóstico
 `GET /api/diagnostics/request` continua **404 por padrão**. Para validar no

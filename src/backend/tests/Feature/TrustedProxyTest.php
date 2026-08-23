@@ -7,12 +7,11 @@ use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * Evidência do comportamento de proxy sob TRUSTED_PROXIES=* (Koyeb).
+ * Evidência do comportamento de proxy sob TRUSTED_PROXIES=* (Northflank).
  *
- * Koyeb ANEXA o IP do cliente ao FINAL do X-Forwarded-For e só certifica o
- * ÚLTIMO. Com '*', request()->ip() pega o PRIMEIRO (falsificável) — por isso os
- * rate limiters usam RequestIp::trusted() (o último). getHost()/isSecure() vêm
- * dos headers encaminhados (corretos quando o Koyeb os seta).
+ * O edge sobrescreve X-Forwarded-For e X-Forwarded-Proto. X-Forwarded-Host não
+ * é confiável no Northflank e, por isso, não faz parte da máscara de headers:
+ * o tenant sempre é resolvido pelo Host real da conexão.
  */
 class TrustedProxyTest extends TestCase
 {
@@ -33,18 +32,19 @@ class TrustedProxyTest extends TestCase
         $resp = $this->get('/_probe/proxy', [
             'X-Forwarded-For' => '9.9.9.9, 203.0.113.7',
             'X-Forwarded-Proto' => 'https',
-            'X-Forwarded-Host' => 'navalha.hml.example.com',
+            'X-Forwarded-Host' => 'imperial.hml.example.com',
         ])->assertOk();
 
         // request()->ip() = PRIMEIRO segmento → o cliente consegue forjar.
         $this->assertSame('9.9.9.9', $resp->json('ip'));
 
-        // RequestIp::trusted() = ÚLTIMO segmento (o que o Koyeb anexa) → confiável.
+        // RequestIp::trusted() = ÚLTIMO segmento; continua seguro mesmo se uma
+        // cadeia chegar ao backend em outra topologia de proxy.
         $this->assertSame('203.0.113.7', $resp->json('trusted'));
 
-        // Host e Proto vêm dos headers encaminhados (Koyeb os seta de forma
-        // autoritativa → TenantResolver e isSecure ficam corretos).
-        $this->assertSame('navalha.hml.example.com', $resp->json('host'));
+        // X-Forwarded-Host forjado é ignorado; o Host real determina o tenant.
+        $this->assertSame('localhost', $resp->json('host'));
+        // X-Forwarded-Proto é reescrito pelo edge e mantém HTTPS correto.
         $this->assertTrue($resp->json('secure'));
     }
 

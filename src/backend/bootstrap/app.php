@@ -54,21 +54,20 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Atrás de um edge/reverse proxy: confia nos X-Forwarded-* para que
-        // getHost() (ResolveTenant), isSecure() (HSTS/redirects) e o IP real
-        // fiquem corretos.
+        // Atrás de um edge/reverse proxy: confia somente nos cabeçalhos que o
+        // Northflank reescreve de forma autoritativa (XFF e XFP). O Host usado
+        // pelo ResolveTenant vem do Host real da requisição, nunca de
+        // X-Forwarded-Host enviado pelo cliente.
         //
-        // HML no Koyeb: a plataforma NÃO publica uma faixa estável de IPs de proxy
-        // e o container só é alcançável através do edge do Koyeb (não há ingresso
+        // HML no Northflank: a plataforma NÃO publica uma faixa estável de IPs
+        // de proxy e o container só é alcançável através do edge (não há ingresso
         // direto que permita spoof dos headers). Logo TRUSTED_PROXIES=* é a opção
-        // correta aqui, tendo o isolamento de rede do Koyeb como controle
+        // correta aqui, tendo o isolamento de rede do Northflank como controle
         // compensatório. Numa topologia com faixa conhecida (ex.: Cloudflare na
         // frente), restrinja TRUSTED_PROXIES às CIDRs desse proxy.
         $middleware->trustProxies(
             at: env('TRUSTED_PROXIES', '*') === '*' ? '*' : explode(',', (string) env('TRUSTED_PROXIES')),
             headers: Request::HEADER_X_FORWARDED_FOR
-                | Request::HEADER_X_FORWARDED_HOST
-                | Request::HEADER_X_FORWARDED_PORT
                 | Request::HEADER_X_FORWARDED_PROTO,
         );
 
