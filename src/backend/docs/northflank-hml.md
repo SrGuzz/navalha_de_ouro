@@ -145,7 +145,7 @@ endpoint deve voltar a 404 — item do go-live checklist.
 
 **Secrets (mecanismo de secrets do Northflank — nunca no repo):**
 ```
-APP_KEY, DB_PASSWORD, GOOGLE_CLIENT_SECRET,
+APP_KEY, DB_PASSWORD, GOOGLE_CLIENT_SECRET, RESEND_API_KEY,
 META_WHATSAPP_ACCESS_TOKEN, META_WHATSAPP_VERIFY_TOKEN, META_APP_SECRET,
 ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN,
 SAAS_BILLING_ASAAS_API_KEY, SAAS_BILLING_ASAAS_WEBHOOK_TOKEN,
@@ -204,7 +204,9 @@ SAAS_BILLING_GRACE_DAYS=7
 # GOOGLE / MAIL (opcionais)
 GOOGLE_CLIENT_ID=...
 GOOGLE_REDIRECT_URI=https://app.hml.SEUDOMINIO/api/auth/google/callback
-MAIL_MAILER=log
+MAIL_MAILER=resend
+MAIL_FROM_ADDRESS=nao-responda@email.SEUDOMINIO
+MAIL_FROM_NAME=Navalha de Ouro
 # Só no WEB:
 RUN_MIGRATIONS=true               # worker/cron = false
 ```
