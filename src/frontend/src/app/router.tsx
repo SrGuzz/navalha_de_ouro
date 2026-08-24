@@ -1,80 +1,88 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
-import { AdminLayout } from './layouts/AdminLayout'
-import { ClientLayout } from './layouts/ClientLayout'
-import { PlatformLayout } from './layouts/PlatformLayout'
-import { RequireAdmin } from './guards/RequireAdmin'
-import { RequireCliente } from './guards/RequireCliente'
-import { RequireTelefone } from './guards/RequireTelefone'
-import { RequirePlatformAdmin } from './guards/RequirePlatformAdmin'
-import { PlatformLoginPage } from '@/features/platform/PlatformLoginPage'
-import { PlatformDashboardPage } from '@/features/platform/DashboardPage'
-import { TenantsPage } from '@/features/platform/TenantsPage'
-import { TenantDetailPage } from '@/features/platform/TenantDetailPage'
-import { PlansPage } from '@/features/platform/PlansPage'
-import { SubscriptionsPage } from '@/features/platform/SubscriptionsPage'
-import { InvoicesPage } from '@/features/platform/InvoicesPage'
-import { PaymentsPage } from '@/features/platform/PaymentsPage'
-import { WhatsAppPage } from '@/features/platform/WhatsAppPage'
-import { AdminsPage } from '@/features/platform/AdminsPage'
-import { AuditPage } from '@/features/platform/AuditPage'
-import { AdminLoginPage } from '@/features/auth/AdminLoginPage'
-import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
-import { PrimeirosPassosPage } from '@/features/onboarding/PrimeirosPassosPage'
-import { ClienteLoginPage } from '@/features/auth/ClienteLoginPage'
-import { ClienteRegisterPage } from '@/features/auth/ClienteRegisterPage'
-import { GoogleCallbackPage } from '@/features/auth/GoogleCallbackPage'
-import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import { AgendaPage } from '@/features/agenda/AgendaPage'
-import { SitePage } from '@/features/booking/SitePage'
-import { BookingWizardPage } from '@/features/booking/BookingWizardPage'
-import { PixPage } from '@/features/booking/PixPage'
-import { BookingSuccessPage } from '@/features/booking/BookingSuccessPage'
-import { CheckoutPage } from '@/features/booking/CheckoutPage'
-import { CheckoutSuccessPage } from '@/features/booking/CheckoutSuccessPage'
-import { ContaPage } from '@/features/booking/ContaPage'
-import { ClientesListPage } from '@/features/clientes/ClientesListPage'
-import { ClientePerfilPage } from '@/features/clientes/ClientePerfilPage'
-import { AssinaturasPage } from '@/features/assinaturas/AssinaturasPage'
-import { ServicosPage } from '@/features/servicos/ServicosPage'
-import { EquipePage } from '@/features/equipe/EquipePage'
-import { CaixaPage } from '@/features/caixa/CaixaPage'
-import { EstoquePage } from '@/features/estoque/EstoquePage'
-import { RelatoriosPage } from '@/features/relatorios/RelatoriosPage'
-import { ConfiguracoesPage } from '@/features/configuracoes/ConfiguracoesPage'
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { AdminLayout } from "./layouts/AdminLayout";
+import { ClientLayout } from "./layouts/ClientLayout";
+import { PlatformLayout } from "./layouts/PlatformLayout";
+import { RequireAdmin } from "./guards/RequireAdmin";
+import { RequireCliente } from "./guards/RequireCliente";
+import { RequireTelefone } from "./guards/RequireTelefone";
+import { RequirePlatformAdmin } from "./guards/RequirePlatformAdmin";
+import { PlatformLoginPage } from "@/features/platform/PlatformLoginPage";
+import { PlatformDashboardPage } from "@/features/platform/DashboardPage";
+import { TenantsPage } from "@/features/platform/TenantsPage";
+import { TenantDetailPage } from "@/features/platform/TenantDetailPage";
+import { PlansPage } from "@/features/platform/PlansPage";
+import { SubscriptionsPage } from "@/features/platform/SubscriptionsPage";
+import { InvoicesPage } from "@/features/platform/InvoicesPage";
+import { PaymentsPage } from "@/features/platform/PaymentsPage";
+import { WhatsAppPage } from "@/features/platform/WhatsAppPage";
+import { AdminsPage } from "@/features/platform/AdminsPage";
+import { AuditPage } from "@/features/platform/AuditPage";
+import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
+import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
+import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
+import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
+import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { AgendaPage } from "@/features/agenda/AgendaPage";
+import { SitePage } from "@/features/booking/SitePage";
+import { BookingWizardPage } from "@/features/booking/BookingWizardPage";
+import { PixPage } from "@/features/booking/PixPage";
+import { BookingSuccessPage } from "@/features/booking/BookingSuccessPage";
+import { CheckoutPage } from "@/features/booking/CheckoutPage";
+import { CheckoutSuccessPage } from "@/features/booking/CheckoutSuccessPage";
+import { ContaPage } from "@/features/booking/ContaPage";
+import { ClientesListPage } from "@/features/clientes/ClientesListPage";
+import { ClientePerfilPage } from "@/features/clientes/ClientePerfilPage";
+import { AssinaturasPage } from "@/features/assinaturas/AssinaturasPage";
+import { ServicosPage } from "@/features/servicos/ServicosPage";
+import { EquipePage } from "@/features/equipe/EquipePage";
+import { CaixaPage } from "@/features/caixa/CaixaPage";
+import { EstoquePage } from "@/features/estoque/EstoquePage";
+import { RelatoriosPage } from "@/features/relatorios/RelatoriosPage";
+import { ConfiguracoesPage } from "@/features/configuracoes/ConfiguracoesPage";
+import {
+  DataDeletionPage,
+  PrivacyPolicyPage,
+  TermsOfUsePage,
+} from "@/features/legal/LegalPages";
 
 export const router = createBrowserRouter([
   // Telas de login (rotas distintas: cliente x painel).
-  { path: '/login', element: <ClienteLoginPage /> },
-  { path: '/login/google', element: <GoogleCallbackPage /> },
-  { path: '/cadastrar', element: <ClienteRegisterPage /> },
-  { path: '/admin/login', element: <AdminLoginPage /> },
+  { path: "/login", element: <ClienteLoginPage /> },
+  { path: "/login/google", element: <GoogleCallbackPage /> },
+  { path: "/cadastrar", element: <ClienteRegisterPage /> },
+  { path: "/admin/login", element: <AdminLoginPage /> },
   // Onboarding público de novas barbearias (fora do contexto de tenant).
-  { path: '/cadastrar-barbearia', element: <OnboardingPage /> },
+  { path: "/cadastrar-barbearia", element: <OnboardingPage /> },
+  { path: "/politica-de-privacidade", element: <PrivacyPolicyPage /> },
+  { path: "/termos-de-uso", element: <TermsOfUsePage /> },
+  { path: "/exclusao-de-dados", element: <DataDeletionPage /> },
   // Painel da PLATAFORMA (admin.dominio) — sessão de platform admin, separada.
-  { path: '/platform/login', element: <PlatformLoginPage /> },
+  { path: "/platform/login", element: <PlatformLoginPage /> },
   {
-    path: '/platform',
+    path: "/platform",
     element: <RequirePlatformAdmin />,
     children: [
       {
         element: <PlatformLayout />,
         children: [
           { index: true, element: <PlatformDashboardPage /> },
-          { path: 'tenants', element: <TenantsPage /> },
-          { path: 'tenants/:id', element: <TenantDetailPage /> },
-          { path: 'planos', element: <PlansPage /> },
-          { path: 'assinaturas', element: <SubscriptionsPage /> },
-          { path: 'faturas', element: <InvoicesPage /> },
-          { path: 'pagamentos', element: <PaymentsPage /> },
-          { path: 'whatsapp', element: <WhatsAppPage /> },
-          { path: 'admins', element: <AdminsPage /> },
-          { path: 'auditoria', element: <AuditPage /> },
+          { path: "tenants", element: <TenantsPage /> },
+          { path: "tenants/:id", element: <TenantDetailPage /> },
+          { path: "planos", element: <PlansPage /> },
+          { path: "assinaturas", element: <SubscriptionsPage /> },
+          { path: "faturas", element: <InvoicesPage /> },
+          { path: "pagamentos", element: <PaymentsPage /> },
+          { path: "whatsapp", element: <WhatsAppPage /> },
+          { path: "admins", element: <AdminsPage /> },
+          { path: "auditoria", element: <AuditPage /> },
         ],
       },
     ],
   },
   {
-    path: '/admin',
+    path: "/admin",
     // Painel inteiro exige sessão de admin.
     element: <RequireAdmin />,
     children: [
@@ -82,23 +90,23 @@ export const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: 'primeiros-passos', element: <PrimeirosPassosPage /> },
-          { path: 'agenda', element: <AgendaPage /> },
-          { path: 'clientes', element: <ClientesListPage /> },
-          { path: 'clientes/:id', element: <ClientePerfilPage /> },
-          { path: 'assinaturas', element: <AssinaturasPage /> },
-          { path: 'servicos', element: <ServicosPage /> },
-          { path: 'equipe', element: <EquipePage /> },
-          { path: 'caixa', element: <CaixaPage /> },
-          { path: 'estoque', element: <EstoquePage /> },
-          { path: 'relatorios', element: <RelatoriosPage /> },
-          { path: 'configuracoes', element: <ConfiguracoesPage /> },
+          { path: "primeiros-passos", element: <PrimeirosPassosPage /> },
+          { path: "agenda", element: <AgendaPage /> },
+          { path: "clientes", element: <ClientesListPage /> },
+          { path: "clientes/:id", element: <ClientePerfilPage /> },
+          { path: "assinaturas", element: <AssinaturasPage /> },
+          { path: "servicos", element: <ServicosPage /> },
+          { path: "equipe", element: <EquipePage /> },
+          { path: "caixa", element: <CaixaPage /> },
+          { path: "estoque", element: <EstoquePage /> },
+          { path: "relatorios", element: <RelatoriosPage /> },
+          { path: "configuracoes", element: <ConfiguracoesPage /> },
         ],
       },
     ],
   },
   {
-    path: '/',
+    path: "/",
     element: <ClientLayout />,
     children: [
       // Vitrine pública — não exige login.
@@ -107,21 +115,21 @@ export const router = createBrowserRouter([
         // Conta e agendamento exigem cliente logado.
         element: <RequireCliente />,
         children: [
-          { path: 'conta', element: <ContaPage /> },
-          { path: 'assinar/:planoId', element: <CheckoutPage /> },
-          { path: 'assinar/sucesso', element: <CheckoutSuccessPage /> },
+          { path: "conta", element: <ContaPage /> },
+          { path: "assinar/:planoId", element: <CheckoutPage /> },
+          { path: "assinar/sucesso", element: <CheckoutSuccessPage /> },
           {
             // Agendar exige, além do login, telefone cadastrado.
             element: <RequireTelefone />,
             children: [
-              { path: 'agendar', element: <BookingWizardPage /> },
-              { path: 'agendar/pix', element: <PixPage /> },
-              { path: 'agendar/sucesso', element: <BookingSuccessPage /> },
+              { path: "agendar", element: <BookingWizardPage /> },
+              { path: "agendar/pix", element: <PixPage /> },
+              { path: "agendar/sucesso", element: <BookingSuccessPage /> },
             ],
           },
         ],
       },
     ],
   },
-  { path: '*', element: <Navigate to="/" replace /> },
-])
+  { path: "*", element: <Navigate to="/" replace /> },
+]);

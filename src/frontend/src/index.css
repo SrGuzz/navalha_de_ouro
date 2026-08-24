@@ -1,13 +1,13 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
-@import '@fontsource-variable/inter';
-@import '@fontsource/marcellus';
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@fontsource/marcellus";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: 'Inter Variable', 'Inter', sans-serif;
-  --font-display: 'Marcellus', serif;
+  --font-sans: "Inter Variable", "Inter", sans-serif;
+  --font-display: "Marcellus", serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -210,5 +210,24 @@
     background: var(--surface-3);
     border-radius: 6px;
     border: 2px solid var(--background);
+  }
+}
+
+@layer components {
+  .legal-content ul,
+  .legal-content ol {
+    @apply ml-5 space-y-2;
+  }
+
+  .legal-content ul {
+    @apply list-disc;
+  }
+
+  .legal-content ol {
+    @apply list-decimal;
+  }
+
+  .legal-content strong {
+    @apply font-semibold text-ink;
   }
 }
