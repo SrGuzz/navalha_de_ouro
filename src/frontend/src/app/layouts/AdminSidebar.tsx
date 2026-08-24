@@ -15,6 +15,7 @@ import { getNavItems } from '@/store/session-store'
 import type { Perfil } from '@/types/domain'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/store/ui-store'
+import { useBarbearia } from '@/features/configuracoes/api'
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
@@ -32,6 +33,12 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
 export function AdminSidebar({ perfil }: { perfil: Perfil }) {
   const navItems = getNavItems(perfil)
   const collapsed = useUIStore((s) => s.sidebarCollapsed)
+  const { data: barbearia } = useBarbearia()
+
+  // Nome/inicial/endereço vêm da barbearia configurada (não mais hardcoded).
+  const nome = barbearia?.nome?.trim() || 'Barbearia'
+  const inicial = nome.charAt(0).toUpperCase()
+  const endereco = barbearia?.endereco?.trim()
 
   return (
     <aside
@@ -41,12 +48,14 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
       )}
     >
       <div className="flex items-center gap-2.5 border-b border-border px-4.5 py-4">
-        <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold">
-          N
+        <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold uppercase">
+          {inicial}
         </div>
         {!collapsed && (
           <div className="min-w-0">
-            <div className="truncate font-display text-sm tracking-wide text-ink">NAVALHA DE OURO</div>
+            <div className="truncate font-display text-sm tracking-wide text-ink uppercase" title={nome}>
+              {nome}
+            </div>
             <div className="text-[10px] tracking-wide text-muted-2">GESTÃO</div>
           </div>
         )}
@@ -79,8 +88,10 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
         })}
       </nav>
 
-      {!collapsed && (
-        <div className="border-t border-border p-3.5 text-[11.5px] text-muted-2">Unidade Pinheiros — São Paulo</div>
+      {!collapsed && endereco && (
+        <div className="truncate border-t border-border p-3.5 text-[11.5px] text-muted-2" title={endereco}>
+          {endereco}
+        </div>
       )}
     </aside>
   )

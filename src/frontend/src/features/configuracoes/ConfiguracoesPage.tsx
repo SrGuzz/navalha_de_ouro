@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { maskCnpj, CNPJ_MAX_LENGTH } from '@/lib/masks'
 import { DIAS_LONGOS, formatarMinutos } from '@/lib/expediente'
 import { ROLE_INFO } from '@/store/session-store'
 import { useBarbearia, useUpdateBarbearia, useUsuarios } from './api'
@@ -133,8 +134,11 @@ export function ConfiguracoesPage() {
               </Label>
               <Input
                 id="barbearia-cnpj"
-                value={dadosEditaveis.cnpj}
-                onChange={(e) => alterarDado('cnpj', e.target.value)}
+                inputMode="numeric"
+                maxLength={CNPJ_MAX_LENGTH}
+                placeholder="00.000.000/0000-00"
+                value={maskCnpj(dadosEditaveis.cnpj)}
+                onChange={(e) => alterarDado('cnpj', maskCnpj(e.target.value))}
               />
             </div>
             <div>
