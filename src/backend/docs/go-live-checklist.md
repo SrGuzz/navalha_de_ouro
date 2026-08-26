@@ -4,6 +4,9 @@ Classificação: **[OBR]** obrigatório antes de abrir · **[REC]** recomendado 
 **[FUT]** futuro (não bloqueia). Detalhes: [homologacao.md](homologacao.md) /
 [production-runbook.md](production-runbook.md).
 
+> **Como testar cada item (comandos/curl + resultado esperado):**
+> [hml-test-plan.md](hml-test-plan.md) — roteiro único de homologação (Fase J.B).
+
 ## DNS & SSL
 - [ ] **[OBR]** DNS wildcard `*.hml…` + `app.hml` + `admin.hml` apontando para o servidor
 - [ ] **[OBR]** Certificado TLS **wildcard** válido (DNS-01) e renovação testada
