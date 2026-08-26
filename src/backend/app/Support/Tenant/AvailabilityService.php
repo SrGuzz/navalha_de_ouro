@@ -73,6 +73,43 @@ class AvailabilityService
     }
 
     /**
+     * União dos horários livres de TODOS os barbeiros ativos ("sem preferência"):
+     * um início entra se ao menos um barbeiro atende E está livre nele.
+     *
+     * @return list<array{inicioMin: int, hora: string}>
+     */
+    public function slotsQualquer(string $data, int $duracaoMin): array
+    {
+        $porInicio = [];
+        foreach (Barbeiro::where('ativo', true)->get(['id']) as $b) {
+            foreach ($this->slots($b->id, $data, $duracaoMin) as $slot) {
+                $porInicio[$slot['inicioMin']] = $slot;
+            }
+        }
+        ksort($porInicio);
+
+        return array_values($porInicio);
+    }
+
+    /**
+     * Primeiro barbeiro ativo (ordem estável por id) que atende E está livre no
+     * início pedido — usado quando o cliente escolhe "sem preferência". Retorna
+     * null se nenhum estiver disponível.
+     */
+    public function barbeiroDisponivelPara(string $data, int $inicioMin, int $duracaoMin): ?string
+    {
+        foreach (Barbeiro::where('ativo', true)->orderBy('id')->get(['id']) as $b) {
+            foreach ($this->slots($b->id, $data, $duracaoMin) as $slot) {
+                if ($slot['inicioMin'] === $inicioMin) {
+                    return $b->id;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  Collection<int, Agendamento>  $ocupados
      */
     private function colideComAgendamento($ocupados, int $inicio, int $fim): bool

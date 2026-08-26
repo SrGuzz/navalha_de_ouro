@@ -225,6 +225,32 @@ function validarExpediente(data: string, barbeiroId: string, inicioMin: number, 
   return null
 }
 
+/**
+ * "Sem preferência": escolhe o primeiro barbeiro ativo que atende (janela) e está
+ * livre no horário. Espelha AvailabilityService::barbeiroDisponivelPara do backend.
+ */
+function resolverBarbeiroQualquer(data: string, inicio: number, duracao: number): string | null {
+  const diaSemana = diaDaSemanaISO(data)
+  if (!barbearia.horarios[diaSemana]?.aberto) return null
+  const fim = inicio + duracao
+
+  for (const b of barbeiros.filter((x) => x.ativo)) {
+    const janela = janelaDoDia(diaSemana, barbearia, b)
+    if (!janela || inicio < janela.inicioMin || fim > janela.fimMin) continue
+    const conflito = agendamentos.some(
+      (a) =>
+        a.barbeiroId === b.id &&
+        a.data === data &&
+        a.status !== 'noshow' &&
+        a.status !== 'cancelado' &&
+        inicio < a.inicioMin + a.duracaoMin &&
+        a.inicioMin < fim,
+    )
+    if (!conflito) return b.id
+  }
+  return null
+}
+
 export const handlers = [
   // --- Autenticação (espelha AuthController / ClienteAuthController) ---
   // No demo/mock a senha aceita é "senha1234" (mesma do backfill do backend).
@@ -568,6 +594,21 @@ export const handlers = [
     if (dataNoPassado(body.data)) return erro422('Não é possível agendar em uma data que já passou.')
     if (horarioDeHojeJaPassou(body.data, body.inicioMin)) {
       return erro422('Esse horário de hoje já passou. Escolha um horário mais tarde.')
+    }
+
+    // "Sem preferência": o backend escolhe um barbeiro disponível — nunca um fixo.
+    if (body.barbeiroId === 'any') {
+      const escolhido = resolverBarbeiroQualquer(body.data ?? new Date().toISOString().slice(0, 10), inicio, duracao)
+      if (!escolhido) {
+        return HttpResponse.json(
+          {
+            message: 'Nenhum profissional disponível nesse horário.',
+            errors: { inicioMin: ['Nenhum profissional disponível nesse horário.'] },
+          },
+          { status: 422 },
+        )
+      }
+      body.barbeiroId = escolhido
     }
 
     const foraDoExpediente = validarExpediente(

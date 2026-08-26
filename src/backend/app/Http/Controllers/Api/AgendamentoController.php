@@ -50,14 +50,18 @@ class AgendamentoController extends Controller
     public function disponibilidade(Request $request, AvailabilityService $availability)
     {
         $data = $request->validate([
-            'barbeiroId' => ['required', 'string'],
+            'barbeiroId' => ['nullable', 'string'],
             'data' => ['required', 'date'],
             'duracaoMin' => ['required', 'integer', 'min:1'],
         ]);
 
-        return response()->json([
-            'slots' => $availability->slots($data['barbeiroId'], $data['data'], $data['duracaoMin']),
-        ]);
+        // Sem barbeiro (ou "any") = sem preferência → união dos barbeiros ativos.
+        $barbeiroId = $data['barbeiroId'] ?? null;
+        $slots = ($barbeiroId === null || $barbeiroId === 'any')
+            ? $availability->slotsQualquer($data['data'], $data['duracaoMin'])
+            : $availability->slots($barbeiroId, $data['data'], $data['duracaoMin']);
+
+        return response()->json(['slots' => $slots]);
     }
 
     public function store(Request $request)
@@ -84,6 +88,28 @@ class AgendamentoController extends Controller
         $this->assertNaoNoPassado($data['data']);
         $this->assertHorarioNaoPassou($data['data'], $data['inicioMin']);
         $this->assertDentroDaAntecedencia($data['data'], $data['inicioMin']);
+
+        // "Sem preferência": o BACKEND escolhe um barbeiro que de fato atende e está
+        // livre nesse horário — nunca um fixo (era isso que fazia cair num barbeiro
+        // que não trabalha então). Respeita a política do tenant.
+        if (($data['barbeiroId'] ?? null) === 'any') {
+            if (! app(CurrentTenant::class)->getOrFail()->allow_no_preference) {
+                throw ValidationException::withMessages([
+                    'barbeiroId' => 'Escolha um profissional.',
+                ]);
+            }
+
+            $escolhido = app(AvailabilityService::class)
+                ->barbeiroDisponivelPara($data['data'], $data['inicioMin'], $data['duracaoMin']);
+
+            if (! $escolhido) {
+                throw ValidationException::withMessages([
+                    'inicioMin' => 'Nenhum profissional disponível nesse horário.',
+                ]);
+            }
+
+            $data['barbeiroId'] = $escolhido;
+        }
 
         $this->assertDentroDoExpediente(
             $data['barbeiroId'],

@@ -412,6 +412,73 @@ class TenantSetupTest extends TestCase
         $this->assertSame(1, Agendamento::where('barbeiro_id', 'b1')->where('inicio_min', 600)->count());
     }
 
+    // -- Sem preferência (barbeiro escolhido pelo backend) ------------------
+
+    public function test_sem_preferencia_escolhe_barbeiro_livre(): void
+    {
+        $this->criarServico();
+        $this->criarBarbeiro(['id' => 'b1', 'nome' => 'Rafael Torres', 'iniciais' => 'RT']);
+        $this->criarBarbeiro(['id' => 'b2', 'nome' => 'Bruno Alves', 'iniciais' => 'BA']);
+
+        // b1 ocupado às 10h; b2 livre. "any" deve cair no b2, nunca falhar.
+        Agendamento::create([
+            'id' => 'a0', 'tenant_id' => 'x', 'servico_nome' => 'Corte', 'barbeiro_id' => 'b1',
+            'data' => '2026-07-08', 'inicio_min' => 600, 'duracao_min' => 30, 'status' => 'agendado',
+        ]);
+
+        $this->postJson('/api/agendamentos', $this->payloadAgendamento(['data' => '2026-07-08', 'inicioMin' => 600, 'barbeiroId' => 'any']))
+            ->assertCreated()
+            ->assertJsonPath('barbeiroId', 'b2');
+    }
+
+    public function test_sem_preferencia_falha_quando_ninguem_disponivel(): void
+    {
+        $this->criarServico();
+        $this->criarBarbeiro(['id' => 'b1', 'nome' => 'Rafael', 'iniciais' => 'RT']);
+        $this->criarBarbeiro(['id' => 'b2', 'nome' => 'Bruno', 'iniciais' => 'BA']);
+
+        foreach (['b1', 'b2'] as $i => $bid) {
+            Agendamento::create([
+                'id' => "a{$i}", 'tenant_id' => 'x', 'servico_nome' => 'Corte', 'barbeiro_id' => $bid,
+                'data' => '2026-07-08', 'inicio_min' => 600, 'duracao_min' => 30, 'status' => 'agendado',
+            ]);
+        }
+
+        $this->postJson('/api/agendamentos', $this->payloadAgendamento(['data' => '2026-07-08', 'inicioMin' => 600, 'barbeiroId' => 'any']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('inicioMin');
+    }
+
+    public function test_sem_preferencia_respeita_allow_no_preference_off(): void
+    {
+        $this->criarServico();
+        $this->criarBarbeiro();
+        $this->tenant->update(['allow_no_preference' => false]);
+
+        $this->postJson('/api/agendamentos', $this->payloadAgendamento(['data' => '2026-07-08', 'inicioMin' => 600, 'barbeiroId' => 'any']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('barbeiroId');
+    }
+
+    public function test_disponibilidade_any_une_barbeiros(): void
+    {
+        $this->tenant->update(['slot_minutes' => 30, 'horarios' => $this->horariosJanela(480, 600)]);
+        $this->criarBarbeiro(['id' => 'b1', 'inicio_min' => 480, 'fim_min' => 600]);
+        $this->criarBarbeiro(['id' => 'b2', 'nome' => 'Bruno', 'iniciais' => 'BA', 'inicio_min' => 480, 'fim_min' => 600]);
+
+        // b1 ocupado às 510; para "any" o 510 continua disponível (b2 livre).
+        Agendamento::create([
+            'id' => 'a1', 'tenant_id' => 'x', 'servico_nome' => 'Corte', 'barbeiro_id' => 'b1',
+            'data' => '2026-07-08', 'inicio_min' => 510, 'duracao_min' => 30, 'status' => 'agendado',
+        ]);
+
+        $bespecifico = $this->getJson('/api/agendamentos/disponibilidade?barbeiroId=b1&data=2026-07-08&duracaoMin=30')->assertOk();
+        $this->assertNotContains(510, collect($bespecifico->json('slots'))->pluck('inicioMin')->all());
+
+        $qualquer = $this->getJson('/api/agendamentos/disponibilidade?barbeiroId=any&data=2026-07-08&duracaoMin=30')->assertOk();
+        $this->assertContains(510, collect($qualquer->json('slots'))->pluck('inicioMin')->all());
+    }
+
     // -- Auditoria de mudanças sensíveis ------------------------------------
 
     public function test_desativar_barbeiro_gera_auditoria(): void

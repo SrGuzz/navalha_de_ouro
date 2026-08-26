@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
 import { diaDaSemanaISO, janelaDoDia, minutosAgora } from '@/lib/expediente'
 import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
-import { calcularSlots } from './availability'
+import { calcularSlots, calcularSlotsQualquer } from './availability'
 import { useBookingStore } from './store'
 import { useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
@@ -58,13 +58,14 @@ export function BookingWizardPage() {
   const janela = diaSelecionado ? janelaDoDia(diaDaSemanaISO(diaSelecionado), barbearia, barbeiro) : null
   // No dia de hoje, não oferece horário que já passou.
   const ehHoje = diaSelecionado === format(new Date(), 'yyyy-MM-dd')
-  const slots = calcularSlots(
-    barbeiroId,
-    agendamentosDoDia,
-    janela,
-    servico?.duracaoMin ?? 30,
-    ehHoje ? minutosAgora() : 0,
-  )
+  const minInicio = ehHoje ? minutosAgora() : 0
+  const duracao = servico?.duracaoMin ?? 30
+  // "Sem preferência" une a disponibilidade de todos os barbeiros; um profissional
+  // específico usa a janela (barbearia ∩ escala) dele.
+  const slots =
+    barbeiroId === 'any'
+      ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio)
+      : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
 
@@ -90,7 +91,9 @@ export function BookingWizardPage() {
         clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
         servicoNome: servico.nome,
-        barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),
+        // "any" vai cru para o backend, que escolhe um barbeiro realmente livre
+        // no horário (não mais o primeiro fixo).
+        barbeiroId: barbeiroId ?? '',
         data: diaSelecionado,
         inicioMin: horaParaMinutos(horario ?? '09:00'),
         duracaoMin: servico.duracaoMin,
@@ -112,7 +115,9 @@ export function BookingWizardPage() {
         clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
         servicoNome: servico.nome,
-        barbeiroId: barbeiroId === 'any' ? (barbeiros[0]?.id ?? '') : (barbeiroId ?? ''),
+        // "any" vai cru para o backend, que escolhe um barbeiro realmente livre
+        // no horário (não mais o primeiro fixo).
+        barbeiroId: barbeiroId ?? '',
         data: diaSelecionado,
         inicioMin: horaParaMinutos(horario ?? '09:00'),
         duracaoMin: servico.duracaoMin,

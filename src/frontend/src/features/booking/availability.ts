@@ -1,7 +1,7 @@
 import { ocupaHorario } from '@/components/shared/StatusPill'
-import { slotsDaJanela } from '@/lib/expediente'
+import { janelaDoDia, slotsDaJanela } from '@/lib/expediente'
 import { horaParaMinutos } from '@/features/agenda/constants'
-import type { Agendamento } from '@/types/domain'
+import type { Agendamento, Barbearia, Barbeiro } from '@/types/domain'
 
 export interface SlotDisponibilidade {
   hora: string
@@ -44,4 +44,34 @@ export function calcularSlots(
     const ocupado = doBarbeiro.some((a) => min < a.inicioMin + a.duracaoMin && a.inicioMin < fim)
     return { hora, ocupado }
   })
+}
+
+/**
+ * Horários para "qualquer disponível" (sem preferência): união dos barbeiros
+ * ativos. Um horário aparece livre se AO MENOS UM barbeiro atende (janela =
+ * barbearia ∩ escala do barbeiro) e está livre nele. Antes, o "any" mostrava a
+ * janela inteira como livre, oferecendo horários que nenhum barbeiro cobria — e
+ * o agendamento caía num barbeiro fixo que podia não trabalhar então.
+ */
+export function calcularSlotsQualquer(
+  barbeiros: Barbeiro[],
+  agendamentosDoDia: Agendamento[],
+  barbearia: Barbearia | undefined,
+  diaSemanaISO: number,
+  duracaoMin = 30,
+  minInicioMin = 0,
+): SlotDisponibilidade[] {
+  const livrePorHora = new Map<string, boolean>()
+
+  for (const b of barbeiros) {
+    if (!b.ativo) continue
+    const janela = janelaDoDia(diaSemanaISO, barbearia, b)
+    for (const s of calcularSlots(b.id, agendamentosDoDia, janela, duracaoMin, minInicioMin)) {
+      livrePorHora.set(s.hora, (livrePorHora.get(s.hora) ?? false) || !s.ocupado)
+    }
+  }
+
+  return [...livrePorHora.entries()]
+    .map(([hora, livre]) => ({ hora, ocupado: !livre }))
+    .sort((a, b) => a.hora.localeCompare(b.hora))
 }
