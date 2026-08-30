@@ -2,6 +2,7 @@
 
 namespace App\Support\SaasBilling;
 
+use App\Enums\BillingInterval;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasPlanChanged;
 use App\Events\SaasSubscriptionActivated;
@@ -16,6 +17,7 @@ use App\Models\Tenant;
 use App\Support\SaasBilling\Contracts\SaasBillingProvider;
 use App\Support\SaasBilling\Providers\AsaasSaasBillingProvider;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,10 +49,13 @@ class SaasBillingManager
 
         event(new SaasSubscriptionCreated($tenant->id, $sub->id));
 
-        // Assinatura remota (cobrança) só quando NÃO há trial e o plano é pago —
-        // durante trial não cria cobrança à toa (a conversão segue o billing).
-        if ((float) $plan->preco > 0 && $sub->status !== SaasSubscriptionStatus::Trialing) {
-            $this->criarAssinaturaRemota($tenant, $plan, $sub);
+        // Plano pago → cria a assinatura recorrente no Asaas AGORA (contratar =
+        // criar a assinatura). Se houver trial, a 1ª cobrança é agendada para o
+        // FIM do trial (nextDueDate = trial_ends_at) — sem cobrança imediata. A
+        // assinatura local NÃO vira `active` aqui: só quando a 1ª fatura é paga
+        // (webhook/reconciliação). Chamada FORA da transação (é HTTP).
+        if ((float) $plan->preco > 0) {
+            $this->ensureRemoteSubscription($tenant, $plan, $sub);
         }
 
         return $sub->fresh();
@@ -111,7 +116,14 @@ class SaasBillingManager
 
         $anterior = $sub->saas_plan_id;
         if ($anterior === $novoPlano->id) {
-            return $sub; // no-op
+            // Um trial concedido administrativamente já pode estar no plano pago,
+            // mas ainda sem recorrência remota. Repetir a contratação do mesmo
+            // plano deve completar/reparar essa etapa de forma idempotente.
+            if (! $sub->provider_subscription_id && (float) $novoPlano->preco > 0) {
+                $this->ensureRemoteSubscription($tenant, $novoPlano, $sub);
+            }
+
+            return $sub->fresh();
         }
 
         // 1) Provider primeiro (quando há assinatura remota). Valor do plano.
@@ -137,6 +149,14 @@ class SaasBillingManager
                 'from' => $anterior, 'to' => $novoPlano->id, 'remote_updated' => true,
             ], $actorType, $actorId);
             throw $e;
+        }
+
+        // Conversão de trial/grátis local para plano pago: ainda não existe uma
+        // assinatura no provider, então a cria agora com o vencimento no fim do
+        // trial vigente. A operação é idempotente e reaproveita uma remota que
+        // já exista com o mesmo externalReference.
+        if (! $sub->provider_subscription_id && (float) $novoPlano->preco > 0) {
+            $this->ensureRemoteSubscription($tenant, $novoPlano, $sub);
         }
 
         // 3) Auditoria e evento só na mudança efetivamente aceita.
@@ -238,7 +258,7 @@ class SaasBillingManager
         $sub->update([
             'status' => SaasSubscriptionStatus::Active,
             'current_period_start' => $base,
-            'current_period_end' => ($plan?->billingInterval() ?? \App\Enums\BillingInterval::Monthly)->advance($base),
+            'current_period_end' => ($plan?->billingInterval() ?? BillingInterval::Monthly)->advance($base),
             'grace_period_ends_at' => null,
         ]);
         SaasAudit::log('subscription_activated', $tenant->id, $sub->id, ['by' => 'admin'], $actorType, $actorId);
@@ -287,31 +307,135 @@ class SaasBillingManager
 
     /* ------------------------------------------------------------------ */
 
-    private function criarAssinaturaRemota(Tenant $tenant, SaasPlan $plan, SaasSubscription $sub): void
+    /**
+     * Cria (ou reaproveita) a assinatura recorrente no provider para uma
+     * assinatura local. IDEMPOTENTE e seguro a concorrência:
+     *  - já tem provider_subscription_id → no-op;
+     *  - lock (Cache) serializa contratações concorrentes do mesmo contrato;
+     *  - antes de criar, procura no provider por externalReference (o id da
+     *    SaasSubscription) — evita duplicar a remota em retry/timeout/crash;
+     *  - REMOTE-FIRST: cria no provider e só então persiste o id local; se o
+     *    persist local falhar após o remoto criado, registra
+     *    `subscription_activation_desync` (sem fingir rollback remoto).
+     * NÃO ativa a assinatura local — isso segue o pagamento (webhook/reconciliação).
+     */
+    public function ensureRemoteSubscription(Tenant $tenant, SaasPlan $plan, SaasSubscription $sub): void
     {
-        $provider = $this->provider();
-        $customerId = $this->resolveCustomer($tenant, $provider);
-
-        $resultado = $provider->createSubscription(new SaasSubscriptionRequest(
-            customerId: $customerId,
-            amountCents: (int) round(((float) $plan->preco) * 100),
-            cycle: $plan->billingInterval()->asaasCycle(),
-            nextDueDate: ($sub->trial_ends_at ?? now())->toDateString(),
-            billingType: 'PIX',
-            description: "Assinatura {$plan->nome} — {$tenant->nome}",
-            externalReference: $sub->id,
-        ));
-
-        if ($resultado->success) {
-            $sub->update([
-                'provider' => config('saas_billing.provider'),
-                'provider_customer_id' => $customerId,
-                'provider_subscription_id' => $resultado->id,
-            ]);
-        } else {
-            // Não derruba a assinatura local; fica para retry/reconciliação.
-            SaasAudit::log('subscription_provider_error', $tenant->id, $sub->id, ['code' => $resultado->errorCode]);
+        if ($sub->provider_subscription_id || (float) $plan->preco <= 0) {
+            return; // idempotência rápida / plano grátis não cobra
         }
+
+        $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 30);
+        if (! $lock->get()) {
+            return; // outra requisição já está criando — evita duplicar (concorrência)
+        }
+
+        try {
+            $sub->refresh();
+            if ($sub->provider_subscription_id) {
+                return; // criada por outra requisição enquanto aguardávamos o lock
+            }
+
+            $provider = $this->provider();
+            $customerId = $this->resolveCustomer($tenant, $provider);
+
+            // Idempotência contra retry/crash: reaproveita a remota já existente,
+            // MAS só se ainda estiver viva no provider (ACTIVE, não cancelada).
+            $existente = $provider->findSubscriptionByExternalReference($sub->id);
+            $reutilizavel = $existente->success && ($existente->data['reusable'] ?? false);
+            $subscriptionId = $reutilizavel ? $existente->id : null;
+            $reaproveitada = $reutilizavel;
+
+            // Achou uma remota, mas cancelada/inativa → NÃO ressuscita: audita e recria.
+            if ($existente->success && ! $reutilizavel && ($existente->data['found'] ?? false)) {
+                SaasAudit::log('remote_subscription_stale_ignored', $tenant->id, $sub->id, [
+                    'stale_provider_subscription_id' => $existente->id,
+                    'remote_status' => $existente->status,
+                    'deleted' => $existente->data['deleted'] ?? null,
+                ]);
+            }
+
+            if (! $subscriptionId) {
+                $resultado = $provider->createSubscription(new SaasSubscriptionRequest(
+                    customerId: $customerId,
+                    amountCents: (int) round(((float) $plan->preco) * 100),
+                    cycle: $plan->billingInterval()->asaasCycle(),
+                    nextDueDate: ($sub->trial_ends_at ?? now())->toDateString(),
+                    billingType: 'PIX',
+                    description: "Assinatura {$plan->nome} — {$tenant->nome}",
+                    externalReference: $sub->id,
+                ));
+
+                if (! $resultado->success) {
+                    // Não derruba a assinatura local; fica para retry/reconciliação.
+                    SaasAudit::log('remote_subscription_creation_failed', $tenant->id, $sub->id, ['code' => $resultado->errorCode]);
+
+                    return;
+                }
+                $subscriptionId = $resultado->id;
+            }
+
+            try {
+                $sub->update([
+                    'provider' => config('saas_billing.provider'),
+                    'provider_customer_id' => $customerId,
+                    'provider_subscription_id' => $subscriptionId,
+                ]);
+            } catch (\Throwable $e) {
+                // Remoto criado + local falhou → registra desync p/ reconciliação.
+                SaasAudit::log('subscription_activation_desync', $tenant->id, $sub->id, [
+                    'provider_subscription_id' => $subscriptionId,
+                    'provider_customer_id' => $customerId,
+                ]);
+                throw $e;
+            }
+
+            SaasAudit::log('remote_subscription_created', $tenant->id, $sub->id, [
+                'provider_subscription_id' => $subscriptionId,
+                'reused' => $reaproveitada,
+            ]);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Reconciliação de assinatura RECORRENTE (recupera webhook de CRIAÇÃO de
+     * cobrança perdido): puxa as cobranças da assinatura no provider e registra
+     * localmente as que faltam, reutilizando o MESMO registrar/synchronizer.
+     * Falha de consulta não decide nada. Retorna quantas invoices novas criou.
+     */
+    public function reconcileSubscriptionInvoices(SaasSubscription $sub, SaasInvoiceRegistrar $registrar, SaasSubscriptionSynchronizer $synchronizer): int
+    {
+        if (! $sub->provider_subscription_id) {
+            return 0;
+        }
+
+        $resultado = $this->provider()->listSubscriptionPayments($sub->provider_subscription_id);
+        if (! $resultado->success) {
+            return 0;
+        }
+
+        $novas = 0;
+        foreach (($resultado->data['payments'] ?? []) as $pagamento) {
+            $paymentId = data_get($pagamento, 'id');
+            if (! $paymentId) {
+                continue;
+            }
+
+            $jaExistia = SaasInvoice::where('provider', 'asaas')->where('provider_payment_id', $paymentId)->exists();
+            $invoice = $registrar->upsertPendente($sub, (string) $paymentId, (float) data_get($pagamento, 'value', 0), data_get($pagamento, 'dueDate'));
+            if (! $jaExistia) {
+                $novas++;
+            }
+
+            $novo = AsaasSaasStatusMapper::fromStatus((string) data_get($pagamento, 'status'));
+            if ($novo !== null) {
+                $synchronizer->syncInvoice($invoice->id, $novo);
+            }
+        }
+
+        return $novas;
     }
 
     /** Reutiliza o customer da plataforma; cria e persiste só se faltar. */

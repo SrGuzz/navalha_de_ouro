@@ -64,6 +64,66 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
         }
     }
 
+    public function findSubscriptionByExternalReference(string $externalReference): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->get('/subscriptions', ['externalReference' => $externalReference]);
+
+            if (! $resp->successful()) {
+                return $this->falha($resp);
+            }
+
+            $lista = (array) data_get($resp->json(), 'data', []);
+
+            // Considera o ESTADO remoto: só é REUTILIZÁVEL a assinatura ainda viva
+            // (não deletada e status ACTIVE). Uma cancelada/expirada NÃO deve ser
+            // ressuscitada. Procura a primeira ATIVA entre os resultados — assim,
+            // se já recriamos uma nova ativa, é ela que passa a ser reaproveitada.
+            $ativa = null;
+            foreach ($lista as $item) {
+                if (! (bool) data_get($item, 'deleted', false) && (string) data_get($item, 'status') === 'ACTIVE') {
+                    $ativa = $item;
+                    break;
+                }
+            }
+
+            if ($ativa !== null) {
+                return SaasBillingResult::ok(
+                    (string) data_get($ativa, 'id'),
+                    (string) data_get($ativa, 'status'),
+                    ['found' => true, 'reusable' => true, 'deleted' => false],
+                );
+            }
+
+            $qualquer = $lista[0] ?? null;
+            if ($qualquer !== null) {
+                // Existe remota, mas NÃO reutilizável (cancelada/expirada/inativa).
+                return SaasBillingResult::ok(
+                    (string) data_get($qualquer, 'id'),
+                    (string) data_get($qualquer, 'status'),
+                    ['found' => true, 'reusable' => false, 'deleted' => (bool) data_get($qualquer, 'deleted', false)],
+                );
+            }
+
+            return SaasBillingResult::ok(null, null, ['found' => false, 'reusable' => false]);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function listSubscriptionPayments(string $subscriptionId): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->get("/subscriptions/{$subscriptionId}/payments");
+
+            return $resp->successful()
+                ? SaasBillingResult::ok($subscriptionId, null, ['payments' => data_get($resp->json(), 'data', [])])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
     public function updateSubscription(string $subscriptionId, int $amountCents, string $cycle): SaasBillingResult
     {
         try {

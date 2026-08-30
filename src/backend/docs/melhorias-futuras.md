@@ -117,7 +117,35 @@ ainda não existe:
 
 ---
 
-## 5. SaaS Billing — conversão trial→pago não inicia a cobrança remota (Asaas)
+## 5. SaaS Billing — conversão trial→pago não inicia a cobrança remota (Asaas) — ✅ RESOLVIDO (Fase K)
+
+> **Status: implementado na Fase K.** O gatilho passou a ser o próprio
+> `subscribe()` de plano pago: ele cria a assinatura recorrente no Asaas na
+> hora (com a 1ª cobrança agendada para o fim do trial, `nextDueDate =
+> trial_ends_at`), sem cobrança imediata. A criação é idempotente e segura a
+> concorrência (`SaasBillingManager::ensureRemoteSubscription`: lock + reuso por
+> `externalReference` + remote-first com auditoria `subscription_activation_desync`),
+> a fatura tem fonte única (`SaasInvoiceRegistrar`, usado por webhook **e**
+> reconciliação, sem duplicar) e a reconciliação recorrente
+> (`reconcileSubscriptionInvoices` + `ReconcileSaasSubscriptionInvoices`,
+> despachado por `saas:reconcile-invoices`) recupera cobranças cujo webhook de
+> criação se perdeu. A conversão trial→ativo continua acontecendo **só** com o
+> pagamento (webhook/reconciliação). Auditoria: `remote_subscription_created`,
+> `remote_subscription_creation_failed`, `subscription_activation_desync` (nunca
+> secrets). O texto abaixo fica como registro do achado original.
+>
+> **Fase K.1 (validação):** (a) infra do lock confirmada — HML usa
+> `CACHE_STORE=database`; o `DatabaseStore` implementa `LockProvider` e a migration
+> `0001_01_01_000001_create_cache_table` cria `cache`+`cache_locks`; `Cache::lock()`
+> testado ao vivo contra Neon Postgres (adquire, bloqueia concorrente, cria/remove
+> a linha em `cache_locks`). (b) `findSubscriptionByExternalReference` agora
+> considera o ESTADO remoto: só reaproveita assinatura ACTIVE/não-deletada; uma
+> cancelada NÃO é ressuscitada — audita `remote_subscription_stale_ignored` e
+> recria. (c) suíte executada de verdade (PHP 8.5): 20/20 Fase K, 58/58 SaaS,
+> full-suite verde exceto 3 falhas pré-existentes não relacionadas (agendamento
+> "sem preferência" + trusted proxy). E2E no Asaas Sandbox segue **BLOCKED**
+> (credencial só no Northflank; webhook exige o ambiente HML; sem acesso ao branch
+> hml para verificação).
 
 **Achado (HML, gate 16):** ao assinar um plano pago via Platform Admin, o
 `SaasBillingManager::subscribe()` cria a assinatura **local** em `trialing` — todo

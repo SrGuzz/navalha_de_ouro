@@ -5,7 +5,6 @@ namespace App\Support\SaasBilling;
 use App\Models\SaasBillingWebhookEvent;
 use App\Models\SaasInvoice;
 use App\Models\SaasSubscription;
-use Illuminate\Support\Carbon;
 
 /**
  * Processa o webhook de BILLING SaaS (conta Asaas da plataforma). Fora do
@@ -16,7 +15,10 @@ use Illuminate\Support\Carbon;
  */
 class AsaasSaasWebhookHandler
 {
-    public function __construct(private readonly SaasSubscriptionSynchronizer $synchronizer) {}
+    public function __construct(
+        private readonly SaasSubscriptionSynchronizer $synchronizer,
+        private readonly SaasInvoiceRegistrar $registrar,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $payload
@@ -75,18 +77,12 @@ class AsaasSaasWebhookHandler
             return null;
         }
 
-        $invoice = SaasInvoice::create([
-            'tenant_id' => $sub->tenant_id,
-            'saas_subscription_id' => $sub->id,
-            'provider' => 'asaas',
-            'provider_payment_id' => $providerPaymentId,
-            'amount' => number_format((float) data_get($payload, 'payment.value', 0), 2, '.', ''),
-            'status' => 'pending',
-            'due_at' => ($due = data_get($payload, 'payment.dueDate')) ? Carbon::parse($due) : null,
-        ]);
-
-        SaasAudit::log('invoice_created', $sub->tenant_id, $sub->id, ['invoice_id' => $invoice->id]);
-
-        return $invoice;
+        // Criação da fatura centralizada no registrar (mesma regra da reconciliação).
+        return $this->registrar->upsertPendente(
+            $sub,
+            $providerPaymentId,
+            (float) data_get($payload, 'payment.value', 0),
+            data_get($payload, 'payment.dueDate'),
+        );
     }
 }

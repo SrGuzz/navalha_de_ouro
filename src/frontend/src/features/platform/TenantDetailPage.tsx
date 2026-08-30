@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, suspendTenant, type UsagePair,
+  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, subscribeTenantPlan, suspendTenant, type UsagePair,
 } from './api'
 import { PageHeader, StatusBadge, Money } from './components'
 import { formatDateShort } from '@/lib/format'
@@ -34,13 +34,18 @@ export function TenantDetailPage() {
 
   const [planoSel, setPlanoSel] = useState('')
   const [trialDias, setTrialDias] = useState('14')
+  const temAssinatura = Boolean(tenant?.subscription)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', id] })
   const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro na operação.')
 
   const suspender = useMutation({ mutationFn: () => suspendTenant(id), onSuccess: () => { toast.success('Tenant suspenso.'); invalidate() }, onError: onErr })
   const ativar = useMutation({ mutationFn: () => activateTenant(id), onSuccess: () => { toast.success('Tenant ativado.'); invalidate() }, onError: onErr })
-  const trocarPlano = useMutation({ mutationFn: () => changeTenantPlan(id, planoSel), onSuccess: () => { toast.success('Plano alterado.'); invalidate() }, onError: onErr })
+  const alterarAssinatura = useMutation({
+    mutationFn: () => temAssinatura ? changeTenantPlan(id, planoSel) : subscribeTenantPlan(id, planoSel),
+    onSuccess: () => { toast.success(temAssinatura ? 'Plano alterado.' : 'Plano contratado.'); invalidate() },
+    onError: onErr,
+  })
   const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
 
   if (isLoading || !tenant) return <div className="text-sm text-muted-foreground">Carregando…</div>
@@ -107,7 +112,9 @@ export function TenantDetailPage() {
                 </SelectContent>
               </Select>
               <div className="mt-2 flex gap-2">
-                <Button size="sm" className="flex-1" disabled={!planoSel || trocarPlano.isPending} onClick={() => trocarPlano.mutate()}>Trocar plano</Button>
+                <Button size="sm" className="flex-1" disabled={!planoSel || alterarAssinatura.isPending} onClick={() => alterarAssinatura.mutate()}>
+                  {tenant.subscription ? 'Trocar plano' : 'Contratar plano'}
+                </Button>
               </div>
               <div className="mt-3 flex items-end gap-2">
                 <div className="flex-1">

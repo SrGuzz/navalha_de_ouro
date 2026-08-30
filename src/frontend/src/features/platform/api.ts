@@ -74,6 +74,9 @@ export function activateTenant(id: string) {
 export function changeTenantPlan(id: string, saasPlanId: string) {
   return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId })
 }
+export function subscribeTenantPlan(id: string, saasPlanId: string) {
+  return apiPost(`/api/platform/tenants/${id}/subscription`, { saasPlanId })
+}
 export function grantTrial(id: string, saasPlanId: string, dias: number) {
   return apiPost(`/api/platform/tenants/${id}/subscription/grant-trial`, { saasPlanId, dias })
 }

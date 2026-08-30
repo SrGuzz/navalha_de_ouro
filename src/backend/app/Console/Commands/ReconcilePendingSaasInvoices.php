@@ -3,25 +3,32 @@
 namespace App\Console\Commands;
 
 use App\Enums\SaasInvoiceStatus;
+use App\Enums\SaasSubscriptionStatus;
 use App\Jobs\ReconcileSaasInvoice;
+use App\Jobs\ReconcileSaasSubscriptionInvoices;
 use App\Models\SaasInvoice;
+use App\Models\SaasSubscription;
 use Illuminate\Console\Command;
 
 /**
- * Reconciliação ativa de faturas SaaS: não depende só do webhook. Só LÊ faturas
- * pendentes elegíveis (com cobrança no provider, dentro da janela) e despacha um
- * Job por fatura — a consulta ao provider é feita no Job.
+ * Reconciliação ativa do billing SaaS (não depende só do webhook), em duas
+ * frentes, pela MESMA regra (registrar + synchronizer), com a consulta ao
+ * provider feita nos Jobs:
+ *  1) STATUS de faturas pendentes já existentes (webhook PAYMENT_RECEIVED perdido);
+ *  2) cobranças de assinaturas vigentes ainda SEM fatura local (webhook
+ *     PAYMENT_CREATED perdido) — descoberta a partir do provider.
  */
 class ReconcilePendingSaasInvoices extends Command
 {
     protected $signature = 'saas:reconcile-invoices';
 
-    protected $description = 'Despacha a reconciliação de faturas SaaS pendentes (consulta feita no Job).';
+    protected $description = 'Despacha a reconciliação do billing SaaS (faturas pendentes + assinaturas recorrentes).';
 
     public function handle(): int
     {
         $limite = now()->subHours((int) config('saas_billing.reconciliation.window_hours', 72));
 
+        // 1) Recupera o STATUS de faturas pendentes já existentes.
         $pendentes = SaasInvoice::where('status', SaasInvoiceStatus::Pending->value)
             ->whereNotNull('provider_payment_id')
             ->where('created_at', '>=', $limite)
@@ -31,7 +38,21 @@ class ReconcilePendingSaasInvoices extends Command
             ReconcileSaasInvoice::dispatch($invoice->id);
         }
 
-        $this->info("Reconciliações de faturas despachadas: {$pendentes->count()}");
+        // 2) Descobre cobranças de assinaturas vigentes sem fatura local.
+        $ocupamVaga = array_map(
+            fn (SaasSubscriptionStatus $s) => $s->value,
+            array_filter(SaasSubscriptionStatus::cases(), fn ($s) => $s->ocupaVaga()),
+        );
+
+        $assinaturas = SaasSubscription::whereIn('status', $ocupamVaga)
+            ->whereNotNull('provider_subscription_id')
+            ->get();
+
+        foreach ($assinaturas as $sub) {
+            ReconcileSaasSubscriptionInvoices::dispatch($sub->id);
+        }
+
+        $this->info("Reconciliações despachadas: {$pendentes->count()} faturas, {$assinaturas->count()} assinaturas.");
 
         return self::SUCCESS;
     }
