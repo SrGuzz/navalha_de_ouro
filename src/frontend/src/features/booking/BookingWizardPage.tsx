@@ -12,6 +12,7 @@ import { calcularSlots, calcularSlotsQualquer } from './availability'
 import { useBookingStore } from './store'
 import { useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
+import { ApiError } from '@/lib/http'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
 
@@ -83,8 +84,23 @@ export function BookingWizardPage() {
     else navigate('/')
   }
 
+  // Concorrência (Fase 16): se o horário foi ocupado entre a escolha e o envio,
+  // o backend responde conflito (409) ou validação de disponibilidade (422).
+  // Volta ao passo do horário — com a disponibilidade já invalidada pelo
+  // onSettled, o slot reaparece como ocupado — preservando serviço/profissional/
+  // data. A mensagem clara vem do MutationCache global (toast).
+  function aoFalharCriacao(e: unknown) {
+    if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+      setHorario('')
+      setStep(3)
+    }
+  }
+
   function criarAgendamento(forma: 'cartao' | 'local' | 'plano', onDone: (id: string) => void) {
     if (!servico) return
+    // Registra a forma para a tela de sucesso rotular corretamente (ex.: "local"
+    // = "Horário reservado", nunca "Pagamento confirmado").
+    setFormaPagamento(forma)
     criar.mutate(
       {
         clienteId: cliente?.id ?? '',
@@ -98,11 +114,14 @@ export function BookingWizardPage() {
         inicioMin: horaParaMinutos(horario ?? '09:00'),
         duracaoMin: servico.duracaoMin,
         status: 'agendado',
-        pago: forma !== 'local',
+        // O front NUNCA marca "pago": o status do pagamento é do backend
+        // (webhook do provedor / validação do plano). Aqui só informamos a
+        // forma pretendida e se é uso de plano — o backend decide o pagamento.
+        pago: false,
         assinante: forma === 'plano',
         formaPagamento: forma,
       },
-      { onSuccess: (novo) => onDone(novo.id) },
+      { onSuccess: (novo) => onDone(novo.id), onError: aoFalharCriacao },
     )
   }
 
@@ -131,6 +150,7 @@ export function BookingWizardPage() {
           setAgendamentoCriadoId(novo.id)
           navigate('/agendar/pix')
         },
+        onError: aoFalharCriacao,
       },
     )
   }
@@ -360,18 +380,22 @@ export function BookingWizardPage() {
                   </div>
                   <div className="text-gold">›</div>
                 </button>
+                {/* Cartão ainda não integrado: desabilitado para a UI não
+                    comunicar um pagamento inexistente (nenhuma escrita/sucesso). */}
                 <button
-                  onClick={() => criarAgendamento('cartao', () => navigate('/agendar/sucesso'))}
-                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f]"
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  title="Método ainda não disponível"
+                  className="flex cursor-not-allowed items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 opacity-55"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
                     <CreditCard className="size-4 text-foreground/80" strokeWidth={1.8} />
                   </div>
                   <div className="flex-1 text-left">
                     <div className="text-sm font-semibold">Pagar com cartão</div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Crédito ou débito</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Método ainda não disponível</div>
                   </div>
-                  <div className="text-muted-2">›</div>
                 </button>
                 <button
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}

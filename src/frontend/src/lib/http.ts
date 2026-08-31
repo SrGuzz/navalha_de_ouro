@@ -15,17 +15,37 @@ function comAuth(headers: Record<string, string> = {}): Record<string, string> {
   return token ? { ...headers, Authorization: `Bearer ${token}` } : headers
 }
 
-async function toError(res: Response): Promise<Error> {
-  // Extrai a mensagem do corpo (Laravel: { message, errors }); cai para um
-  // texto genérico se a resposta não tiver JSON.
+/**
+ * Erro de API com o STATUS HTTP preservado. Sem isto o app não conseguia
+ * distinguir 401/403/422/429/500 (só tinha a mensagem) — necessário para tratar
+ * conflito de agendamento (409/422), sem permissão (403), rate limit (429) etc.
+ * Estende Error, então `instanceof Error` e `.message` continuam válidos.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly errors?: Record<string, string[]>
+
+  constructor(status: number, message: string, errors?: Record<string, string[]>) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.errors = errors
+  }
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  // Extrai a mensagem e o bag de validação do corpo (Laravel: { message, errors });
+  // cai para um texto genérico se a resposta não tiver JSON.
   let message = `Erro ${res.status}`
+  let errors: Record<string, string[]> | undefined
   try {
-    const body = (await res.json()) as { message?: string }
+    const body = (await res.json()) as { message?: string; errors?: Record<string, string[]> }
     if (body?.message) message = body.message
+    if (body?.errors) errors = body.errors
   } catch {
     // resposta sem corpo JSON
   }
-  return new Error(message)
+  return new ApiError(res.status, message, errors)
 }
 
 async function handle<T>(res: Response): Promise<T> {

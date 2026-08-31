@@ -16,16 +16,24 @@ export function BookingSuccessPage() {
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const isPlano = formaPagamento === 'plano'
-  const isLocal = formaPagamento === 'local'
+  // "pago" é APENAS o PIX — e só se chega a esta tela depois da confirmação do
+  // backend (PixPage faz polling do status). Qualquer outra forma (local, ou
+  // indefinido por navegação direta) NÃO é pagamento: tratamos como reserva, para
+  // a UI nunca comunicar um pagamento inexistente (P0/P5).
+  const isPago = formaPagamento === 'pix'
 
-  const titulo = isPlano ? 'Agendamento confirmado!' : isLocal ? 'Horário reservado!' : 'Pagamento confirmado! Agendamento garantido'
+  const titulo = isPlano
+    ? 'Agendamento confirmado!'
+    : isPago
+      ? 'Pagamento confirmado! Agendamento garantido'
+      : 'Horário reservado!'
   const sub = isPlano
     ? 'Uso registrado no seu Plano Clube — 3 de 4 cortes deste ciclo.'
-    : isLocal
-      ? 'Você paga na barbearia. Cancelamentos com menos de 2h de antecedência podem gerar cobrança de sinal.'
-      : 'Enviamos o comprovante e os detalhes por WhatsApp.'
-  const pagLabel = isPlano ? 'Incluído no plano — R$ 0,00' : isLocal ? 'Na barbearia' : formaPagamento === 'cartao' ? 'Cartão de crédito' : 'PIX — pago'
-  const pagCor = isPlano ? 'text-gold' : isLocal ? 'text-foreground/85' : 'text-green-soft'
+    : isPago
+      ? 'Enviamos o comprovante e os detalhes por WhatsApp.'
+      : 'Você paga na barbearia. Cancelamentos com menos de 2h de antecedência podem gerar cobrança de sinal.'
+  const pagLabel = isPlano ? 'Incluído no plano — R$ 0,00' : isPago ? 'PIX — pago' : 'Na barbearia'
+  const pagCor = isPlano ? 'text-gold' : isPago ? 'text-green-soft' : 'text-foreground/85'
 
   return (
     <div className="flex flex-col items-center px-6 pt-15 pb-10 text-center">

@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Cliente } from '@/types/domain'
+import { ApiError } from '@/lib/http'
+import { useAuthStore } from '@/store/auth-store'
+import { useBookingStore } from './store'
+import { BookingWizardPage } from './BookingWizardPage'
+
+// Fixtures em vi.hoisted (as factories do vi.mock são içadas acima dos imports).
+const fx = vi.hoisted(() => ({
+  barbearia: {
+    id: 'x',
+    nome: 'Teste',
+    horarios: Array.from({ length: 7 }, () => ({ aberto: true, inicioMin: 540, fimMin: 1140 })),
+  },
+  barbeiro: {
+    id: 'b1', nome: 'Bruno', iniciais: 'BR', cor: '#000', especialidades: 'Corte',
+    notaMedia: 4.9, avaliacoes: 10, horario: '', diasTrabalho: [0, 1, 2, 3, 4, 5, 6],
+    inicioMin: 540, fimMin: 1140, ativo: true,
+  },
+  servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
+  mutate: vi.fn(),
+}))
+
+vi.mock('@/features/catalogo/api', () => ({
+  useServicos: () => ({ data: [fx.servico] }),
+  useBarbeiros: () => ({ data: [fx.barbeiro] }),
+}))
+vi.mock('@/features/configuracoes/api', () => ({
+  useBarbearia: () => ({ data: fx.barbearia }),
+}))
+vi.mock('@/features/agenda/api', () => ({
+  useAgendamentos: () => ({ data: [] }),
+  useCreateAgendamento: () => ({ mutate: fx.mutate }),
+}))
+
+const cliente: Cliente = {
+  id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', email: 'c@x.com',
+  clienteDesde: '2023-01-01', visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0,
+}
+
+function renderWizard() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/agendar']}>
+        <BookingWizardPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+function primeiroSlotLivre(): HTMLElement {
+  const slots = screen
+    .getAllByRole('button')
+    .filter((b) => /^\d{1,2}:\d{2}$/.test((b.textContent || '').trim()) && !(b as HTMLButtonElement).disabled)
+  return slots[0]
+}
+
+describe('BookingWizardPage', () => {
+  beforeEach(() => {
+    fx.mutate.mockReset()
+    useBookingStore.getState().reset()
+    useAuthStore.setState({ clienteToken: 't', cliente })
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  it('conflito de concorrência (409) volta ao passo do horário, limpa o horário e preserva serviço/profissional', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(new ApiError(409, 'Este horário acabou de ser reservado.')),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Confirme seu agendamento')).toBeInTheDocument()
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    // Voltou ao passo do horário; horário limpo; serviço/profissional preservados.
+    await waitFor(() => expect(screen.getByText('Data e horário')).toBeInTheDocument())
+    expect(useBookingStore.getState().horario).toBe('')
+    expect(useBookingStore.getState().servicoId).toBe('s1')
+    expect(useBookingStore.getState().barbeiroId).toBe('b1')
+  })
+
+  it('"sem preferência" envia barbeiroId="any" ao backend', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Qualquer disponível'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    expect(fx.mutate).toHaveBeenCalledTimes(1)
+    const payload = fx.mutate.mock.calls[0][0] as { barbeiroId: string }
+    expect(payload.barbeiroId).toBe('any')
+  })
+
+  async function irAtePagamento(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+  }
+
+  it('cartão está indisponível: não cria agendamento nem sinaliza sucesso financeiro', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.getByText('Método ainda não disponível')).toBeInTheDocument()
+    const cartao = screen.getByText('Pagar com cartão').closest('button')!
+    expect(cartao).toBeDisabled()
+
+    await user.click(cartao)
+    expect(fx.mutate).not.toHaveBeenCalled()
+    // Continua no passo 4 — não navegou para nenhuma tela de "confirmado".
+    expect(screen.getByText('Confirme seu agendamento')).toBeInTheDocument()
+  })
+
+  it('conflito (409) no fluxo "sem preferência" também volta ao passo do horário', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(new ApiError(409, 'Este horário acabou de ser reservado.')),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Qualquer disponível'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.getByText('Confirme seu agendamento')).toBeInTheDocument()
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    await waitFor(() => expect(screen.getByText('Data e horário')).toBeInTheDocument())
+    expect(useBookingStore.getState().horario).toBe('')
+    expect(useBookingStore.getState().barbeiroId).toBe('any') // preserva "sem preferência"
+  })
+
+  it('"pagar na barbearia" registra a forma como local (sucesso honesto, sem pagamento)', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    expect(fx.mutate).toHaveBeenCalledTimes(1)
+    const payload = fx.mutate.mock.calls[0][0] as { pago: boolean; formaPagamento: string }
+    expect(payload.pago).toBe(false)
+    expect(payload.formaPagamento).toBe('local')
+    // A forma precisa ir para o store, senão a tela de sucesso mente ("pago").
+    expect(useBookingStore.getState().formaPagamento).toBe('local')
+  })
+})

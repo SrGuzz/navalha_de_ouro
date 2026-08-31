@@ -163,7 +163,9 @@ export function NewAppointmentDialog({
         inicioMin: horaParaMinutos(values.horario),
         duracaoMin: servico.duracaoMin,
         status: 'agendado',
-        pago: values.formaPagamento === 'antecipado',
+        // "antecipado" só ENVIA um link de PIX — o pagamento ainda não ocorreu.
+        // O front nunca marca "pago": o backend confirma via webhook do provedor.
+        pago: false,
         assinante: !!cliente.planoId,
       },
       {

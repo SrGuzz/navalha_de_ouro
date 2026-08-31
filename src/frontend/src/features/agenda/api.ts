@@ -11,11 +11,17 @@ export function useAgendamentos(data: string) {
 
 // Histórico completo de um cliente (todas as datas). A chave começa com
 // 'agendamentos' para que as mutações da agenda invalidem também esta lista.
-export function useAgendamentosDoCliente(clienteId: string | undefined) {
+export function useAgendamentosDoCliente(
+  clienteId: string | undefined,
+  opts?: { refetchInterval?: number | false },
+) {
   return useQuery({
     queryKey: ['agendamentos', 'cliente', clienteId],
     queryFn: () => apiGet<Agendamento[]>(`/api/agendamentos?clienteId=${clienteId}`),
     enabled: !!clienteId,
+    // Polling opcional (leitura) — usado na tela de PIX para detectar a
+    // confirmação vinda do backend/webhook sem que o front marque "pago".
+    refetchInterval: opts?.refetchInterval,
   })
 }
 
@@ -47,7 +53,10 @@ export function useCreateAgendamento() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: Partial<Agendamento>) => apiPost<Agendamento>('/api/agendamentos', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
+    // onSettled (e não só onSuccess): num conflito de concorrência (horário que
+    // acabou de ser ocupado → 409/422) a disponibilidade precisa ser refeita para
+    // o slot aparecer como ocupado. Invalida tanto no sucesso quanto no erro.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
   })
 }
 
@@ -56,7 +65,10 @@ export function useUpdateAgendamento() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<Agendamento> }) =>
       apiPatch<Agendamento>(`/api/agendamentos/${id}`, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
+    // onSettled: cancelar/remarcar/editar que o backend recusa (403/422 por
+    // regra do tenant, ou conflito de concorrência) re-sincroniza a agenda —
+    // sem alteração local fantasma (não há update otimista).
+    onSettled: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
   })
 }
 
