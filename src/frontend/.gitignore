@@ -13,6 +13,11 @@ dist
 dist-ssr
 *.local
 
+# Playwright (E2E) — artefatos gerados, não versionar
+test-results
+playwright-report
+/playwright/.cache
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

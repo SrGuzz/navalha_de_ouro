@@ -17,8 +17,8 @@ const TENANT_BASE = process.env.E2E_TENANT_BASE ?? 'hml.seudominio.com.br'
 const sub = `e2e-${Date.now().toString(36)}`
 
 test('onboarding cria tenant e a barbearia fica pronta para agendar', async ({ page }) => {
-  // 1. Visitante no onboarding público.
-  await page.goto('/onboarding')
+  // 1. Visitante no onboarding público. (Rota real do SPA.)
+  await page.goto('/cadastrar-barbearia')
 
   // 2. Dados do dono + WhatsApp + subdomínio (passo 1).
   await page.getByPlaceholder('(11) 99999-9999').fill('(11) 98888-7777')
