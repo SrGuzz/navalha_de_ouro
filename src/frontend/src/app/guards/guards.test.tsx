@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { Cliente } from '@/types/domain'
+import { useAuthStore } from '@/store/auth-store'
+import { RequireAdmin } from './RequireAdmin'
+import { RequireCliente } from './RequireCliente'
+import { RequirePlatformAdmin } from './RequirePlatformAdmin'
+import { RequireTelefone } from './RequireTelefone'
+
+const cliente: Cliente = {
+  id: 'c1',
+  nome: 'Thiago',
+  telefone: '(11) 98712-4432',
+  email: 't@x.com',
+  clienteDesde: '2023-03-12',
+  visitas: 1,
+  faltas: 0,
+  fidelidadeSelos: 0,
+  creditos: 0,
+}
+
+function limpar() {
+  useAuthStore.setState({
+    adminToken: null,
+    admin: null,
+    clienteToken: null,
+    cliente: null,
+    platformToken: null,
+    platform: null,
+  })
+}
+
+function renderRoute(initial: string, guard: React.ReactElement, protPath: string, protLabel: string) {
+  return render(
+    <MemoryRouter initialEntries={[initial]}>
+      <Routes>
+        <Route element={guard}>
+          <Route path={protPath} element={<div>{protLabel}</div>} />
+        </Route>
+        <Route path="/admin/login" element={<div>ADMIN_LOGIN</div>} />
+        <Route path="/login" element={<div>CLIENTE_LOGIN</div>} />
+        <Route path="/platform/login" element={<div>PLATFORM_LOGIN</div>} />
+        <Route path="/conta" element={<div>CONTA</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('guards de rota', () => {
+  beforeEach(limpar)
+  afterEach(limpar)
+
+  it('RequireAdmin sem sessão → redireciona ao login do painel', () => {
+    renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
+    expect(screen.getByText('ADMIN_LOGIN')).toBeInTheDocument()
+    expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
+  })
+
+  it('RequireAdmin com sessão → renderiza o painel', () => {
+    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
+    expect(screen.getByText('PAINEL')).toBeInTheDocument()
+  })
+
+  it('RequireCliente sem sessão → login do cliente', () => {
+    renderRoute('/conta-protegida', <RequireCliente />, '/conta-protegida', 'AREA_CLIENTE')
+    expect(screen.getByText('CLIENTE_LOGIN')).toBeInTheDocument()
+  })
+
+  it('RequireCliente com sessão → renderiza a área', () => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    renderRoute('/conta-protegida', <RequireCliente />, '/conta-protegida', 'AREA_CLIENTE')
+    expect(screen.getByText('AREA_CLIENTE')).toBeInTheDocument()
+  })
+
+  it('RequirePlatformAdmin sem sessão → login da plataforma', () => {
+    renderRoute('/platform/tenants', <RequirePlatformAdmin />, '/platform/tenants', 'PLATFORM')
+    expect(screen.getByText('PLATFORM_LOGIN')).toBeInTheDocument()
+  })
+
+  it('RequireTelefone: cliente sem telefone → manda completar na conta', () => {
+    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, telefone: '' } })
+    renderRoute('/agendar', <RequireTelefone />, '/agendar', 'AGENDAR')
+    expect(screen.getByText('CONTA')).toBeInTheDocument()
+    expect(screen.queryByText('AGENDAR')).not.toBeInTheDocument()
+  })
+
+  it('RequireTelefone: cliente com telefone → deixa agendar', () => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    renderRoute('/agendar', <RequireTelefone />, '/agendar', 'AGENDAR')
+    expect(screen.getByText('AGENDAR')).toBeInTheDocument()
+  })
+})

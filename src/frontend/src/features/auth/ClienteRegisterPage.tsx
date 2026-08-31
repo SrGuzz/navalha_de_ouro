@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { GoogleButton } from './GoogleButton'
 export function ClienteRegisterPage() {
   const navigate = useNavigate()
   const setCliente = useAuthStore((s) => s.setCliente)
+  const qc = useQueryClient()
 
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
@@ -42,6 +44,8 @@ export function ClienteRegisterPage() {
         telefone: telefone.trim(),
         password: senha,
       })
+      // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
+      qc.clear()
       setCliente(token, cliente)
       navigate('/conta', { replace: true })
     } catch (err) {

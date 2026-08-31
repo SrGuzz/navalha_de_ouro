@@ -1,4 +1,4 @@
-import { getAuthToken } from '@/store/auth-store'
+import { getAuthToken, useAuthStore } from '@/store/auth-store'
 
 // Base da API. Vazio (padrão) = caminhos relativos interceptados pelo MSW em dev.
 // Defina VITE_API_URL (ex.: http://localhost:8000) para consumir o backend
@@ -48,8 +48,27 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, message, errors)
 }
 
+/**
+ * 401 = token expirado/inválido. Limpa a sessão do CONTEXTO atual (o token é
+ * escolhido por caminho — ver getAuthToken). Como os guards assinam essa sessão
+ * no store, limpá-la faz o guard re-renderizar e redirecionar para o login certo
+ * — sem navegação forçada nem loop (o próprio login usa 422, não 401). Nunca
+ * mexe em sessões de outro contexto.
+ */
+function limparSessaoPorContexto(): void {
+  if (typeof window === 'undefined') return
+  const s = useAuthStore.getState()
+  const path = window.location.pathname
+  if (path.startsWith('/platform')) s.clearPlatform()
+  else if (path.startsWith('/admin')) s.clearAdmin()
+  else s.clearCliente()
+}
+
 async function handle<T>(res: Response): Promise<T> {
-  if (!res.ok) throw await toError(res)
+  if (!res.ok) {
+    if (res.status === 401) limparSessaoPorContexto()
+    throw await toError(res)
+  }
   return (await res.json()) as T
 }
 
@@ -75,5 +94,8 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
 
 export async function apiDelete(path: string): Promise<void> {
   const res = await fetch(url(path), { method: 'DELETE', headers: comAuth() })
-  if (!res.ok) throw await toError(res)
+  if (!res.ok) {
+    if (res.status === 401) limparSessaoPorContexto()
+    throw await toError(res)
+  }
 }

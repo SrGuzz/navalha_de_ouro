@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
 import { meClienteComToken } from './api'
 
@@ -12,6 +13,7 @@ export function GoogleCallbackPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const setCliente = useAuthStore((s) => s.setCliente)
+  const qc = useQueryClient()
   const jaTratado = useRef(false)
 
   useEffect(() => {
@@ -26,11 +28,13 @@ export function GoogleCallbackPage() {
 
     meClienteComToken(token)
       .then((cliente) => {
+        // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
+        qc.clear()
         setCliente(token, cliente)
         navigate('/conta', { replace: true })
       })
       .catch(() => navigate('/login?erro=google', { replace: true }))
-  }, [params, navigate, setCliente])
+  }, [params, navigate, setCliente, qc])
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#0b0b0b] text-sm text-muted-foreground">

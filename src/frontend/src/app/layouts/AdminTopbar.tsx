@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Bell, Search, PanelLeft, ChevronDown, Check } from 'lucide-react'
 import {
   DropdownMenu,
@@ -28,7 +29,12 @@ export function AdminTopbar() {
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const admin = useAuthStore((s) => s.admin)
   const limparAdmin = useAuthStore((s) => s.clearAdmin)
+  const qc = useQueryClient()
   const role = ROLE_INFO[perfil]
+  // O seletor "Demonstrar perfil" é um showcase de demo (personas fixas). Em
+  // produção/HML o perfil vem da sessão autenticada — ninguém deve trocar de
+  // papel pela UI. Mesma condição do MSW (dev sem backend real).
+  const demoRoleSwitcher = import.meta.env.DEV && !import.meta.env.VITE_API_URL
 
   function handlePickRole(p: Perfil) {
     setPerfil(p)
@@ -39,6 +45,9 @@ export function AdminTopbar() {
   async function sair() {
     await logoutAdmin()
     limparAdmin()
+    // Limpa o cache do React Query: as keys não são tenant-scoped, então sem
+    // isto os dados desta sessão sobreviveriam para a próxima (isolamento).
+    qc.clear()
     navigate('/admin/login', { replace: true })
   }
 
@@ -105,28 +114,32 @@ export function AdminTopbar() {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel className="text-[10.5px] tracking-wide text-muted-2 uppercase">
-            Demonstrar perfil de acesso
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {(Object.keys(ROLE_INFO) as Perfil[])
-            .filter((p) => p !== 'cliente')
-            .map((p) => {
-              const r = ROLE_INFO[p]
-              const active = p === perfil
-              return (
-                <DropdownMenuItem key={p} onSelect={() => handlePickRole(p)} className="justify-between">
-                  <span>
-                    <div className={`text-[13px] font-semibold ${active ? 'text-ink-gold' : ''}`}>{r.nome}</div>
-                    <div className="text-[11px] text-muted-2">
-                      {r.label} — {r.desc}
-                    </div>
-                  </span>
-                  {active && <Check className="size-3.5 text-gold" />}
-                </DropdownMenuItem>
-              )
-            })}
-          <DropdownMenuSeparator />
+          {demoRoleSwitcher && (
+            <>
+              <DropdownMenuLabel className="text-[10.5px] tracking-wide text-muted-2 uppercase">
+                Demonstrar perfil de acesso
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {(Object.keys(ROLE_INFO) as Perfil[])
+                .filter((p) => p !== 'cliente')
+                .map((p) => {
+                  const r = ROLE_INFO[p]
+                  const active = p === perfil
+                  return (
+                    <DropdownMenuItem key={p} onSelect={() => handlePickRole(p)} className="justify-between">
+                      <span>
+                        <div className={`text-[13px] font-semibold ${active ? 'text-ink-gold' : ''}`}>{r.nome}</div>
+                        <div className="text-[11px] text-muted-2">
+                          {r.label} — {r.desc}
+                        </div>
+                      </span>
+                      {active && <Check className="size-3.5 text-gold" />}
+                    </DropdownMenuItem>
+                  )
+                })}
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem onSelect={sair} className="text-red-soft focus:text-red-soft">
             Sair da conta
           </DropdownMenuItem>

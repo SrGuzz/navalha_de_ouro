@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,6 +15,7 @@ export function AdminLoginPage() {
   const [params] = useSearchParams()
   const setAdmin = useAuthStore((s) => s.setAdmin)
   const setPerfil = useSessionStore((s) => s.setPerfil)
+  const qc = useQueryClient()
 
   const [email, setEmail] = useState('ricardo@navalhadeouro.com.br')
   const [senha, setSenha] = useState('senha1234')
@@ -26,6 +28,8 @@ export function AdminLoginPage() {
     setEnviando(true)
     try {
       const { token, user } = await loginAdmin(email.trim(), senha)
+      // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
+      qc.clear()
       setAdmin(token, user)
       setPerfil(user.perfil)
       navigate(params.get('redirect') || '/admin', { replace: true })

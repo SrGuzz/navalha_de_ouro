@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ export function PlatformLoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const setPlatform = useAuthStore((s) => s.setPlatform)
+  const qc = useQueryClient()
 
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -24,6 +26,8 @@ export function PlatformLoginPage() {
     setEnviando(true)
     try {
       const { token, user } = await loginPlatform(email.trim(), senha)
+      // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
+      qc.clear()
       setPlatform(token, user)
       navigate(params.get('redirect') || '/platform', { replace: true })
     } catch (err) {

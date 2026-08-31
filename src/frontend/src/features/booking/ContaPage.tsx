@@ -175,6 +175,9 @@ export function ContaPage() {
   async function sair() {
     await logoutCliente()
     limparCliente()
+    // Limpa o cache do React Query (keys não são tenant-scoped) — isolamento
+    // entre sessões/tenants.
+    qc.clear()
     navigate('/login', { replace: true })
   }
 

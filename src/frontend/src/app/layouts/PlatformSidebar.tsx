@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   Building2,
@@ -30,9 +31,12 @@ export function PlatformSidebar() {
   const navigate = useNavigate()
   const platform = useAuthStore((s) => s.platform)
   const clearPlatform = useAuthStore((s) => s.clearPlatform)
+  const qc = useQueryClient()
 
   function sair() {
     clearPlatform()
+    // Limpa o cache do React Query (keys não são tenant-scoped) — isolamento.
+    qc.clear()
     navigate('/platform/login', { replace: true })
   }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +19,7 @@ export function ClienteLoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const setCliente = useAuthStore((s) => s.setCliente)
+  const qc = useQueryClient()
 
   const [identificador, setIdentificador] = useState('')
   const [senha, setSenha] = useState('')
@@ -30,6 +32,9 @@ export function ClienteLoginPage() {
     setEnviando(true)
     try {
       const { token, cliente } = await loginCliente(identificador.trim(), senha)
+      // Sessão que entra começa com cache limpo — nenhum dado de sessão/tenant
+      // anterior pode aparecer (nem durante o loading). Keys não são tenant-scoped.
+      qc.clear()
       setCliente(token, cliente)
       navigate(params.get('redirect') || '/conta', { replace: true })
     } catch (err) {
