@@ -121,6 +121,9 @@ export function OnboardingPage() {
     try {
       const r = await verifyPhoneCode(owner.telefone, otpCode);
       if (r.verified) setVerificationToken(r.verificationToken);
+      // Código errado pode vir como 200 { verified:false } (sem throw): sem este
+      // else, o usuário não recebia nenhum feedback (falha silenciosa).
+      else setErro("Código inválido. Verifique e tente novamente.");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Código inválido.");
     }
@@ -204,8 +207,9 @@ export function OnboardingPage() {
           {passo === 0 && (
             <div className="space-y-3">
               <div>
-                <Label className="mb-1 text-xs">Seu nome</Label>
+                <Label htmlFor="ob-nome" className="mb-1 text-xs">Seu nome</Label>
                 <Input
+                  id="ob-nome"
                   value={owner.nome}
                   onChange={(e) =>
                     set(() => setOwner({ ...owner, nome: e.target.value }))
@@ -213,8 +217,9 @@ export function OnboardingPage() {
                 />
               </div>
               <div>
-                <Label className="mb-1 text-xs">E-mail</Label>
+                <Label htmlFor="ob-email" className="mb-1 text-xs">E-mail</Label>
                 <Input
+                  id="ob-email"
                   type="email"
                   value={owner.email}
                   onChange={(e) =>
@@ -223,8 +228,9 @@ export function OnboardingPage() {
                 />
               </div>
               <div>
-                <Label className="mb-1 text-xs">Telefone (WhatsApp)</Label>
+                <Label htmlFor="ob-telefone" className="mb-1 text-xs">Telefone (WhatsApp)</Label>
                 <Input
+                  id="ob-telefone"
                   value={owner.telefone}
                   onChange={(e) =>
                     set(() => setOwner({ ...owner, telefone: e.target.value }))
@@ -233,8 +239,9 @@ export function OnboardingPage() {
                 />
               </div>
               <div>
-                <Label className="mb-1 text-xs">Senha</Label>
+                <Label htmlFor="ob-senha" className="mb-1 text-xs">Senha</Label>
                 <PasswordInput
+                  id="ob-senha"
                   value={owner.password}
                   onChange={(e) =>
                     set(() => setOwner({ ...owner, password: e.target.value }))
@@ -242,8 +249,9 @@ export function OnboardingPage() {
                 />
               </div>
               <div>
-                <Label className="mb-1 text-xs">Confirmar senha</Label>
+                <Label htmlFor="ob-confirm" className="mb-1 text-xs">Confirmar senha</Label>
                 <PasswordInput
+                  id="ob-confirm"
                   value={owner.confirm}
                   onChange={(e) =>
                     set(() => setOwner({ ...owner, confirm: e.target.value }))
@@ -256,8 +264,9 @@ export function OnboardingPage() {
           {passo === 1 && (
             <div className="space-y-3">
               <div>
-                <Label className="mb-1 text-xs">Nome da barbearia</Label>
+                <Label htmlFor="ob-barbearia" className="mb-1 text-xs">Nome da barbearia</Label>
                 <Input
+                  id="ob-barbearia"
                   value={barbearia.nome}
                   onChange={(e) =>
                     set(() =>
@@ -267,9 +276,10 @@ export function OnboardingPage() {
                 />
               </div>
               <div>
-                <Label className="mb-1 text-xs">Subdomínio</Label>
+                <Label htmlFor="ob-subdominio" className="mb-1 text-xs">Subdomínio</Label>
                 <div className="flex items-center">
                   <Input
+                    id="ob-subdominio"
                     value={barbearia.subdomain}
                     onChange={(e) =>
                       set(() =>
@@ -349,8 +359,9 @@ export function OnboardingPage() {
                   ) : (
                     <>
                       <div>
-                        <Label className="mb-1 text-xs">Código recebido</Label>
+                        <Label htmlFor="ob-otp" className="mb-1 text-xs">Código recebido</Label>
                         <Input
+                          id="ob-otp"
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value)}
                           placeholder="000000"
