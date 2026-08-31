@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { createAdmin, listAdmins, toggleAdmin } from './api'
 import { PageHeader, StatusBadge, EmptyState } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
 
 export function AdminsPage() {
   const qc = useQueryClient()
-  const { data: admins, isLoading } = useQuery({ queryKey: ['platform', 'admins'], queryFn: listAdmins })
+  const { data: admins, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'admins'], queryFn: listAdmins })
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState({ nome: '', email: '', password: '' })
 
@@ -31,7 +32,9 @@ export function AdminsPage() {
     <div>
       <PageHeader title="Platform Admins" subtitle="Contas administrativas da plataforma" action={<Button onClick={() => setAberto(true)}>Novo admin</Button>} />
 
-      {isLoading || !admins ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !admins ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : admins.length === 0 ? (
         <EmptyState>Nenhum platform admin.</EmptyState>

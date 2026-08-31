@@ -9,6 +9,7 @@ import {
   activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, subscribeTenantPlan, suspendTenant, type UsagePair,
 } from './api'
 import { PageHeader, StatusBadge, Money } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
 
 function UsageBar({ label, usage }: { label: string; usage: UsagePair }) {
@@ -29,7 +30,7 @@ function UsageBar({ label, usage }: { label: string; usage: UsagePair }) {
 export function TenantDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
-  const { data: tenant, isLoading } = useQuery({ queryKey: ['platform', 'tenant', id], queryFn: () => getTenant(id) })
+  const { data: tenant, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'tenant', id], queryFn: () => getTenant(id) })
   const { data: plans } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
 
   const [planoSel, setPlanoSel] = useState('')
@@ -48,6 +49,7 @@ export function TenantDetailPage() {
   })
   const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
 
+  if (isError) return <QueryError error={error} onRetry={() => refetch()} />
   if (isLoading || !tenant) return <div className="text-sm text-muted-foreground">Carregando…</div>
 
   return (

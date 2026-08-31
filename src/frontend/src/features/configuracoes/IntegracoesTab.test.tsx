@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { IntegracoesTab } from './IntegracoesTab'
+
+const h = vi.hoisted(() => ({
+  wa: null as unknown,
+  pay: null as unknown,
+  saveWa: vi.fn(),
+  savePay: vi.fn(),
+}))
+
+vi.mock('./api', () => ({
+  useWhatsAppSettings: () => ({ data: h.wa }),
+  useUpdateWhatsAppSettings: () => ({ mutate: h.saveWa, isPending: false }),
+  usePaymentSettings: () => ({ data: h.pay }),
+  useUpdatePaymentSettings: () => ({ mutate: h.savePay, isPending: false }),
+}))
+
+function wa(over: Record<string, unknown> = {}) {
+  return { mode: 'platform', canUseCustom: true, account: null, usage: { used: 12, limit: 100 }, recentErrors: 0, ...over }
+}
+function pay(over: Record<string, unknown> = {}) {
+  return {
+    onlinePaymentEnabled: false, requireDeposit: false, depositType: null, depositValue: '0',
+    autoConfirmAfterPayment: false, paymentExpirationMinutes: 15, hasActiveAccount: true, ...over,
+  }
+}
+
+describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () => {
+  afterEach(() => {
+    h.wa = null
+    h.pay = null
+    vi.clearAllMocks()
+  })
+
+  it('mostra estado e uso, sem qualquer segredo (token/app_secret/credenciais)', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: true })
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText('CENTRAL DA PLATAFORMA')).toBeInTheDocument()
+    expect(screen.getByText(/Enviadas este mês: 12 \/ 100/)).toBeInTheDocument()
+    expect(screen.getByText('CONTA CONECTADA')).toBeInTheDocument()
+
+    // Nenhum segredo é renderizado (o backend nem os envia).
+    expect(screen.queryByText(/access_token|app_secret|token|secret|credenc/i)).toBeNull()
+  })
+
+  it('sem a feature de número próprio, o toggle fica desabilitado (requer upgrade)', () => {
+    h.wa = wa({ canUseCustom: false })
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText(/requer upgrade/)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Usar WhatsApp próprio' })).toBeDisabled()
+  })
+
+  it('sem conta de recebimento, o pagamento online fica desabilitado com aviso', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: false })
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText('SEM CONTA')).toBeInTheDocument()
+    expect(screen.getByText(/Conecte uma conta de recebimento/)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Habilitar pagamento online' })).toBeDisabled()
+  })
+})

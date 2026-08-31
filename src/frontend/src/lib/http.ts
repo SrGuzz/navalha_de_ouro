@@ -33,6 +33,37 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Mensagem amigável e DIFERENCIADA por tipo de erro (P6): validação, sem
+ * permissão, conflito, rate limit, indisponibilidade, inesperado. Usa o status
+ * do ApiError; erros de rede (sem status) caem no genérico de conexão.
+ */
+export function mensagemErro(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.status) {
+      case 401:
+        return 'Sua sessão expirou. Entre novamente.'
+      case 403:
+        return 'Você não tem permissão para acessar isto.'
+      case 404:
+        return 'Não encontramos o que você procura.'
+      case 409:
+        return 'Isto conflita com o estado atual. Atualize e tente de novo.'
+      case 422:
+        return error.message || 'Alguns dados são inválidos.'
+      case 429:
+        return 'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.'
+      case 500:
+      case 502:
+      case 503:
+      case 504:
+        return 'Serviço temporariamente indisponível. Tente novamente em instantes.'
+    }
+    return error.message || 'Não foi possível carregar.'
+  }
+  return 'Não foi possível carregar. Verifique sua conexão e tente novamente.'
+}
+
 async function toError(res: Response): Promise<ApiError> {
   // Extrai a mensagem e o bag de validação do corpo (Laravel: { message, errors });
   // cai para um texto genérico se a resposta não tiver JSON.

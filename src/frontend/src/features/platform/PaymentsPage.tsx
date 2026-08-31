@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listPayments } from './api'
 import { PageHeader, StatusBadge, Pagination, EmptyState, Money } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
 
 export function PaymentsPage() {
@@ -12,7 +13,7 @@ export function PaymentsPage() {
   const params: Record<string, string | number> = { page, perPage: 20 }
   if (status !== 'all') params.status = status
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['platform', 'payments', params],
     queryFn: () => listPayments(params),
     placeholderData: keepPreviousData,
@@ -39,7 +40,9 @@ export function PaymentsPage() {
         </Select>
       </div>
 
-      {isLoading || !data ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !data ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : data.data.length === 0 ? (
         <EmptyState>Nenhum pagamento encontrado.</EmptyState>

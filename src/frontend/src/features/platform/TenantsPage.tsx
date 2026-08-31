@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button'
 import { listTenants } from './api'
 import { PageHeader, StatusBadge, Pagination, EmptyState } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
 
 export function TenantsPage() {
@@ -18,7 +19,7 @@ export function TenantsPage() {
   if (busca) params.busca = busca
   if (status !== 'all') params.status = status
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['platform', 'tenants', params],
     queryFn: () => listTenants(params),
     placeholderData: keepPreviousData,
@@ -47,7 +48,9 @@ export function TenantsPage() {
         </Select>
       </div>
 
-      {isLoading || !data ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !data ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : data.data.length === 0 ? (
         <EmptyState>Nenhum tenant encontrado.</EmptyState>

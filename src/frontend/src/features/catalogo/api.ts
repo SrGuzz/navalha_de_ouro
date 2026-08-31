@@ -31,7 +31,10 @@ export function useCreateBarbeiro() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: BarbeiroPayload) => apiPost<Barbeiro>('/api/barbeiros', payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['barbeiros'] }),
+    // onSettled (não só onSuccess): se o backend recusa por limite do plano
+    // (max_barbers) ou concorrência, a lista/uso precisa ser refeita para
+    // refletir o estado real — sem barbeiro fantasma.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['barbeiros'] }),
   })
 }
 
@@ -40,7 +43,9 @@ export function useUpdateBarbeiro() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: BarbeiroPayload }) =>
       apiPatch<Barbeiro>(`/api/barbeiros/${id}`, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['barbeiros'] }),
+    // Reativar um barbeiro quando o plano está no limite também é recusado pelo
+    // backend — reatualiza a lista nesse caso.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['barbeiros'] }),
   })
 }
 

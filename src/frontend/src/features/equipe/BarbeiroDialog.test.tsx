@@ -157,4 +157,40 @@ describe('BarbeiroDialog', () => {
     renderDialog(null)
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
+
+  // P1: quando o backend recusa a criação (ex.: limite do plano atingido ou
+  // concorrência), a lista/uso precisa ser reatualizada e o diálogo NÃO pode
+  // fechar (sem barbeiro fantasma). A mensagem vem do handler global de mutação.
+  it('rejeição do backend (limite/concorrência) atualiza a lista e mantém o diálogo aberto', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        if (method === 'POST') {
+          return new Response(JSON.stringify({ message: 'Limite de barbeiros do plano atingido.' }), {
+            status: 422,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify([]), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+
+    render(
+      <QueryClientProvider client={client}>
+        <BarbeiroDialog open onOpenChange={onOpenChange} barbeiro={null} />
+      </QueryClientProvider>,
+    )
+
+    await user.type(screen.getByLabelText('Nome'), 'Novo Barbeiro')
+    await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['barbeiros'] }))
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
 })

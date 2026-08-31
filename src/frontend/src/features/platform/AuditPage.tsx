@@ -3,10 +3,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listAudit } from './api'
 import { PageHeader, Pagination, EmptyState } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 
 export function AuditPage() {
   const [page, setPage] = useState(1)
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['platform', 'audit', page],
     queryFn: () => listAudit({ page, perPage: 30 }),
     placeholderData: keepPreviousData,
@@ -16,7 +17,9 @@ export function AuditPage() {
     <div>
       <PageHeader title="Auditoria" subtitle="Operações administrativas da plataforma" />
 
-      {isLoading || !data ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !data ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : data.data.length === 0 ? (
         <EmptyState>Nenhum registro de auditoria.</EmptyState>

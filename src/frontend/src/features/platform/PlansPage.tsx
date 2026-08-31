@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { createPlan, listPlans, togglePlan, updatePlan, type PlanRow } from './api'
 import { PageHeader, StatusBadge, Money, EmptyState } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 
 interface FormState {
   nome: string; preco: string; billingInterval: string; trialDays: string
@@ -34,7 +35,7 @@ function toBody(f: FormState) {
 
 export function PlansPage() {
   const qc = useQueryClient()
-  const { data: plans, isLoading } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
+  const { data: plans, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
   const [aberto, setAberto] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(VAZIO)
@@ -66,7 +67,9 @@ export function PlansPage() {
     <div>
       <PageHeader title="Planos SaaS" subtitle="Planos comerciais da plataforma" action={<Button onClick={novo}>Novo plano</Button>} />
 
-      {isLoading || !plans ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !plans ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : plans.length === 0 ? (
         <EmptyState>Nenhum plano cadastrado.</EmptyState>

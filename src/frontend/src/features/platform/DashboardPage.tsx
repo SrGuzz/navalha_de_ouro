@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { getDashboard } from './api'
 import { PageHeader, StatCard, Money } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 
 export function PlatformDashboardPage() {
-  const { data, isLoading } = useQuery({ queryKey: ['platform', 'dashboard'], queryFn: getDashboard })
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'dashboard'], queryFn: getDashboard })
 
   return (
     <div>
       <PageHeader title="Visão geral" subtitle="Indicadores da plataforma" />
 
-      {isLoading || !data ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !data ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : (
         <div className="space-y-6">

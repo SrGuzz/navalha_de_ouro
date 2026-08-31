@@ -4,12 +4,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { whatsappOverview } from './api'
 import { PageHeader, Pagination, EmptyState } from './components'
+import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export function WhatsAppPage() {
   const [page, setPage] = useState(1)
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['platform', 'whatsapp', page],
     queryFn: () => whatsappOverview({ page, perPage: 20 }),
     placeholderData: keepPreviousData,
@@ -19,7 +20,9 @@ export function WhatsAppPage() {
     <div>
       <PageHeader title="WhatsApp" subtitle="Monitoramento de mensagens por tenant (tokens nunca são exibidos)" />
 
-      {isLoading || !data ? (
+      {isError ? (
+        <QueryError error={error} onRetry={() => refetch()} />
+      ) : isLoading || !data ? (
         <div className="text-sm text-muted-foreground">Carregando…</div>
       ) : data.data.length === 0 ? (
         <EmptyState>Nenhum tenant.</EmptyState>

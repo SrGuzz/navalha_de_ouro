@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useAppointmentSettings, useUpdateAppointmentSettings, type AppointmentSettings } from './api'
+import { QueryError } from '@/components/shared/QueryError'
 
 const SLOTS = [15, 20, 30, 45, 60]
 const ANTECEDENCIAS = [0, 30, 60, 120] // minutos
@@ -18,13 +19,16 @@ function rotuloMin(min: number): string {
 }
 
 export function RegrasAgendamentoTab() {
-  const { data, isLoading } = useAppointmentSettings()
+  const { data, isLoading, isError, error, refetch } = useAppointmentSettings()
   const salvar = useUpdateAppointmentSettings()
 
   // Rascunho local: espelha o servidor até o usuário mexer.
   const [rascunho, setRascunho] = useState<AppointmentSettings | null>(null)
   const atual = rascunho ?? data ?? null
 
+  if (isError) {
+    return <div className="max-w-160"><QueryError error={error} onRetry={() => refetch()} /></div>
+  }
   if (isLoading || !atual) {
     return <div className="max-w-160 rounded-xl border border-border bg-surface-2 p-5 text-sm text-muted-foreground">Carregando…</div>
   }
@@ -39,7 +43,10 @@ export function RegrasAgendamentoTab() {
         toast.success('Regras de agendamento salvas')
         setRascunho(null)
       },
-      onError: () => {},
+      // Em erro (ex.: 422), descarta o rascunho recusado para a UI voltar ao
+      // último valor confirmado pelo backend — sem estado fantasma. A mensagem
+      // vem do handler global de mutação.
+      onError: () => setRascunho(null),
     })
   }
 
