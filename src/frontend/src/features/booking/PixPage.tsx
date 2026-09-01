@@ -1,63 +1,97 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
+import { Loader2, TriangleAlert } from 'lucide-react'
 import { useServicos } from '@/features/catalogo/api'
-import { useAgendamentosDoCliente } from '@/features/agenda/api'
-import { useAuthStore } from '@/store/auth-store'
+import { mensagemErro } from '@/lib/http'
+import { formatBRL } from '@/lib/format'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
+import { useCreatePixPayment, usePixPaymentStatus, type PixPayment } from './payment-api'
+
+const CODIGO_DEMO = '00020126580014br.gov.bcb.pix0136a1f4-navalha520400005303986540575.00'
 
 /**
  * Tela de pagamento PIX.
  *
- * REGRA CRÍTICA: o status do pagamento é de responsabilidade do BACKEND
- * (confirmado pelo webhook do provedor — Asaas). O front NUNCA marca "pago"/
- * "confirmado"; ele apenas LÊ o status do agendamento e avança para o sucesso
- * quando o backend confirma.
+ * REGRA CRÍTICA: quem gera a cobrança (QR/copia-e-cola) e confirma o pagamento é
+ * o BACKEND (Asaas + webhook). O front cria a cobrança (POST), MOSTRA o QR que o
+ * backend devolve e faz POLLING de LEITURA do status — nunca inventa QR nem
+ * marca "pago". Em erro/expiração mostra estado claro (nunca spinner infinito).
  *
- * Enquanto a geração real da cobrança (QR/copia-e-cola vindos do Asaas) não está
- * ligada, produção mostra um estado honesto de "aguardando confirmação" e faz
- * polling de leitura. O QR/copia-e-cola de exemplo e o atalho de "simular
- * pagamento" existem SOMENTE em demo local (dev sem backend) e não fazem
- * nenhuma escrita — o de simular apenas navega.
+ * Em demo local (dev sem backend) usa um QR de exemplo e um atalho de simulação
+ * que apenas navega — sem nenhuma escrita.
  */
 export function PixPage() {
   const navigate = useNavigate()
   const { data: servicos = [] } = useServicos()
   const { servicoId, dia, horario, agendamentoCriadoId } = useBookingStore()
-  const clienteId = useAuthStore((s) => s.cliente?.id)
-  const [segundos, setSegundos] = useState(899)
-
-  // Demo local = mesma condição do MSW (dev sem backend real). Em produção/HML
-  // é sempre false. Calculado por render para refletir o ambiente.
-  const demo = import.meta.env.DEV && !import.meta.env.VITE_API_URL
-
   const servico = servicos.find((s) => s.id === servicoId)
 
-  // Leitura do status real: só o backend confirma (via webhook). Sem polling em demo.
-  const { data: meus = [] } = useAgendamentosDoCliente(clienteId, {
-    refetchInterval: demo ? false : 8000,
-  })
-  const criado = meus.find((a) => a.id === agendamentoCriadoId)
-  const confirmadoPeloBackend = !!criado && (criado.pago === true || criado.status === 'confirmado')
+  // Demo local = mesma condição do MSW (dev sem backend real). Falso em HML/prod.
+  const demo = import.meta.env.DEV && !import.meta.env.VITE_API_URL
+
+  // --- Cobrança real (produção) ---
+  const criar = useCreatePixPayment()
+  const [payment, setPayment] = useState<PixPayment | null>(null)
+  const [erroCobranca, setErroCobranca] = useState<string | null>(null)
+  const criadoRef = useRef(false)
+
+  function gerarCobranca() {
+    if (!agendamentoCriadoId) return
+    setErroCobranca(null)
+    criar.mutate(agendamentoCriadoId, {
+      onSuccess: (p) => setPayment(p),
+      onError: (e) => setErroCobranca(mensagemErro(e)),
+    })
+  }
 
   useEffect(() => {
-    if (confirmadoPeloBackend) navigate('/agendar/sucesso', { replace: true })
-  }, [confirmadoPeloBackend, navigate])
+    if (demo || criadoRef.current || !agendamentoCriadoId) return
+    criadoRef.current = true
+    gerarCobranca()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, agendamentoCriadoId])
 
+  // Polling de leitura enquanto a cobrança está pendente.
+  const { data: statusAtual } = usePixPaymentStatus(payment?.id, {
+    refetchInterval: !demo && payment?.status === 'pending' ? 5000 : false,
+  })
+  const atual = statusAtual ?? payment
+
+  // Avança para o sucesso SOMENTE quando o backend confirma o pagamento.
+  useEffect(() => {
+    if (atual?.status === 'paid') navigate('/agendar/sucesso', { replace: true })
+  }, [atual?.status, navigate])
+
+  // Timer visual de reserva.
+  const [segundos, setSegundos] = useState(899)
   useEffect(() => {
     if (segundos <= 0) return
     const t = setTimeout(() => setSegundos((s) => s - 1), 1000)
     return () => clearTimeout(t)
   }, [segundos])
-
   const min = Math.floor(segundos / 60)
   const seg = String(segundos % 60).padStart(2, '0')
-  const expirado = segundos <= 0
 
-  function copiarCodigo() {
-    navigator.clipboard?.writeText('00020126580014br.gov.bcb.pix0136a1f4-navalha520400005303986540575.00')
+  // Chegou aqui sem um agendamento (link direto / reload) — não há o que cobrar.
+  const semAgendamento = !demo && !agendamentoCriadoId
+  const expirado = !demo && (atual?.status === 'expired' || atual?.status === 'cancelled' || atual?.status === 'failed')
+  const qrSrc = atual?.pixQrCode
+    ? atual.pixQrCode.startsWith('data:')
+      ? atual.pixQrCode
+      : `data:image/png;base64,${atual.pixQrCode}`
+    : null
+  const valorLabel = demo
+    ? `R$ ${servico?.preco},00`
+    : atual
+      ? formatBRL(Number(atual.amount))
+      : servico
+        ? `R$ ${servico.preco},00`
+        : ''
+
+  function copiar(codigo: string) {
+    navigator.clipboard?.writeText(codigo)
     toast.success('Código PIX copiado')
   }
 
@@ -73,7 +107,7 @@ export function PixPage() {
         <div className="text-[15px] font-bold">Pagamento via PIX</div>
       </div>
 
-      <div className="text-2xl font-extrabold text-ink">R$ {servico?.preco},00</div>
+      <div className="text-2xl font-extrabold text-ink">{valorLabel}</div>
       <div className="mt-1 text-[12.5px] text-muted-foreground">
         {servico?.nome} · {dia && formatarDiaLongo(dia)} {horario}
       </div>
@@ -86,42 +120,101 @@ export function PixPage() {
               <div className="rounded bg-white p-1.5 font-mono text-[8px] text-[#666]">[ QR PIX · demo ]</div>
             </div>
           </div>
-
           <div className="flex w-full items-center gap-2 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3">
-            <div className="flex-1 truncate text-left font-mono text-[10.5px] text-muted-foreground">
-              00020126580014br.gov.bcb.pix0136a1f4…navalha520400005303986540575.00
-            </div>
-            <button onClick={copiarCodigo} className="flex-none rounded-md bg-gold px-3 py-1.5 text-xs font-bold text-primary-foreground">
+            <div className="flex-1 truncate text-left font-mono text-[10.5px] text-muted-foreground">{CODIGO_DEMO}</div>
+            <button onClick={() => copiar(CODIGO_DEMO)} className="flex-none rounded-md bg-gold px-3 py-1.5 text-xs font-bold text-primary-foreground">
               Copiar
             </button>
           </div>
         </>
-      ) : (
+      ) : semAgendamento ? (
         <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-6">
-          <Loader2 className="size-8 animate-spin text-gold" />
-          <div className="text-sm font-semibold text-ink">Aguardando confirmação do pagamento</div>
+          <TriangleAlert className="size-7 text-muted-foreground" />
+          <div className="text-sm font-semibold text-ink">Nenhuma cobrança em andamento</div>
           <div className="max-w-70 text-[12.5px] leading-relaxed text-muted-foreground">
-            A confirmação é <b className="text-foreground/90">automática</b> assim que o pagamento for
-            identificado pelo provedor. Você não precisa fazer nada aqui.
+            Comece um agendamento para gerar a cobrança PIX.
+          </div>
+          <button
+            onClick={() => navigate('/agendar')}
+            className="mt-1 rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+          >
+            Ir para o agendamento
+          </button>
+        </div>
+      ) : erroCobranca ? (
+        <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-red/40 bg-red/5 p-6" role="alert">
+          <TriangleAlert className="size-7 text-red-soft" />
+          <div className="text-sm font-semibold text-red-soft">Não foi possível gerar a cobrança PIX</div>
+          <div className="max-w-70 text-[12.5px] leading-relaxed text-muted-foreground">{erroCobranca}</div>
+          <div className="mt-1 flex flex-col gap-2">
+            <button
+              onClick={gerarCobranca}
+              disabled={criar.isPending}
+              className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-60"
+            >
+              {criar.isPending ? 'Gerando…' : 'Tentar novamente'}
+            </button>
+            <button onClick={() => navigate('/agendar')} className="text-[12.5px] text-muted-foreground hover:text-gold">
+              Escolher outra forma de pagamento
+            </button>
+          </div>
+        </div>
+      ) : expirado ? (
+        <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-6">
+          <TriangleAlert className="size-7 text-muted-foreground" />
+          <div className="text-sm font-semibold text-ink">A cobrança PIX expirou</div>
+          <div className="max-w-70 text-[12.5px] leading-relaxed text-muted-foreground">
+            O tempo para pagar terminou. Gere uma nova cobrança ou escolha outra forma.
+          </div>
+          <div className="mt-1 flex flex-col gap-2">
+            <button
+              onClick={gerarCobranca}
+              disabled={criar.isPending}
+              className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-60"
+            >
+              Gerar nova cobrança
+            </button>
+            <button onClick={() => navigate('/agendar')} className="text-[12.5px] text-muted-foreground hover:text-gold">
+              Voltar ao agendamento
+            </button>
+          </div>
+        </div>
+      ) : !atual || !qrSrc ? (
+        <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-8">
+          <Loader2 className="size-8 animate-spin text-gold" />
+          <div className="text-sm font-semibold text-ink">Gerando cobrança PIX…</div>
+        </div>
+      ) : (
+        <>
+          <div className="my-6 rounded-2xl bg-white p-3.5">
+            <img src={qrSrc} alt="QR Code do PIX" className="size-47.5" />
+          </div>
+          {atual.pixPayload && (
+            <div className="flex w-full items-center gap-2 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3">
+              <div className="flex-1 truncate text-left font-mono text-[10.5px] text-muted-foreground">{atual.pixPayload}</div>
+              <button
+                onClick={() => copiar(atual.pixPayload as string)}
+                className="flex-none rounded-md bg-gold px-3 py-1.5 text-xs font-bold text-primary-foreground"
+              >
+                Copiar
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Timer + aviso só quando há uma cobrança ativa (ou demo). */}
+      {(demo || (atual && !expirado && !erroCobranca)) && (
+        <div className="mt-5 flex flex-col items-center gap-1.5">
+          <div className={`text-3xl font-extrabold tabular-nums ${segundos < 120 ? 'text-red' : 'text-ink'}`}>
+            {min}:{seg}
+          </div>
+          <div className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
+            Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o pagamento, a
+            confirmação é automática.
           </div>
         </div>
       )}
-
-      <div className="mt-5 flex flex-col items-center gap-1.5">
-        <div className={`text-3xl font-extrabold tabular-nums ${segundos < 120 ? 'text-red' : 'text-ink'}`}>
-          {min}:{seg}
-        </div>
-        <div className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
-          {expirado ? (
-            'O tempo de reserva expirou. Escolha um novo horário.'
-          ) : (
-            <>
-              Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o
-              pagamento, a confirmação é automática.
-            </>
-          )}
-        </div>
-      </div>
 
       {demo && (
         <button

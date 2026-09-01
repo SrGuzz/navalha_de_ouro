@@ -2,108 +2,116 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Agendamento } from '@/types/domain'
-import { useAuthStore } from '@/store/auth-store'
+import { ApiError } from '@/lib/http'
 import { useBookingStore } from './store'
+import type { PixPayment } from './payment-api'
 import { PixPage } from './PixPage'
 
 const h = vi.hoisted(() => ({
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
-  poll: { current: [] as unknown[] },
-  lastOpts: undefined as { refetchInterval?: number | false } | undefined,
-  updateMutate: vi.fn(),
+  createMutate: vi.fn(),
+  status: { current: undefined as unknown },
 }))
 
 vi.mock('@/features/catalogo/api', () => ({ useServicos: () => ({ data: [h.servico] }) }))
-vi.mock('@/features/agenda/api', () => ({
-  useAgendamentosDoCliente: (_id: unknown, opts: { refetchInterval?: number | false }) => {
-    h.lastOpts = opts
-    return { data: h.poll.current }
-  },
-  // Continua exportado para não quebrar caso algo ainda importe (não deve ser usado).
-  useUpdateAgendamento: () => ({ mutate: h.updateMutate }),
+vi.mock('./payment-api', () => ({
+  useCreatePixPayment: () => ({ mutate: h.createMutate, isPending: false }),
+  usePixPaymentStatus: () => ({ data: h.status.current }),
 }))
 
-function appt(over: Partial<Agendamento>): Agendamento {
+function pay(over: Partial<PixPayment> = {}): PixPayment {
   return {
-    id: 'a1', clienteId: 'c1', clienteNome: 'Cliente', servicoId: 's1', servicoNome: 'Corte',
-    barbeiroId: 'b1', data: '2026-07-07', inicioMin: 540, duracaoMin: 30, status: 'agendado',
-    pago: false, assinante: false, formaPagamento: 'pix', ...over,
+    id: 'p1', agendamentoId: 'a1', status: 'pending', method: 'pix', amount: '75.00',
+    pixPayload: '00020126-copia-e-cola-real', pixQrCode: 'QRBASE64', expiresAt: null, paidAt: null, ...over,
   }
 }
 
 function renderPix() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/agendar/pix']}>
-        <Routes>
-          <Route path="/agendar/pix" element={<PixPage />} />
-          <Route path="/agendar/sucesso" element={<div>SUCESSO</div>} />
-          <Route path="/agendar" element={<div>WIZARD</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={['/agendar/pix']}>
+      <Routes>
+        <Route path="/agendar/pix" element={<PixPage />} />
+        <Route path="/agendar/sucesso" element={<div>SUCESSO</div>} />
+        <Route path="/agendar" element={<div>WIZARD</div>} />
+      </Routes>
+    </MemoryRouter>,
   )
 }
 
-describe('PixPage — status vem do backend, front nunca marca pago', () => {
+describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
   beforeEach(() => {
-    h.poll.current = []
-    h.updateMutate.mockReset()
+    h.createMutate.mockReset()
+    h.status.current = undefined
     useBookingStore.setState({ servicoId: 's1', dia: '2026-07-07', horario: '09:00', agendamentoCriadoId: 'a1', formaPagamento: 'pix' })
-    useAuthStore.setState({ clienteToken: 't', cliente: { id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', email: 'c@x.com', clienteDesde: '2023-01-01', visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0 } })
   })
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.clearAllMocks()
   })
 
-  it('em PRODUÇÃO não expõe botão de simular pagamento', () => {
+  it('produção: cria a cobrança e renderiza o QR + copia-e-cola do backend', async () => {
     vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay()))
     renderPix()
-    expect(screen.queryByText(/simular pagamento/i)).toBeNull()
+
+    expect(h.createMutate).toHaveBeenCalledWith('a1', expect.anything())
+    const img = await screen.findByAltText('QR Code do PIX')
+    expect(img.getAttribute('src')).toContain('data:image/png;base64,QRBASE64')
+    expect(screen.getByText('00020126-copia-e-cola-real')).toBeInTheDocument()
   })
 
-  it('em DEMO o "simular" apenas navega — nunca faz PATCH marcando pago', async () => {
+  it('produção: pending continua aguardando; não navega', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay({ status: 'pending' })))
+    renderPix()
+    await screen.findByAltText('QR Code do PIX')
+    expect(screen.queryByText('SUCESSO')).toBeNull()
+  })
+
+  it('produção: avança ao sucesso somente quando o backend confirma (paid)', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay({ status: 'pending' })))
+    h.status.current = pay({ status: 'paid' })
+    renderPix()
+    expect(await screen.findByText('SUCESSO')).toBeInTheDocument()
+  })
+
+  it('produção: erro ao gerar a cobrança mostra estado de erro (sem spinner infinito)', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(new ApiError(503, 'Recebimento não configurado para esta barbearia.')),
+    )
+    renderPix()
+    expect(await screen.findByText('Não foi possível gerar a cobrança PIX')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    expect(screen.queryByText('Gerando cobrança PIX…')).toBeNull()
+    expect(screen.queryByAltText('QR Code do PIX')).toBeNull()
+  })
+
+  it('produção: cobrança expirada mostra estado de expiração', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay({ status: 'expired' })))
+    renderPix()
+    expect(await screen.findByText('A cobrança PIX expirou')).toBeInTheDocument()
+  })
+
+  it('produção sem agendamento (link direto/reload): não fica em spinner infinito', () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    useBookingStore.setState({ agendamentoCriadoId: undefined })
+    renderPix()
+    expect(screen.getByText('Nenhuma cobrança em andamento')).toBeInTheDocument()
+    expect(h.createMutate).not.toHaveBeenCalled()
+    expect(screen.queryByText('Gerando cobrança PIX…')).toBeNull()
+  })
+
+  it('demo: usa QR de exemplo, não cria cobrança, e "simular" só navega', async () => {
     vi.stubEnv('VITE_API_URL', '')
     const user = userEvent.setup()
     renderPix()
-    const botao = screen.getByText(/simular pagamento/i)
-    await user.click(botao)
+
+    expect(h.createMutate).not.toHaveBeenCalled()
+    expect(screen.getByText(/QR PIX · demo/)).toBeInTheDocument()
+    await user.click(screen.getByText(/simular pagamento/i))
     expect(await screen.findByText('SUCESSO')).toBeInTheDocument()
-    // Jamais uma mutação marcando pago/confirmado a partir do front.
-    expect(h.updateMutate).not.toHaveBeenCalled()
-  })
-
-  it('em PRODUÇÃO, avança para sucesso SOMENTE quando o backend confirma o pagamento', async () => {
-    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
-    h.poll.current = [appt({ id: 'a1', pago: true, status: 'confirmado' })]
-    renderPix()
-    expect(await screen.findByText('SUCESSO')).toBeInTheDocument()
-    expect(h.updateMutate).not.toHaveBeenCalled()
-  })
-
-  it('pending: continua aguardando (não navega, não marca pago)', () => {
-    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
-    h.poll.current = [appt({ id: 'a1', pago: false, status: 'agendado' })]
-    renderPix()
-    expect(screen.getByText('Aguardando confirmação do pagamento')).toBeInTheDocument()
-    expect(screen.queryByText('SUCESSO')).toBeNull()
-    expect(h.updateMutate).not.toHaveBeenCalled()
-  })
-
-  it('polling é de leitura e não-agressivo em produção; desligado em demo', () => {
-    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
-    h.poll.current = [appt({ id: 'a1' })]
-    const { unmount } = renderPix()
-    // Intervalo limitado (não é loop agressivo); React Query encerra no unmount.
-    expect(h.lastOpts?.refetchInterval).toBe(8000)
-    unmount()
-
-    vi.stubEnv('VITE_API_URL', '') // demo
-    renderPix()
-    expect(h.lastOpts?.refetchInterval).toBe(false)
   })
 })
