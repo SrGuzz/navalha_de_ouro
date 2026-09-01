@@ -43,8 +43,29 @@ class WhatsAppManager
                 return null; // sem destinatário: nada a enviar
             }
 
+            // Idempotência da CONFIRMAÇÃO: ela é disparada na criação do
+            // agendamento E de novo quando o pagamento PIX confirma. Sem esta
+            // guarda o cliente recebe a mesma confirmação duas vezes. (Lembretes
+            // têm ciclo próprio em appointment_reminders e não entram aqui.)
+            if ($template === WhatsAppTemplate::AppointmentConfirmation
+                && $this->confirmacaoJaEnviada($agendamento->id)) {
+                return null;
+            }
+
             return $this->enviar($template, $to, $this->parametros($template, $agendamento, $cliente), $agendamento->id);
         });
+    }
+
+    /**
+     * Já existe uma confirmação (não-falha) enviada para este agendamento?
+     * Escopado ao tenant (WhatsAppMessage tem TenantScope).
+     */
+    private function confirmacaoJaEnviada(string $agendamentoId): bool
+    {
+        return WhatsAppMessage::where('agendamento_id', $agendamentoId)
+            ->where('template_name', WhatsAppTemplate::AppointmentConfirmation->value)
+            ->where('status', '!=', WhatsAppMessageStatus::Failed->value)
+            ->exists();
     }
 
     /** OTP via conta central (verificação de telefone). */
