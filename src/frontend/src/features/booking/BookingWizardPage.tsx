@@ -1,12 +1,17 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CreditCard, Store } from 'lucide-react'
+import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
+import { atualizarPerfilCliente } from '@/features/auth/api'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
 import { diaDaSemanaISO, janelaDoDia, minutosAgora } from '@/lib/expediente'
+import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
 import { calcularSlots, calcularSlotsQualquer } from './availability'
 import { useBookingStore } from './store'
@@ -24,6 +29,10 @@ export function BookingWizardPage() {
   const criar = useCreateAgendamento()
   // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
   const cliente = useAuthStore((s) => s.cliente)
+  const clienteToken = useAuthStore((s) => s.clienteToken)
+  const setCliente = useAuthStore((s) => s.setCliente)
+  const [cpf, setCpf] = useState(() => formatarCpf(cliente?.cpf ?? ''))
+  const [salvandoCpf, setSalvandoCpf] = useState(false)
 
   const {
     step,
@@ -125,9 +134,36 @@ export function BookingWizardPage() {
     )
   }
 
-  function pagarPix() {
+  async function pagarPix() {
     setFormaPagamento('pix')
     if (!servico) return
+
+    // Contas antigas podem ter sido criadas antes de o CPF passar a ser
+    // obrigatório. Coleta e salva aqui, ANTES de criar a reserva, para nunca
+    // ocupar um horário que o Asaas não conseguirá cobrar.
+    if (!cliente?.cpf) {
+      if (!cpfValido(cpf)) {
+        toast.error('Informe um CPF válido para gerar o PIX.')
+        return
+      }
+
+      setSalvandoCpf(true)
+      try {
+        const atualizado = await atualizarPerfilCliente({
+          nome: cliente?.nome ?? '',
+          email: cliente?.email ?? '',
+          telefone: cliente?.telefone || null,
+          cpf: cpfDigitos(cpf),
+        })
+        if (clienteToken) setCliente(clienteToken, atualizado)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o CPF.')
+        return
+      } finally {
+        setSalvandoCpf(false)
+      }
+    }
+
     criar.mutate(
       {
         clienteId: cliente?.id ?? '',
@@ -366,16 +402,36 @@ export function BookingWizardPage() {
           ) : (
             <>
               <div className="mt-4.5 mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Pagamento</div>
+              {!cliente?.cpf && (
+                <div className="mb-3 rounded-xl border border-gold/40 bg-gold-soft p-3.5 text-left">
+                  <Label htmlFor="booking-cpf" className="mb-1.5 block text-xs font-semibold text-ink-gold">
+                    CPF para gerar o PIX
+                  </Label>
+                  <Input
+                    id="booking-cpf"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={cpf}
+                    onChange={(e) => setCpf(formatarCpf(e.target.value))}
+                    placeholder="000.000.000-00"
+                    maxLength={14}
+                  />
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-gold-text">
+                    O Asaas exige o CPF do pagador. Ele será salvo no seu perfil antes de reservar o horário.
+                  </p>
+                </div>
+              )}
               <div className="flex flex-col gap-2.5">
                 <button
                   onClick={pagarPix}
+                  disabled={salvandoCpf}
                   className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
                     PIX
                   </div>
                   <div className="flex-1 text-left">
-                    <div className="text-sm font-bold text-ink-gold">Pagar agora com PIX</div>
+                    <div className="text-sm font-bold text-ink-gold">{salvandoCpf ? 'Salvando CPF…' : 'Pagar agora com PIX'}</div>
                     <div className="mt-0.5 text-[11.5px] text-gold-text">Garanta seu horário — confirmação imediata</div>
                   </div>
                   <div className="text-gold">›</div>

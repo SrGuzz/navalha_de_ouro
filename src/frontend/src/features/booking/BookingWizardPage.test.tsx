@@ -23,6 +23,7 @@ const fx = vi.hoisted(() => ({
   },
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
   mutate: vi.fn(),
+  atualizarPerfil: vi.fn(),
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
@@ -35,6 +36,9 @@ vi.mock('@/features/configuracoes/api', () => ({
 vi.mock('@/features/agenda/api', () => ({
   useAgendamentos: () => ({ data: [] }),
   useCreateAgendamento: () => ({ mutate: fx.mutate }),
+}))
+vi.mock('@/features/auth/api', () => ({
+  atualizarPerfilCliente: (...args: unknown[]) => fx.atualizarPerfil(...args),
 }))
 
 const cliente: Cliente = {
@@ -63,6 +67,8 @@ function primeiroSlotLivre(): HTMLElement {
 describe('BookingWizardPage', () => {
   beforeEach(() => {
     fx.mutate.mockReset()
+    fx.atualizarPerfil.mockReset()
+    fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
     useBookingStore.getState().reset()
     useAuthStore.setState({ clienteToken: 't', cliente })
   })
@@ -137,6 +143,34 @@ describe('BookingWizardPage', () => {
     expect(fx.mutate).not.toHaveBeenCalled()
     // Continua no passo 4 — não navegou para nenhuma tela de "confirmado".
     expect(screen.getByText('Confirme seu agendamento')).toBeInTheDocument()
+  })
+
+  it('cliente antigo informa CPF antes de criar a reserva PIX', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.getByLabelText('CPF para gerar o PIX')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('CPF para gerar o PIX'), '11144477735')
+    await user.click(screen.getByText('Pagar agora com PIX'))
+
+    await waitFor(() => expect(fx.atualizarPerfil).toHaveBeenCalledWith(expect.objectContaining({ cpf: '11144477735' })))
+    await waitFor(() => expect(fx.mutate).toHaveBeenCalledTimes(1))
+  })
+
+  it('CPF inválido não cria reserva PIX', async () => {
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    await user.type(screen.getByLabelText('CPF para gerar o PIX'), '12345678900')
+    await user.click(screen.getByText('Pagar agora com PIX'))
+
+    expect(fx.atualizarPerfil).not.toHaveBeenCalled()
+    expect(fx.mutate).not.toHaveBeenCalled()
   })
 
   it('conflito (409) no fluxo "sem preferência" também volta ao passo do horário', async () => {
