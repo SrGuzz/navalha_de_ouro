@@ -32,13 +32,19 @@ abstract class TestCase extends BaseTestCase
      */
     protected function criarTenant(string $id, string $subdomain, array $overrides = []): Tenant
     {
-        return Tenant::create(array_merge([
+        $tenant = Tenant::create(array_merge([
             'id' => $id,
             'nome' => 'Tenant '.$subdomain,
             'subdomain' => $subdomain,
             'status' => TenantStatus::Active,
             'horarios' => Expediente::horariosPadrao(),
         ], $overrides));
+
+        // Recarrega para trazer os DEFAULTS do banco (ex.: allow_no_preference =
+        // true), como em produção o ResolveTenant carrega o tenant completo do
+        // banco. Sem isto, colunas com default só existem no banco, não na
+        // instância recém-criada, e leituras (ex.: "sem preferência") veem null.
+        return $tenant->refresh();
     }
 
     /** Torna $tenant o contexto atual (para preparar dados de outro tenant). */
