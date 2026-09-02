@@ -18,6 +18,7 @@ export interface CadastroClientePayload {
   nome: string
   email: string
   telefone: string
+  cpf: string
   password: string
 }
 
@@ -40,6 +41,8 @@ export interface AtualizarPerfilPayload {
   nome: string
   email: string
   telefone?: string | null
+  /** Só dígitos; enviado quando o cliente completa/edita o CPF. */
+  cpf?: string
   /** Em branco = mantém a senha atual. */
   password?: string
   /** Senha vigente — exigida pelo backend ao trocar a senha de uma conta que já tem uma. */

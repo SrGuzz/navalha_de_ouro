@@ -64,13 +64,32 @@ describe('ClienteRegisterPage', () => {
     await user.type(screen.getByLabelText('Nome'), 'Maria Souza')
     await user.type(screen.getByLabelText('E-mail'), 'maria@ex.com')
     await user.type(screen.getByLabelText('Telefone'), '(11) 90000-1234')
+    await user.type(screen.getByLabelText('CPF'), '11144477735')
     await user.type(screen.getByLabelText('Senha'), 'segredo123')
     await user.type(screen.getByLabelText('Confirmar senha'), 'segredo123')
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))
 
     await waitFor(() => expect(useAuthStore.getState().cliente?.id).toBe('c99'))
     const cadastro = escritas.find((w) => w.url.includes('/registrar'))
-    expect(cadastro?.body).toMatchObject({ nome: 'Maria Souza', email: 'maria@ex.com', password: 'segredo123' })
+    // CPF vai só com os dígitos para o backend.
+    expect(cadastro?.body).toMatchObject({ nome: 'Maria Souza', email: 'maria@ex.com', cpf: '11144477735', password: 'segredo123' })
+  })
+
+  it('recusa e não envia quando o CPF é inválido', async () => {
+    stubFetch(true)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.type(screen.getByLabelText('Nome'), 'Maria Souza')
+    await user.type(screen.getByLabelText('E-mail'), 'maria@ex.com')
+    await user.type(screen.getByLabelText('Telefone'), '(11) 90000-1234')
+    await user.type(screen.getByLabelText('CPF'), '111.111.111-11')
+    await user.type(screen.getByLabelText('Senha'), 'segredo123')
+    await user.type(screen.getByLabelText('Confirmar senha'), 'segredo123')
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }))
+
+    expect(await screen.findByText('CPF inválido. Confira os números.')).toBeInTheDocument()
+    expect(escritas.some((w) => w.url.includes('/registrar'))).toBe(false)
   })
 
   it('recusa e não envia quando as senhas não coincidem', async () => {
@@ -81,6 +100,7 @@ describe('ClienteRegisterPage', () => {
     await user.type(screen.getByLabelText('Nome'), 'Maria Souza')
     await user.type(screen.getByLabelText('E-mail'), 'maria@ex.com')
     await user.type(screen.getByLabelText('Telefone'), '(11) 90000-1234')
+    await user.type(screen.getByLabelText('CPF'), '11144477735')
     await user.type(screen.getByLabelText('Senha'), 'segredo123')
     await user.type(screen.getByLabelText('Confirmar senha'), 'outra12345')
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))
@@ -98,6 +118,7 @@ describe('ClienteRegisterPage', () => {
     await user.type(screen.getByLabelText('Nome'), 'Maria Souza')
     await user.type(screen.getByLabelText('E-mail'), 'maria@ex.com')
     await user.type(screen.getByLabelText('Telefone'), '(11) 90000-1234')
+    await user.type(screen.getByLabelText('CPF'), '11144477735')
     await user.type(screen.getByLabelText('Senha'), 'segredo123')
     await user.type(screen.getByLabelText('Confirmar senha'), 'segredo123')
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))

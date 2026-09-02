@@ -279,13 +279,15 @@ export const handlers = [
 
   http.post('/api/auth/cliente/registrar', async ({ request }) => {
     await delay()
-    const body = (await request.json()) as Partial<Cliente> & { password?: string }
+    const body = (await request.json()) as Partial<Cliente> & { password?: string; cpf?: string }
     const nome = (body.nome ?? '').trim()
     const email = (body.email ?? '').trim().toLowerCase()
     const telefone = (body.telefone ?? '').trim()
+    const cpf = (body.cpf ?? '').replace(/\D/g, '')
 
     if (nome.length < 3) return erro422('O nome deve ter ao menos 3 caracteres.')
     if (!/^\S+@\S+\.\S+$/.test(email)) return erro422('E-mail inválido.')
+    if (cpf.length !== 11) return erro422('Informe seu CPF.')
     if ((body.password ?? '').length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
     if (clientes.some((c) => c.email?.toLowerCase() === email)) return erro422('Já existe uma conta com esse e-mail.')
     if (clientes.some((c) => c.telefone === telefone)) return erro422('Já existe uma conta com esse telefone.')
@@ -295,6 +297,7 @@ export const handlers = [
       nome,
       telefone,
       email,
+      cpf,
       clienteDesde: new Date().toISOString().slice(0, 10),
       visitas: 0,
       faltas: 0,

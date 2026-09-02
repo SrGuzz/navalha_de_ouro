@@ -16,6 +16,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { formatBRL, formatMinutesToTime, initials } from '@/lib/format'
+import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import type { Agendamento } from '@/types/domain'
@@ -94,11 +95,18 @@ export function ContaPage() {
 
   // --- Meus dados (edição do cadastro) ---
   const [editandoDados, setEditandoDados] = useState(false)
-  const [form, setForm] = useState({ nome: '', email: '', telefone: '', senha: '', senhaAtual: '' })
+  const [form, setForm] = useState({ nome: '', email: '', telefone: '', cpf: '', senha: '', senhaAtual: '' })
 
   function abrirEdicao() {
     if (!cliente) return
-    setForm({ nome: cliente.nome, email: cliente.email ?? '', telefone: cliente.telefone ?? '', senha: '', senhaAtual: '' })
+    setForm({
+      nome: cliente.nome,
+      email: cliente.email ?? '',
+      telefone: cliente.telefone ?? '',
+      cpf: cliente.cpf ? formatarCpf(cliente.cpf) : '',
+      senha: '',
+      senhaAtual: '',
+    })
     setEditandoDados(true)
   }
 
@@ -138,10 +146,15 @@ export function ContaPage() {
       toast.error('Informe sua senha atual para trocar a senha.')
       return
     }
+    if (form.cpf.trim() && !cpfValido(form.cpf)) {
+      toast.error('CPF inválido. Confira os números.')
+      return
+    }
     salvarDados.mutate({
       nome: form.nome.trim(),
       email: form.email.trim(),
       telefone: form.telefone.trim() || null,
+      cpf: form.cpf.trim() ? cpfDigitos(form.cpf) : undefined,
       password: form.senha ? form.senha : undefined,
       senhaAtual: precisaSenhaAtual ? form.senhaAtual : undefined,
     })
@@ -281,6 +294,10 @@ export function ContaPage() {
               <span className="text-muted-foreground">Telefone</span>
               <span className="truncate font-semibold">{cliente.telefone || '—'}</span>
             </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">CPF</span>
+              <span className="truncate font-semibold">{cliente.cpf ? formatarCpf(cliente.cpf) : '—'}</span>
+            </div>
           </div>
         ) : (
           <form onSubmit={submeterDados} className="flex flex-col gap-2.5">
@@ -311,6 +328,19 @@ export function ContaPage() {
                 onChange={(e) => setForm((f) => ({ ...f, telefone: e.target.value }))}
                 placeholder="(11) 90000-0000"
               />
+            </div>
+            <div>
+              <Label htmlFor="perfil-cpf" className="mb-1 text-xs font-semibold">
+                CPF
+              </Label>
+              <Input
+                id="perfil-cpf"
+                value={form.cpf}
+                onChange={(e) => setForm((f) => ({ ...f, cpf: formatarCpf(e.target.value) }))}
+                placeholder="000.000.000-00"
+                inputMode="numeric"
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">Necessário para pagamentos via PIX.</p>
             </div>
             <div>
               <Label htmlFor="perfil-senha" className="mb-1 text-xs font-semibold">

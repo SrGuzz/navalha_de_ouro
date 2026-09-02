@@ -77,6 +77,8 @@ export interface Cliente {
   nome: string
   telefone: string
   email?: string
+  /** Só dígitos (11). Necessário para cobrança PIX (Asaas exige CPF do pagador). */
+  cpf?: string
   clienteDesde: string
   visitas: number
   faltas: number

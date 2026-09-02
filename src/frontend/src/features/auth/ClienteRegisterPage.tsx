@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { useAuthStore } from '@/store/auth-store'
+import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { registrarCliente } from './api'
 import { GoogleButton } from './GoogleButton'
 
@@ -18,6 +19,7 @@ export function ClienteRegisterPage() {
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState('')
   const [telefone, setTelefone] = useState('')
+  const [cpf, setCpf] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmarSenha, setConfirmarSenha] = useState('')
   const [erro, setErro] = useState<string | null>(null)
@@ -27,6 +29,10 @@ export function ClienteRegisterPage() {
     e.preventDefault()
     setErro(null)
 
+    if (!cpfValido(cpf)) {
+      setErro('CPF inválido. Confira os números.')
+      return
+    }
     if (senha.length < 8) {
       setErro('A senha deve ter ao menos 8 caracteres.')
       return
@@ -42,6 +48,7 @@ export function ClienteRegisterPage() {
         nome: nome.trim(),
         email: email.trim(),
         telefone: telefone.trim(),
+        cpf: cpfDigitos(cpf),
         password: senha,
       })
       // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
@@ -97,6 +104,20 @@ export function ClienteRegisterPage() {
             placeholder="(11) 90000-0000"
             className="h-11"
           />
+
+          <Label htmlFor="cpf" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
+            CPF
+          </Label>
+          <Input
+            id="cpf"
+            value={cpf}
+            onChange={(e) => setCpf(formatarCpf(e.target.value))}
+            placeholder="000.000.000-00"
+            inputMode="numeric"
+            autoComplete="off"
+            className="h-11"
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">Necessário para pagamentos via PIX.</p>
 
           <Label htmlFor="senha" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
             Senha
