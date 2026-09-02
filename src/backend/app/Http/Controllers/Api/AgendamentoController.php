@@ -157,8 +157,15 @@ class AgendamentoController extends Controller
         });
 
         // Confirmação por WhatsApp (evento → listener → job → fila) quando o
-        // agendamento tem um cliente vinculado.
-        if ($agendamento->cliente_id) {
+        // agendamento tem um cliente vinculado — MAS não quando o horário ainda
+        // aguarda pagamento ONLINE (PIX / link antecipado). Nesses casos o
+        // agendamento só está de fato confirmado depois que o pagamento entra
+        // (PaymentPaid → ConfirmAppointment → AppointmentConfirmed); disparar
+        // aqui mandaria "confirmado" para o cliente sem ele ter pago.
+        $aguardaPagamentoOnline = ! ($agendamento->pago ?? false)
+            && in_array($agendamento->forma_pagamento, ['pix', 'antecipado'], true);
+
+        if ($agendamento->cliente_id && ! $aguardaPagamentoOnline) {
             AppointmentConfirmed::dispatch($agendamento->tenant_id, $agendamento->id);
         }
 
