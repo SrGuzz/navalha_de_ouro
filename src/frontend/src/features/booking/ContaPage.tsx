@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { formatBRL, formatMinutesToTime, initials } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
+import type { Agendamento } from '@/types/domain'
 
 function parseUso(label: string) {
   const matches = [...label.matchAll(/(\d+)\/(\d+)\s*([a-zçãáâéê]+)/gi)]
@@ -55,7 +56,7 @@ export function ContaPage() {
   const atualizarAgendamento = useUpdateAgendamento()
   const criarAvaliacao = useCreateAvaliacao()
 
-  const [cancelOpen, setCancelOpen] = useState(false)
+  const [aCancelar, setACancelar] = useState<Agendamento | null>(null)
   const [stars, setStars] = useState(0)
   const [comentario, setComentario] = useState('')
 
@@ -63,15 +64,17 @@ export function ContaPage() {
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
   const assinatura = assinantes.find((a) => a.clienteId === clienteId)
 
+  // Atendimento ainda por vir e ativo — cancelável pelo cliente: não concluído/
+  // faltou/cancelado e no futuro (ou hoje mais tarde).
+  const ehFuturoAtivo = (a: Agendamento) =>
+    a.status !== 'concluido' &&
+    a.status !== 'noshow' &&
+    a.status !== 'cancelado' &&
+    (a.data > hojeISO || (a.data === hojeISO && a.inicioMin >= nowMin))
+
   // Próximo = primeiro atendimento ativo ainda por vir (destaque com ações).
   const proximo = meusAgendamentos
-    .filter(
-      (a) =>
-        a.status !== 'concluido' &&
-        a.status !== 'noshow' &&
-        a.status !== 'cancelado' &&
-        (a.data > hojeISO || (a.data === hojeISO && a.inicioMin >= nowMin)),
-    )
+    .filter(ehFuturoAtivo)
     .sort((a, b) => a.data.localeCompare(b.data) || a.inicioMin - b.inicioMin)[0]
 
   // Lista completa dos agendamentos do cliente (futuros e passados), do mais
@@ -145,9 +148,9 @@ export function ContaPage() {
   }
 
   function cancelar() {
-    if (!proximo) return
+    if (!aCancelar) return
     atualizarAgendamento.mutate(
-      { id: proximo.id, patch: { status: 'cancelado' } },
+      { id: aCancelar.id, patch: { status: 'cancelado' } },
       { onSuccess: () => toast.success('Agendamento cancelado — crédito devolvido à sua conta') },
     )
   }
@@ -245,7 +248,7 @@ export function ContaPage() {
               Reagendar
             </button>
             <button
-              onClick={() => setCancelOpen(true)}
+              onClick={() => setACancelar(proximo)}
               className="flex-1 rounded-lg border border-[#3a2626] py-2 text-[12.5px] font-semibold text-red-soft hover:bg-red/8"
             >
               Cancelar
@@ -452,7 +455,21 @@ export function ContaPage() {
                     {a.assinante ? 'Plano' : preco != null ? formatBRL(preco) : '—'}
                   </div>
                 ) : (
-                  <div className="text-xs font-bold text-gold-text">{STATUS_LABEL[a.status] ?? 'Agendado'}</div>
+                  <div className="flex flex-none flex-col items-end gap-1">
+                    <div className="text-xs font-bold text-gold-text">{STATUS_LABEL[a.status] ?? 'Agendado'}</div>
+                    {/* Todo futuro ativo é cancelável direto — menos o que já está
+                        no destaque "Próximo agendamento" (cancela por lá). Antes,
+                        só o próximo tinha ação: os demais só liberavam depois de
+                        cancelar o anterior. */}
+                    {ehFuturoAtivo(a) && a.id !== proximo?.id && (
+                      <button
+                        onClick={() => setACancelar(a)}
+                        className="text-[11px] font-semibold text-red-soft hover:underline"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )
@@ -468,11 +485,15 @@ export function ContaPage() {
       </button>
 
       <ConfirmDialog
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
+        open={!!aCancelar}
+        onOpenChange={(aberto) => {
+          if (!aberto) setACancelar(null)
+        }}
         title="Cancelar seu agendamento?"
         description={
-          proximo ? `${proximo.servicoNome} — ${rotuloData(proximo.data, hojeISO)} às ${formatMinutesToTime(proximo.inicioMin)}.` : ''
+          aCancelar
+            ? `${aCancelar.servicoNome} — ${rotuloData(aCancelar.data, hojeISO)} às ${formatMinutesToTime(aCancelar.inicioMin)}.`
+            : ''
         }
         confirmLabel="Cancelar"
         cancelLabel="Manter horário"
