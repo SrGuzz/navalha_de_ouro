@@ -70,6 +70,23 @@ describe('Configurações > Regras de agendamento (persistidas)', () => {
     expect(escritas[0].body.slotMinutes).toBe(20)
   })
 
+  it('altera os interruptores e persiste o novo valor', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Regras de agendamento' }))
+    const remarcacao = await screen.findByRole('switch', { name: 'Permitir remarcação' })
+    expect(remarcacao).toBeChecked()
+
+    await user.click(remarcacao)
+    expect(remarcacao).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Salvar regras' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Salvar regras' }))
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body.allowReschedule).toBe(false)
+  })
+
   // P2: um 422 no salvar NÃO pode deixar o valor recusado aparentando estar
   // salvo. A UI deve voltar ao último valor confirmado pelo backend (slot 30).
   it('em erro 422 no salvar, reverte para o valor do backend (sem estado fantasma)', async () => {
