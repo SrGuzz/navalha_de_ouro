@@ -34,8 +34,8 @@ export function BookingWizardPage() {
   const setCliente = useAuthStore((s) => s.setCliente)
   const [cpf, setCpf] = useState(() => formatarCpf(cliente?.cpf ?? ''))
   const [salvandoCpf, setSalvandoCpf] = useState(false)
-  const [processandoPix, setProcessandoPix] = useState(false)
-  const processandoPixRef = useRef(false)
+  const [acaoEmCurso, setAcaoEmCurso] = useState<'pix' | 'local' | 'plano' | null>(null)
+  const acaoEmCursoRef = useRef(false)
 
   const {
     step,
@@ -81,6 +81,7 @@ export function BookingWizardPage() {
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
+  const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending
 
   const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
   const ctaLabel = canNext
@@ -118,7 +119,9 @@ export function BookingWizardPage() {
   }
 
   function criarAgendamento(forma: 'cartao' | 'local' | 'plano', onDone: (id: string) => void) {
-    if (!servico) return
+    if (!servico || acaoEmCursoRef.current) return
+    acaoEmCursoRef.current = true
+    setAcaoEmCurso(forma === 'plano' ? 'plano' : 'local')
     // Registra a forma para a tela de sucesso rotular corretamente (ex.: "local"
     // = "Horário reservado", nunca "Pagamento confirmado").
     setFormaPagamento(forma)
@@ -142,12 +145,19 @@ export function BookingWizardPage() {
         assinante: forma === 'plano',
         formaPagamento: forma,
       },
-      { onSuccess: (novo) => onDone(novo.id), onError: aoFalharCriacao },
+      {
+        onSuccess: (novo) => onDone(novo.id),
+        onError: (e) => {
+          aoFalharCriacao(e)
+          acaoEmCursoRef.current = false
+          setAcaoEmCurso(null)
+        },
+      },
     )
   }
 
   async function pagarPix() {
-    if (!servico || processandoPixRef.current) return
+    if (!servico || acaoEmCursoRef.current) return
 
     // Contas antigas podem ter sido criadas antes de o CPF passar a ser
     // obrigatório. Coleta e salva aqui, ANTES de criar a reserva, para nunca
@@ -161,8 +171,8 @@ export function BookingWizardPage() {
 
     // Estado local + ref: o feedback aparece no mesmo clique e a ref impede
     // uma segunda execução antes mesmo de o React redesenhar o botão.
-    processandoPixRef.current = true
-    setProcessandoPix(true)
+    acaoEmCursoRef.current = true
+    setAcaoEmCurso('pix')
     setFormaPagamento('pix')
 
     if (!cliente?.cpf) {
@@ -177,8 +187,8 @@ export function BookingWizardPage() {
         if (clienteToken) setCliente(clienteToken, atualizado)
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o CPF.')
-        processandoPixRef.current = false
-        setProcessandoPix(false)
+        acaoEmCursoRef.current = false
+        setAcaoEmCurso(null)
         return
       } finally {
         setSalvandoCpf(false)
@@ -209,8 +219,8 @@ export function BookingWizardPage() {
         },
         onError: (e) => {
           aoFalharCriacao(e)
-          processandoPixRef.current = false
-          setProcessandoPix(false)
+          acaoEmCursoRef.current = false
+          setAcaoEmCurso(null)
         },
       },
     )
@@ -222,7 +232,8 @@ export function BookingWizardPage() {
         <div className="mb-3.5 flex items-center gap-3">
           <button
             onClick={voltar}
-            className="flex size-8.5 items-center justify-center rounded-lg border border-border text-foreground/80 hover:border-gold hover:text-gold"
+            disabled={processandoPagamento}
+            className="flex size-8.5 items-center justify-center rounded-lg border border-border text-foreground/80 hover:border-gold hover:text-gold disabled:cursor-not-allowed disabled:opacity-50"
           >
             ←
           </button>
@@ -396,7 +407,8 @@ export function BookingWizardPage() {
 
           <button
             onClick={toggleAssinante}
-            className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed border-[#33333a] bg-[#17171a] p-3"
+            disabled={processandoPagamento}
+            className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed border-[#33333a] bg-[#17171a] p-3 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <div className={cn('relative h-5 w-8.5 flex-none rounded-full transition-colors', simularAssinante ? 'bg-gold' : 'bg-[#33333a]')}>
               <div
@@ -424,9 +436,10 @@ export function BookingWizardPage() {
               </div>
               <button
                 onClick={() => criarAgendamento('plano', () => navigate('/agendar/sucesso'))}
-                className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+                disabled={processandoPagamento}
+                className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
               >
-                Confirmar agendamento
+                {acaoEmCurso === 'plano' ? 'Confirmando…' : 'Confirmar agendamento'}
               </button>
             </>
           ) : (
@@ -442,6 +455,7 @@ export function BookingWizardPage() {
                     inputMode="numeric"
                     autoComplete="off"
                     value={cpf}
+                    disabled={processandoPagamento}
                     onChange={(e) => setCpf(formatarCpf(e.target.value))}
                     placeholder="000.000.000-00"
                     maxLength={14}
@@ -454,19 +468,19 @@ export function BookingWizardPage() {
               <div className="flex flex-col gap-2.5">
                 <button
                   onClick={pagarPix}
-                  disabled={salvandoCpf || processandoPix || criar.isPending}
-                  aria-busy={salvandoCpf || processandoPix || criar.isPending}
+                  disabled={processandoPagamento}
+                  aria-busy={acaoEmCurso === 'pix'}
                   className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80 disabled:cursor-wait disabled:opacity-70"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
-                    {salvandoCpf || processandoPix || criar.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : 'PIX'}
+                    {acaoEmCurso === 'pix' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : 'PIX'}
                   </div>
                   <div className="flex-1 text-left">
                     <div className="text-sm font-bold text-ink-gold">
-                      {salvandoCpf || processandoPix || criar.isPending ? 'Preparando PIX…' : 'Pagar agora com PIX'}
+                      {acaoEmCurso === 'pix' ? 'Preparando PIX…' : 'Pagar agora com PIX'}
                     </div>
                     <div className="mt-0.5 text-[11.5px] text-gold-text">
-                      {salvandoCpf || processandoPix || criar.isPending ? 'Aguarde, não feche esta tela' : 'Garanta seu horário — confirmação imediata'}
+                      {acaoEmCurso === 'pix' ? 'Aguarde, não feche esta tela' : 'Garanta seu horário — confirmação imediata'}
                     </div>
                   </div>
                   <div className="text-gold">›</div>
@@ -490,14 +504,18 @@ export function BookingWizardPage() {
                 </button>
                 <button
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
-                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f]"
+                  disabled={processandoPagamento}
+                  aria-busy={acaoEmCurso === 'local'}
+                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
                     <Store className="size-4 text-foreground/80" strokeWidth={1.8} />
                   </div>
                   <div className="flex-1 text-left">
-                    <div className="text-sm font-semibold">Pagar na barbearia</div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Sujeito à política de no-show</div>
+                    <div className="text-sm font-semibold">{acaoEmCurso === 'local' ? 'Reservando horário…' : 'Pagar na barbearia'}</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      {acaoEmCurso === 'local' ? 'Aguarde, não feche esta tela' : 'Sujeito à política de no-show'}
+                    </div>
                   </div>
                   <div className="text-muted-2">›</div>
                 </button>

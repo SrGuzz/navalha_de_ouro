@@ -201,6 +201,13 @@ describe('BookingWizardPage', () => {
     expect(screen.getByRole('button', { name: /Preparando PIX/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Preparando PIX/i })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByText('Aguarde, não feche esta tela')).toBeInTheDocument()
+
+    const pagamentoLocal = screen.getByRole('button', { name: /Pagar na barbearia/i })
+    expect(pagamentoLocal).toBeDisabled()
+    await user.click(pagamentoLocal)
+    expect(fx.mutate).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Simular cliente assinante do Plano Clube' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '←' })).toBeDisabled()
   })
 
   it('conflito (409) no fluxo "sem preferência" também volta ao passo do horário', async () => {
