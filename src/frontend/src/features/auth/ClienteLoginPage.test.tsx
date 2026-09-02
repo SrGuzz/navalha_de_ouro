@@ -60,6 +60,13 @@ describe('ClienteLoginPage', () => {
     expect(useAuthStore.getState().clienteToken).toBe('t1')
   })
 
+  it('oferece o link "Esqueci minha senha" apontando para a recuperação do cliente', () => {
+    stubFetch(true)
+    renderPage()
+    const link = screen.getByRole('link', { name: 'Esqueci minha senha' })
+    expect(link).toHaveAttribute('href', '/recuperar-senha')
+  })
+
   it('mostra o erro do backend e não abre sessão quando a senha é inválida', async () => {
     stubFetch(false)
     const user = userEvent.setup()

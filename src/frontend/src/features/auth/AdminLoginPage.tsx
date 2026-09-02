@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -77,6 +77,12 @@ export function AdminLoginPage() {
             Senha
           </Label>
           <PasswordInput id="senha" value={senha} onChange={(e) => setSenha(e.target.value)} className="h-11" />
+
+          <div className="mt-2 text-right">
+            <Link to="/admin/recuperar-senha" className="text-[12px] font-semibold text-gold hover:underline">
+              Esqueci minha senha
+            </Link>
+          </div>
 
           {erro && <p className="mt-3 text-[12.5px] text-red-soft">{erro}</p>}
 

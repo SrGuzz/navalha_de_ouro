@@ -51,6 +51,32 @@ export function atualizarPerfilCliente(payload: AtualizarPerfilPayload) {
   return apiPatch<Cliente>('/api/auth/cliente/me', payload)
 }
 
+export interface RedefinirSenhaPayload {
+  email: string
+  token: string
+  password: string
+}
+
+/** "Esqueci a senha" — cliente: envia o link de redefinição por e-mail. */
+export function solicitarResetSenhaCliente(email: string) {
+  return apiPost<{ message: string }>('/api/auth/cliente/password/forgot', { email })
+}
+
+/** "Esqueci a senha" — cliente: define a nova senha a partir do token do e-mail. */
+export function redefinirSenhaCliente(payload: RedefinirSenhaPayload) {
+  return apiPost<{ message: string }>('/api/auth/cliente/password/reset', payload)
+}
+
+/** "Esqueci a senha" — painel (dono/equipe): envia o link por e-mail. */
+export function solicitarResetSenhaAdmin(email: string) {
+  return apiPost<{ message: string }>('/api/auth/password/forgot', { email })
+}
+
+/** "Esqueci a senha" — painel: define a nova senha a partir do token do e-mail. */
+export function redefinirSenhaAdmin(payload: RedefinirSenhaPayload) {
+  return apiPost<{ message: string }>('/api/auth/password/reset', payload)
+}
+
 /** Diz se o login com Google está configurado no backend (.env preenchido). */
 export function googleStatus() {
   return apiGet<{ ativo: boolean }>('/api/auth/google/status')

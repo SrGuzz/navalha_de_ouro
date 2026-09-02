@@ -89,6 +89,12 @@ export function ClienteLoginPage() {
             className="h-11"
           />
 
+          <div className="mt-2 text-right">
+            <Link to="/recuperar-senha" className="text-[12px] font-semibold text-gold hover:underline">
+              Esqueci minha senha
+            </Link>
+          </div>
+
           {erro && <p className="mt-3 text-[12.5px] text-red-soft">{erro}</p>}
 
           <Button

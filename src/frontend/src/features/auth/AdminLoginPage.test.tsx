@@ -56,6 +56,12 @@ describe('AdminLoginPage', () => {
     expect(await screen.findByText('PAINEL_AGENDA')).toBeInTheDocument()
   })
 
+  it('oferece o link "Esqueci minha senha" apontando para a recuperação do painel', () => {
+    stubFetch(true)
+    renderPage()
+    expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toHaveAttribute('href', '/admin/recuperar-senha')
+  })
+
   it('mostra o erro do backend e não abre sessão quando inválido', async () => {
     stubFetch(false)
     const user = userEvent.setup()

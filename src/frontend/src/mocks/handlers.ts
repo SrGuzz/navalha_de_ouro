@@ -305,6 +305,30 @@ export const handlers = [
     return HttpResponse.json({ token: `mock-cliente-${novo.id}`, cliente: novo }, { status: 201 })
   }),
 
+  // "Esqueci a senha" (cliente e painel). No demo não há e-mail real: a
+  // solicitação sempre responde genérico (não revela se a conta existe) e a
+  // redefinição só valida o mínimo da senha.
+  http.post('/api/auth/cliente/password/forgot', async () => {
+    await delay()
+    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.' })
+  }),
+  http.post('/api/auth/password/forgot', async () => {
+    await delay()
+    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.' })
+  }),
+  http.post('/api/auth/cliente/password/reset', async ({ request }) => {
+    await delay()
+    const { password } = (await request.json()) as { password?: string }
+    if ((password ?? '').length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
+    return HttpResponse.json({ message: 'Senha redefinida. Você já pode entrar com a nova senha.' })
+  }),
+  http.post('/api/auth/password/reset', async ({ request }) => {
+    await delay()
+    const { password } = (await request.json()) as { password?: string }
+    if ((password ?? '').length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
+    return HttpResponse.json({ message: 'Senha redefinida. Você já pode entrar com a nova senha.' })
+  }),
+
   // No mock não há Google configurado — o botão fica oculto.
   http.get('/api/auth/google/status', async () => HttpResponse.json({ ativo: false })),
 

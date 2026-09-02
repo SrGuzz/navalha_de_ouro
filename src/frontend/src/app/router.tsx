@@ -23,6 +23,8 @@ import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
 import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
 import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
 import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
+import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AgendaPage } from "@/features/agenda/AgendaPage";
 import { SitePage } from "@/features/booking/SitePage";
@@ -52,6 +54,10 @@ export const router = createBrowserRouter([
   { path: "/login", element: <ClienteLoginPage /> },
   { path: "/login/google", element: <GoogleCallbackPage /> },
   { path: "/cadastrar", element: <ClienteRegisterPage /> },
+  // "Esqueci a senha": pedido (cliente/painel) e a tela de nova senha (link do e-mail).
+  { path: "/recuperar-senha", element: <ForgotPasswordPage tipo="cliente" /> },
+  { path: "/admin/recuperar-senha", element: <ForgotPasswordPage tipo="admin" /> },
+  { path: "/redefinir-senha", element: <ResetPasswordPage /> },
   { path: "/admin/login", element: <AdminLoginPage /> },
   // Onboarding público de novas barbearias (fora do contexto de tenant).
   { path: "/cadastrar-barbearia", element: <OnboardingPage /> },
