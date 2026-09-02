@@ -173,6 +173,21 @@ describe('BookingWizardPage', () => {
     expect(fx.mutate).not.toHaveBeenCalled()
   })
 
+  it('bloqueia cliques repetidos e mostra feedback enquanto prepara o PIX', async () => {
+    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, cpf: '11144477735' } })
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    const botaoPix = screen.getByRole('button', { name: /Pagar agora com PIX/i })
+    await user.dblClick(botaoPix)
+
+    expect(fx.mutate).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: /Preparando PIX/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Preparando PIX/i })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText('Aguarde, não feche esta tela')).toBeInTheDocument()
+  })
+
   it('conflito (409) no fluxo "sem preferência" também volta ao passo do horário', async () => {
     fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>
       opts?.onError?.(new ApiError(409, 'Este horário acabou de ser reservado.')),

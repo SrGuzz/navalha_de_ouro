@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CreditCard, Store } from 'lucide-react'
+import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
@@ -33,6 +33,8 @@ export function BookingWizardPage() {
   const setCliente = useAuthStore((s) => s.setCliente)
   const [cpf, setCpf] = useState(() => formatarCpf(cliente?.cpf ?? ''))
   const [salvandoCpf, setSalvandoCpf] = useState(false)
+  const [processandoPix, setProcessandoPix] = useState(false)
+  const processandoPixRef = useRef(false)
 
   const {
     step,
@@ -135,8 +137,7 @@ export function BookingWizardPage() {
   }
 
   async function pagarPix() {
-    setFormaPagamento('pix')
-    if (!servico) return
+    if (!servico || processandoPixRef.current) return
 
     // Contas antigas podem ter sido criadas antes de o CPF passar a ser
     // obrigatório. Coleta e salva aqui, ANTES de criar a reserva, para nunca
@@ -146,7 +147,15 @@ export function BookingWizardPage() {
         toast.error('Informe um CPF válido para gerar o PIX.')
         return
       }
+    }
 
+    // Estado local + ref: o feedback aparece no mesmo clique e a ref impede
+    // uma segunda execução antes mesmo de o React redesenhar o botão.
+    processandoPixRef.current = true
+    setProcessandoPix(true)
+    setFormaPagamento('pix')
+
+    if (!cliente?.cpf) {
       setSalvandoCpf(true)
       try {
         const atualizado = await atualizarPerfilCliente({
@@ -158,6 +167,8 @@ export function BookingWizardPage() {
         if (clienteToken) setCliente(clienteToken, atualizado)
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o CPF.')
+        processandoPixRef.current = false
+        setProcessandoPix(false)
         return
       } finally {
         setSalvandoCpf(false)
@@ -186,7 +197,11 @@ export function BookingWizardPage() {
           setAgendamentoCriadoId(novo.id)
           navigate('/agendar/pix')
         },
-        onError: aoFalharCriacao,
+        onError: (e) => {
+          aoFalharCriacao(e)
+          processandoPixRef.current = false
+          setProcessandoPix(false)
+        },
       },
     )
   }
@@ -424,15 +439,20 @@ export function BookingWizardPage() {
               <div className="flex flex-col gap-2.5">
                 <button
                   onClick={pagarPix}
-                  disabled={salvandoCpf}
-                  className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80"
+                  disabled={salvandoCpf || processandoPix || criar.isPending}
+                  aria-busy={salvandoCpf || processandoPix || criar.isPending}
+                  className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80 disabled:cursor-wait disabled:opacity-70"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
-                    PIX
+                    {salvandoCpf || processandoPix || criar.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : 'PIX'}
                   </div>
                   <div className="flex-1 text-left">
-                    <div className="text-sm font-bold text-ink-gold">{salvandoCpf ? 'Salvando CPF…' : 'Pagar agora com PIX'}</div>
-                    <div className="mt-0.5 text-[11.5px] text-gold-text">Garanta seu horário — confirmação imediata</div>
+                    <div className="text-sm font-bold text-ink-gold">
+                      {salvandoCpf || processandoPix || criar.isPending ? 'Preparando PIX…' : 'Pagar agora com PIX'}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-gold-text">
+                      {salvandoCpf || processandoPix || criar.isPending ? 'Aguarde, não feche esta tela' : 'Garanta seu horário — confirmação imediata'}
+                    </div>
                   </div>
                   <div className="text-gold">›</div>
                 </button>
