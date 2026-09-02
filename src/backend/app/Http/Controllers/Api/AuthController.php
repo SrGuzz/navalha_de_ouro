@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Auth\PasswordResetService;
+use App\Support\CurrentTenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +32,53 @@ class AuthController extends Controller
         return response()->json([
             'token' => $token,
             'user' => $this->userPayload($user),
+        ]);
+    }
+
+    /**
+     * "Esqueci a senha" do painel (equipe/dono). Resposta genérica sempre — não
+     * revela se o e-mail tem conta (anti-enumeração). O link vai por e-mail.
+     */
+    public function forgotPassword(Request $request, PasswordResetService $reset)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+        ], [
+            'email.required' => 'Informe seu e-mail.',
+            'email.email' => 'E-mail inválido.',
+        ]);
+
+        $reset->request(app(CurrentTenant::class)->getOrFail(), PasswordResetService::GUARD_USER, $data['email']);
+
+        return response()->json([
+            'message' => 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.',
+        ]);
+    }
+
+    /** Redefine a senha do painel a partir do token do e-mail. */
+    public function resetPassword(Request $request, PasswordResetService $reset)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+            'token' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8'],
+        ], [
+            'email.required' => 'Informe seu e-mail.',
+            'token.required' => 'Link inválido. Solicite um novo.',
+            'password.required' => 'Defina uma nova senha.',
+            'password.min' => 'A senha deve ter ao menos 8 caracteres.',
+        ]);
+
+        $reset->reset(
+            app(CurrentTenant::class)->getOrFail(),
+            PasswordResetService::GUARD_USER,
+            $data['email'],
+            $data['token'],
+            $data['password'],
+        );
+
+        return response()->json([
+            'message' => 'Senha redefinida. Você já pode entrar com a nova senha.',
         ]);
     }
 

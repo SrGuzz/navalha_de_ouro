@@ -32,9 +32,17 @@ use Illuminate\Support\Facades\Route;
 */
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
+// "Esqueci a senha" do painel (equipe/dono) — link por e-mail, escopado ao tenant.
+Route::post('/auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:login');
+Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:login');
+
 // Login e auto-cadastro da área do cliente (e-mail ou telefone + senha).
 Route::post('/auth/cliente/login', [ClienteAuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/cliente/registrar', [ClienteAuthController::class, 'registrar'])->middleware('throttle:login');
+
+// "Esqueci a senha" da área do cliente — link por e-mail, escopado ao tenant.
+Route::post('/auth/cliente/password/forgot', [ClienteAuthController::class, 'forgotPassword'])->middleware('throttle:login');
+Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'resetPassword'])->middleware('throttle:login');
 
 // Verificação de telefone por OTP (conta central da plataforma).
 Route::post('/phone-verification/send', [PhoneVerificationController::class, 'send'])->middleware('throttle:otp');

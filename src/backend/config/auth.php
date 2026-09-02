@@ -102,6 +102,16 @@ return [
     ],
 
     /*
+    | "Esqueci a senha" próprio (multi-tenant, tabela password_resets). O broker
+    | padrão acima é global e não serve para o cliente/painel escopados ao tenant
+    | — ver App\Support\Auth\PasswordResetService. `ttl_minutes` é a validade do
+    | link enviado por e-mail.
+    */
+    'tenant_password_reset' => [
+        'ttl_minutes' => (int) env('PASSWORD_RESET_TTL_MINUTES', 60),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
