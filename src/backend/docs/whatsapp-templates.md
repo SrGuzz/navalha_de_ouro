@@ -25,8 +25,21 @@ Os agendamentos usam o mesmo conjunto de 5 variáveis, montado em
 
 ### `appointment_confirmation`
 Enviado quando um agendamento com cliente é criado.
-Corpo sugerido:
-`Olá {{2}}! Seu horário na {{1}} para {{3}} foi confirmado para {{4}} às {{5}}.`
+
+Cabeçalho:
+`Agendamento confirmado ✅`
+
+Corpo:
+
+```text
+Olá, {{2}}! Seu horário na *{{1}}* está confirmado.
+
+✂️ *Serviço:* {{3}}
+📅 *Data:* {{4}}
+🕒 *Horário:* {{5}}
+
+Se precisar remarcar ou cancelar, avise com antecedência. Até breve! 💈
+```
 
 ### `appointment_reminder`
 Enviado pelo Scheduler (`whatsapp:send-reminders`) dentro da janela de lembrete
