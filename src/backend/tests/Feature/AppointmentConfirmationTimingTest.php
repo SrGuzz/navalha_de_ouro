@@ -49,7 +49,7 @@ class AppointmentConfirmationTimingTest extends TestCase
         ]);
         $cliente = Cliente::create([
             'id' => 'c1', 'tenant_id' => 'x', 'nome' => 'Thiago Don', 'telefone' => '(11) 98888-7777',
-            'telefone_verificado_em' => now(), 'cliente_desde' => '2024-01-01',
+            'cpf' => '11144477735', 'telefone_verificado_em' => now(), 'cliente_desde' => '2024-01-01',
         ]);
         Sanctum::actingAs($cliente);
     }
@@ -75,6 +75,18 @@ class AppointmentConfirmationTimingTest extends TestCase
             ->assertCreated();
 
         Event::assertNotDispatched(AppointmentConfirmed::class);
+    }
+
+    public function test_pix_sem_cpf_nao_cria_reserva_que_bloqueia_horario(): void
+    {
+        $this->cenario();
+        Cliente::find('c1')->update(['cpf' => null]);
+
+        $this->postJson('/api/agendamentos', $this->payload(['formaPagamento' => 'pix']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('cpf');
+
+        $this->assertDatabaseCount('agendamentos', 0);
     }
 
     public function test_link_antecipado_nao_confirma_na_criacao(): void

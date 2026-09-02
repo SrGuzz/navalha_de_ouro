@@ -148,14 +148,10 @@ export function PixPage() {
           <div className="max-w-70 text-[12.5px] leading-relaxed text-muted-foreground">{erroCobranca}</div>
           <div className="mt-1 flex flex-col gap-2">
             <button
-              onClick={gerarCobranca}
-              disabled={criar.isPending}
-              className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-60"
+              onClick={() => navigate('/agendar')}
+              className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
             >
-              {criar.isPending ? 'Gerando…' : 'Tentar novamente'}
-            </button>
-            <button onClick={() => navigate('/agendar')} className="text-[12.5px] text-muted-foreground hover:text-gold">
-              Escolher outra forma de pagamento
+              Voltar e escolher um horário
             </button>
           </div>
         </div>

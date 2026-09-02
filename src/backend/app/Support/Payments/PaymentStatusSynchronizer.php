@@ -4,6 +4,7 @@ namespace App\Support\Payments;
 
 use App\Enums\PaymentStatus;
 use App\Events\PaymentPaid;
+use App\Models\Agendamento;
 use App\Models\Payment;
 use App\Models\Scopes\TenantScope;
 use Illuminate\Support\Facades\DB;
@@ -46,8 +47,8 @@ class PaymentStatusSynchronizer
     {
         return match ($novo) {
             PaymentStatus::Paid => $this->marcarPago($payment),
-            PaymentStatus::Expired => $this->sePendente($payment, ['status' => PaymentStatus::Expired]),
-            PaymentStatus::Cancelled => $this->sePendente($payment, ['status' => PaymentStatus::Cancelled, 'cancelled_at' => now()]),
+            PaymentStatus::Expired => $this->encerrarReserva($payment, ['status' => PaymentStatus::Expired]),
+            PaymentStatus::Cancelled => $this->encerrarReserva($payment, ['status' => PaymentStatus::Cancelled, 'cancelled_at' => now()]),
             PaymentStatus::Refunded => $this->refund($payment),
             default => false,
         };
@@ -65,13 +66,21 @@ class PaymentStatusSynchronizer
         return true;
     }
 
-    /**
-     * @param  array<string, mixed>  $campos
-     */
-    private function sePendente(Payment $payment, array $campos): bool
+    /** PIX expirado/cancelado libera o horário que aguardava esse pagamento. */
+    private function encerrarReserva(Payment $payment, array $campos): bool
     {
-        if ($payment->status === PaymentStatus::Pending) {
-            $payment->update($campos);
+        if ($payment->status !== PaymentStatus::Pending) {
+            return false;
+        }
+
+        $payment->update($campos);
+
+        if ($payment->agendamento_id) {
+            Agendamento::withoutGlobalScope(TenantScope::class)
+                ->whereKey($payment->agendamento_id)
+                ->where('tenant_id', $payment->tenant_id)
+                ->where('status', 'aguardando_pagamento')
+                ->update(['status' => 'cancelado']);
         }
 
         return false;

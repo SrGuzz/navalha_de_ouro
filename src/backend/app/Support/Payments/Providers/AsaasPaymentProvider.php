@@ -82,10 +82,27 @@ class AsaasPaymentProvider implements PaymentProvider
             $status = (string) data_get($resp->json(), 'status');
 
             // 3) Busca o copia-e-cola + QR do PIX.
-            $pix = $this->client($creds)->get("/payments/{$paymentId}/pixQrCode");
-            $payload = $pix->successful() ? (string) data_get($pix->json(), 'payload') : null;
-            $encoded = $pix->successful() ? (string) data_get($pix->json(), 'encodedImage') : null;
-            $expira = $pix->successful() ? data_get($pix->json(), 'expirationDate') : null;
+            $pix = $this->client($creds)
+                ->retry(3, 200, throw: false)
+                ->get("/payments/{$paymentId}/pixQrCode");
+            $payload = $pix->successful() ? (string) data_get($pix->json(), 'payload') : '';
+            $encoded = $pix->successful() ? (string) data_get($pix->json(), 'encodedImage') : '';
+
+            // Cobrança sem QR/copia-e-cola não é utilizável pelo cliente. Mantém
+            // o id remoto no resultado para o manager cancelá-la antes de liberar
+            // o horário, evitando uma cobrança órfã que ainda pudesse ser paga.
+            if (! $pix->successful() || $payload === '' || $encoded === '') {
+                return PaymentResult::fail(
+                    'pix_qr_unavailable',
+                    $pix->successful()
+                        ? 'O provedor não retornou o QR Code completo.'
+                        : 'O provedor criou a cobrança, mas não retornou o QR Code.',
+                    $paymentId,
+                    $status,
+                );
+            }
+
+            $expira = data_get($pix->json(), 'expirationDate');
 
             return PaymentResult::ok($paymentId, $status, $payload, $encoded, $expira);
         } catch (\Throwable $e) {

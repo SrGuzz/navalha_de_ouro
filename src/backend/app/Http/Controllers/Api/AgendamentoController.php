@@ -85,6 +85,18 @@ class AgendamentoController extends Controller
         $this->assertClientePodeAgendar($request);
         $this->assertTelefoneVerificado($request);
 
+        // Evita criar uma reserva órfã: clientes antigos podem não ter CPF e o
+        // Asaas recusaria o PIX somente na etapa seguinte, deixando o horário
+        // ocupado sem QR Code. Para PIX, valida antes de gravar o agendamento.
+        if (($data['formaPagamento'] ?? null) === 'pix' && ! empty($data['clienteId'])) {
+            $clientePix = Cliente::find($data['clienteId']);
+            if (! $clientePix || ! filled($clientePix->cpf)) {
+                throw ValidationException::withMessages([
+                    'cpf' => 'Informe seu CPF no seu perfil para pagar com PIX.',
+                ]);
+            }
+        }
+
         $this->assertNaoNoPassado($data['data']);
         $this->assertHorarioNaoPassou($data['data'], $data['inicioMin']);
         $this->assertDentroDaAntecedencia($data['data'], $data['inicioMin']);

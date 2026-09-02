@@ -111,9 +111,7 @@ class PaymentManager
                     'exception' => $e::class,
                     'message' => $e->getMessage(),
                 ]);
-                $payment->update(['status' => PaymentStatus::Failed]);
-
-                return $payment;
+                return $this->falharELiberarReserva($payment, $agendamento);
             }
 
             if (! $resultado->success) {
@@ -126,9 +124,24 @@ class PaymentManager
                     'code' => $resultado->errorCode,
                     'message' => $resultado->errorMessage,
                 ]);
-                $payment->update(['status' => PaymentStatus::Failed]);
+                // Se a cobrança remota chegou a ser criada, mas o QR falhou,
+                // cancela-a antes de liberar o horário. A operação é best effort;
+                // o id fica persistido para auditoria/reconciliação.
+                if ($resultado->providerPaymentId) {
+                    $payment->update(['provider_payment_id' => $resultado->providerPaymentId]);
+                    $cancelamento = $this->provider($conta->provider)->cancelPayment($creds, $resultado->providerPaymentId);
+                    if (! $cancelamento->success) {
+                        Log::warning('Não foi possível cancelar cobrança PIX sem QR', [
+                            'tenant_id' => $this->tenant->id,
+                            'agendamento_id' => $agendamento->id,
+                            'provider_payment_id' => $resultado->providerPaymentId,
+                            'code' => $cancelamento->errorCode,
+                            'message' => $cancelamento->errorMessage,
+                        ]);
+                    }
+                }
 
-                return $payment;
+                return $this->falharELiberarReserva($payment, $agendamento);
             }
 
             $payment->update(array_filter([
@@ -161,6 +174,20 @@ class PaymentManager
     }
 
     /* ------------------------------------------------------------------ */
+
+    /** Falha ao iniciar o PIX não pode deixar o horário preso sem meio de pagar. */
+    private function falharELiberarReserva(Payment $payment, Agendamento $agendamento): Payment
+    {
+        DB::transaction(function () use ($payment, $agendamento) {
+            $payment->update(['status' => PaymentStatus::Failed]);
+
+            if ($agendamento->fresh()?->status === 'aguardando_pagamento') {
+                $agendamento->update(['status' => 'cancelado']);
+            }
+        });
+
+        return $payment->fresh();
+    }
 
     private function cobrar(PaymentAccount $conta, PaymentCredentials $creds, Agendamento $agendamento, Payment $payment, int $valorCents, string $customerId): PaymentResult
     {

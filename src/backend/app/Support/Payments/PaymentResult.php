@@ -33,8 +33,19 @@ class PaymentResult
         return new self(true, $providerPaymentId, $providerStatus, $pixPayload, $pixEncodedImage, $expiresAt);
     }
 
-    public static function fail(string $errorCode, ?string $errorMessage = null): self
+    public static function fail(
+        string $errorCode,
+        ?string $errorMessage = null,
+        ?string $providerPaymentId = null,
+        ?string $providerStatus = null,
+    ): self
     {
-        return new self(false, errorCode: $errorCode, errorMessage: $errorMessage);
+        return new self(
+            false,
+            providerPaymentId: $providerPaymentId,
+            providerStatus: $providerStatus,
+            errorCode: $errorCode,
+            errorMessage: $errorMessage,
+        );
     }
 }

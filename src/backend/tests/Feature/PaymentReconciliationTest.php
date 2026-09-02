@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\PaymentStatus;
 use App\Events\PaymentPaid;
 use App\Jobs\ReconcilePixPayment;
+use App\Models\Agendamento;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\Scopes\TenantScope;
@@ -130,6 +131,24 @@ class PaymentReconciliationTest extends TestCase
 
         // Continua pending — falha de consulta ≠ pagamento falho.
         $this->assertSame(PaymentStatus::Pending, $this->reload($p->id)->status);
+    }
+
+    public function test_pix_expirado_libera_o_horario_reservado(): void
+    {
+        Queue::fake();
+        $this->fakeFind('OVERDUE');
+        $agendamento = app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::factory()->create([
+            'status' => 'aguardando_pagamento',
+        ]));
+        $p = $this->pendente($this->tenant, 'pay_1', $agendamento->id);
+
+        $this->rodarJob($this->tenant, $p->id);
+
+        $this->assertSame(PaymentStatus::Expired, $this->reload($p->id)->status);
+        $this->assertSame('cancelado', app(CurrentTenant::class)->run(
+            $this->tenant,
+            fn () => Agendamento::find($agendamento->id)->status,
+        ));
     }
 
     public function test_pagamento_de_a_nunca_afeta_b(): void

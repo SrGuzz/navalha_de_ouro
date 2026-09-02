@@ -83,7 +83,7 @@ describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
     )
     renderPix()
     expect(await screen.findByText('Não foi possível gerar a cobrança PIX')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Voltar e escolher um horário' })).toBeInTheDocument()
     expect(screen.queryByText('Gerando cobrança PIX…')).toBeNull()
     expect(screen.queryByAltText('QR Code do PIX')).toBeNull()
   })

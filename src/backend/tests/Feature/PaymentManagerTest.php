@@ -183,6 +183,26 @@ class PaymentManagerTest extends TestCase
 
         $this->assertSame(PaymentStatus::Failed, $payment->status);
         $this->assertNull($payment->provider_payment_id);
+        $this->assertSame('cancelado', $ag->fresh()->status);
+    }
+
+    public function test_qr_ausente_falha_cancela_cobranca_remota_e_libera_horario(): void
+    {
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/payments/*/pixQrCode' => Http::response(['errors' => [['code' => 'qr_error']]], 500),
+            '*/payments/pay_1' => Http::response(['id' => 'pay_1', 'status' => 'DELETED'], 200),
+            '*/payments' => Http::response(['id' => 'pay_1', 'status' => 'PENDING'], 200),
+        ]);
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = $this->agendamentoComServico($this->tenant, '100.00');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        $this->assertSame(PaymentStatus::Failed, $payment->status);
+        $this->assertSame('pay_1', $payment->provider_payment_id);
+        $this->assertSame('cancelado', $ag->fresh()->status);
+        Http::assertSent(fn ($req) => $req->method() === 'DELETE' && str_ends_with($req->url(), '/payments/pay_1'));
     }
 
     public function test_credenciais_nao_sao_serializadas(): void
