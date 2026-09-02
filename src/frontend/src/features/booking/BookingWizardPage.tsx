@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
-import { useBarbearia } from '@/features/configuracoes/api'
+import { useAppointmentSettings, useBarbearia } from '@/features/configuracoes/api'
 import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
 import { atualizarPerfilCliente } from '@/features/auth/api'
 import { Input } from '@/components/ui/input'
@@ -26,6 +26,7 @@ export function BookingWizardPage() {
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
+  const { data: appointmentSettings } = useAppointmentSettings()
   const criar = useCreateAgendamento()
   // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
   const cliente = useAuthStore((s) => s.cliente)
@@ -101,7 +102,16 @@ export function BookingWizardPage() {
   // onSettled, o slot reaparece como ocupado — preservando serviço/profissional/
   // data. A mensagem clara vem do MutationCache global (toast).
   function aoFalharCriacao(e: unknown) {
-    if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+    if (!(e instanceof ApiError)) return
+
+    if (e.status === 422 && e.errors?.barbeiroId) {
+      setBarbeiro('')
+      setHorario('')
+      setStep(2)
+      return
+    }
+
+    if (e.status === 409 || (e.status === 422 && e.errors?.inicioMin)) {
       setHorario('')
       setStep(3)
     }
@@ -270,7 +280,12 @@ export function BookingWizardPage() {
 
       {step === 2 && (
         <div className="grid grid-cols-2 gap-2.5 p-5">
-          {[...barbeiros, { id: 'any', nome: 'Qualquer disponível', iniciais: '✦', especialidades: 'O primeiro barbeiro livre', cor: '#8d8d88', notaMedia: undefined as unknown as number }].map(
+          {[
+            ...barbeiros,
+            ...(appointmentSettings?.allowNoPreference
+              ? [{ id: 'any', nome: 'Qualquer disponível', iniciais: '✦', especialidades: 'O primeiro barbeiro livre', cor: '#8d8d88', notaMedia: undefined as unknown as number }]
+              : []),
+          ].map(
             (b) => {
               const on = b.id === barbeiroId
               return (

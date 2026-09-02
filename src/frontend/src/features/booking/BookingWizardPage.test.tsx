@@ -24,6 +24,7 @@ const fx = vi.hoisted(() => ({
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
   mutate: vi.fn(),
   atualizarPerfil: vi.fn(),
+  appointmentSettings: { allowNoPreference: true },
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
@@ -32,6 +33,7 @@ vi.mock('@/features/catalogo/api', () => ({
 }))
 vi.mock('@/features/configuracoes/api', () => ({
   useBarbearia: () => ({ data: fx.barbearia }),
+  useAppointmentSettings: () => ({ data: fx.appointmentSettings }),
 }))
 vi.mock('@/features/agenda/api', () => ({
   useAgendamentos: () => ({ data: [] }),
@@ -69,6 +71,7 @@ describe('BookingWizardPage', () => {
     fx.mutate.mockReset()
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
+    fx.appointmentSettings.allowNoPreference = true
     useBookingStore.getState().reset()
     useAuthStore.setState({ clienteToken: 't', cliente })
   })
@@ -116,6 +119,18 @@ describe('BookingWizardPage', () => {
     expect(fx.mutate).toHaveBeenCalledTimes(1)
     const payload = fx.mutate.mock.calls[0][0] as { barbeiroId: string }
     expect(payload.barbeiroId).toBe('any')
+  })
+
+  it('não oferece "Qualquer disponível" quando a política da barbearia proíbe', async () => {
+    fx.appointmentSettings.allowNoPreference = false
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.queryByText('Qualquer disponível')).not.toBeInTheDocument()
+    expect(screen.getByText('Bruno')).toBeInTheDocument()
   })
 
   async function irAtePagamento(user: ReturnType<typeof userEvent.setup>) {
@@ -207,6 +222,26 @@ describe('BookingWizardPage', () => {
     await waitFor(() => expect(screen.getByText('Data e horário')).toBeInTheDocument())
     expect(useBookingStore.getState().horario).toBe('')
     expect(useBookingStore.getState().barbeiroId).toBe('any') // preserva "sem preferência"
+  })
+
+  it('política que rejeita "sem preferência" volta à escolha do profissional', async () => {
+    fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(new ApiError(422, 'Escolha um profissional.', { barbeiroId: ['Escolha um profissional.'] })),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Qualquer disponível'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    await waitFor(() => expect(screen.getByText('Escolha o profissional')).toBeInTheDocument())
+    expect(useBookingStore.getState().barbeiroId).toBe('')
+    expect(useBookingStore.getState().horario).toBe('')
   })
 
   it('"pagar na barbearia" registra a forma como local (sucesso honesto, sem pagamento)', async () => {
