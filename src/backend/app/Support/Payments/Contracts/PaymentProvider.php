@@ -17,6 +17,9 @@ interface PaymentProvider
     /** Cria (ou reassocia) o customer no provider. `providerPaymentId` traz o id do customer. */
     public function createCustomer(PaymentCredentials $creds, \App\Support\Payments\PaymentCustomer $customer): PaymentResult;
 
+    /** Atualiza dados de um customer existente (ex.: preencher CPF/CNPJ que faltava). */
+    public function updateCustomer(PaymentCredentials $creds, string $providerCustomerId, \App\Support\Payments\PaymentCustomer $customer): PaymentResult;
+
     /** Cria uma cobrança PIX e retorna copia-e-cola + QR. */
     public function createPixPayment(PaymentCredentials $creds, PaymentRequest $request): PaymentResult;
 

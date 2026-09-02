@@ -53,6 +53,7 @@ class PhoneVerificationPreRegistrationTest extends TestCase
             'nome' => 'Novo Cliente',
             'email' => 'novo@exemplo.com',
             'telefone' => '(11) 98888-7777',
+            'cpf' => '111.444.777-35', // CPF válido
             'password' => 'segredo123',
         ], $overrides);
     }

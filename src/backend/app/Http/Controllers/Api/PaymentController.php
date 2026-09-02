@@ -9,6 +9,7 @@ use App\Models\Agendamento;
 use App\Models\Payment;
 use App\Support\CurrentTenant;
 use App\Support\Payments\PaymentManager;
+use App\Support\Payments\PaymentNeedsDocumentException;
 use App\Support\Payments\PaymentNotConfiguredException;
 use Illuminate\Validation\ValidationException;
 
@@ -28,6 +29,10 @@ class PaymentController extends Controller
 
         try {
             $payment = PaymentManager::for($tenant)->createPixPayment($agendamento);
+        } catch (PaymentNeedsDocumentException) {
+            throw ValidationException::withMessages([
+                'cpf' => 'Informe seu CPF no seu perfil para pagar com PIX.',
+            ]);
         } catch (PaymentNotConfiguredException) {
             return response()->json(['message' => 'Recebimento não configurado para esta barbearia.'], 503);
         }

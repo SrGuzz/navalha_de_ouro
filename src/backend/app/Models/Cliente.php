@@ -23,7 +23,7 @@ class Cliente extends Authenticatable
     use HasStringId;
 
     protected $fillable = [
-        'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'password', 'cliente_desde',
+        'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'cpf', 'password', 'cliente_desde',
         'visitas', 'faltas', 'observacoes', 'preferencias', 'plano_id',
         'fidelidade_selos', 'creditos',
     ];

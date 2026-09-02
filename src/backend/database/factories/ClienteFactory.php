@@ -26,6 +26,8 @@ class ClienteFactory extends PtBrFactory
             'nome' => $this->nomeCompleto($this->faker->boolean(85) ? 'male' : 'female'),
             'telefone' => $this->telefone(),
             'email' => $this->faker->optional(0.6)->freeEmail(),
+            // CPF válido (só dígitos) — necessário para cobrança PIX no Asaas.
+            'cpf' => $this->faker->cpf(false),
             'cliente_desde' => $desde->format('Y-m-d'),
             'visitas' => $visitas,
             // ~25% já teve alguma falta.

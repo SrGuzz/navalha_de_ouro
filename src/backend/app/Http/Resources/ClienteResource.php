@@ -15,6 +15,7 @@ class ClienteResource extends JsonResource
             'nome' => $this->nome,
             'telefone' => $this->telefone,
             'email' => $this->email,
+            'cpf' => $this->cpf,
             'clienteDesde' => optional($this->cliente_desde)->format('Y-m-d'),
             'visitas' => $this->visitas,
             'faltas' => $this->faltas,

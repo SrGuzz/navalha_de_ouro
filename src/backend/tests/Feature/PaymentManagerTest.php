@@ -79,6 +79,43 @@ class PaymentManagerTest extends TestCase
             && $req->hasHeader('access_token', 'KEY_A'));
     }
 
+    public function test_envia_o_cpf_do_cliente_ao_criar_o_customer(): void
+    {
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = app(CurrentTenant::class)->run($this->tenant, function () {
+            $servico = Servico::create(['nome' => 'Corte', 'duracao_min' => 30, 'preco' => '100.00', 'comissao_pct' => 50]);
+            $cliente = Cliente::factory()->create(['telefone' => '11999990000', 'cpf' => '11144477735']);
+
+            return Agendamento::factory()->create([
+                'cliente_id' => $cliente->id, 'servico_id' => $servico->id, 'servico_nome' => 'Corte', 'status' => 'agendado',
+            ]);
+        });
+
+        PaymentManager::for($this->tenant)->createPixPayment($ag);
+
+        // O Asaas exige CPF/CNPJ do pagador — ele precisa ir no customer.
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/customers')
+            && data_get($req->data(), 'cpfCnpj') === '11144477735');
+    }
+
+    public function test_sem_cpf_falha_com_excecao_de_documento(): void
+    {
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+        $ag = app(CurrentTenant::class)->run($this->tenant, function () {
+            $servico = Servico::create(['nome' => 'Corte', 'duracao_min' => 30, 'preco' => '100.00', 'comissao_pct' => 50]);
+            $cliente = Cliente::factory()->create(['telefone' => '11999990000', 'cpf' => null]);
+
+            return Agendamento::factory()->create([
+                'cliente_id' => $cliente->id, 'servico_id' => $servico->id, 'servico_nome' => 'Corte', 'status' => 'agendado',
+            ]);
+        });
+
+        $this->expectException(\App\Support\Payments\PaymentNeedsDocumentException::class);
+        PaymentManager::for($this->tenant)->createPixPayment($ag);
+    }
+
     public function test_tenant_a_nunca_usa_conta_de_b(): void
     {
         $this->fakeAsaasOk();

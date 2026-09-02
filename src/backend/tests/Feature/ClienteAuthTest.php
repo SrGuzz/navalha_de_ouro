@@ -110,6 +110,7 @@ class ClienteAuthTest extends TestCase
             'nome' => 'Novo Cliente',
             'email' => 'novo@exemplo.com',
             'telefone' => '(11) 90000-1234',
+            'cpf' => '111.444.777-35', // CPF válido
             'password' => 'segredo123',
         ], $overrides);
     }
@@ -121,7 +122,25 @@ class ClienteAuthTest extends TestCase
             ->assertJsonStructure(['token', 'cliente' => ['id', 'nome']])
             ->assertJsonPath('cliente.nome', 'Novo Cliente');
 
-        $this->assertDatabaseHas('clientes', ['email' => 'novo@exemplo.com']);
+        // CPF é guardado só com os dígitos (sem máscara).
+        $this->assertDatabaseHas('clientes', ['email' => 'novo@exemplo.com', 'cpf' => '11144477735']);
+    }
+
+    public function test_registrar_exige_cpf(): void
+    {
+        $payload = $this->payloadCadastro();
+        unset($payload['cpf']);
+
+        $this->postJson('/api/auth/cliente/registrar', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('cpf');
+    }
+
+    public function test_registrar_recusa_cpf_invalido(): void
+    {
+        $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro(['cpf' => '111.111.111-11']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('cpf');
     }
 
     public function test_cliente_cadastrado_consegue_logar_depois(): void

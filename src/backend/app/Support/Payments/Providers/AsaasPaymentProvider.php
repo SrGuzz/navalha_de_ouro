@@ -36,6 +36,25 @@ class AsaasPaymentProvider implements PaymentProvider
         }
     }
 
+    public function updateCustomer(PaymentCredentials $creds, string $providerCustomerId, PaymentCustomer $customer): PaymentResult
+    {
+        try {
+            $resp = $this->client($creds)->post("/customers/{$providerCustomerId}", array_filter([
+                'name' => $customer->name,
+                'email' => $customer->email,
+                'mobilePhone' => $customer->phone,
+                'cpfCnpj' => $customer->cpfCnpj,
+                'externalReference' => $customer->externalReference,
+            ], fn ($v) => $v !== null));
+
+            return $resp->successful()
+                ? PaymentResult::ok((string) data_get($resp->json(), 'id'))
+                : $this->falhaHttp($resp);
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
     public function createPixPayment(PaymentCredentials $creds, PaymentRequest $request): PaymentResult
     {
         try {

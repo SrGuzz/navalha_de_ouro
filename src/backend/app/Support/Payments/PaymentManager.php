@@ -18,6 +18,7 @@ use App\Support\Payments\Providers\AsaasPaymentProvider;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Ponto ÚNICO de decisão de conta/provider para pagamentos:
@@ -46,6 +47,13 @@ class PaymentManager
             $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
             if (! $cliente) {
                 throw new \InvalidArgumentException('Cobrança online exige um cliente vinculado ao agendamento.');
+            }
+
+            // O Asaas exige CPF/CNPJ do pagador para cobrança PIX. Sem CPF a
+            // cobrança seria recusada — falha cedo com erro acionável (o
+            // controller devolve 422 pedindo para completar o cadastro).
+            if (! filled($cliente->cpf)) {
+                throw new PaymentNeedsDocumentException('Cliente sem CPF: informe o CPF para pagar com PIX.');
             }
 
             $policy = $this->tenant->paymentPolicy();
@@ -86,14 +94,38 @@ class PaymentManager
                     $customerId = $this->recriarProviderCustomer($conta, $creds, $cliente);
                     $resultado = $this->cobrar($conta, $creds, $agendamento, $payment, $valorCents, $customerId);
                 }
+
+                // Customer remoto sem CPF/CNPJ (criado antes de coletarmos o CPF):
+                // atualiza o documento no provider e cobra de novo. Auto-corrige
+                // contas antigas sem precisar recriar o customer.
+                if (! $resultado->success && $this->documentoNecessario($resultado)) {
+                    $this->provider($conta->provider)->updateCustomer($creds, $customerId, $this->customerVO($cliente));
+                    $resultado = $this->cobrar($conta, $creds, $agendamento, $payment, $valorCents, $customerId);
+                }
             } catch (\Throwable $e) {
-                // Falha do provider (criar customer/cobrança) é registrada, sem segredos.
+                // Falha do provider (criar customer/cobrança). Registra o essencial
+                // para diagnóstico — sem a api_key (que vive só no header).
+                Log::warning('Cobrança PIX falhou (exceção do provider)', [
+                    'tenant_id' => $this->tenant->id,
+                    'agendamento_id' => $agendamento->id,
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                ]);
                 $payment->update(['status' => PaymentStatus::Failed]);
 
                 return $payment;
             }
 
             if (! $resultado->success) {
+                // Erro de negócio do provider (ex.: CPF inválido, PIX não
+                // habilitado). Logar código+mensagem torna a falha diagnosticável
+                // em vez de virar um 502 opaco.
+                Log::warning('Cobrança PIX recusada pelo provider', [
+                    'tenant_id' => $this->tenant->id,
+                    'agendamento_id' => $agendamento->id,
+                    'code' => $resultado->errorCode,
+                    'message' => $resultado->errorMessage,
+                ]);
                 $payment->update(['status' => PaymentStatus::Failed]);
 
                 return $payment;
@@ -192,12 +224,21 @@ class PaymentManager
         return str_contains($texto, 'customer');
     }
 
+    /** O provider recusou por faltar/estar inválido o documento (CPF/CNPJ). */
+    private function documentoNecessario(PaymentResult $resultado): bool
+    {
+        $texto = strtolower(($resultado->errorCode ?? '').' '.($resultado->errorMessage ?? ''));
+
+        return str_contains($texto, 'cpf') || str_contains($texto, 'cnpj') || str_contains($texto, 'documento');
+    }
+
     private function customerVO(Cliente $cliente): PaymentCustomer
     {
         return new PaymentCustomer(
             name: (string) $cliente->nome,
             email: $cliente->email,
             phone: $cliente->telefone,
+            cpfCnpj: $cliente->cpf, // Asaas exige CPF/CNPJ para cobrar via PIX
             externalReference: $cliente->id,
         );
     }

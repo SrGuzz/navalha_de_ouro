@@ -7,6 +7,7 @@ use App\Support\Auth\PasswordResetService;
 use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Rules\Cpf;
 use App\Support\WhatsApp\OtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,8 @@ class ClienteAuthController extends Controller
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
             'telefone' => ['required', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            // CPF obrigatório: o Asaas exige CPF/CNPJ do pagador para cobrança PIX.
+            'cpf' => ['required', 'string', new Cpf],
             'password' => ['required', 'string', 'min:8'],
             // Token opcional da verificação de telefone (fluxo pré-cadastro).
             'verificationToken' => ['nullable', 'string'],
@@ -41,6 +44,7 @@ class ClienteAuthController extends Controller
             'email.unique' => 'Já existe uma conta com esse e-mail.',
             'telefone.required' => 'Informe seu telefone.',
             'telefone.unique' => 'Já existe uma conta com esse telefone.',
+            'cpf.required' => 'Informe seu CPF.',
             'password.required' => 'Defina uma senha.',
             'password.min' => 'A senha deve ter ao menos 8 caracteres.',
         ]);
@@ -72,6 +76,7 @@ class ClienteAuthController extends Controller
                 'nome' => $data['nome'],
                 'email' => mb_strtolower(trim($data['email'])),
                 'telefone' => $data['telefone'],
+                'cpf' => Cpf::digits($data['cpf']),
                 'telefone_verificado_em' => $verificadoEm,
                 'password' => $data['password'], // cast 'hashed' faz o hash
                 'cliente_desde' => now()->toDateString(),
@@ -193,6 +198,9 @@ class ClienteAuthController extends Controller
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
             'telefone' => ['nullable', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            // CPF opcional na edição (contas via Google completam aqui); se vier,
+            // precisa ser válido — é o que o Asaas exige para cobrar via PIX.
+            'cpf' => ['nullable', 'string', new Cpf],
             'password' => ['nullable', 'string', 'min:8'],
             'senhaAtual' => ['nullable', 'string'],
         ], [
@@ -210,6 +218,12 @@ class ClienteAuthController extends Controller
             'email' => mb_strtolower(trim($data['email'])),
             'telefone' => $data['telefone'] ?? null,
         ];
+
+        // Só toca no CPF quando enviado (evita apagar um CPF já salvo numa edição
+        // que não mexeu no campo). Guarda apenas os dígitos.
+        if (array_key_exists('cpf', $data) && filled($data['cpf'])) {
+            $update['cpf'] = Cpf::digits($data['cpf']);
+        }
 
         // Só troca a senha quando uma nova é informada. Se a conta já tem senha,
         // exige confirmar a senha atual (contas criadas via Google ainda não têm
