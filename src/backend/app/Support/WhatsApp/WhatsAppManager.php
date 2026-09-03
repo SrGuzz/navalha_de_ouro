@@ -43,12 +43,15 @@ class WhatsAppManager
                 return null; // sem destinatário: nada a enviar
             }
 
-            // Idempotência da CONFIRMAÇÃO: ela é disparada na criação do
-            // agendamento E de novo quando o pagamento PIX confirma. Sem esta
-            // guarda o cliente recebe a mesma confirmação duas vezes. (Lembretes
-            // têm ciclo próprio em appointment_reminders e não entram aqui.)
-            if ($template === WhatsAppTemplate::AppointmentConfirmation
-                && $this->confirmacaoJaEnviada($agendamento->id)) {
+            // Idempotência de CONFIRMAÇÃO e CANCELAMENTO: cada um sai no máximo
+            // uma vez por agendamento. A confirmação pode ser disparada duas vezes
+            // (criação + pagamento PIX); o cancelamento, por PATCHs concorrentes
+            // (duplo-clique/retry) que não são serializados. Sem esta guarda o
+            // cliente recebe a mesma mensagem repetida. (Lembretes têm ciclo
+            // próprio em appointment_reminders — podem repetir ao remarcar — e não
+            // entram aqui.)
+            if (in_array($template, [WhatsAppTemplate::AppointmentConfirmation, WhatsAppTemplate::AppointmentCancelled], true)
+                && $this->jaEnviado($agendamento->id, $template)) {
                 return null;
             }
 
@@ -57,13 +60,13 @@ class WhatsAppManager
     }
 
     /**
-     * Já existe uma confirmação (não-falha) enviada para este agendamento?
+     * Já existe uma mensagem (não-falha) deste template para este agendamento?
      * Escopado ao tenant (WhatsAppMessage tem TenantScope).
      */
-    private function confirmacaoJaEnviada(string $agendamentoId): bool
+    private function jaEnviado(string $agendamentoId, WhatsAppTemplate $template): bool
     {
         return WhatsAppMessage::where('agendamento_id', $agendamentoId)
-            ->where('template_name', WhatsAppTemplate::AppointmentConfirmation->value)
+            ->where('template_name', $template->value)
             ->where('status', '!=', WhatsAppMessageStatus::Failed->value)
             ->exists();
     }

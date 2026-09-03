@@ -61,6 +61,26 @@ class WhatsAppConfirmationDedupTest extends TestCase
         });
     }
 
+    public function test_cancelamento_nao_e_enviado_em_duplicidade(): void
+    {
+        $ag = $this->agendamento();
+
+        // PATCHs concorrentes de cancelamento poderiam disparar o evento duas
+        // vezes — a mensagem de cancelamento, ainda assim, sai só uma vez.
+        WhatsAppManager::for($this->tenant)->sendAppointmentTemplate(WhatsAppTemplate::AppointmentCancelled, $ag);
+        WhatsAppManager::for($this->tenant)->sendAppointmentTemplate(WhatsAppTemplate::AppointmentCancelled, $ag);
+
+        Http::assertSentCount(1);
+        app(CurrentTenant::class)->run($this->tenant, function () use ($ag) {
+            $this->assertSame(
+                1,
+                WhatsAppMessage::where('agendamento_id', $ag->id)
+                    ->where('template_name', WhatsAppTemplate::AppointmentCancelled->value)
+                    ->count(),
+            );
+        });
+    }
+
     public function test_dedup_nao_bloqueia_lembrete_do_mesmo_agendamento(): void
     {
         $ag = $this->agendamento();
