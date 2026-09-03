@@ -44,13 +44,39 @@ Se precisar remarcar ou cancelar, avise com antecedência. Até breve! 💈
 ### `appointment_reminder`
 Enviado pelo Scheduler (`whatsapp:send-reminders`) dentro da janela de lembrete
 (`WHATSAPP_REMINDER_LEAD_HOURS`, default 24h).
-Corpo sugerido:
-`Lembrete: {{2}}, você tem {{3}} agendado na {{1}} em {{4}} às {{5}}.`
+
+Cabeçalho:
+`Lembrete do seu horário ⏰`
+
+Corpo:
+
+```text
+Olá, {{2}}! Passando para lembrar do seu horário na *{{1}}*.
+
+✂️ *Serviço:* {{3}}
+📅 *Data:* {{4}}
+🕒 *Horário:* {{5}}
+
+Se não puder comparecer, avise com antecedência. Até logo! 💈
+```
 
 ### `appointment_cancelled`
 Enviado quando um agendamento com cliente é cancelado.
-Corpo sugerido:
-`{{2}}, seu horário de {{3}} na {{1}} em {{4}} às {{5}} foi cancelado.`
+
+Cabeçalho:
+`Agendamento cancelado ❌`
+
+Corpo:
+
+```text
+Olá, {{2}}! Seu horário na *{{1}}* foi cancelado.
+
+✂️ *Serviço:* {{3}}
+📅 *Data:* {{4}}
+🕒 *Horário:* {{5}}
+
+Quando quiser, é só agendar um novo horário. Até breve! 💈
+```
 
 ### `phone_verification`
 Fluxo de OTP (conta **central** da plataforma). Um único parâmetro:
