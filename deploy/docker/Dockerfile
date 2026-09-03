@@ -20,6 +20,15 @@ RUN npm ci
 COPY src/frontend/ ./
 # VITE_API_URL fica VAZIO de propósito: o SPA chama o host atual (subdomínio do
 # tenant) via caminho relativo /api. MSW não roda em build de produção.
+#
+# VITE_TENANT_DOMAIN é o domínio-base da plataforma, EMBUTIDO no build (Vite baka
+# import.meta.env em tempo de build). É usado para:
+#   - detectar o domínio RAIZ (apex) e exibir a landing da plataforma nele;
+#   - montar o sufixo do endereço da barbearia no onboarding.
+# Passe no build da plataforma: --build-arg VITE_TENANT_DOMAIN=hml.SEUDOMINIO
+# (precisa casar com o TENANT_DOMAIN do backend). Vazio → landing não aparece.
+ARG VITE_TENANT_DOMAIN=""
+ENV VITE_TENANT_DOMAIN=$VITE_TENANT_DOMAIN
 RUN npm run build   # → /spa/dist
 
 # ---- Stage 2: runtime PHP (FrankenPHP, modo clássico) ----------------------
