@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { maskCnpj, CNPJ_MAX_LENGTH } from '@/lib/masks'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
 import { DIAS_LONGOS, formatarMinutos } from '@/lib/expediente'
 import { ROLE_INFO } from '@/store/session-store'
 import { useBarbearia, useUpdateBarbearia, useUsuarios } from './api'
@@ -69,6 +70,11 @@ export function ConfiguracoesPage() {
   }
 
   function salvarDados() {
+    if (dadosEditaveis.whatsapp.trim() && !telefoneValido(dadosEditaveis.whatsapp)) {
+      toast.error('WhatsApp inválido. Informe um DDD e número válidos.')
+      return
+    }
+
     salvarBarbearia.mutate(
       {
         nome: dadosEditaveis.nome,
@@ -148,7 +154,12 @@ export function ConfiguracoesPage() {
               <Input
                 id="barbearia-whatsapp"
                 value={dadosEditaveis.whatsapp}
-                onChange={(e) => alterarDado('whatsapp', e.target.value)}
+                onChange={(e) => alterarDado('whatsapp', formatarTelefone(e.target.value))}
+                placeholder="(11) 90000-0000"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={PHONE_MAX_LENGTH}
               />
             </div>
             <div className="sm:col-span-2">

@@ -8,6 +8,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { useAuthStore } from '@/store/auth-store'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
 import { registrarCliente } from './api'
 import { GoogleButton } from './GoogleButton'
 
@@ -29,6 +30,10 @@ export function ClienteRegisterPage() {
     e.preventDefault()
     setErro(null)
 
+    if (!telefoneValido(telefone)) {
+      setErro('Telefone inválido. Informe um DDD e número válidos.')
+      return
+    }
     if (!cpfValido(cpf)) {
       setErro('CPF inválido. Confira os números.')
       return
@@ -100,8 +105,12 @@ export function ClienteRegisterPage() {
           <Input
             id="telefone"
             value={telefone}
-            onChange={(e) => setTelefone(e.target.value)}
+            onChange={(e) => setTelefone(formatarTelefone(e.target.value))}
             placeholder="(11) 90000-0000"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            maxLength={PHONE_MAX_LENGTH}
             className="h-11"
           />
 

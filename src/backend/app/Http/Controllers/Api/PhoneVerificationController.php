@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
+use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\WhatsApp\OtpService;
 use App\Support\WhatsApp\PhoneNumber;
@@ -30,7 +31,7 @@ class PhoneVerificationController extends Controller
 
     public function send(Request $request): JsonResponse
     {
-        $data = $request->validate(['phone' => ['required', 'string', 'max:20']]);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
 
         if ($resposta = $this->limitarPorIp('otp-send:'.$request->ip(), self::IP_MAX_SEND)) {
             return $resposta;
@@ -61,7 +62,7 @@ class PhoneVerificationController extends Controller
     public function verify(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', new BrazilianPhone],
             'code' => ['required', 'string', 'max:10'],
         ]);
 

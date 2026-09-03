@@ -7,16 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useCreateCliente } from './api'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
 
 const schema = z.object({
   nome: z.string().trim().min(3, 'Informe o nome completo'),
   telefone: z
     .string()
     .trim()
-    .refine((v) => {
-      const digitos = v.replace(/\D/g, '')
-      return digitos.length >= 10 && digitos.length <= 11
-    }, 'Telefone inválido — informe DDD + número'),
+    .refine(telefoneValido, 'Telefone inválido — informe DDD + número válidos'),
   email: z.string().trim().email('E-mail inválido').optional().or(z.literal('')),
 })
 
@@ -62,7 +60,15 @@ export function NewClienteDialog({ open, onOpenChange }: { open: boolean; onOpen
           </div>
           <div>
             <Label className="mb-1.5 text-xs font-semibold">WhatsApp</Label>
-            <Input placeholder="(11) 90000-0000" {...register('telefone')} />
+            <Input
+              placeholder="(11) 90000-0000"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              maxLength={PHONE_MAX_LENGTH}
+              onInput={(e) => { e.currentTarget.value = formatarTelefone(e.currentTarget.value) }}
+              {...register('telefone')}
+            />
             {errors.telefone && <p className="mt-1 text-xs text-red-soft">{errors.telefone.message}</p>}
           </div>
           <div>

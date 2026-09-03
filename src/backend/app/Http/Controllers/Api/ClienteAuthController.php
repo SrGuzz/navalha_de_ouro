@@ -7,8 +7,10 @@ use App\Support\Auth\PasswordResetService;
 use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Rules\BrazilianPhone;
 use App\Rules\Cpf;
 use App\Support\WhatsApp\OtpService;
+use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -23,6 +25,8 @@ class ClienteAuthController extends Controller
      */
     public function registrar(Request $request)
     {
+        $this->normalizarTelefone($request);
+
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)->where(
             fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id()),
         );
@@ -30,7 +34,7 @@ class ClienteAuthController extends Controller
         $data = $request->validate([
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
-            'telefone' => ['required', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            'telefone' => ['required', 'string', 'max:20', new BrazilianPhone, $unicoNaUnidade('telefone')],
             // CPF obrigatório: o Asaas exige CPF/CNPJ do pagador para cobrança PIX.
             'cpf' => ['required', 'string', new Cpf],
             'password' => ['required', 'string', 'min:8'],
@@ -189,6 +193,7 @@ class ClienteAuthController extends Controller
     {
         /** @var Cliente $cliente */
         $cliente = $request->user();
+        $this->normalizarTelefone($request);
 
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)
             ->ignore($cliente->id, 'id')
@@ -197,7 +202,7 @@ class ClienteAuthController extends Controller
         $data = $request->validate([
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
-            'telefone' => ['nullable', 'string', 'max:20', $unicoNaUnidade('telefone')],
+            'telefone' => ['nullable', 'string', 'max:20', new BrazilianPhone, $unicoNaUnidade('telefone')],
             // CPF opcional na edição (contas via Google completam aqui); se vier,
             // precisa ser válido — é o que o Asaas exige para cobrar via PIX.
             'cpf' => ['nullable', 'string', new Cpf],
@@ -218,6 +223,11 @@ class ClienteAuthController extends Controller
             'email' => mb_strtolower(trim($data['email'])),
             'telefone' => $data['telefone'] ?? null,
         ];
+
+        // A verificação pertence ao número, não à conta em abstrato.
+        if (PhoneNumber::nationalDigits($cliente->telefone) !== PhoneNumber::nationalDigits($update['telefone'])) {
+            $update['telefone_verificado_em'] = null;
+        }
 
         // Só toca no CPF quando enviado (evita apagar um CPF já salvo numa edição
         // que não mexeu no campo). Guarda apenas os dígitos.
@@ -274,5 +284,12 @@ class ClienteAuthController extends Controller
         return (clone $base)->get()->first(
             fn (Cliente $c) => preg_replace('/\D/', '', (string) $c->telefone) === $digitos,
         );
+    }
+
+    private function normalizarTelefone(Request $request): void
+    {
+        if ($request->has('telefone') && PhoneNumber::isValid($request->input('telefone'))) {
+            $request->merge(['telefone' => PhoneNumber::format($request->input('telefone'))]);
+        }
     }
 }

@@ -92,6 +92,20 @@ describe('ClienteRegisterPage', () => {
     expect(escritas.some((w) => w.url.includes('/registrar'))).toBe(false)
   })
 
+  it('formata e recusa o cadastro quando o telefone é inválido', async () => {
+    stubFetch(true)
+    const user = userEvent.setup()
+    renderPage()
+
+    const telefone = screen.getByLabelText('Telefone')
+    await user.type(telefone, '10999999999')
+    expect(telefone).toHaveValue('(10) 99999-9999')
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }))
+
+    expect(await screen.findByText('Telefone inválido. Informe um DDD e número válidos.')).toBeInTheDocument()
+    expect(escritas.some((w) => w.url.includes('/registrar'))).toBe(false)
+  })
+
   it('recusa e não envia quando as senhas não coincidem', async () => {
     stubFetch(true)
     const user = userEvent.setup()

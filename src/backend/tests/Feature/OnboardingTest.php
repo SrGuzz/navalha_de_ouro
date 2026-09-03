@@ -143,6 +143,15 @@ class OnboardingTest extends TestCase
 
     // --- OTP ---
 
+    public function test_otp_recusa_telefone_invalido_antes_do_envio(): void
+    {
+        $this->postJson('/api/onboarding/phone/send', ['telefone' => '12345'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('telefone');
+
+        Http::assertNothingSent();
+    }
+
     public function test_otp_valido_permite_concluir(): void
     {
         $this->cadastrar($this->plano())->assertCreated();

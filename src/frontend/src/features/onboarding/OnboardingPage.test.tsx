@@ -57,7 +57,7 @@ describe('OnboardingPage', () => {
     renderOnboarding()
 
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
-    expect(screen.getByText('Preencha seus dados corretamente.')).toBeInTheDocument()
+    expect(screen.getByText('Preencha seus dados corretamente e informe um telefone válido.')).toBeInTheDocument()
 
     const textos = screen.getAllByRole('textbox')
     await user.type(textos[0], 'João Silva')
@@ -98,6 +98,6 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Verificar' }))
 
     expect(await screen.findByText('Código inválido. Verifique e tente novamente.')).toBeInTheDocument()
-    expect(api.verifyPhoneCode).toHaveBeenCalledWith('11999998888', '000000')
+    expect(api.verifyPhoneCode).toHaveBeenCalledWith('(11) 99999-8888', '000000')
   })
 })

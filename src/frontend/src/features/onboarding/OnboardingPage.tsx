@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { cn } from "@/lib/utils";
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from "@/lib/phone";
 import {
   checkSubdomain,
   fetchPlans,
@@ -87,9 +88,9 @@ export function OnboardingPage() {
       if (
         owner.nome.length < 3 ||
         !owner.email.includes("@") ||
-        owner.telefone.length < 8
+        !telefoneValido(owner.telefone)
       )
-        return setErro("Preencha seus dados corretamente.");
+        return setErro("Preencha seus dados corretamente e informe um telefone válido.");
       if (owner.password.length < 8)
         return setErro("A senha deve ter ao menos 8 caracteres.");
       if (owner.password !== owner.confirm)
@@ -233,9 +234,13 @@ export function OnboardingPage() {
                   id="ob-telefone"
                   value={owner.telefone}
                   onChange={(e) =>
-                    set(() => setOwner({ ...owner, telefone: e.target.value }))
+                    set(() => setOwner({ ...owner, telefone: formatarTelefone(e.target.value) }))
                   }
                   placeholder="(11) 99999-9999"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={PHONE_MAX_LENGTH}
                 />
               </div>
               <div>

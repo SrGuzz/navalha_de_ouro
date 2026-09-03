@@ -174,6 +174,29 @@ class ClienteAuthTest extends TestCase
             ->assertJsonValidationErrorFor('telefone');
     }
 
+    public function test_registrar_recusa_telefone_brasileiro_invalido(): void
+    {
+        $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro([
+            'telefone' => '(10) 1234-5678',
+        ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('telefone');
+
+        $this->assertDatabaseMissing('clientes', ['email' => 'novo@exemplo.com']);
+    }
+
+    public function test_registrar_normaliza_telefone_antes_de_salvar(): void
+    {
+        $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro([
+            'telefone' => '+55 31 98324-5405',
+        ]))->assertCreated();
+
+        $this->assertDatabaseHas('clientes', [
+            'email' => 'novo@exemplo.com',
+            'telefone' => '(31) 98324-5405',
+        ]);
+    }
+
     public function test_registrar_exige_senha_de_ao_menos_8_caracteres(): void
     {
         $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro(['password' => 'curta']))
@@ -202,6 +225,18 @@ class ClienteAuthTest extends TestCase
     {
         $this->patchJson('/api/auth/cliente/me', ['nome' => 'Sem Login', 'email' => 'x@y.com'])
             ->assertUnauthorized();
+    }
+
+    public function test_atualizar_perfil_recusa_telefone_invalido(): void
+    {
+        $cliente = $this->criarCliente();
+        Sanctum::actingAs($cliente, ['*']);
+
+        $this->patchJson('/api/auth/cliente/me', [
+            'nome' => 'Thiago Prado',
+            'email' => 'thiago.prado@gmail.com',
+            'telefone' => '12345',
+        ])->assertStatus(422)->assertJsonValidationErrorFor('telefone');
     }
 
     public function test_definir_senha_pelo_perfil_permite_login(): void

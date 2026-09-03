@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { formatBRL, formatMinutesToTime, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import type { Agendamento } from '@/types/domain'
@@ -148,6 +149,10 @@ export function ContaPage() {
     }
     if (form.cpf.trim() && !cpfValido(form.cpf)) {
       toast.error('CPF inválido. Confira os números.')
+      return
+    }
+    if (form.telefone.trim() && !telefoneValido(form.telefone)) {
+      toast.error('Telefone inválido. Informe um DDD e número válidos.')
       return
     }
     salvarDados.mutate({
@@ -325,8 +330,12 @@ export function ContaPage() {
               <Input
                 id="perfil-telefone"
                 value={form.telefone}
-                onChange={(e) => setForm((f) => ({ ...f, telefone: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, telefone: formatarTelefone(e.target.value) }))}
                 placeholder="(11) 90000-0000"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={PHONE_MAX_LENGTH}
               />
             </div>
             <div>

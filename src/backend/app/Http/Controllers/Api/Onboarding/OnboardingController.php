@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
 use App\Models\Scopes\TenantScope;
 use App\Models\User;
+use App\Rules\BrazilianPhone;
 use App\Rules\Subdomain;
 use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\SystemTenant;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
 use App\Support\WhatsApp\OtpService;
+use App\Support\WhatsApp\PhoneNumber;
 use App\Support\WhatsApp\WhatsAppNotConfiguredException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -69,7 +71,8 @@ class OnboardingController extends Controller
 
     public function phoneSend(Request $request)
     {
-        $data = $request->validate(['telefone' => ['required', 'string', 'max:20']]);
+        $this->normalizarTelefone($request);
+        $data = $request->validate(['telefone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
 
         try {
             $this->otp->request(SystemTenant::get(), $data['telefone']);
@@ -84,8 +87,9 @@ class OnboardingController extends Controller
 
     public function phoneVerify(Request $request)
     {
+        $this->normalizarTelefone($request);
         $data = $request->validate([
-            'telefone' => ['required', 'string', 'max:20'],
+            'telefone' => ['required', 'string', 'max:20', new BrazilianPhone],
             'code' => ['required', 'string', 'max:10'],
         ]);
 
@@ -100,10 +104,16 @@ class OnboardingController extends Controller
 
     public function register(Request $request, TenantProvisioningService $provisioning)
     {
+        $owner = $request->input('owner', []);
+        if (is_array($owner) && PhoneNumber::isValid($owner['telefone'] ?? null)) {
+            $owner['telefone'] = PhoneNumber::format($owner['telefone']);
+            $request->merge(['owner' => $owner]);
+        }
+
         $data = $request->validate([
             'owner.nome' => ['required', 'string', 'min:3', 'max:120'],
             'owner.email' => ['required', 'email', 'max:120'],
-            'owner.telefone' => ['required', 'string', 'max:20'],
+            'owner.telefone' => ['required', 'string', 'max:20', new BrazilianPhone],
             'owner.password' => ['required', 'string', 'min:8', 'confirmed'],
             'barbearia.nome' => ['required', 'string', 'min:3', 'max:120'],
             'barbearia.subdomain' => ['required', 'string', new Subdomain],
@@ -208,5 +218,12 @@ class OnboardingController extends Controller
                 'barbeiroId' => null,
             ],
         ]);
+    }
+
+    private function normalizarTelefone(Request $request): void
+    {
+        if ($request->has('telefone') && PhoneNumber::isValid($request->input('telefone'))) {
+            $request->merge(['telefone' => PhoneNumber::format($request->input('telefone'))]);
+        }
     }
 }

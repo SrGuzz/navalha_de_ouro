@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\Tenant\TenantAudit;
+use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 
 class BarbeariaController extends Controller
@@ -17,10 +19,14 @@ class BarbeariaController extends Controller
 
     public function update(Request $request)
     {
+        if ($request->filled('whatsapp') && PhoneNumber::isValid($request->input('whatsapp'))) {
+            $request->merge(['whatsapp' => PhoneNumber::format($request->input('whatsapp'))]);
+        }
+
         $data = $request->validate([
             'nome' => ['sometimes', 'string', 'min:3', 'max:120'],
             'cnpj' => ['sometimes', 'nullable', 'string', 'max:20'],
-            'whatsapp' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'whatsapp' => ['sometimes', 'nullable', 'string', 'max:20', new BrazilianPhone],
             'endereco' => ['sometimes', 'nullable', 'string', 'max:200'],
             // Sempre os 7 dias, na ordem — o índice é o dia da semana.
             'horarios' => ['sometimes', 'array', 'size:7'],

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Rules\BrazilianPhone;
+use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -23,10 +25,12 @@ class ClienteController extends Controller
 
     public function store(Request $request)
     {
+        $this->normalizarTelefone($request);
+
         $data = $request->validate([
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             'telefone' => [
-                'required', 'string', 'max:20',
+                'required', 'string', 'max:20', new BrazilianPhone,
                 // Um telefone por cliente dentro da barbearia (evita duplicidade
                 // e retorna 422 limpo em vez do erro do índice único no banco).
                 Rule::unique('clientes', 'telefone')->where(
@@ -58,9 +62,16 @@ class ClienteController extends Controller
 
     public function update(Request $request, Cliente $cliente)
     {
+        $this->normalizarTelefone($request);
+
         $data = $request->validate([
             'nome' => ['sometimes', 'string'],
-            'telefone' => ['sometimes', 'string'],
+            'telefone' => [
+                'sometimes', 'string', 'max:20', new BrazilianPhone,
+                Rule::unique('clientes', 'telefone')
+                    ->ignore($cliente->id, 'id')
+                    ->where(fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id())),
+            ],
             'email' => ['sometimes', 'nullable', 'email'],
             'observacoes' => ['sometimes', 'nullable', 'string'],
             'planoId' => ['sometimes', 'nullable', 'string'],
@@ -79,5 +90,12 @@ class ClienteController extends Controller
         ], fn ($v) => $v !== null));
 
         return new ClienteResource($cliente->fresh());
+    }
+
+    private function normalizarTelefone(Request $request): void
+    {
+        if ($request->has('telefone') && PhoneNumber::isValid($request->input('telefone'))) {
+            $request->merge(['telefone' => PhoneNumber::format($request->input('telefone'))]);
+        }
     }
 }
