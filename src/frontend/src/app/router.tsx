@@ -22,6 +22,8 @@ import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
 import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
 import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
+import { LandingPage } from "@/features/landing/LandingPage";
+import { isApexDomain } from "@/lib/domain";
 import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
@@ -48,6 +50,15 @@ import {
   PrivacyPolicyPage,
   TermsOfUsePage,
 } from "@/features/legal/LegalPages";
+
+/**
+ * Raiz "/": no domínio APEX (sem subdomínio) não há tenant — mostra a landing da
+ * plataforma. Nos subdomínios (`<barbearia>.dominio`) mostra o site do tenant
+ * (ClientLayout + rotas de conta/agendamento). Decidido pelo host (ver isApexDomain).
+ */
+function RootRoute() {
+  return isApexDomain() ? <LandingPage /> : <ClientLayout />;
+}
 
 export const router = createBrowserRouter([
   // Telas de login (rotas distintas: cliente x painel).
@@ -113,9 +124,10 @@ export const router = createBrowserRouter([
   },
   {
     path: "/",
-    element: <ClientLayout />,
+    element: <RootRoute />,
     children: [
-      // Vitrine pública — não exige login.
+      // Vitrine pública do tenant — não exige login. (No apex, RootRoute mostra a
+      // landing da plataforma e estas rotas-filhas não são usadas.)
       { index: true, element: <SitePage /> },
       {
         // Conta e agendamento exigem cliente logado.
