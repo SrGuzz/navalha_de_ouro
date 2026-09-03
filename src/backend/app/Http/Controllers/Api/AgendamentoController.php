@@ -231,18 +231,28 @@ class AgendamentoController extends Controller
             $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
         }
 
-        // Guardados antes do update: os efeitos colaterais (visita, selo, crédito)
-        // só valem na transição; o horário anterior detecta o reagendamento.
-        $statusAnterior = $agendamento->status;
+        // O novo status vem do payload; a TRANSIÇÃO (anterior → novo) e os efeitos
+        // colaterais (crédito, visita, selo, evento) são decididos DENTRO da
+        // transação, sobre a linha travada.
         $novoStatus = $data['status'] ?? null;
-        $mudouStatus = $novoStatus !== null && $novoStatus !== $statusAnterior;
-        $dataAnterior = $agendamento->data->toDateString();
-        $inicioAnterior = (int) $agendamento->inicio_min;
 
         // Agendamento e lembretes mudam de forma consistente (mesma transação): o
         // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
         // "agendamento novo + lembretes antigos ativos + novos ausentes".
-        DB::transaction(function () use ($agendamento, $data, $mudouStatus, $novoStatus, $dataAnterior, $inicioAnterior) {
+        DB::transaction(function () use ($agendamento, $data, $novoStatus) {
+            // Trava a linha e relê o estado ATUAL. Updates concorrentes do mesmo
+            // agendamento (duplo-clique/retry de cancelamento) serializam aqui: o
+            // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
+            // senão o crédito voltaria em dobro e o evento/mensagem repetiria.
+            $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
+
+            // Transição decidida sobre o valor travado (não sobre o que o request
+            // carregou antes de outro processo escrever).
+            $statusAnterior = $agendamento->status;
+            $mudouStatus = $novoStatus !== null && $novoStatus !== $statusAnterior;
+            $dataAnterior = $agendamento->data->toDateString();
+            $inicioAnterior = (int) $agendamento->inicio_min;
+
             $agendamento->update(array_filter([
                 'status' => $data['status'] ?? null,
                 'pago' => array_key_exists('pago', $data) ? $data['pago'] : null,
