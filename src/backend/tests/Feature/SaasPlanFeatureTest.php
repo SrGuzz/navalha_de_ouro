@@ -72,6 +72,7 @@ class SaasPlanFeatureTest extends TestCase
     {
         app(SaasBillingManager::class)->subscribe($this->tenant, $this->plano(['max_barbers' => 1]));
         $this->barbeiro('b1'); // já no limite
+        $this->atuarComoDono();
 
         $this->postJson('/api/barbeiros', [
             'nome' => 'Novo Barbeiro', 'cor' => '#3FA96F', 'especialidades' => 'Corte',

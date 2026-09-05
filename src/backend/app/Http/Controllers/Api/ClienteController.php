@@ -18,9 +18,23 @@ class ClienteController extends Controller
         return ClienteResource::collection(Cliente::orderBy('nome')->get());
     }
 
-    public function show(Cliente $cliente)
+    public function show(Request $request, Cliente $cliente)
     {
+        $this->assertPodeAcessar($request, $cliente);
+
         return new ClienteResource($cliente);
+    }
+
+    /**
+     * Cliente só acessa a PRÓPRIA ficha; funcionário (User) acessa qualquer uma
+     * do tenant. (index/store são staff-only pela rota.)
+     */
+    private function assertPodeAcessar(Request $request, Cliente $cliente): void
+    {
+        $actor = $request->user();
+        if ($actor instanceof Cliente && $actor->id !== $cliente->id) {
+            abort(403, 'Você só pode acessar a sua própria conta.');
+        }
     }
 
     public function store(Request $request)
@@ -62,6 +76,8 @@ class ClienteController extends Controller
 
     public function update(Request $request, Cliente $cliente)
     {
+        $this->assertPodeAcessar($request, $cliente);
+
         $this->normalizarTelefone($request);
 
         $data = $request->validate([

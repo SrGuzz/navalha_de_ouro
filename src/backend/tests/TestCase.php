@@ -4,10 +4,13 @@ namespace Tests;
 
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -51,5 +54,30 @@ abstract class TestCase extends BaseTestCase
     protected function comoTenant(Tenant $tenant): void
     {
         app(CurrentTenant::class)->set($tenant);
+    }
+
+    /**
+     * Cria um FUNCIONÁRIO (User) do tenant com o perfil dado e autentica via
+     * Sanctum — o painel exige isso (auth:sanctum + tenant_staff). Perfis:
+     * dono | gerente | barbeiro | recepcao.
+     */
+    protected function atuarComo(string $perfil, ?Tenant $tenant = null): User
+    {
+        $tenant ??= $this->tenant;
+
+        return app(CurrentTenant::class)->run($tenant, function () use ($perfil) {
+            Role::findOrCreate($perfil, 'web');
+            $user = User::factory()->create();
+            $user->syncRoles([$perfil]);
+            Sanctum::actingAs($user);
+
+            return $user;
+        });
+    }
+
+    /** Atalho: funcionário dono do tenant autenticado. */
+    protected function atuarComoDono(?Tenant $tenant = null): User
+    {
+        return $this->atuarComo('dono', $tenant);
     }
 }

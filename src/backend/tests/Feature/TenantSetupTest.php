@@ -30,6 +30,9 @@ class TenantSetupTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Painel exige funcionário autenticado; casos "cliente" sobrescrevem com
+        // Sanctum::actingAs($cliente) no próprio teste.
+        $this->atuarComoDono();
         // Quarta-feira (dia aberto no padrão), às 9h — evita cortes por "hoje".
         $this->travelTo(Carbon::parse('2026-07-01 09:00', config('tenant.timezone')));
     }

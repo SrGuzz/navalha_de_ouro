@@ -6,6 +6,7 @@ use App\Events\AppointmentCancelled;
 use App\Events\AppointmentConfirmed;
 use App\Events\AppointmentRescheduled;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AgendamentoOcupacaoResource;
 use App\Http\Resources\AgendamentoResource;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
@@ -33,11 +34,28 @@ class AgendamentoController extends Controller
         if ($request->filled('de') && $request->filled('ate')) {
             $query->whereBetween('data', [$request->query('de'), $request->query('ate')]);
         }
-        if ($request->filled('clienteId')) {
-            $query->where('cliente_id', $request->query('clienteId'));
-        }
         if ($request->filled('barbeiroId')) {
             $query->where('barbeiro_id', $request->query('barbeiroId'));
+        }
+
+        $actor = $request->user();
+
+        // Cliente: só enxerga OS PRÓPRIOS agendamentos em detalhe. Para montar a
+        // grade de horários (wizard) pode ver a OCUPAÇÃO do dia — redigida, sem
+        // dado pessoal de terceiros. Nunca lê a agenda cheia da barbearia.
+        if ($actor instanceof Cliente) {
+            if ($request->query('clienteId') === $actor->id) {
+                return AgendamentoResource::collection(
+                    $query->where('cliente_id', $actor->id)->orderBy('inicio_min')->get(),
+                );
+            }
+
+            return AgendamentoOcupacaoResource::collection($query->orderBy('inicio_min')->get());
+        }
+
+        // Funcionário: agenda completa, com os filtros pedidos.
+        if ($request->filled('clienteId')) {
+            $query->where('cliente_id', $request->query('clienteId'));
         }
 
         return AgendamentoResource::collection($query->orderBy('inicio_min')->get());
@@ -81,6 +99,13 @@ class AgendamentoController extends Controller
             'observacoes' => ['nullable', 'string'],
             'formaPagamento' => ['nullable', 'string'],
         ]);
+
+        // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
+        // o próprio. A equipe (User) pode agendar para qualquer cliente.
+        $actor = $request->user();
+        if ($actor instanceof Cliente) {
+            $data['clienteId'] = $actor->id;
+        }
 
         $this->assertClientePodeAgendar($request);
         $this->assertTelefoneVerificado($request);
@@ -186,6 +211,12 @@ class AgendamentoController extends Controller
 
     public function update(Request $request, Agendamento $agendamento)
     {
+        // O cliente só altera (cancela/remarca) OS PRÓPRIOS agendamentos.
+        $actor = $request->user();
+        if ($actor instanceof Cliente && $agendamento->cliente_id !== $actor->id) {
+            abort(403, 'Você só pode alterar os seus próprios agendamentos.');
+        }
+
         $data = $request->validate([
             'status' => ['sometimes', 'in:agendado,aguardando_pagamento,confirmado,andamento,concluido,cancelado,noshow,bloqueio'],
             'pago' => ['sometimes', 'boolean'],

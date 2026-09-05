@@ -40,6 +40,7 @@ class SaasBillingGateTest extends TestCase
     public function test_tenant_suspenso_acessa_rotas_de_billing(): void
     {
         $this->assinatura(SaasSubscriptionStatus::Suspended);
+        $this->atuarComoDono(); // billing é restrito ao dono (mesmo suspenso)
 
         $this->getJson('/api/billing')->assertOk()->assertJsonPath('access', false);
     }

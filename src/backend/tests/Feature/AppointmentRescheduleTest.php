@@ -30,6 +30,7 @@ class AppointmentRescheduleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->atuarComoDono();
         $this->tenant->update(['timezone' => self::TZ]);
         config()->set('whatsapp.platform.provider', 'meta');
         config()->set('whatsapp.platform.phone_number_id', 'PLATFORM_PN');

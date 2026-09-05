@@ -33,6 +33,8 @@ class ExpedienteAgendamentoTest extends TestCase
     {
         parent::setUp();
 
+        $this->atuarComoDono();
+
         // As datas de referência abaixo (2026-07) precisam valer como futuro para
         // não esbarrar na regra de data passada — congela "hoje" antes delas.
         $this->travelTo(Carbon::parse('2026-07-01 09:00', config('tenant.timezone')));

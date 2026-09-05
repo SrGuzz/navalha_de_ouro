@@ -17,6 +17,8 @@ class BarbeiroApiTest extends TestCase
     {
         parent::setUp();
 
+        $this->atuarComoDono();
+
         // Unidade aberta nos 7 dias: os casos abaixo exercitam escala/rótulo e
         // não devem esbarrar na regra de dia fechado (coberta em testes próprios).
         // O tenant já é criado pelo TestCase base; aqui só ajustamos o expediente.

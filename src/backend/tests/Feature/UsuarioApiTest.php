@@ -6,6 +6,7 @@ use App\Models\Barbeiro;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -27,7 +28,11 @@ class UsuarioApiTest extends TestCase
             'horario' => 'Ter–Sáb', 'ativo' => true,
         ]);
 
-        $this->criarUsuario('Ricardo Amaral', 'ricardo@navalhadeouro.com.br', 'dono');
+        // Autentica como este dono (o mesmo já contabilizado nos casos): o painel
+        // de usuários é restrito ao dono. Não criamos um dono EXTRA para não
+        // afetar as contagens ("único dono").
+        $dono = $this->criarUsuario('Ricardo Amaral', 'ricardo@navalhadeouro.com.br', 'dono');
+        Sanctum::actingAs($dono);
     }
 
     private function criarUsuario(string $nome, string $email, string $role, ?string $barbeiroId = null): User

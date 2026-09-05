@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Http\Middleware\EnsureTenantStaff;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -79,6 +80,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'platform_admin' => EnsurePlatformAdmin::class,
+            'tenant_staff' => EnsureTenantStaff::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

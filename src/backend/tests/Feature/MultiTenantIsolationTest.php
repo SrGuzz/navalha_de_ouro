@@ -26,6 +26,9 @@ class MultiTenantIsolationTest extends TestCase
     {
         parent::setUp();
         $this->tenantB = $this->criarTenant('tenant-b', 'tenant-b');
+        // Funcionário do tenant A autenticado: as tentativas cross-tenant devem
+        // dar 404 (fora do escopo), não 401.
+        $this->atuarComoDono($this->tenant);
     }
 
     private function barbeiro(Tenant $tenant, string $id): Barbeiro

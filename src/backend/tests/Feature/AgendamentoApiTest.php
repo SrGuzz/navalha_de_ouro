@@ -19,6 +19,10 @@ class AgendamentoApiTest extends TestCase
     {
         parent::setUp();
 
+        // Painel exige funcionário autenticado; casos "cliente" sobrescrevem com
+        // Sanctum::actingAs($cliente) no próprio teste.
+        $this->atuarComoDono();
+
         // Congela o "hoje" antes das datas fixas de 2026-07 usadas nos casos, para
         // que continuem valendo como futuro depois que a regra de data passada
         // passou a valer. O framework desfaz o travel ao fim de cada teste.

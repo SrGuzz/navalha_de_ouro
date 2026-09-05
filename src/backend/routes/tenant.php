@@ -27,20 +27,25 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Rotas TENANT (subdomínio) — resolvidas pelo ResolveTenant (ver bootstrap).
 |--------------------------------------------------------------------------
-| Tudo aqui roda no contexto de um tenant (barbearia). O SPA consome estes
-| endpoints (contrato em src/frontend).
+| Tudo aqui roda no contexto de um tenant (barbearia). Três camadas:
+|   1) PÚBLICO      — vitrine e fluxo público de agendamento/pagamento.
+|   2) AUTENTICADO  — cliente OU funcionário (endpoints "duais"; o controller
+|                     autoriza por dono do recurso).
+|   3) PAINEL       — só funcionário do tenant (tenant_staff); parte só do dono.
+| Nada do painel fica aberto sem login.
 */
-Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
-// "Esqueci a senha" do painel (equipe/dono) — link por e-mail, escopado ao tenant.
+/*
+| 1) PÚBLICO (sem login)
+*/
+// Autenticação do painel (equipe/dono) + recuperação de senha.
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:login');
 Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:login');
 
 // Login e auto-cadastro da área do cliente (e-mail ou telefone + senha).
 Route::post('/auth/cliente/login', [ClienteAuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/cliente/registrar', [ClienteAuthController::class, 'registrar'])->middleware('throttle:login');
-
-// "Esqueci a senha" da área do cliente — link por e-mail, escopado ao tenant.
 Route::post('/auth/cliente/password/forgot', [ClienteAuthController::class, 'forgotPassword'])->middleware('throttle:login');
 Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'resetPassword'])->middleware('throttle:login');
 
@@ -48,47 +53,33 @@ Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'rese
 Route::post('/phone-verification/send', [PhoneVerificationController::class, 'send'])->middleware('throttle:otp');
 Route::post('/phone-verification/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:otp');
 
-// Billing do tenant (self-service). Acessível mesmo com assinatura suspensa
-// (whitelist do CheckTenantSubscription), para o tenant poder se regularizar.
-Route::get('/billing', [BillingController::class, 'show']);
-
-// Google OAuth: status e início ficam no contexto do tenant (subdomínio).
-// O CALLBACK é global (routes/webhooks.php), pois o redirect_uri é único.
+// Google OAuth: status e início no contexto do tenant (callback é global).
 Route::get('/auth/google/status', [GoogleAuthController::class, 'status']);
 Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect']);
 
-// Dados e expediente da unidade.
+// Vitrine da unidade (leitura, sem PII).
 Route::get('/barbearia', [BarbeariaController::class, 'show']);
 Route::get('/barbeiros', [BarbeiroController::class, 'index']);
 Route::get('/servicos', [ServicoController::class, 'index']);
 Route::get('/planos', [PlanoController::class, 'index']);
 
-// Fluxo de agendamento público.
-Route::get('/agendamentos', [AgendamentoController::class, 'index']);
 // Horários disponíveis calculados no backend (fonte da verdade).
 Route::get('/agendamentos/disponibilidade', [AgendamentoController::class, 'disponibilidade'])
     ->middleware('throttle:availability');
-Route::post('/agendamentos', [AgendamentoController::class, 'store'])->middleware('throttle:booking');
-Route::patch('/agendamentos/{agendamento}', [AgendamentoController::class, 'update']);
-Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
 
-// Pagamentos (cliente → barbearia): cobrança PIX de um agendamento e status.
-// O status só muda por webhook; o show é polling do "aguardando pagamento".
+// PIX (cliente → barbearia): status só muda por webhook; show é polling.
 Route::post('/agendamentos/{agendamento}/pagamentos', [PaymentController::class, 'store']);
 Route::get('/pagamentos/{payment}', [PaymentController::class, 'show']);
 
-// Conta do cliente: perfil, assinatura e avaliação.
-Route::get('/clientes/{cliente}', [ClienteController::class, 'show']);
-Route::patch('/clientes/{cliente}', [ClienteController::class, 'update']);
-Route::get('/assinantes', [AssinanteController::class, 'index']);
+// Avaliações: vitrine (destaques/lista) e envio pelo cliente.
 Route::get('/avaliacoes/destaques', [AvaliacaoController::class, 'destaques']);
 Route::get('/avaliacoes', [AvaliacaoController::class, 'index']);
 Route::post('/avaliacoes', [AvaliacaoController::class, 'store']);
 
 /*
-|--------------------------------------------------------------------------
-| Autenticadas (Sanctum) — contexto do tenant
-|--------------------------------------------------------------------------
+| 2) AUTENTICADO (Sanctum) — cliente OU funcionário
+|    Endpoints "duais": o controller autoriza por dono do recurso (o cliente só
+|    acessa o próprio; a equipe acessa qualquer um do tenant). Nunca abertos.
 */
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -97,51 +88,73 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/cliente/me', [ClienteAuthController::class, 'me']);
     Route::patch('/auth/cliente/me', [ClienteAuthController::class, 'atualizarPerfil']);
     Route::post('/auth/cliente/logout', [ClienteAuthController::class, 'logout']);
+
+    // Agenda: cliente vê só os próprios / ocupação do dia sem PII; equipe vê tudo.
+    Route::get('/agendamentos', [AgendamentoController::class, 'index']);
+    Route::post('/agendamentos', [AgendamentoController::class, 'store'])->middleware('throttle:booking');
+    Route::patch('/agendamentos/{agendamento}', [AgendamentoController::class, 'update']);
+
+    // Ficha/conta do cliente: cliente só a própria; equipe qualquer uma.
+    Route::get('/clientes/{cliente}', [ClienteController::class, 'show']);
+    Route::patch('/clientes/{cliente}', [ClienteController::class, 'update']);
+
+    // Assinatura: cliente vê só a própria; equipe vê todas.
+    Route::get('/assinantes', [AssinanteController::class, 'index']);
 });
 
 /*
-| Operação do painel do tenant — abertas nesta demo para o SPA consumir sem
-| login; em produção, proteger por auth:sanctum + role.
+| 3a) PAINEL — SOMENTE FUNCIONÁRIO do tenant (auth:sanctum + tenant_staff)
 */
-Route::patch('/barbearia', [BarbeariaController::class, 'update']);
+Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index']);
+    Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
 
-// Prontidão do tenant (deriva dos dados) — alimenta "Primeiros passos".
-Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
+    Route::get('/clientes', [ClienteController::class, 'index']);
+    Route::post('/clientes', [ClienteController::class, 'store']);
 
-// Configurações do tenant: regras de agendamento, pagamento e WhatsApp.
-Route::get('/configuracoes/agendamento', [TenantSettingsController::class, 'agendamento']);
-Route::patch('/configuracoes/agendamento', [TenantSettingsController::class, 'atualizarAgendamento']);
-Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);
-Route::patch('/configuracoes/pagamento', [TenantSettingsController::class, 'atualizarPagamento']);
-Route::get('/configuracoes/whatsapp', [TenantSettingsController::class, 'whatsapp']);
-Route::patch('/configuracoes/whatsapp', [TenantSettingsController::class, 'atualizarWhatsapp']);
+    Route::post('/servicos', [ServicoController::class, 'store']);
+    Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);
 
-// Exceções de agenda (folga/férias/feriado/bloqueio/ausência).
-Route::get('/schedule-exceptions', [ScheduleExceptionController::class, 'index']);
-Route::post('/schedule-exceptions', [ScheduleExceptionController::class, 'store']);
-Route::delete('/schedule-exceptions/{scheduleException}', [ScheduleExceptionController::class, 'destroy']);
+    Route::post('/barbeiros', [BarbeiroController::class, 'store']);
+    Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
 
-Route::get('/dashboard', [DashboardController::class, 'index']);
-Route::get('/clientes', [ClienteController::class, 'index']);
-Route::post('/clientes', [ClienteController::class, 'store']);
+    Route::get('/produtos', [ProdutoController::class, 'index']);
+    Route::patch('/produtos/{produto}', [ProdutoController::class, 'update']);
 
-Route::post('/servicos', [ServicoController::class, 'store']);
-Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);
+    Route::get('/comandas', [ComandaController::class, 'index']);
+    Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
 
-Route::post('/barbeiros', [BarbeiroController::class, 'store']);
-Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
+    // Exceções de agenda (folga/férias/feriado/bloqueio/ausência).
+    Route::get('/schedule-exceptions', [ScheduleExceptionController::class, 'index']);
+    Route::post('/schedule-exceptions', [ScheduleExceptionController::class, 'store']);
+    Route::delete('/schedule-exceptions/{scheduleException}', [ScheduleExceptionController::class, 'destroy']);
 
-Route::post('/planos', [PlanoController::class, 'store']);
-Route::patch('/planos/{plano}', [PlanoController::class, 'update']);
+    // Excluir agendamento é ação de gestão (o cliente cancela via PATCH).
+    Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
+});
 
-Route::patch('/assinantes/{assinante}', [AssinanteController::class, 'update']);
+/*
+| 3b) PAINEL SENSÍVEL — SOMENTE DONO (configurações, usuários, planos, billing)
+*/
+Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
+    Route::patch('/barbearia', [BarbeariaController::class, 'update']);
 
-Route::get('/produtos', [ProdutoController::class, 'index']);
-Route::patch('/produtos/{produto}', [ProdutoController::class, 'update']);
+    Route::get('/configuracoes/agendamento', [TenantSettingsController::class, 'agendamento']);
+    Route::patch('/configuracoes/agendamento', [TenantSettingsController::class, 'atualizarAgendamento']);
+    Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);
+    Route::patch('/configuracoes/pagamento', [TenantSettingsController::class, 'atualizarPagamento']);
+    Route::get('/configuracoes/whatsapp', [TenantSettingsController::class, 'whatsapp']);
+    Route::patch('/configuracoes/whatsapp', [TenantSettingsController::class, 'atualizarWhatsapp']);
 
-Route::get('/usuarios', [UserController::class, 'index']);
-Route::post('/usuarios', [UserController::class, 'store']);
-Route::patch('/usuarios/{user}', [UserController::class, 'update']);
+    Route::post('/planos', [PlanoController::class, 'store']);
+    Route::patch('/planos/{plano}', [PlanoController::class, 'update']);
+    Route::patch('/assinantes/{assinante}', [AssinanteController::class, 'update']);
 
-Route::get('/comandas', [ComandaController::class, 'index']);
-Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
+    Route::get('/usuarios', [UserController::class, 'index']);
+    Route::post('/usuarios', [UserController::class, 'store']);
+    Route::patch('/usuarios/{user}', [UserController::class, 'update']);
+
+    // Billing self-service (whitelisted no CheckTenantSubscription para o dono
+    // regularizar mesmo com assinatura suspensa).
+    Route::get('/billing', [BillingController::class, 'show']);
+});

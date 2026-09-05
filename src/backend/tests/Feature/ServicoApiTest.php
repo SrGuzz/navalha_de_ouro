@@ -10,6 +10,12 @@ class ServicoApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->atuarComoDono();
+    }
+
     private function criarServico(array $overrides = []): Servico
     {
         return Servico::create(array_merge([

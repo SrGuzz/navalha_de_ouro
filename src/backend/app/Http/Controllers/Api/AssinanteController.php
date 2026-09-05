@@ -5,13 +5,22 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AssinanteResource;
 use App\Models\Assinatura;
+use App\Models\Cliente;
 use Illuminate\Http\Request;
 
 class AssinanteController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return AssinanteResource::collection(Assinatura::orderBy('cliente_nome')->get());
+        $query = Assinatura::query()->orderBy('cliente_nome');
+
+        // Cliente vê só a PRÓPRIA assinatura; a equipe vê todas.
+        $actor = $request->user();
+        if ($actor instanceof Cliente) {
+            $query->where('cliente_id', $actor->id);
+        }
+
+        return AssinanteResource::collection($query->get());
     }
 
     public function update(Request $request, Assinatura $assinante)
