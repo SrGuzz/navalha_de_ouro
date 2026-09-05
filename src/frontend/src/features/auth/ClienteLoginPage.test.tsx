@@ -60,6 +60,25 @@ describe('ClienteLoginPage', () => {
     expect(useAuthStore.getState().clienteToken).toBe('t1')
   })
 
+  it('exibe o NOME DA BARBEARIA (tenant) na arte, não uma marca fixa', async () => {
+    // GET /api/barbearia devolve o nome do tenant; o login deve mostrá-lo.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = String(input)
+        if (url.includes('/api/barbearia')) {
+          return new Response(JSON.stringify({ id: 't1', nome: 'Barbearia Imperial', horarios: [] }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ ativo: false }), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    renderPage()
+    // O nome real fica no DOM (o uppercase é só CSS).
+    expect(await screen.findByText('Barbearia Imperial')).toBeInTheDocument()
+  })
+
   it('oferece o link "Esqueci minha senha" apontando para a recuperação do cliente', () => {
     stubFetch(true)
     renderPage()

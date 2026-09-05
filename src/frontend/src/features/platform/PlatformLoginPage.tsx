@@ -38,7 +38,7 @@ export function PlatformLoginPage() {
   }
 
   return (
-    <AuthLayout arteSubtitulo="Administração da plataforma">
+    <AuthLayout marca="Navalha de Ouro" arteSubtitulo="Administração da plataforma">
       <div className="font-display text-[26px] text-ink">Entrar</div>
       <div className="mt-1.5 mb-6 text-muted-foreground">Acesso restrito à administração.</div>
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
+import { useBarbearia } from '@/features/configuracoes/api'
 
 /**
  * Layout compartilhado das telas de autenticação (login cliente/painel/plataforma,
@@ -7,11 +8,19 @@ import { motion } from 'framer-motion'
  * marca à esquerda + formulário à direita — colapsando para uma coluna no celular
  * (a arte vira uma faixa no topo). Cada tela injeta seu próprio formulário em
  * `children`; a arte só muda pelo `arteSubtitulo`.
+ *
+ * A marca exibida é o NOME DA BARBEARIA (tenant) — cada subdomínio mostra o seu.
+ * A plataforma (que não é tenant) passa `marca` fixo; nesse caso não buscamos a
+ * barbearia (evita um 404 no host da plataforma).
  */
-export function AuthLayout({ arteSubtitulo, children }: { arteSubtitulo: string; children: ReactNode }) {
+export function AuthLayout({ marca, arteSubtitulo, children }: { marca?: string; arteSubtitulo: string; children: ReactNode }) {
+  const { data: barbearia } = useBarbearia(!marca)
+  const nome = (marca ?? barbearia?.nome ?? 'Navalha de Ouro').trim() || 'Navalha de Ouro'
+  const inicial = (nome.match(/[\p{L}\p{N}]/u)?.[0] ?? 'N').toUpperCase()
+
   return (
     <div className="flex min-h-screen flex-col bg-[#101010] md:flex-row">
-      {/* Arte / marca */}
+      {/* Arte / marca (nome do tenant) */}
       <div className="relative flex items-center justify-center overflow-hidden bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)] px-6 py-12 md:flex-[1.1] md:py-0">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -20,9 +29,9 @@ export function AuthLayout({ arteSubtitulo, children }: { arteSubtitulo: string;
           className="text-center"
         >
           <div className="mx-auto mb-4 flex size-19 items-center justify-center rounded-full border-[1.5px] border-gold font-display text-3xl text-gold">
-            N
+            {inicial}
           </div>
-          <div className="font-display text-[30px] tracking-[0.14em] text-ink sm:text-[34px]">NAVALHA DE OURO</div>
+          <div className="mx-auto max-w-[420px] font-display text-[28px] tracking-[0.14em] text-ink uppercase sm:text-[34px]">{nome}</div>
           <div className="mt-2 text-[11px] tracking-[0.3em] text-[#8d8676] uppercase sm:text-xs">{arteSubtitulo}</div>
         </motion.div>
       </div>

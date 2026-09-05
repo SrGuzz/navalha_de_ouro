@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Barbearia, Usuario } from '@/types/domain'
 
-export function useBarbearia() {
-  return useQuery({ queryKey: ['barbearia'], queryFn: () => apiGet<Barbearia>('/api/barbearia') })
+export function useBarbearia(enabled = true) {
+  return useQuery({ queryKey: ['barbearia'], queryFn: () => apiGet<Barbearia>('/api/barbearia'), enabled })
 }
 
 export function useUpdateBarbearia() {
