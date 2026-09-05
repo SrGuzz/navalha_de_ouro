@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { mensagemErro } from '@/lib/http'
 import { redefinirSenhaAdmin, redefinirSenhaCliente } from './api'
+import { AuthLayout } from './AuthLayout'
 
 /**
  * Redefinição de senha a partir do link do e-mail. Lê token/email/tipo da query
@@ -52,104 +52,81 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen justify-center bg-[#0b0b0b]">
-      <div className="flex min-h-screen w-full max-w-[430px] flex-col justify-center border-r border-l border-[#222] bg-[#121212] px-6">
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="mb-8 text-center"
-        >
-          <div className="mx-auto mb-3.5 flex size-16 items-center justify-center rounded-full border-[1.5px] border-gold font-display text-2xl text-gold">
-            N
-          </div>
-          <div className="font-display text-xl tracking-wide text-ink">NAVALHA DE OURO</div>
-          <div className="mt-1 text-xs text-muted-foreground">Definir nova senha</div>
-        </motion.div>
+    <AuthLayout arteSubtitulo="Definir nova senha">
+      <div className="font-display text-[26px] text-ink">Nova senha</div>
 
-        {linkInvalido ? (
-          <div className="text-center">
-            <div className="rounded-2xl border border-[#3a2626] bg-red/8 p-4 text-[13px] leading-relaxed text-red-soft">
-              Link inválido ou incompleto. Solicite uma nova redefinição de senha.
-            </div>
-            <Button
-              type="button"
-              onClick={() => navigate(loginPath)}
-              className="mt-5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
-            >
+      {linkInvalido ? (
+        <div>
+          <div className="mt-5 rounded-2xl border border-[#3a2626] bg-red/8 p-4 text-[13px] leading-relaxed text-red-soft">
+            Link inválido ou incompleto. Solicite uma nova redefinição de senha.
+          </div>
+          <Button
+            type="button"
+            onClick={() => navigate(loginPath)}
+            className="mt-5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
+          >
+            Voltar ao login
+          </Button>
+        </div>
+      ) : ok ? (
+        <div>
+          <div className="mt-5 rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-[#d8c98a]">
+            Senha redefinida com sucesso. Você já pode entrar com a nova senha.
+          </div>
+          <Button
+            type="button"
+            onClick={() => navigate(loginPath)}
+            className="mt-5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
+          >
+            Ir para o login
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit}>
+          <p className="mt-1.5 mb-6 text-[13px] leading-relaxed text-muted-foreground">
+            Redefinindo a senha de <span className="font-semibold text-foreground/90">{email}</span>.
+          </p>
+
+          <Label htmlFor="senha" className="mb-1.5 text-xs font-semibold text-foreground/80">
+            Nova senha
+          </Label>
+          <PasswordInput
+            id="senha"
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            autoComplete="new-password"
+            placeholder="Ao menos 8 caracteres"
+            className="h-11"
+          />
+
+          <Label htmlFor="confirma" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
+            Confirmar nova senha
+          </Label>
+          <PasswordInput
+            id="confirma"
+            value={confirma}
+            onChange={(e) => setConfirma(e.target.value)}
+            autoComplete="new-password"
+            className="h-11"
+          />
+
+          {erro && <p className="mt-3 text-[12.5px] text-red-soft">{erro}</p>}
+
+          <Button
+            type="submit"
+            disabled={enviando}
+            className="mt-5.5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
+          >
+            {enviando ? 'Salvando…' : 'Redefinir senha'}
+          </Button>
+
+          <p className="mt-4 text-center text-[12.5px] text-muted-foreground">
+            <Link to={loginPath} className="font-semibold text-gold">
               Voltar ao login
-            </Button>
-          </div>
-        ) : ok ? (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="text-center"
-          >
-            <div className="rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-[#d8c98a]">
-              Senha redefinida com sucesso. Você já pode entrar com a nova senha.
-            </div>
-            <Button
-              type="button"
-              onClick={() => navigate(loginPath)}
-              className="mt-5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
-            >
-              Ir para o login
-            </Button>
-          </motion.div>
-        ) : (
-          <motion.form
-            onSubmit={handleSubmit}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-          >
-            <p className="mb-4 text-[12.5px] leading-relaxed text-muted-foreground">
-              Redefinindo a senha de <span className="font-semibold text-foreground/90">{email}</span>.
-            </p>
-
-            <Label htmlFor="senha" className="mb-1.5 text-xs font-semibold text-foreground/80">
-              Nova senha
-            </Label>
-            <PasswordInput
-              id="senha"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              autoComplete="new-password"
-              placeholder="Ao menos 8 caracteres"
-              className="h-11"
-            />
-
-            <Label htmlFor="confirma" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
-              Confirmar nova senha
-            </Label>
-            <PasswordInput
-              id="confirma"
-              value={confirma}
-              onChange={(e) => setConfirma(e.target.value)}
-              autoComplete="new-password"
-              className="h-11"
-            />
-
-            {erro && <p className="mt-3 text-[12.5px] text-red-soft">{erro}</p>}
-
-            <Button
-              type="submit"
-              disabled={enviando}
-              className="mt-5.5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
-            >
-              {enviando ? 'Salvando…' : 'Redefinir senha'}
-            </Button>
-
-            <p className="mt-4 text-center text-[12.5px] text-muted-foreground">
-              <Link to={loginPath} className="font-semibold text-gold">
-                Voltar ao login
-              </Link>
-            </p>
-          </motion.form>
-        )}
-      </div>
-    </div>
+            </Link>
+          </p>
+        </form>
+      )}
+    </AuthLayout>
   )
 }
