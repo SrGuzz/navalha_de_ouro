@@ -249,7 +249,7 @@
   }
 
   .payment-card-front {
-    padding: 1.25rem;
+    padding: 1.25rem 1.6rem 1.6rem;
     background:
       radial-gradient(circle at 13% 5%, rgba(244, 221, 139, 0.16), transparent 32%),
       radial-gradient(circle at 90% 92%, rgba(201, 162, 39, 0.17), transparent 36%),

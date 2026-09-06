@@ -107,7 +107,7 @@ export function CheckoutPage() {
             <div className="relative z-10 mt-5 font-mono text-[clamp(17px,5vw,21px)] tracking-[0.12em] text-white drop-shadow-md">
               {cardNumberPreview()}
             </div>
-            <div className="relative z-10 mt-5 flex items-end justify-between gap-4">
+            <div className="relative z-10 mt-4 flex items-end justify-between gap-6 px-0.5 pb-1">
               <div className="min-w-0">
                 <div className="text-[8px] font-bold tracking-[0.2em] text-white/35">TITULAR DO CARTÃO</div>
                 <div className="mt-1 truncate text-[11px] font-semibold tracking-[0.1em] text-white/90">
