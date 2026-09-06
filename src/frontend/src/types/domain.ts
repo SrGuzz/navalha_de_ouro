@@ -2,6 +2,7 @@ export type Perfil = 'dono' | 'gerente' | 'barbeiro' | 'recepcao' | 'cliente'
 
 export type StatusAgendamento =
   | 'agendado'
+  | 'aguardando_pagamento'
   | 'confirmado'
   | 'andamento'
   | 'concluido'

@@ -53,6 +53,9 @@
   --color-status-agendado-bg: var(--status-agendado-bg);
   --color-status-agendado-border: var(--status-agendado-border);
   --color-status-agendado-text: var(--status-agendado-text);
+  --color-status-aguardando-bg: var(--status-aguardando-bg);
+  --color-status-aguardando-border: var(--status-aguardando-border);
+  --color-status-aguardando-text: var(--status-aguardando-text);
   --color-status-confirmado-bg: var(--status-confirmado-bg);
   --color-status-confirmado-border: var(--status-confirmado-border);
   --color-status-confirmado-text: var(--status-confirmado-text);
@@ -169,6 +172,11 @@
   --status-agendado-bg: #26262a;
   --status-agendado-border: #63636d;
   --status-agendado-text: #c9c9cf;
+  /* Aguardando pagamento (PIX pendente): âmbar/laranja — "em espera", distinto
+     do dourado de confirmado para não sugerir que já está pago. */
+  --status-aguardando-bg: rgba(224, 145, 58, 0.13);
+  --status-aguardando-border: #e0913a;
+  --status-aguardando-text: #edb583;
   --status-confirmado-bg: rgba(201, 162, 39, 0.13);
   --status-confirmado-border: #c9a227;
   --status-confirmado-text: #e8cf7a;

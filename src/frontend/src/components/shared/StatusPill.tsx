@@ -12,6 +12,13 @@ export const STATUS_META: Record<
     borderLeft: 'border-l-status-agendado-border',
     text: 'text-status-agendado-text',
   },
+  aguardando_pagamento: {
+    label: 'Aguardando pagamento',
+    bg: 'bg-status-aguardando-bg',
+    border: 'border-status-aguardando-border',
+    borderLeft: 'border-l-status-aguardando-border',
+    text: 'text-status-aguardando-text',
+  },
   confirmado: {
     label: 'Confirmado',
     bg: 'bg-status-confirmado-bg',
@@ -73,7 +80,7 @@ export function ocupaHorario(status: StatusAgendamento): boolean {
 }
 
 export function StatusPill({ status, className }: { status: StatusAgendamento; className?: string }) {
-  const meta = STATUS_META[status]
+  const meta = STATUS_META[status] ?? STATUS_META.agendado
   return (
     <span
       className={cn(

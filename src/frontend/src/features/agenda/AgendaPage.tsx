@@ -272,7 +272,7 @@ export function AgendaPage() {
               <div key={b.id} className="relative min-w-0 flex-1 border-l border-border">
                 {distribuirEmFaixas(agendamentos.filter((a) => a.barbeiroId === b.id)).map(
                   ({ item: a, faixa, faixas }) => {
-                    const meta = STATUS_META[a.status]
+                    const meta = STATUS_META[a.status] ?? STATUS_META.agendado
                     const bloqueio = a.status === 'bloqueio'
                     const cancelado = a.status === 'cancelado'
                     return (

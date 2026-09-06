@@ -70,7 +70,7 @@ export function AgendaMes({
               </div>
               <div className="flex flex-col gap-0.5">
                 {amostra.map((a) => {
-                  const meta = STATUS_META[a.status]
+                  const meta = STATUS_META[a.status] ?? STATUS_META.agendado
                   const cancelado = a.status === 'cancelado'
                   return (
                     <button

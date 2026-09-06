@@ -78,7 +78,7 @@ export function AgendaSemana({
                 </div>
               )}
               {distribuirEmFaixas(agendamentosPorDia[i]).map(({ item: a, faixa, faixas }) => {
-                const meta = STATUS_META[a.status]
+                const meta = STATUS_META[a.status] ?? STATUS_META.agendado
                 const bloqueio = a.status === 'bloqueio'
                 const cancelado = a.status === 'cancelado'
                 return (
