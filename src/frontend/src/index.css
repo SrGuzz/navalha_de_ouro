@@ -214,6 +214,77 @@
 }
 
 @layer components {
+  .payment-card-scene {
+    perspective: 1100px;
+    touch-action: pan-y;
+  }
+
+  .payment-card-tilt {
+    --card-rx: 0deg;
+    --card-ry: 0deg;
+    --card-glow-x: 50%;
+    --card-glow-y: 50%;
+    position: relative;
+    aspect-ratio: 1.586 / 1;
+    transform-style: preserve-3d;
+    transform: rotateX(var(--card-rx)) rotateY(var(--card-ry));
+    transition: transform 180ms ease-out;
+    will-change: transform;
+  }
+
+  .payment-card-tilt.is-flipped {
+    transform: rotateY(180deg);
+  }
+
+  .payment-card-face {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border: 1px solid rgba(233, 204, 105, 0.34);
+    border-radius: 1.25rem;
+    backface-visibility: hidden;
+    box-shadow:
+      0 24px 55px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  }
+
+  .payment-card-front {
+    padding: 1.25rem;
+    background:
+      radial-gradient(circle at 13% 5%, rgba(244, 221, 139, 0.16), transparent 32%),
+      radial-gradient(circle at 90% 92%, rgba(201, 162, 39, 0.17), transparent 36%),
+      linear-gradient(135deg, #24221d 0%, #11110f 48%, #080808 100%);
+  }
+
+  .payment-card-front::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.18;
+    background-image: repeating-linear-gradient(118deg, transparent 0 18px, rgba(255, 255, 255, 0.05) 19px 20px);
+    pointer-events: none;
+  }
+
+  .payment-card-glow {
+    position: absolute;
+    inset: -35%;
+    background: radial-gradient(circle at var(--card-glow-x) var(--card-glow-y), rgba(255, 226, 124, 0.22), transparent 28%);
+    pointer-events: none;
+  }
+
+  .payment-card-back {
+    transform: rotateY(180deg);
+    background:
+      radial-gradient(circle at 85% 85%, rgba(201, 162, 39, 0.18), transparent 38%),
+      linear-gradient(145deg, #211f1a, #090909);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .payment-card-tilt {
+      transition: none;
+    }
+  }
+
   .legal-content ul,
   .legal-content ol {
     @apply ml-5 space-y-2;

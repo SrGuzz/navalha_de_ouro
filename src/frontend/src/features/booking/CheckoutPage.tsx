@@ -1,4 +1,6 @@
+import { useRef, useState, type PointerEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Check, CreditCard, LockKeyhole, Wifi } from 'lucide-react'
 import { usePlanos } from '@/features/catalogo/api'
 import { useUpdateCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
@@ -12,6 +14,12 @@ export function CheckoutPage() {
   const atualizarCliente = useUpdateCliente()
   const clienteId = useAuthStore((s) => s.cliente?.id)
   const plano = planos.find((p) => p.id === planoId)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [numero, setNumero] = useState('5312 9410 7702 4481')
+  const [validade, setValidade] = useState('09/29')
+  const [cvv, setCvv] = useState('')
+  const [titular, setTitular] = useState('THIAGO M PRADO')
+  const [showBack, setShowBack] = useState(false)
 
   if (!plano) return <EmptyState title="Plano não encontrado" />
 
@@ -21,6 +29,35 @@ export function CheckoutPage() {
       { id: clienteId, patch: { planoId: plano!.id } },
       { onSuccess: () => navigate('/assinar/sucesso', { state: { planoId: plano!.id } }) },
     )
+  }
+
+  function formatCardNumber(value: string) {
+    return value.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim()
+  }
+
+  function formatExpiry(value: string) {
+    const digits = value.replace(/\D/g, '').slice(0, 4)
+    return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
+  }
+
+  function cardNumberPreview() {
+    return numero.replace(/\s/g, '').padEnd(16, '•').match(/.{1,4}/g)?.join(' ') ?? '•••• •••• •••• ••••'
+  }
+
+  function tiltCard(event: PointerEvent<HTMLDivElement>) {
+    if (!cardRef.current || showBack) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5
+    cardRef.current.style.setProperty('--card-rx', `${-y * 10}deg`)
+    cardRef.current.style.setProperty('--card-ry', `${x * 14}deg`)
+    cardRef.current.style.setProperty('--card-glow-x', `${(x + 0.5) * 100}%`)
+    cardRef.current.style.setProperty('--card-glow-y', `${(y + 0.5) * 100}%`)
+  }
+
+  function resetTilt() {
+    cardRef.current?.style.setProperty('--card-rx', '0deg')
+    cardRef.current?.style.setProperty('--card-ry', '0deg')
   }
 
   return (
@@ -50,25 +87,109 @@ export function CheckoutPage() {
         </div>
       </div>
 
-      <label className="mb-1.5 block text-xs font-semibold text-foreground/80">Número do cartão</label>
-      <input
-        defaultValue="5312 9410 7702 4481"
-        className="w-full rounded-lg border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none focus:border-gold"
-      />
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-foreground/80">Validade</label>
-          <input defaultValue="09/29" className="w-full rounded-lg border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none focus:border-gold" />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-foreground/80">CVV</label>
-          <input defaultValue="•••" className="w-full rounded-lg border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none focus:border-gold" />
+      <div
+        className="payment-card-scene mx-auto my-7 w-full max-w-[370px]"
+        onPointerMove={tiltCard}
+        onPointerLeave={resetTilt}
+        aria-label="Prévia do cartão"
+      >
+        <div ref={cardRef} className={`payment-card-tilt ${showBack ? 'is-flipped' : ''}`}>
+          <div className="payment-card-face payment-card-front">
+            <div className="payment-card-glow" />
+            <div className="relative z-10 flex items-start justify-between">
+              <div>
+                <div className="font-display text-lg tracking-[0.16em] text-[#f4df97]">N'OURO</div>
+                <div className="mt-0.5 text-[9px] font-semibold tracking-[0.22em] text-white/45">MEMBERSHIP</div>
+              </div>
+              <Wifi className="rotate-90 text-[#e9cc69]/75" size={25} strokeWidth={1.7} />
+            </div>
+            <div className="relative z-10 mt-8 h-8 w-11 rounded-md border border-[#e9cc69]/40 bg-[linear-gradient(135deg,#dcb951,#7e6114_52%,#efd77e)] shadow-inner" />
+            <div className="relative z-10 mt-5 font-mono text-[clamp(17px,5vw,21px)] tracking-[0.12em] text-white drop-shadow-md">
+              {cardNumberPreview()}
+            </div>
+            <div className="relative z-10 mt-5 flex items-end justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-[8px] font-bold tracking-[0.2em] text-white/35">TITULAR DO CARTÃO</div>
+                <div className="mt-1 truncate text-[11px] font-semibold tracking-[0.1em] text-white/90">
+                  {titular || 'SEU NOME'}
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="text-[8px] font-bold tracking-[0.2em] text-white/35">VALIDADE</div>
+                <div className="mt-1 text-[11px] font-semibold tracking-[0.1em] text-white/90">{validade || 'MM/AA'}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="payment-card-face payment-card-back">
+            <div className="mt-6 h-11 w-full bg-black/75" />
+            <div className="mx-5 mt-5 flex h-10 items-center rounded bg-[#e9e5d8] px-3 text-right">
+              <span className="flex-1 font-mono text-[10px] tracking-widest text-black/25">AUTHORIZED SIGNATURE</span>
+              <span className="ml-3 rounded bg-white px-2 py-1 font-mono text-xs font-bold text-black">{cvv || '•••'}</span>
+            </div>
+            <div className="mx-5 mt-5 flex items-center gap-2 text-[9px] leading-relaxed text-white/45">
+              <LockKeyhole size={14} className="shrink-0 text-[#e9cc69]" />
+              Seus dados são protegidos e transmitidos de forma segura.
+            </div>
+          </div>
         </div>
       </div>
-      <label className="mt-3 mb-1.5 block text-xs font-semibold text-foreground/80">Nome impresso no cartão</label>
+
+      <div className="mb-4 flex items-center justify-center gap-2 text-[11px] font-medium text-muted-foreground">
+        <LockKeyhole size={13} className="text-gold" />
+        Ambiente seguro para seus dados de pagamento
+      </div>
+
+      <label htmlFor="card-number" className="mb-1.5 block text-xs font-semibold text-foreground/80">Número do cartão</label>
+      <div className="relative">
+        <CreditCard className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-2" size={17} />
+        <input
+          id="card-number"
+          value={numero}
+          onChange={(event) => setNumero(formatCardNumber(event.target.value))}
+          inputMode="numeric"
+          autoComplete="cc-number"
+          maxLength={19}
+          className="w-full rounded-xl border border-border bg-surface-3 py-3 pl-11 pr-3.5 font-mono text-sm tracking-wide outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
+        />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="card-expiry" className="mb-1.5 block text-xs font-semibold text-foreground/80">Validade</label>
+          <input
+            id="card-expiry"
+            value={validade}
+            onChange={(event) => setValidade(formatExpiry(event.target.value))}
+            inputMode="numeric"
+            autoComplete="cc-exp"
+            maxLength={5}
+            placeholder="MM/AA"
+            className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 font-mono text-sm outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
+          />
+        </div>
+        <div>
+          <label htmlFor="card-cvv" className="mb-1.5 block text-xs font-semibold text-foreground/80">CVV</label>
+          <input
+            id="card-cvv"
+            value={cvv}
+            onChange={(event) => setCvv(event.target.value.replace(/\D/g, '').slice(0, 4))}
+            onFocus={() => setShowBack(true)}
+            onBlur={() => setShowBack(false)}
+            inputMode="numeric"
+            autoComplete="cc-csc"
+            maxLength={4}
+            placeholder="•••"
+            className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 font-mono text-sm outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
+          />
+        </div>
+      </div>
+      <label htmlFor="card-holder" className="mt-3 mb-1.5 block text-xs font-semibold text-foreground/80">Nome impresso no cartão</label>
       <input
-        defaultValue="THIAGO M PRADO"
-        className="w-full rounded-lg border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none focus:border-gold"
+        id="card-holder"
+        value={titular}
+        onChange={(event) => setTitular(event.target.value.toUpperCase().slice(0, 28))}
+        autoComplete="cc-name"
+        className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 text-sm uppercase tracking-wide outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
       />
 
       <div className="mt-4 text-[11.5px] leading-relaxed text-muted-2">
@@ -78,9 +199,14 @@ export function CheckoutPage() {
 
       <button
         onClick={assinar}
-        className="mt-4.5 w-full rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground hover:bg-gold-hover"
+        disabled={atualizarCliente.isPending}
+        className="mt-4.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground transition hover:-translate-y-0.5 hover:bg-gold-hover hover:shadow-[0_10px_30px_rgba(201,162,39,0.2)] disabled:pointer-events-none disabled:opacity-60"
       >
-        Assinar por {formatBRL(plano.precoMensal)}/mês
+        {atualizarCliente.isPending ? (
+          'Processando assinatura…'
+        ) : (
+          <><Check size={17} strokeWidth={2.5} /> Assinar por {formatBRL(plano.precoMensal)}/mês</>
+        )}
       </button>
     </div>
   )
