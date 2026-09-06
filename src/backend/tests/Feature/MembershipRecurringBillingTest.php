@@ -1,0 +1,191 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Assinatura;
+use App\Models\Cliente;
+use App\Models\CustomerCard;
+use App\Models\PaymentAccount;
+use App\Models\Plano;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class MembershipRecurringBillingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Cliente $cliente;
+    private Plano $plano;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('payments.asaas.environment', 'sandbox');
+        config()->set('payments.asaas.api_key', 'sandbox-key');
+        config()->set('payments.asaas.webhook_token', 'webhook-key');
+
+        PaymentAccount::create([
+            'provider' => 'asaas',
+            'access_token' => 'sandbox-key',
+            'status' => 'active',
+            'credit_card_enabled' => true,
+        ]);
+        $this->cliente = Cliente::factory()->create([
+            'nome' => 'Thiago Prado',
+            'email' => 'thiago@example.com',
+            'telefone' => '(31) 99999-9999',
+            'cpf' => '52998224725',
+        ]);
+        $this->plano = Plano::create([
+            'nome' => 'Plano Ouro',
+            'preco_mensal' => '89.90',
+            'ciclo' => 'mensal',
+        ]);
+        Sanctum::actingAs($this->cliente);
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(): array
+    {
+        return [
+            'planoId' => $this->plano->id,
+            'number' => '5162306219378829',
+            'holderName' => 'THIAGO PRADO',
+            'expiryMonth' => 5,
+            'expiryYear' => 2030,
+            'ccv' => '318',
+            'postalCode' => '30140071',
+            'addressNumber' => '100',
+        ];
+    }
+
+    private function fakeAsaas(): void
+    {
+        Http::fake(function (Request $request) {
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/customers')) {
+                return Http::response(['id' => 'cus_membership'], 200);
+            }
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/creditCard/tokenizeCreditCard')) {
+                return Http::response(['creditCardToken' => 'token-seguro-123'], 200);
+            }
+            if ($request->method() === 'GET' && str_contains($request->url(), '/subscriptions?')) {
+                return Http::response(['data' => []], 200);
+            }
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/subscriptions')) {
+                return Http::response([
+                    'id' => 'sub_membership_1',
+                    'status' => 'ACTIVE',
+                    'nextDueDate' => now()->toDateString(),
+                ], 200);
+            }
+            if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')) {
+                return Http::response(['deleted' => true], 200);
+            }
+
+            return Http::response([], 404);
+        });
+    }
+
+    public function test_checkout_cria_assinatura_recorrente_credit_card_e_tokeniza_cartao(): void
+    {
+        $this->fakeAsaas();
+
+        $response = $this->postJson('/api/assinantes', $this->payload())
+            ->assertCreated()
+            ->assertJsonPath('status', 'ativo')
+            ->assertJsonPath('paymentMethod.lastFour', '8829');
+
+        $subscription = Assinatura::find($response->json('id'));
+        $this->assertSame('sub_membership_1', $subscription->provider_subscription_id);
+        $this->assertSame($this->plano->id, $this->cliente->fresh()->plano_id);
+        $card = CustomerCard::find($subscription->customer_card_id);
+        $this->assertSame('8829', $card->last_four);
+        $this->assertSame('Mastercard', $card->brand);
+        $this->assertNotSame('token-seguro-123', $card->getRawOriginal('provider_token'));
+
+        Http::assertSent(fn (Request $request) =>
+            $request->method() === 'POST'
+            && str_ends_with($request->url(), '/subscriptions')
+            && $request['billingType'] === 'CREDIT_CARD'
+            && $request['cycle'] === 'MONTHLY'
+            && $request['value'] === 89.9
+            && $request['creditCardToken'] === 'token-seguro-123'
+            && $request['externalReference'] === "membership:{$this->tenant->id}:{$this->cliente->id}"
+        );
+    }
+
+    public function test_retry_do_checkout_nao_duplica_assinatura_remota(): void
+    {
+        $this->fakeAsaas();
+
+        $this->postJson('/api/assinantes', $this->payload())->assertCreated();
+        $this->postJson('/api/assinantes', $this->payload())->assertCreated();
+
+        $this->assertSame(1, Assinatura::where('cliente_id', $this->cliente->id)->count());
+        $this->assertSame(1, CustomerCard::where('cliente_id', $this->cliente->id)->count());
+        Http::assertSentCount(4); // customer + busca + tokenização + assinatura
+    }
+
+    public function test_cliente_cancela_recorrencia_no_provider_e_localmente(): void
+    {
+        $this->fakeAsaas();
+        $id = $this->postJson('/api/assinantes', $this->payload())->json('id');
+
+        $this->deleteJson("/api/assinantes/{$id}")->assertOk()->assertJsonPath('status', 'cancelado');
+
+        $this->assertNull($this->cliente->fresh()->plano_id);
+        $this->assertNotNull(Assinatura::find($id)->canceled_at);
+        Http::assertSent(fn (Request $request) =>
+            $request->method() === 'DELETE' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')
+        );
+    }
+
+    public function test_webhook_de_cobranca_recorrente_reflete_inadimplencia_e_recuperacao(): void
+    {
+        $subscription = Assinatura::create([
+            'cliente_id' => $this->cliente->id,
+            'cliente_nome' => $this->cliente->nome,
+            'plano_id' => $this->plano->id,
+            'plano_nome' => $this->plano->nome,
+            'status' => 'ativo',
+            'provider' => 'asaas',
+            'provider_subscription_id' => 'sub_membership_1',
+        ]);
+
+        $headers = ['asaas-access-token' => 'webhook-key'];
+        $this->postJson('/api/webhooks/payments/asaas', [
+            'id' => 'evt_refused',
+            'event' => 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+            'payment' => ['id' => 'pay_cycle_1', 'status' => 'PENDING', 'subscription' => 'sub_membership_1'],
+        ], $headers)->assertOk();
+        $this->assertSame('inadimplente', $subscription->fresh()->status);
+
+        $this->postJson('/api/webhooks/payments/asaas', [
+            'id' => 'evt_paid',
+            'event' => 'PAYMENT_CONFIRMED',
+            'payment' => ['id' => 'pay_cycle_1', 'status' => 'CONFIRMED', 'subscription' => 'sub_membership_1'],
+        ], $headers)->assertOk();
+        $this->assertSame('ativo', $subscription->fresh()->status);
+    }
+
+    public function test_cliente_nao_enxerga_cartao_de_outro_cliente(): void
+    {
+        $outro = Cliente::factory()->create();
+        $card = CustomerCard::create([
+            'cliente_id' => $outro->id,
+            'payment_account_id' => PaymentAccount::first()->id,
+            'provider' => 'asaas',
+            'provider_token' => 'outro-token',
+            'last_four' => '0001',
+            'expiry_month' => 1,
+            'expiry_year' => 2030,
+            'holder_name' => $outro->nome,
+        ]);
+
+        $this->deleteJson("/api/cartoes/{$card->id}")->assertNotFound();
+        $this->getJson('/api/cartoes')->assertOk()->assertJsonCount(0);
+    }
+}

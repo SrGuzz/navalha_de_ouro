@@ -54,6 +54,7 @@ describe('ContaPage (perfil)', () => {
 
     expect(await screen.findByText('Meus dados')).toBeInTheDocument()
     expect(screen.getByText('Olá, Thiago')).toBeInTheDocument()
+    expect(screen.getByText('Assinaturas e cartões')).toBeInTheDocument()
   })
 
   it('NÃO exibe mais a lista de agendamentos no perfil (foi para /agendamentos)', async () => {

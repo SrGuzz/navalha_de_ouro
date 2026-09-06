@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Star } from 'lucide-react'
+import { CreditCard, ChevronRight, Star } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { useCliente } from '@/features/clientes/api'
@@ -311,6 +311,18 @@ export function ContaPage() {
           </form>
         )}
       </div>
+
+      <button
+        onClick={() => navigate('/conta/assinaturas')}
+        className="mb-3.5 flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-2 p-4 text-left transition hover:border-gold/50 hover:bg-gold-soft"
+      >
+        <span className="flex size-9 items-center justify-center rounded-xl bg-gold-soft text-gold"><CreditCard size={18} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13.5px] font-bold">Assinaturas e cartões</span>
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">Gerencie seu plano e formas de pagamento</span>
+        </span>
+        <ChevronRight size={17} className="text-muted-2" />
+      </button>
 
       {assinatura && uso.length > 0 && (
         <div className="mb-3.5 rounded-2xl border border-border bg-surface-2 p-4">

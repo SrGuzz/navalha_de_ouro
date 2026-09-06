@@ -144,6 +144,29 @@ export interface Assinante {
   status: StatusAssinante
   usoCicloLabel: string
   proximaCobranca: string
+  nextDueDate?: string
+  paymentMethod?: Pick<CustomerCard, 'id' | 'brand' | 'lastFour'> | null
+}
+
+export interface CustomerCard {
+  id: string
+  brand: string
+  lastFour: string
+  expiryMonth: number
+  expiryYear: number
+  holderName: string
+  isDefault: boolean
+}
+
+export interface CardPayload {
+  number: string
+  holderName: string
+  expiryMonth: number
+  expiryYear: number
+  ccv: string
+  postalCode: string
+  addressNumber: string
+  addressComplement?: string
 }
 
 export interface ComandaItem {

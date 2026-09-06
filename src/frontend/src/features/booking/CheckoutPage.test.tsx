@@ -20,8 +20,8 @@ vi.mock('@/features/catalogo/api', () => ({
   }),
 }))
 
-vi.mock('@/features/clientes/api', () => ({
-  useUpdateCliente: () => ({ mutate: mocks.mutate, isPending: false }),
+vi.mock('@/features/assinaturas/api', () => ({
+  useCreateMembership: () => ({ mutate: mocks.mutate, isPending: false }),
 }))
 
 function renderPage() {

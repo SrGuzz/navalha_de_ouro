@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPatch, apiPost } from '@/lib/http'
-import type { Assinante, PlanoAssinatura } from '@/types/domain'
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
+import type { Assinante, CardPayload, CustomerCard, PlanoAssinatura } from '@/types/domain'
 
 export function useAssinantes() {
   return useQuery({ queryKey: ['assinantes'], queryFn: () => apiGet<Assinante[]>('/api/assinantes') })
@@ -12,6 +12,69 @@ export function useUpdateAssinante() {
     mutationFn: ({ id, patch }: { id: string; patch: Partial<Assinante> }) =>
       apiPatch<Assinante>(`/api/assinantes/${id}`, patch),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['assinantes'] }),
+  })
+}
+
+export function useCreateMembership() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: CardPayload & { planoId: string }) => apiPost<Assinante>('/api/assinantes', payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['assinantes'] })
+      qc.invalidateQueries({ queryKey: ['clientes'] })
+      qc.invalidateQueries({ queryKey: ['customer-cards'] })
+    },
+  })
+}
+
+export function useCustomerCards() {
+  return useQuery({ queryKey: ['customer-cards'], queryFn: () => apiGet<CustomerCard[]>('/api/cartoes') })
+}
+
+export function useAddCustomerCard() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: CardPayload) => apiPost<CustomerCard>('/api/cartoes', payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customer-cards'] }),
+  })
+}
+
+export function useMakeDefaultCard() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (cardId: string) => apiPatch<CustomerCard>(`/api/cartoes/${cardId}/padrao`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customer-cards'] }),
+  })
+}
+
+export function useChangeSubscriptionCard() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ subscriptionId, cardId }: { subscriptionId: string; cardId: string }) =>
+      apiPatch<Assinante>(`/api/assinantes/${subscriptionId}/cartao`, { cardId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['assinantes'] })
+      qc.invalidateQueries({ queryKey: ['customer-cards'] })
+    },
+  })
+}
+
+export function useRemoveCustomerCard() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (cardId: string) => apiDelete(`/api/cartoes/${cardId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customer-cards'] }),
+  })
+}
+
+export function useCancelMembership() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (subscriptionId: string) => apiDelete(`/api/assinantes/${subscriptionId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['assinantes'] })
+      qc.invalidateQueries({ queryKey: ['clientes'] })
+    },
   })
 }
 

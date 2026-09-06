@@ -2,33 +2,56 @@ import { useRef, useState, type PointerEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Check, CreditCard, LockKeyhole, Wifi } from 'lucide-react'
 import { usePlanos } from '@/features/catalogo/api'
-import { useUpdateCliente } from '@/features/clientes/api'
+import { useCreateMembership } from '@/features/assinaturas/api'
 import { formatBRL } from '@/lib/format'
+import { mensagemErro } from '@/lib/http'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useAuthStore } from '@/store/auth-store'
+import { toast } from 'sonner'
 
 export function CheckoutPage() {
   const { planoId } = useParams()
   const navigate = useNavigate()
   const { data: planos = [] } = usePlanos()
-  const atualizarCliente = useUpdateCliente()
-  const clienteId = useAuthStore((s) => s.cliente?.id)
+  const criarAssinatura = useCreateMembership()
+  const cliente = useAuthStore((s) => s.cliente)
   const plano = planos.find((p) => p.id === planoId)
   const cardRef = useRef<HTMLDivElement>(null)
-  const [numero, setNumero] = useState('5312 9410 7702 4481')
-  const [validade, setValidade] = useState('09/29')
+  const [numero, setNumero] = useState('')
+  const [validade, setValidade] = useState('')
   const [cvv, setCvv] = useState('')
-  const [titular, setTitular] = useState('THIAGO M PRADO')
+  const [titular, setTitular] = useState(() => cliente?.nome.toUpperCase() ?? '')
+  const [cep, setCep] = useState('')
+  const [numeroEndereco, setNumeroEndereco] = useState('')
   const [showBack, setShowBack] = useState(false)
 
   if (!plano) return <EmptyState title="Plano não encontrado" />
 
   function assinar() {
-    if (!clienteId) return
-    atualizarCliente.mutate(
-      { id: clienteId, patch: { planoId: plano!.id } },
-      { onSuccess: () => navigate('/assinar/sucesso', { state: { planoId: plano!.id } }) },
-    )
+    if (!cliente || !plano) return
+    const [month, shortYear] = validade.split('/')
+    if (numero.replace(/\D/g, '').length < 13 || !month || shortYear?.length !== 2 || cvv.length < 3 || !titular.trim()) {
+      toast.error('Confira os dados do cartão antes de continuar.')
+      return
+    }
+    if (cep.replace(/\D/g, '').length !== 8 || !numeroEndereco.trim()) {
+      toast.error('Informe o CEP e o número do endereço do titular.')
+      return
+    }
+
+    criarAssinatura.mutate({
+      planoId: plano.id,
+      number: numero.replace(/\D/g, ''),
+      holderName: titular.trim(),
+      expiryMonth: Number(month),
+      expiryYear: 2000 + Number(shortYear),
+      ccv: cvv,
+      postalCode: cep.replace(/\D/g, ''),
+      addressNumber: numeroEndereco.trim(),
+    }, {
+      onSuccess: () => navigate('/assinar/sucesso', { state: { planoId: plano.id } }),
+      onError: (error) => toast.error(mensagemErro(error)),
+    })
   }
 
   function formatCardNumber(value: string) {
@@ -150,6 +173,7 @@ export function CheckoutPage() {
           inputMode="numeric"
           autoComplete="cc-number"
           maxLength={19}
+          placeholder="0000 0000 0000 0000"
           className="w-full rounded-xl border border-border bg-surface-3 py-3 pl-11 pr-3.5 font-mono text-sm tracking-wide outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
         />
       </div>
@@ -192,17 +216,48 @@ export function CheckoutPage() {
         className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 text-sm uppercase tracking-wide outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
       />
 
+      <div className="mt-3 grid grid-cols-[1fr_0.65fr] gap-3">
+        <div>
+          <label htmlFor="card-postal-code" className="mb-1.5 block text-xs font-semibold text-foreground/80">CEP do titular</label>
+          <input
+            id="card-postal-code"
+            value={cep}
+            onChange={(event) => {
+              const digits = event.target.value.replace(/\D/g, '').slice(0, 8)
+              setCep(digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits)
+            }}
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={9}
+            placeholder="00000-000"
+            className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
+          />
+        </div>
+        <div>
+          <label htmlFor="card-address-number" className="mb-1.5 block text-xs font-semibold text-foreground/80">Número</label>
+          <input
+            id="card-address-number"
+            value={numeroEndereco}
+            onChange={(event) => setNumeroEndereco(event.target.value.slice(0, 20))}
+            autoComplete="address-line2"
+            maxLength={20}
+            placeholder="123"
+            className="w-full rounded-xl border border-border bg-surface-3 px-3.5 py-3 text-sm outline-none transition focus:border-gold focus:ring-3 focus:ring-gold/10"
+          />
+        </div>
+      </div>
+
       <div className="mt-4 text-[11.5px] leading-relaxed text-muted-2">
-        Cobrança recorrente de {formatBRL(plano.precoMensal)} todo dia 15. Cancele quando quiser pelo app — os benefícios
+        A primeira cobrança é feita agora; as próximas se repetem a cada ciclo do plano. Cancele quando quiser pelo app — os benefícios
         permanecem até o fim do ciclo pago. Sem multa de cancelamento.
       </div>
 
       <button
         onClick={assinar}
-        disabled={atualizarCliente.isPending}
+        disabled={criarAssinatura.isPending}
         className="mt-4.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground transition hover:-translate-y-0.5 hover:bg-gold-hover hover:shadow-[0_10px_30px_rgba(201,162,39,0.2)] disabled:pointer-events-none disabled:opacity-60"
       >
-        {atualizarCliente.isPending ? (
+        {criarAssinatura.isPending ? (
           'Processando assinatura…'
         ) : (
           <><Check size={17} strokeWidth={2.5} /> Assinar por {formatBRL(plano.precoMensal)}/mês</>

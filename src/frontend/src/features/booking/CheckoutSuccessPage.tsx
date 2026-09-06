@@ -33,7 +33,7 @@ export function CheckoutSuccessPage() {
       <div className="mt-6 flex w-full flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-4 text-left text-[13.5px]">
         <div className="flex justify-between">
           <span className="text-muted-foreground">Próxima cobrança</span>
-          <span className="font-semibold">15/08 · {plano ? formatBRL(plano.precoMensal) : '—'}</span>
+          <span className="font-semibold">No próximo ciclo · {plano ? formatBRL(plano.precoMensal) : '—'}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-muted-foreground">Cartão</span>

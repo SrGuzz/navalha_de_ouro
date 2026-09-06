@@ -19,6 +19,12 @@ class AssinanteResource extends JsonResource
             'status' => $this->status,
             'usoCicloLabel' => $this->uso_ciclo_label,
             'proximaCobranca' => $this->proxima_cobranca,
+            'nextDueDate' => optional($this->next_due_date)->format('Y-m-d'),
+            'paymentMethod' => $this->card ? [
+                'id' => $this->card->id,
+                'brand' => $this->card->brand ?: 'Cartão',
+                'lastFour' => $this->card->last_four,
+            ] : null,
         ];
     }
 }

@@ -56,4 +56,9 @@ class Cliente extends Authenticatable
     {
         return $this->hasMany(Agendamento::class);
     }
+
+    public function cards(): HasMany
+    {
+        return $this->hasMany(CustomerCard::class);
+    }
 }

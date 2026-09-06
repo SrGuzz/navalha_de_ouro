@@ -4,6 +4,7 @@ namespace App\Support\Payments;
 
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
+use App\Models\Assinatura;
 use App\Models\Scopes\TenantScope;
 
 /**
@@ -24,10 +25,15 @@ class AsaasWebhookHandler
         $evento = data_get($payload, 'event');
         $providerPaymentId = data_get($payload, 'payment.id');
         $providerStatus = data_get($payload, 'payment.status');
+        $providerSubscriptionId = data_get($payload, 'payment.subscription');
         $providerEventId = data_get($payload, 'id'); // pode não existir
 
         $novoStatus = AsaasStatusMapper::fromEvent($evento);
-        if ($novoStatus === null || ! $providerPaymentId) {
+        $isMembershipEvent = $providerSubscriptionId && in_array($evento, [
+            'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH',
+            'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+        ], true);
+        if (($novoStatus === null && ! $isMembershipEvent) || ! $providerPaymentId) {
             return; // evento irrelevante ao ciclo básico
         }
 
@@ -53,6 +59,33 @@ class AsaasWebhookHandler
         if ($payment) {
             // Regra central (idempotente, com lock e guarda de estado).
             $this->synchronizer->sync($payment->id, $novoStatus);
+        }
+
+        // Uma cobrança gerada por assinatura do Plano Clube não possui registro
+        // em `payments` (essa tabela é dos agendamentos). O Asaas informa a
+        // recorrência de origem em payment.subscription; sincronizamos a
+        // assinatura sem depender do host/ResolveTenant.
+        if (! $payment && $providerSubscriptionId) {
+            $subscription = Assinatura::withoutGlobalScope(TenantScope::class)
+                ->where('provider', 'asaas')
+                ->where('provider_subscription_id', $providerSubscriptionId)
+                ->first();
+
+            if ($subscription) {
+                $updates = match ($evento) {
+                    'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH' => ['status' => 'ativo'],
+                    'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' => ['status' => 'inadimplente'],
+                    default => [],
+                };
+                $dueDate = data_get($payload, 'payment.dueDate');
+                if ($dueDate) {
+                    $updates['next_due_date'] = $dueDate;
+                    $updates['proxima_cobranca'] = $dueDate;
+                }
+                if ($updates !== []) {
+                    $subscription->update($updates);
+                }
+            }
         }
 
         $registro->update(['payment_id' => $payment?->id, 'processed_at' => now()]);

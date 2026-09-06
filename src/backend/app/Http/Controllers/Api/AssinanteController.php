@@ -6,7 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\AssinanteResource;
 use App\Models\Assinatura;
 use App\Models\Cliente;
+use App\Models\CustomerCard;
+use App\Models\Plano;
+use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipBillingException;
+use App\Support\Memberships\MembershipManager;
+use App\Support\Payments\PaymentNotConfiguredException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class AssinanteController extends Controller
 {
@@ -20,7 +27,58 @@ class AssinanteController extends Controller
             $query->where('cliente_id', $actor->id);
         }
 
-        return AssinanteResource::collection($query->get());
+        return AssinanteResource::collection($query->with('card')->get());
+    }
+
+    public function store(Request $request, CustomerCardController $cards)
+    {
+        $cliente = $this->cliente($request);
+        $data = $request->validate(['planoId' => ['required', 'string']]);
+        $plano = Plano::findOrFail($data['planoId']);
+        $payload = $cards->cardPayload($request, $cliente);
+
+        try {
+            $subscription = MembershipManager::for(app(CurrentTenant::class)->getOrFail())
+                ->subscribe($cliente, $plano, $payload, $request->ip());
+        } catch (MembershipBillingException $e) {
+            throw ValidationException::withMessages(['subscription' => $e->getMessage()]);
+        } catch (PaymentNotConfiguredException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        return (new AssinanteResource($subscription))->response()->setStatusCode(201);
+    }
+
+    public function changeCard(Request $request, Assinatura $assinante)
+    {
+        $cliente = $this->cliente($request);
+        abort_unless($assinante->cliente_id === $cliente->id, 404);
+        $data = $request->validate(['cardId' => ['required', 'string']]);
+        $card = CustomerCard::findOrFail($data['cardId']);
+        abort_unless($card->cliente_id === $cliente->id, 404);
+
+        try {
+            return new AssinanteResource(
+                MembershipManager::for(app(CurrentTenant::class)->getOrFail())
+                    ->changeCard($cliente, $assinante, $card, $request->ip())
+            );
+        } catch (MembershipBillingException $e) {
+            throw ValidationException::withMessages(['subscription' => $e->getMessage()]);
+        }
+    }
+
+    public function destroy(Request $request, Assinatura $assinante)
+    {
+        $cliente = $this->cliente($request);
+        abort_unless($assinante->cliente_id === $cliente->id, 404);
+        try {
+            $subscription = MembershipManager::for(app(CurrentTenant::class)->getOrFail())
+                ->cancel($cliente, $assinante);
+        } catch (MembershipBillingException $e) {
+            throw ValidationException::withMessages(['subscription' => $e->getMessage()]);
+        }
+
+        return new AssinanteResource($subscription);
     }
 
     public function update(Request $request, Assinatura $assinante)
@@ -38,5 +96,13 @@ class AssinanteController extends Controller
         ], fn ($v) => $v !== null));
 
         return new AssinanteResource($assinante->fresh());
+    }
+
+    private function cliente(Request $request): Cliente
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof Cliente, 403, 'Apenas clientes podem contratar ou cancelar planos.');
+
+        return $actor;
     }
 }

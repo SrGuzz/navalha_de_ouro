@@ -14,7 +14,13 @@ class Assinatura extends Model
 
     protected $fillable = [
         'id', 'tenant_id', 'cliente_id', 'cliente_nome', 'plano_id', 'plano_nome',
-        'status', 'uso_ciclo_label', 'proxima_cobranca',
+        'status', 'uso_ciclo_label', 'proxima_cobranca', 'provider',
+        'provider_subscription_id', 'customer_card_id', 'next_due_date', 'canceled_at',
+    ];
+
+    protected $casts = [
+        'next_due_date' => 'date:Y-m-d',
+        'canceled_at' => 'datetime',
     ];
 
     public function cliente(): BelongsTo
@@ -25,5 +31,10 @@ class Assinatura extends Model
     public function plano(): BelongsTo
     {
         return $this->belongsTo(Plano::class);
+    }
+
+    public function card(): BelongsTo
+    {
+        return $this->belongsTo(CustomerCard::class, 'customer_card_id');
     }
 }

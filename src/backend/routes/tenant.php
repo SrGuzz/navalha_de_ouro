@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GoogleAuthController;
@@ -100,6 +101,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Assinatura: cliente vê só a própria; equipe vê todas.
     Route::get('/assinantes', [AssinanteController::class, 'index']);
+    Route::post('/assinantes', [AssinanteController::class, 'store'])->middleware('throttle:10,1');
+    Route::delete('/assinantes/{assinante}', [AssinanteController::class, 'destroy'])->middleware('throttle:10,1');
+    Route::patch('/assinantes/{assinante}/cartao', [AssinanteController::class, 'changeCard'])->middleware('throttle:10,1');
+
+    Route::get('/cartoes', [CustomerCardController::class, 'index']);
+    Route::post('/cartoes', [CustomerCardController::class, 'store'])->middleware('throttle:10,1');
+    Route::patch('/cartoes/{card}/padrao', [CustomerCardController::class, 'makeDefault']);
+    Route::delete('/cartoes/{card}', [CustomerCardController::class, 'destroy']);
 });
 
 /*

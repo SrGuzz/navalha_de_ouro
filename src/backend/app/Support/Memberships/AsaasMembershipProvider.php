@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support\Memberships;
+
+use App\Support\Payments\PaymentCredentials;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/** Operações Asaas exclusivas da recorrência cliente → barbearia. */
+class AsaasMembershipProvider
+{
+    /** @param array<string, mixed> $card @param array<string, mixed> $holder */
+    public function tokenize(
+        PaymentCredentials $creds,
+        string $customerId,
+        array $card,
+        array $holder,
+        string $remoteIp,
+    ): string {
+        $response = $this->request(fn () => $this->client($creds)->post('/creditCard/tokenizeCreditCard', [
+            'customer' => $customerId,
+            'creditCard' => $card,
+            'creditCardHolderInfo' => $holder,
+            'remoteIp' => $remoteIp,
+        ]), 'Não foi possível validar o cartão.');
+
+        $this->ensureSuccess($response, 'Não foi possível validar o cartão.');
+        $token = (string) data_get($response->json(), 'creditCardToken');
+        if ($token === '') {
+            throw new MembershipBillingException('O provedor não retornou o token do cartão.');
+        }
+
+        return $token;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findActiveSubscription(PaymentCredentials $creds, string $externalReference): ?array
+    {
+        $response = $this->request(fn () => $this->client($creds)->get('/subscriptions', [
+            'externalReference' => $externalReference,
+            'status' => 'ACTIVE',
+            'limit' => 1,
+        ]), 'Não foi possível consultar a assinatura.');
+        $this->ensureSuccess($response, 'Não foi possível consultar a assinatura.');
+
+        return data_get($response->json(), 'data.0');
+    }
+
+    /** @return array<string, mixed> */
+    public function createSubscription(
+        PaymentCredentials $creds,
+        string $customerId,
+        string $cardToken,
+        int $amountCents,
+        string $cycle,
+        string $nextDueDate,
+        string $description,
+        string $externalReference,
+        string $remoteIp,
+    ): array {
+        $response = $this->request(fn () => $this->client($creds)->post('/subscriptions', [
+            'customer' => $customerId,
+            'billingType' => 'CREDIT_CARD',
+            'value' => round($amountCents / 100, 2),
+            'cycle' => $cycle,
+            'nextDueDate' => $nextDueDate,
+            'description' => $description,
+            'externalReference' => $externalReference,
+            'creditCardToken' => $cardToken,
+            'remoteIp' => $remoteIp,
+        ]), 'Não foi possível criar a assinatura no cartão.');
+        $this->ensureSuccess($response, 'Não foi possível criar a assinatura no cartão.');
+
+        return (array) $response->json();
+    }
+
+    public function updateSubscriptionCard(
+        PaymentCredentials $creds,
+        string $subscriptionId,
+        string $cardToken,
+        string $remoteIp,
+    ): void {
+        $response = $this->request(fn () => $this->client($creds)->put("/subscriptions/{$subscriptionId}/creditCard", [
+            'creditCardToken' => $cardToken,
+            'remoteIp' => $remoteIp,
+        ]), 'Não foi possível trocar o cartão da assinatura.');
+        $this->ensureSuccess($response, 'Não foi possível trocar o cartão da assinatura.');
+    }
+
+    public function cancelSubscription(PaymentCredentials $creds, string $subscriptionId): void
+    {
+        $response = $this->request(
+            fn () => $this->client($creds)->delete("/subscriptions/{$subscriptionId}"),
+            'Não foi possível cancelar a assinatura.',
+        );
+        $this->ensureSuccess($response, 'Não foi possível cancelar a assinatura.');
+    }
+
+    private function client(PaymentCredentials $creds): PendingRequest
+    {
+        // A documentação do Asaas recomenda ao menos 60 segundos para operações
+        // de cartão e alerta para não repetir automaticamente em caso de timeout.
+        return Http::baseUrl($creds->baseUrl)
+            ->asJson()
+            ->timeout(65)
+            ->connectTimeout(10)
+            ->withHeaders(['access_token' => $creds->apiKey]);
+    }
+
+    private function ensureSuccess(Response $response, string $fallback): void
+    {
+        if ($response->successful()) {
+            return;
+        }
+
+        $message = (string) data_get($response->json(), 'errors.0.description', $fallback);
+        throw new MembershipBillingException($message !== '' ? $message : $fallback);
+    }
+
+    /** @param callable(): Response $callback */
+    private function request(callable $callback, string $fallback): Response
+    {
+        try {
+            return $callback();
+        } catch (MembershipBillingException $e) {
+            throw $e;
+        } catch (\Throwable) {
+            throw new MembershipBillingException($fallback);
+        }
+    }
+}
