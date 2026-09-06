@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { cn } from '@/lib/utils'
 import { useServicos, useBarbeiros, usePlanos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
@@ -39,7 +40,9 @@ export function SitePage() {
   }
 
   return (
-    <div className="pb-24">
+    // Cliente logado tem o menu inferior fixo (ClientLayout) — reserva espaço
+    // extra para o CTA "Agendar horário" não colar nele.
+    <div className={cn('pb-24', cliente && 'pb-36')}>
       <div className="relative flex h-57.5 items-end bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)]">
         {cliente ? (
           <button
@@ -230,7 +233,7 @@ export function SitePage() {
         </button>
       </div>
 
-      <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
+      <div className={cn('fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4', cliente ? 'bottom-16' : 'bottom-0')}>
         <button
           onClick={iniciarAgendamento}
           className="w-full rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground shadow-[0_8px_30px_rgba(201,162,39,.25)] hover:bg-gold-hover"

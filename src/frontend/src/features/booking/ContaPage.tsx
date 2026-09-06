@@ -8,19 +8,17 @@ import { ptBR } from 'date-fns/locale'
 import { useCliente } from '@/features/clientes/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useAvaliacoesDoCliente, useCreateAvaliacao } from '@/features/avaliacoes/api'
-import { useAgendamentosDoCliente, useUpdateAgendamento } from '@/features/agenda/api'
-import { useBarbeiros, useServicos } from '@/features/catalogo/api'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useAgendamentosDoCliente } from '@/features/agenda/api'
+import { useBarbeiros } from '@/features/catalogo/api'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { formatBRL, formatMinutesToTime, initials } from '@/lib/format'
+import { formatBRL, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
-import type { Agendamento } from '@/types/domain'
 
 function parseUso(label: string) {
   const matches = [...label.matchAll(/(\d+)\/(\d+)\s*([a-zçãáâéê]+)/gi)]
@@ -31,13 +29,6 @@ function parseUso(label: string) {
 function rotuloData(iso: string, hojeISO: string): string {
   if (iso === hojeISO) return 'Hoje'
   return format(new Date(`${iso}T00:00:00`), 'd MMM', { locale: ptBR })
-}
-
-/** Rótulo dos atendimentos ainda não realizados. */
-const STATUS_LABEL: Record<string, string> = {
-  agendado: 'Agendado',
-  confirmado: 'Confirmado',
-  andamento: 'Em atendimento',
 }
 
 export function ContaPage() {
@@ -52,45 +43,22 @@ export function ContaPage() {
   const { data: cliente } = useCliente(clienteId)
   const { data: assinantes = [] } = useAssinantes()
   const { data: barbeiros = [] } = useBarbeiros()
-  const { data: servicos = [] } = useServicos()
   const { data: meusAgendamentos = [] } = useAgendamentosDoCliente(clienteId)
   const { data: avaliacoes = [] } = useAvaliacoesDoCliente(clienteId)
-  const atualizarAgendamento = useUpdateAgendamento()
   const criarAvaliacao = useCreateAvaliacao()
 
-  const [aCancelar, setACancelar] = useState<Agendamento | null>(null)
   const [stars, setStars] = useState(0)
   const [comentario, setComentario] = useState('')
 
   const hojeISO = format(new Date(), 'yyyy-MM-dd')
-  const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
   const assinatura = assinantes.find((a) => a.clienteId === clienteId)
 
-  // Atendimento ainda por vir e ativo — cancelável pelo cliente: não concluído/
-  // faltou/cancelado e no futuro (ou hoje mais tarde).
-  const ehFuturoAtivo = (a: Agendamento) =>
-    a.status !== 'concluido' &&
-    a.status !== 'noshow' &&
-    a.status !== 'cancelado' &&
-    (a.data > hojeISO || (a.data === hojeISO && a.inicioMin >= nowMin))
-
-  // Próximo = primeiro atendimento ativo ainda por vir (destaque com ações).
-  const proximo = meusAgendamentos
-    .filter(ehFuturoAtivo)
-    .sort((a, b) => a.data.localeCompare(b.data) || a.inicioMin - b.inicioMin)[0]
-
-  // Lista completa dos agendamentos do cliente (futuros e passados), do mais
-  // recente ao mais antigo — inclui o próximo, que também aparece no destaque.
-  const agendamentos = [...meusAgendamentos].sort(
-    (a, b) => b.data.localeCompare(a.data) || b.inicioMin - a.inicioMin,
-  )
   // Avaliação é vinculada ao atendimento: mapeia o que já foi avaliado e escolhe
-  // o concluído mais recente ainda sem avaliação (a lista já está em ordem desc).
+  // o concluído mais recente ainda sem avaliação.
   const avaliadoPorAgendamento = new Map(avaliacoes.map((av) => [av.agendamentoId, av]))
-  const atendimentoParaAvaliar = agendamentos.find(
-    (a) => a.status === 'concluido' && !avaliadoPorAgendamento.has(a.id),
-  )
-  const barbeiroProximo = barbeiros.find((b) => b.id === proximo?.barbeiroId)
+  const atendimentoParaAvaliar = [...meusAgendamentos]
+    .sort((a, b) => b.data.localeCompare(a.data) || b.inicioMin - a.inicioMin)
+    .find((a) => a.status === 'concluido' && !avaliadoPorAgendamento.has(a.id))
 
   const uso = useMemo(() => (assinatura ? parseUso(assinatura.usoCicloLabel) : []), [assinatura])
 
@@ -165,14 +133,6 @@ export function ContaPage() {
     })
   }
 
-  function cancelar() {
-    if (!aCancelar) return
-    atualizarAgendamento.mutate(
-      { id: aCancelar.id, patch: { status: 'cancelado' } },
-      { onSuccess: () => toast.success('Agendamento cancelado — crédito devolvido à sua conta') },
-    )
-  }
-
   function enviarAvaliacao() {
     if (stars === 0 || !atendimentoParaAvaliar || !clienteId) return
     criarAvaliacao.mutate(
@@ -205,7 +165,7 @@ export function ContaPage() {
   if (!cliente) return <div className="p-5 text-muted-foreground">Carregando…</div>
 
   return (
-    <div className="p-5 pb-10">
+    <div className="px-5 pt-14 pb-6">
       <div className="mb-5 flex items-center gap-3">
         <div className="flex size-11 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-3 font-bold text-gold">
           {initials(cliente.nome)}
@@ -214,20 +174,12 @@ export function ContaPage() {
           <div className="text-base font-bold">Olá, {cliente.nome.split(' ')[0]}</div>
           {assinatura && <div className="text-[11.5px] text-gold">⭐ Assinante — {assinatura.planoNome}</div>}
         </div>
-        <div className="flex flex-none items-center gap-1.5">
-          <button
-            onClick={() => navigate('/')}
-            className="rounded-full border border-border px-2.5 py-1.5 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
-          >
-            ver site
-          </button>
-          <button
-            onClick={sair}
-            className="rounded-full border border-border px-2.5 py-1.5 text-[11.5px] text-muted-foreground hover:border-red-soft hover:text-red-soft"
-          >
-            Sair
-          </button>
-        </div>
+        <button
+          onClick={sair}
+          className="flex-none rounded-full border border-border px-2.5 py-1.5 text-[11.5px] text-muted-foreground hover:border-red-soft hover:text-red-soft"
+        >
+          Sair
+        </button>
       </div>
 
       {semTelefone && (
@@ -242,36 +194,6 @@ export function ContaPage() {
           >
             Cadastrar telefone
           </button>
-        </div>
-      )}
-
-      {proximo && (
-        <div className="mb-3.5 rounded-2xl border border-gold/45 bg-gold-soft p-4">
-          <div className="mb-2 text-[10.5px] font-bold tracking-wide text-gold-text uppercase">Próximo agendamento</div>
-          <div className="flex items-center gap-3">
-            <div className="flex-1">
-              <div className="text-[14.5px] font-bold">
-                {proximo.servicoNome} · {rotuloData(proximo.data, hojeISO)} {formatMinutesToTime(proximo.inicioMin)}
-              </div>
-              <div className="mt-0.5 text-xs text-foreground/80">
-                com {barbeiroProximo?.nome} {proximo.assinante && '· incluído no plano'}
-              </div>
-            </div>
-          </div>
-          <div className="mt-3.5 flex gap-2.5">
-            <button
-              onClick={() => navigate('/agendar')}
-              className="flex-1 rounded-lg border border-gold/50 py-2 text-[12.5px] font-semibold text-ink-gold hover:bg-gold-soft"
-            >
-              Reagendar
-            </button>
-            <button
-              onClick={() => setACancelar(proximo)}
-              className="flex-1 rounded-lg border border-[#3a2626] py-2 text-[12.5px] font-semibold text-red-soft hover:bg-red/8"
-            >
-              Cancelar
-            </button>
-          </div>
         </div>
       )}
 
@@ -460,89 +382,12 @@ export function ContaPage() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-border bg-surface-2 p-4">
-        <div className="mb-2.5 text-[13.5px] font-bold">Meus agendamentos</div>
-        {agendamentos.length === 0 ? (
-          <div className="py-4 text-center text-sm text-muted-foreground">Você ainda não tem agendamentos.</div>
-        ) : (
-          agendamentos.map((a) => {
-            const cancelado = a.status === 'cancelado'
-            const noshow = a.status === 'noshow'
-            const concluido = a.status === 'concluido'
-            const preco = servicos.find((s) => s.id === a.servicoId)?.preco
-            const avaliacao = avaliadoPorAgendamento.get(a.id)
-            return (
-              <div key={a.id} className="flex items-center gap-2.5 border-t border-[#222] py-2.5">
-                <div className="w-12 flex-none text-center text-[10.5px] leading-tight font-semibold text-muted-foreground">
-                  {rotuloData(a.data, hojeISO)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className={`truncate text-[13px] font-semibold ${cancelado ? 'line-through opacity-70' : ''}`}>
-                    {a.servicoNome}
-                  </div>
-                  <div className="truncate text-[11px] text-muted-foreground">
-                    {barbeiros.find((b) => b.id === a.barbeiroId)?.nome} · {formatMinutesToTime(a.inicioMin)}
-                    {avaliacao && <span className="text-gold"> · ★ {avaliacao.estrelas}</span>}
-                  </div>
-                </div>
-                {cancelado ? (
-                  <div className="text-xs font-bold text-muted-foreground">Cancelado</div>
-                ) : noshow ? (
-                  <div className="text-xs font-bold text-red-soft">Falta</div>
-                ) : concluido ? (
-                  <div className="text-xs font-bold text-gold">
-                    {a.assinante ? 'Plano' : preco != null ? formatBRL(preco) : '—'}
-                  </div>
-                ) : (
-                  <div className="flex flex-none flex-col items-end gap-1">
-                    <div className="text-xs font-bold text-gold-text">{STATUS_LABEL[a.status] ?? 'Agendado'}</div>
-                    {/* Todo futuro ativo é cancelável direto — menos o que já está
-                        no destaque "Próximo agendamento" (cancela por lá). Antes,
-                        só o próximo tinha ação: os demais só liberavam depois de
-                        cancelar o anterior. */}
-                    {ehFuturoAtivo(a) && a.id !== proximo?.id && (
-                      <button
-                        onClick={() => setACancelar(a)}
-                        className="text-[11px] font-semibold text-red-soft hover:underline"
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })
-        )}
-      </div>
-
       <button
         onClick={() => (semTelefone ? abrirEdicao() : navigate('/agendar'))}
-        className="mt-4.5 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+        className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
       >
         {semTelefone ? 'Cadastre seu telefone para agendar' : 'Agendar novo horário'}
       </button>
-
-      <ConfirmDialog
-        open={!!aCancelar}
-        onOpenChange={(aberto) => {
-          if (!aberto) setACancelar(null)
-        }}
-        title="Cancelar seu agendamento?"
-        description={
-          aCancelar
-            ? `${aCancelar.servicoNome} — ${rotuloData(aCancelar.data, hojeISO)} às ${formatMinutesToTime(aCancelar.inicioMin)}.`
-            : ''
-        }
-        confirmLabel="Cancelar"
-        cancelLabel="Manter horário"
-        onConfirm={cancelar}
-      >
-        <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-[#d8c98a]">
-          Cancelamento com +2h de antecedência: <b>crédito integral na sua conta</b>. Este horário volta ao seu saldo do
-          plano.
-        </div>
-      </ConfirmDialog>
     </div>
   )
 }
