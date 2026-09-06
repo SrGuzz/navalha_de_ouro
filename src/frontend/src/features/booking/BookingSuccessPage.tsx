@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
-import { gerarIcs, baixarIcs } from './calendar'
+import { gerarLinkGoogleAgenda } from './calendar'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
 
@@ -46,15 +46,15 @@ export function BookingSuccessPage() {
       return
     }
 
-    const ics = gerarIcs({
+    const url = gerarLinkGoogleAgenda({
       titulo: `${servico.nome} — ${barbearia?.nome ?? 'Barbearia'}`,
       inicio,
       duracaoMin: servico.duracaoMin ?? 30,
       local: barbearia?.endereco?.trim() || undefined,
       descricao: `Profissional: ${nomeBarbeiro}\nPagamento: ${pagLabel}`,
     })
-    baixarIcs(`agendamento-${dia}.ics`, ics)
-    toast.success('Evento gerado — abra o arquivo para adicionar ao seu calendário')
+    // Abre direto a tela de "adicionar evento" do Google Agenda (aba nova).
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -96,7 +96,7 @@ export function BookingSuccessPage() {
           onClick={adicionarAoCalendario}
           className="rounded-xl bg-gold py-3.5 font-bold text-primary-foreground hover:bg-gold-hover"
         >
-          Adicionar ao calendário
+          Adicionar ao Google Agenda
         </button>
         <button
           onClick={() => navigate('/conta')}

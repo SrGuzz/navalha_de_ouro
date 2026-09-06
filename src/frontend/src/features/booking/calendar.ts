@@ -1,24 +1,27 @@
 /**
- * Geração de evento de calendário (.ics / iCalendar) para "Adicionar ao
- * calendário" no fim do agendamento. Um arquivo .ics é o formato universal —
- * o app de calendário padrão do aparelho (Apple, Google, Outlook) importa o
- * evento ao abri-lo.
+ * "Adicionar ao Google Agenda" no fim do agendamento. Em vez de baixar um .ics
+ * (que no celular vira download + passos extras), montamos o link de criação de
+ * evento do Google Calendar — ao abrir, cai direto na tela de "adicionar evento"
+ * já preenchida (no Android abre o app; no resto, o Google Calendar web).
  */
 
 export interface EventoAgenda {
   titulo: string
-  /** Início no horário LOCAL da pessoa (o .ics usa horário flutuante). */
+  /** Início no horário local da barbearia (combinado com ctz abaixo). */
   inicio: Date
   duracaoMin: number
   local?: string
   descricao?: string
 }
 
+/** Fuso da barbearia — os horários do evento são interpretados nele. */
+const TIMEZONE = 'America/Sao_Paulo'
+
 function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-/** 'YYYYMMDDTHHMMSS' no horário local (flutuante — sem fuso, "esteja lá às HH:MM"). */
+/** 'YYYYMMDDTHHMMSS' com os componentes locais (o Google usa junto do ctz). */
 function fmtLocal(d: Date): string {
   return (
     `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}` +
@@ -26,59 +29,19 @@ function fmtLocal(d: Date): string {
   )
 }
 
-/** 'YYYYMMDDTHHMMSSZ' em UTC — usado só no DTSTAMP. */
-function fmtUtc(d: Date): string {
-  return (
-    `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
-    `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`
-  )
-}
-
-/** Escapa os caracteres especiais do texto iCalendar (RFC 5545). */
-function escaparTexto(s: string): string {
-  return s
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n')
-}
-
-/** Monta o conteúdo de um arquivo .ics com um único evento. */
-export function gerarIcs(evento: EventoAgenda): string {
+/** Link de criação de evento no Google Agenda, já preenchido. */
+export function gerarLinkGoogleAgenda(evento: EventoAgenda): string {
   const fim = new Date(evento.inicio.getTime() + evento.duracaoMin * 60_000)
-  const uid = `${fmtLocal(evento.inicio)}-${Math.random().toString(36).slice(2)}@navalhadeouro`
 
-  const linhas = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Navalha de Ouro//Agendamento//PT-BR',
-    'CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT',
-    `UID:${uid}`,
-    `DTSTAMP:${fmtUtc(new Date())}`,
-    `DTSTART:${fmtLocal(evento.inicio)}`,
-    `DTEND:${fmtLocal(fim)}`,
-    `SUMMARY:${escaparTexto(evento.titulo)}`,
-    ...(evento.local ? [`LOCATION:${escaparTexto(evento.local)}`] : []),
-    ...(evento.descricao ? [`DESCRIPTION:${escaparTexto(evento.descricao)}`] : []),
-    'END:VEVENT',
-    'END:VCALENDAR',
+  // '/' fica literal nas datas (formato que o Google espera); o resto é escapado.
+  const partes = [
+    'action=TEMPLATE',
+    `text=${encodeURIComponent(evento.titulo)}`,
+    `dates=${fmtLocal(evento.inicio)}/${fmtLocal(fim)}`,
+    `ctz=${encodeURIComponent(TIMEZONE)}`,
   ]
+  if (evento.descricao) partes.push(`details=${encodeURIComponent(evento.descricao)}`)
+  if (evento.local) partes.push(`location=${encodeURIComponent(evento.local)}`)
 
-  // O iCalendar exige CRLF entre as linhas.
-  return linhas.join('\r\n')
-}
-
-/** Gera o arquivo .ics e dispara o download (o SO abre no app de calendário). */
-export function baixarIcs(nomeArquivo: string, conteudo: string): void {
-  const blob = new Blob([conteudo], { type: 'text/calendar;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = nomeArquivo
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Libera o blob depois de um tick (Safari precisa do link vivo no clique).
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return `https://calendar.google.com/calendar/render?${partes.join('&')}`
 }

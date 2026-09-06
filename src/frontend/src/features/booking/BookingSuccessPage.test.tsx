@@ -56,19 +56,18 @@ describe('BookingSuccessPage — não comunica pagamento inexistente', () => {
     expect(screen.getByText('Horário reservado!')).toBeInTheDocument()
   })
 
-  it('"Adicionar ao calendário" gera o download do .ics', async () => {
-    const criar = vi.fn(() => 'blob:fake')
-    const revogar = vi.fn()
-    vi.stubGlobal('URL', { ...URL, createObjectURL: criar, revokeObjectURL: revogar })
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  it('"Adicionar ao Google Agenda" abre o Google Agenda com o evento', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
 
     renderSuccess('local')
-    await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao calendário' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao Google Agenda' }))
 
-    // Gerou um blob (.ics) e disparou o clique de download — não é mais no-op.
-    expect(criar).toHaveBeenCalledTimes(1)
-    expect(click).toHaveBeenCalledTimes(1)
+    // Abre o Google Agenda direto (não é mais um toast falso nem um download).
+    expect(open).toHaveBeenCalledTimes(1)
+    const url = String(open.mock.calls[0]?.[0] ?? '')
+    expect(url).toContain('calendar.google.com/calendar/render')
+    expect(url).toContain('action=TEMPLATE')
 
-    click.mockRestore()
+    open.mockRestore()
   })
 })
