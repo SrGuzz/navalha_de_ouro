@@ -3,6 +3,8 @@ import { motion } from 'framer-motion'
 import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { gerarIcs, baixarIcs } from './calendar'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
 
@@ -10,6 +12,7 @@ export function BookingSuccessPage() {
   const navigate = useNavigate()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
+  const { data: barbearia } = useBarbearia()
   const { servicoId, barbeiroId, dia, horario, formaPagamento } = useBookingStore()
 
   const servico = servicos.find((s) => s.id === servicoId)
@@ -34,6 +37,25 @@ export function BookingSuccessPage() {
       : 'Você paga na barbearia. Cancelamentos com menos de 2h de antecedência podem gerar cobrança de sinal.'
   const pagLabel = isPlano ? 'Incluído no plano — R$ 0,00' : isPago ? 'PIX — pago' : 'Na barbearia'
   const pagCor = isPlano ? 'text-gold' : isPago ? 'text-green-soft' : 'text-foreground/85'
+
+  function adicionarAoCalendario() {
+    // Precisa do serviço (duração) e do dia/horário para montar o evento.
+    const inicio = dia && horario ? new Date(`${dia}T${horario}:00`) : null
+    if (!servico || !inicio || Number.isNaN(inicio.getTime())) {
+      toast.error('Não foi possível montar o evento — detalhes do agendamento indisponíveis.')
+      return
+    }
+
+    const ics = gerarIcs({
+      titulo: `${servico.nome} — ${barbearia?.nome ?? 'Barbearia'}`,
+      inicio,
+      duracaoMin: servico.duracaoMin ?? 30,
+      local: barbearia?.endereco?.trim() || undefined,
+      descricao: `Profissional: ${nomeBarbeiro}\nPagamento: ${pagLabel}`,
+    })
+    baixarIcs(`agendamento-${dia}.ics`, ics)
+    toast.success('Evento gerado — abra o arquivo para adicionar ao seu calendário')
+  }
 
   return (
     <div className="flex flex-col items-center px-6 pt-15 pb-10 text-center">
@@ -71,7 +93,7 @@ export function BookingSuccessPage() {
 
       <div className="mt-5 flex w-full flex-col gap-2.5">
         <button
-          onClick={() => toast.success('Evento adicionado ao seu calendário')}
+          onClick={adicionarAoCalendario}
           className="rounded-xl bg-gold py-3.5 font-bold text-primary-foreground hover:bg-gold-hover"
         >
           Adicionar ao calendário

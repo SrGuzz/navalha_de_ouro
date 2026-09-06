@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { FormaPagamento } from '@/types/domain'
 import { useBookingStore } from './store'
@@ -8,6 +9,10 @@ import { BookingSuccessPage } from './BookingSuccessPage'
 vi.mock('@/features/catalogo/api', () => ({
   useServicos: () => ({ data: [{ id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false }] }),
   useBarbeiros: () => ({ data: [{ id: 'b1', nome: 'Bruno' }] }),
+}))
+
+vi.mock('@/features/configuracoes/api', () => ({
+  useBarbearia: () => ({ data: { nome: 'Barbearia X', endereco: 'Rua Y, 10' } }),
 }))
 
 function renderSuccess(forma: FormaPagamento | undefined) {
@@ -21,7 +26,10 @@ function renderSuccess(forma: FormaPagamento | undefined) {
 
 describe('BookingSuccessPage — não comunica pagamento inexistente', () => {
   beforeEach(() => useBookingStore.getState().reset())
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
 
   it('local (pagar na barbearia): mostra "Horário reservado!", nunca "Pagamento confirmado"', () => {
     renderSuccess('local')
@@ -46,5 +54,21 @@ describe('BookingSuccessPage — não comunica pagamento inexistente', () => {
     renderSuccess(undefined)
     expect(screen.queryByText(/Pagamento confirmado/i)).toBeNull()
     expect(screen.getByText('Horário reservado!')).toBeInTheDocument()
+  })
+
+  it('"Adicionar ao calendário" gera o download do .ics', async () => {
+    const criar = vi.fn(() => 'blob:fake')
+    const revogar = vi.fn()
+    vi.stubGlobal('URL', { ...URL, createObjectURL: criar, revokeObjectURL: revogar })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    renderSuccess('local')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao calendário' }))
+
+    // Gerou um blob (.ics) e disparou o clique de download — não é mais no-op.
+    expect(criar).toHaveBeenCalledTimes(1)
+    expect(click).toHaveBeenCalledTimes(1)
+
+    click.mockRestore()
   })
 })
