@@ -118,6 +118,15 @@ class BarbeiroController extends Controller
             $this->assertSemAgendaPendente($barbeiro);
         }
 
+        // Reativar um desligado volta a ocupar vaga — barra quando o limite de
+        // ativos do plano já está no teto (senão daria para exceder reativando).
+        $reativando = ($data['ativo'] ?? true) === true && ! $barbeiro->ativo;
+        if ($reativando && ! UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->canCreate('barbers')) {
+            throw ValidationException::withMessages([
+                'ativo' => 'Limite de barbeiros ativos do seu plano atingido. Faça upgrade ou desative outro antes de reativar.',
+            ]);
+        }
+
         $barbeiro->update([
             'nome' => $data['nome'],
             'iniciais' => $this->iniciais($data),

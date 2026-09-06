@@ -46,7 +46,10 @@ class UsageLimitManager
     {
         return app(CurrentTenant::class)->run($this->tenant, function () use ($recurso) {
             return match ($recurso) {
-                'barbers' => Barbeiro::count(),
+                // Só barbeiros ATIVOS ocupam vaga do plano — um desligado (ativo=false)
+                // não deve travar a contratação/reposição. A reativação é barrada
+                // separadamente no BarbeiroController quando estoura o limite.
+                'barbers' => Barbeiro::where('ativo', true)->count(),
                 'users' => User::count(), // escopado ao tenant (BelongsToTenant)
                 'whatsapp_messages' => WhatsAppMessage::where('direction', 'outbound')
                     ->where('created_at', '>=', now()->startOfMonth())

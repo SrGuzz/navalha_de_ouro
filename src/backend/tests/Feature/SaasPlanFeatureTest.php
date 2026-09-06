@@ -28,11 +28,11 @@ class SaasPlanFeatureTest extends TestCase
         ], $o));
     }
 
-    private function barbeiro(string $id): void
+    private function barbeiro(string $id, bool $ativo = true): void
     {
         app(CurrentTenant::class)->run($this->tenant, fn () => Barbeiro::create([
             'id' => $id, 'nome' => 'B '.$id, 'iniciais' => 'BX', 'cor' => '#000', 'especialidades' => 'Corte',
-            'nota_media' => 0, 'avaliacoes' => 0, 'horario' => '—', 'ativo' => true,
+            'nota_media' => 0, 'avaliacoes' => 0, 'horario' => '—', 'ativo' => $ativo,
             'dias_trabalho' => [2, 3, 4, 5, 6], 'inicio_min' => 540, 'fim_min' => 1140,
         ]));
     }
@@ -78,6 +78,35 @@ class SaasPlanFeatureTest extends TestCase
             'nome' => 'Novo Barbeiro', 'cor' => '#3FA96F', 'especialidades' => 'Corte',
             'diasTrabalho' => [2, 3, 4, 5, 6], 'inicioMin' => 600, 'fimMin' => 1200,
         ])->assertStatus(422)->assertJsonValidationErrorFor('plano');
+    }
+
+    public function test_barbeiro_inativo_nao_conta_no_limite(): void
+    {
+        app(SaasBillingManager::class)->subscribe($this->tenant, $this->plano(['max_barbers' => 1]));
+
+        // Um desligado não ocupa vaga — ainda dá para cadastrar/repor.
+        $this->barbeiro('b1', ativo: false);
+        $this->assertTrue(UsageLimitManager::for($this->tenant)->canCreate('barbers'));
+
+        // Um ativo ocupa — aí sim atinge o teto.
+        $this->barbeiro('b2');
+        $this->assertFalse(UsageLimitManager::for($this->tenant)->canCreate('barbers'));
+    }
+
+    public function test_reativar_barbeiro_respeita_limite_de_ativos(): void
+    {
+        app(SaasBillingManager::class)->subscribe($this->tenant, $this->plano(['max_barbers' => 1]));
+        $this->barbeiro('b1');               // ativo — ocupa a única vaga
+        $this->barbeiro('b2', ativo: false); // desligado
+        $this->atuarComoDono();
+
+        // Reativar b2 estouraria o limite de ativos → recusado, e b2 segue inativo.
+        $this->patchJson('/api/barbeiros/b2', [
+            'nome' => 'B b2', 'cor' => '#3FA96F', 'especialidades' => 'Corte',
+            'diasTrabalho' => [2, 3, 4, 5, 6], 'inicioMin' => 540, 'fimMin' => 1140, 'ativo' => true,
+        ])->assertStatus(422)->assertJsonValidationErrorFor('ativo');
+
+        $this->assertFalse((bool) app(CurrentTenant::class)->run($this->tenant, fn () => Barbeiro::find('b2')->ativo));
     }
 
     public function test_max_users_respeitado_no_manager(): void
