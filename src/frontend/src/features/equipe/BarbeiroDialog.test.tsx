@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BarbeiroDialog } from './BarbeiroDialog'
+import { useSessionStore } from '@/store/session-store'
 import type { Barbeiro } from '@/types/domain'
 
 const barbeiroExistente: Barbeiro = {
@@ -48,6 +49,8 @@ function renderDialog(barbeiro: Barbeiro | null) {
 describe('BarbeiroDialog', () => {
   beforeEach(() => {
     escritas = []
+    // Por padrão o painel de testes atua como dono (vê a opção de dar acesso).
+    useSessionStore.setState({ perfil: 'dono' })
     stubFetch()
   })
 
@@ -153,8 +156,44 @@ describe('BarbeiroDialog', () => {
     expect(escritas[0].body).toMatchObject({ ativo: false })
   })
 
-  it('não mostra o switch de ativo ao criar', () => {
+  it('não mostra o controle "Ativo na equipe" ao criar', () => {
     renderDialog(null)
+    expect(screen.queryByText('Ativo na equipe')).not.toBeInTheDocument()
+  })
+
+  it('dono: ligar acesso exige um e-mail válido', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
+    await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
+    // O único switch na criação é o de "Dar acesso ao sistema".
+    await user.click(screen.getByRole('switch'))
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    expect(await screen.findByText('Informe um e-mail válido para o acesso')).toBeInTheDocument()
+    expect(escritas).toHaveLength(0)
+  })
+
+  it('dono: cria barbeiro com acesso envia criarAcesso e e-mail', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
+    await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
+    await user.click(screen.getByRole('switch'))
+    await user.type(screen.getByLabelText('E-mail de acesso'), 'caio@x.com')
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ nome: 'Caio Martins', criarAcesso: true, email: 'caio@x.com' })
+  })
+
+  it('gerente não vê a opção de dar acesso', () => {
+    useSessionStore.setState({ perfil: 'gerente' })
+    renderDialog(null)
+
+    expect(screen.queryByText('Dar acesso ao sistema')).not.toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 

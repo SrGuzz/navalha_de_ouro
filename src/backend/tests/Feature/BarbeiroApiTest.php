@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\TeamInviteMail;
 use App\Models\Agendamento;
-use App\Models\Tenant;
 use App\Models\Barbeiro;
+use App\Models\User;
 use App\Support\Expediente;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class BarbeiroApiTest extends TestCase
@@ -16,6 +19,11 @@ class BarbeiroApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Papéis são globais (guard web) — em produção vêm do RolePermissionSeeder.
+        foreach (['dono', 'gerente', 'barbeiro', 'recepcao', 'cliente'] as $role) {
+            Role::findOrCreate($role, 'web');
+        }
 
         $this->atuarComoDono();
 
@@ -76,6 +84,62 @@ class BarbeiroApiTest extends TestCase
             ->assertJsonFragment(['nome' => 'Caio Martins', 'iniciais' => 'CM', 'ativo' => true]);
 
         $this->assertDatabaseHas('barbeiros', ['nome' => 'Caio Martins', 'cor' => '#3FA96F']);
+    }
+
+    public function test_cadastro_sem_acesso_nao_cria_usuario(): void
+    {
+        $this->postJson('/api/barbeiros', $this->payload())->assertCreated();
+
+        // Nenhum login novo — barbeiro sem acesso é só entidade de agenda.
+        $this->assertSame(0, User::role('barbeiro')->count());
+    }
+
+    public function test_cadastro_com_acesso_cria_login_e_envia_convite(): void
+    {
+        Mail::fake();
+
+        $this->postJson('/api/barbeiros', $this->payload([
+            'criarAcesso' => true,
+            'email' => 'caio@navalhadeouro.com.br',
+        ]))->assertCreated();
+
+        $user = User::where('email', 'caio@navalhadeouro.com.br')->first();
+        $this->assertNotNull($user);
+        $this->assertTrue($user->hasRole('barbeiro'));
+
+        // O login aponta para o barbeiro recém-criado (uma agenda por login).
+        $barbeiro = Barbeiro::where('nome', 'Caio Martins')->first();
+        $this->assertSame($barbeiro->id, $user->barbeiro_id);
+
+        Mail::assertSent(TeamInviteMail::class);
+    }
+
+    public function test_email_e_obrigatorio_quando_da_acesso(): void
+    {
+        $this->postJson('/api/barbeiros', $this->payload(['criarAcesso' => true]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('email');
+
+        // Falhou antes de gravar — sem barbeiro órfão.
+        $this->assertDatabaseCount('barbeiros', 0);
+    }
+
+    public function test_gerente_nao_pode_dar_acesso(): void
+    {
+        Mail::fake();
+        $this->atuarComo('gerente');
+
+        $this->postJson('/api/barbeiros', $this->payload([
+            'criarAcesso' => true,
+            'email' => 'caio@navalhadeouro.com.br',
+        ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('criarAcesso');
+
+        // Nem login, nem barbeiro, nem e-mail: a checagem barra antes de tudo.
+        $this->assertDatabaseMissing('users', ['email' => 'caio@navalhadeouro.com.br']);
+        $this->assertDatabaseCount('barbeiros', 0);
+        Mail::assertNothingSent();
     }
 
     public function test_reputacao_de_barbeiro_novo_comeca_zerada(): void

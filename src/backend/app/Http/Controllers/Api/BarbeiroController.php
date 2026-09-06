@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\BarbeiroResource;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
+use App\Models\User;
+use App\Support\Auth\PasswordResetService;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class BarbeiroController extends Controller
@@ -38,29 +42,67 @@ class BarbeiroController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate($this->regras(), $this->mensagens());
+        $criarAcesso = $request->boolean('criarAcesso');
 
-        // Limite do plano SaaS (max_barbers) — checagem central, sem espalhar contagem.
+        $data = $request->validate($this->regras($criarAcesso), $this->mensagens());
+
         $tenant = app(CurrentTenant::class)->getOrFail();
-        if (! UsageLimitManager::for($tenant)->canCreate('barbers')) {
+
+        // Criar login é ação exclusiva do dono (mesma regra da tela de Usuários).
+        // A rota admite dono e gerente para cadastrar o barbeiro em si; só o
+        // acesso ao sistema fica restrito ao dono.
+        if ($criarAcesso && ! $request->user()?->hasAnyRole(['dono'])) {
+            throw ValidationException::withMessages([
+                'criarAcesso' => 'Apenas o dono pode dar acesso ao sistema para a equipe.',
+            ]);
+        }
+
+        // Limites do plano SaaS: barbeiro sempre; usuário também quando há acesso.
+        $limites = UsageLimitManager::for($tenant);
+        if (! $limites->canCreate('barbers')) {
             throw ValidationException::withMessages([
                 'plano' => 'Limite de barbeiros do seu plano atingido. Faça upgrade para adicionar mais.',
+            ]);
+        }
+        if ($criarAcesso && ! $limites->canCreate('users')) {
+            throw ValidationException::withMessages([
+                'plano' => 'Limite de usuários do seu plano atingido. Faça upgrade para dar acesso a mais pessoas.',
             ]);
         }
 
         $this->assertDiasDentroDoFuncionamento($data['diasTrabalho']);
 
-        $barbeiro = Barbeiro::create([
-            'nome' => $data['nome'],
-            'iniciais' => $this->iniciais($data),
-            'cor' => $data['cor'],
-            'especialidades' => $data['especialidades'],
-            ...$this->escala($data),
-            'ativo' => $data['ativo'] ?? true,
-            // Reputação nasce zerada e só cresce por avaliações reais.
-            'nota_media' => 0,
-            'avaliacoes' => 0,
-        ]);
+        // Barbeiro e login (quando pedido) nascem na mesma transação: se o convite
+        // ou a criação do usuário falhar, não fica barbeiro órfão nem vice-versa.
+        $barbeiro = DB::transaction(function () use ($data, $criarAcesso, $tenant) {
+            $barbeiro = Barbeiro::create([
+                'nome' => $data['nome'],
+                'iniciais' => $this->iniciais($data),
+                'cor' => $data['cor'],
+                'especialidades' => $data['especialidades'],
+                ...$this->escala($data),
+                'ativo' => $data['ativo'] ?? true,
+                // Reputação nasce zerada e só cresce por avaliações reais.
+                'nota_media' => 0,
+                'avaliacoes' => 0,
+            ]);
+
+            if ($criarAcesso) {
+                // Senha aleatória e inutilizável: a pessoa define a própria no
+                // primeiro acesso, pelo link do convite (mesmo mecanismo do reset).
+                $user = User::create([
+                    'name' => $data['nome'],
+                    'email' => mb_strtolower(trim($data['email'])),
+                    'password' => Str::random(40),
+                    'barbeiro_id' => $barbeiro->id,
+                ]);
+                $user->syncRoles(['barbeiro']);
+
+                app(PasswordResetService::class)->enviarConvite($tenant, $user);
+            }
+
+            return $barbeiro;
+        });
 
         return (new BarbeiroResource($barbeiro))->response()->setStatusCode(201);
     }
@@ -97,9 +139,9 @@ class BarbeiroController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function regras(): array
+    private function regras(bool $criarAcesso = false): array
     {
-        return [
+        $regras = [
             'nome' => ['required', 'string', 'min:3', 'max:120'],
             // Em branco: derivamos das iniciais do nome.
             'iniciais' => ['nullable', 'string', 'max:4'],
@@ -112,7 +154,20 @@ class BarbeiroController extends Controller
             'inicioMin' => ['required', 'integer', 'min:0', 'max:1439'],
             'fimMin' => ['required', 'integer', 'gt:inicioMin', 'max:1440'],
             'ativo' => ['sometimes', 'boolean'],
+            // Opcional: cria também o login do barbeiro e dispara o convite.
+            'criarAcesso' => ['sometimes', 'boolean'],
         ];
+
+        // E-mail de acesso: obrigatório e único por tenant só quando há acesso.
+        if ($criarAcesso) {
+            $regras['email'] = [
+                'required', 'email', 'max:120',
+                Rule::unique('users', 'email')
+                    ->where(fn ($q) => $q->where('tenant_id', app(CurrentTenant::class)->id())),
+            ];
+        }
+
+        return $regras;
     }
 
     /**
@@ -132,6 +187,9 @@ class BarbeiroController extends Controller
             'fimMin.required' => 'Informe o horário de término.',
             'fimMin.gt' => 'O término deve ser depois do início.',
             'iniciais.max' => 'As iniciais devem ter no máximo 4 caracteres.',
+            'email.required' => 'Informe o e-mail de acesso do barbeiro.',
+            'email.email' => 'E-mail de acesso inválido.',
+            'email.unique' => 'Já existe um usuário com esse e-mail.',
         ];
     }
 

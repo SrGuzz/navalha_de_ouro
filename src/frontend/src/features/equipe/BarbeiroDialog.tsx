@@ -13,6 +13,7 @@ import { initials } from '@/lib/format'
 import { DIAS_CURTOS, DIAS_LONGOS, formatarMinutos, rotuloEscala } from '@/lib/expediente'
 import { useCreateBarbeiro, useUpdateBarbeiro } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
+import { useSessionStore } from '@/store/session-store'
 import type { Barbeiro } from '@/types/domain'
 
 /** Meia em meia hora, das 6h às 23h. */
@@ -32,10 +33,17 @@ const schema = z
     inicioMin: z.number(),
     fimMin: z.number(),
     ativo: z.boolean(),
+    // Acesso ao painel: quando ligado, o e-mail passa a ser obrigatório.
+    darAcesso: z.boolean(),
+    email: z.string().trim().optional(),
   })
   .refine((v) => v.fimMin > v.inicioMin, {
     path: ['fimMin'],
     message: 'O término deve ser depois do início',
+  })
+  .refine((v) => !v.darAcesso || z.string().email().safeParse(v.email ?? '').success, {
+    path: ['email'],
+    message: 'Informe um e-mail válido para o acesso',
   })
 
 type FormValues = z.infer<typeof schema>
@@ -49,6 +57,8 @@ const PADRAO: FormValues = {
   inicioMin: 540,
   fimMin: 1140,
   ativo: true,
+  darAcesso: false,
+  email: '',
 }
 
 export function BarbeiroDialog({
@@ -100,6 +110,9 @@ export function BarbeiroDialog({
             inicioMin: barbeiro.inicioMin,
             fimMin: barbeiro.fimMin,
             ativo: barbeiro.ativo,
+            // Acesso só é criado no cadastro; a edição não mexe em login.
+            darAcesso: false,
+            email: '',
           }
         : PADRAO,
     )
@@ -111,15 +124,36 @@ export function BarbeiroDialog({
   const diasTrabalho = watch('diasTrabalho')
   const inicioMin = watch('inicioMin')
   const fimMin = watch('fimMin')
+  const darAcesso = watch('darAcesso')
+  // Criar login é ação do dono (o backend também recusa). Gerente cadastra só
+  // o barbeiro, sem a opção de acesso.
+  const podeDarAcesso = useSessionStore((s) => s.perfil) === 'dono'
   // Em branco o backend deriva do nome; aqui mostramos o mesmo resultado.
   const iniciaisPreview = (iniciaisDigitadas?.trim() || initials(nome || '')).toUpperCase()
 
   function onSubmit(values: FormValues) {
-    const payload = { ...values, iniciais: values.iniciais?.trim() || undefined }
+    const criarAcesso = !editando && podeDarAcesso && values.darAcesso
+    const payload = {
+      nome: values.nome,
+      iniciais: values.iniciais?.trim() || undefined,
+      cor: values.cor,
+      especialidades: values.especialidades,
+      diasTrabalho: values.diasTrabalho,
+      inicioMin: values.inicioMin,
+      fimMin: values.fimMin,
+      ativo: values.ativo,
+      ...(criarAcesso ? { criarAcesso: true, email: values.email?.trim() } : {}),
+    }
 
     const aoConcluir = {
       onSuccess: () => {
-        toast.success(editando ? `${values.nome} atualizado` : `${values.nome} adicionado à equipe`)
+        toast.success(
+          editando
+            ? `${values.nome} atualizado`
+            : criarAcesso
+              ? `${values.nome} adicionado — convite de acesso enviado para ${values.email?.trim()}`
+              : `${values.nome} adicionado à equipe`,
+        )
         onOpenChange(false)
       },
       // O handler global de mutação já exibe a mensagem do backend (ex.: tentar
@@ -295,6 +329,33 @@ export function BarbeiroDialog({
             </div>
             {errors.fimMin && <p className="mt-1 text-xs text-red-soft">{errors.fimMin.message}</p>}
           </div>
+
+          {!editando && podeDarAcesso && (
+            <div className="rounded-lg border border-border bg-surface-3 p-3">
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <div className="text-[13px] font-semibold">Dar acesso ao sistema</div>
+                  <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                    Cria o login deste barbeiro e envia um convite por e-mail para ele definir a própria senha.
+                  </div>
+                </div>
+                <Controller
+                  control={control}
+                  name="darAcesso"
+                  render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />}
+                />
+              </div>
+              {darAcesso && (
+                <div className="mt-3">
+                  <Label htmlFor="barbeiro-email" className="mb-1.5 text-xs font-semibold">
+                    E-mail de acesso
+                  </Label>
+                  <Input id="barbeiro-email" type="email" autoComplete="off" {...register('email')} />
+                  {errors.email && <p className="mt-1 text-xs text-red-soft">{errors.email.message}</p>}
+                </div>
+              )}
+            </div>
+          )}
 
           {editando && (
             <div className="flex items-center justify-between rounded-lg border border-border bg-surface-3 p-3">

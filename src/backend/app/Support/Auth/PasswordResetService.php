@@ -3,6 +3,7 @@
 namespace App\Support\Auth;
 
 use App\Mail\PasswordResetMail;
+use App\Mail\TeamInviteMail;
 use App\Models\Cliente;
 use App\Models\PasswordReset;
 use App\Models\Tenant;
@@ -70,6 +71,47 @@ class PasswordResetService
                 barbearia: (string) $tenant->nome,
                 resetUrl: $url,
                 minutos: $minutos,
+            ));
+        });
+    }
+
+    /**
+     * Convite de primeiro acesso: gera um token (como o de reset, porém com
+     * validade maior) e envia o link para o novo integrante da equipe definir a
+     * própria senha. Diferente de request(), a conta é sempre conhecida (acabou
+     * de ser criada), então o e-mail é sempre enviado. Reaproveita a tela de
+     * "redefinir senha" — definir a primeira senha é o mesmo fluxo.
+     */
+    public function enviarConvite(Tenant $tenant, User $user): void
+    {
+        app(CurrentTenant::class)->run($tenant, function () use ($tenant, $user) {
+            $email = mb_strtolower(trim((string) $user->email));
+
+            // Um convite novo invalida convites/resets anteriores pendentes.
+            PasswordReset::where('guard', self::GUARD_USER)->where('email', $email)
+                ->whereNull('consumed_at')->delete();
+
+            $token = Str::random(64);
+            $minutos = (int) config('auth.tenant_password_reset.invite_ttl_minutes', 60 * 24 * 7);
+
+            PasswordReset::create([
+                'guard' => self::GUARD_USER,
+                'email' => $email,
+                'token_hash' => Hash::make($token),
+                'expires_at' => now()->addMinutes($minutos),
+            ]);
+
+            $url = app(TenantUrlGenerator::class)->frontend($tenant, '/redefinir-senha', [
+                'token' => $token,
+                'email' => $email,
+                'tipo' => 'admin',
+            ]);
+
+            Mail::to($email)->send(new TeamInviteMail(
+                nome: (string) $user->name,
+                barbearia: (string) $tenant->nome,
+                conviteUrl: $url,
+                validadeDias: (int) max(1, round($minutos / (60 * 24))),
             ));
         });
     }

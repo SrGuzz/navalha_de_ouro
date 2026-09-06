@@ -25,6 +25,10 @@ export interface BarbeiroPayload {
   inicioMin: number
   fimMin: number
   ativo?: boolean
+  /** Só na criação: também cria o login (perfil barbeiro) e envia o convite. */
+  criarAcesso?: boolean
+  /** E-mail de acesso — obrigatório quando `criarAcesso` é true. */
+  email?: string
 }
 
 export function useCreateBarbeiro() {
@@ -34,7 +38,11 @@ export function useCreateBarbeiro() {
     // onSettled (não só onSuccess): se o backend recusa por limite do plano
     // (max_barbers) ou concorrência, a lista/uso precisa ser refeita para
     // refletir o estado real — sem barbeiro fantasma.
-    onSettled: () => qc.invalidateQueries({ queryKey: ['barbeiros'] }),
+    onSettled: (_data, _err, variables) => {
+      qc.invalidateQueries({ queryKey: ['barbeiros'] })
+      // Criar acesso também cria um usuário — reflete na tela de Usuários.
+      if (variables?.criarAcesso) qc.invalidateQueries({ queryKey: ['usuarios'] })
+    },
   })
 }
 
