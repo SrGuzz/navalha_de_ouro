@@ -88,9 +88,40 @@ Fluxo de OTP (conta **central** da plataforma). Um único parâmetro:
 Corpo sugerido (categoria **Authentication** na Meta):
 `Seu código de verificação é {{1}}.`
 
+### `payment_instructions`
+Enviado quando uma cobrança PIX é criada (ex.: agendamento pelo painel com
+"Link de pagamento antecipado", ou o cliente escolhendo PIX). Tem um conjunto de
+parâmetros **próprio** (não usa os 5 de agendamento), montado em
+`WhatsAppManager::sendPaymentInstructions()`:
+
+| Ordem | `{{1}}` | `{{2}}` | `{{3}}` | `{{4}}` | `{{5}}` |
+|-------|---------|---------|---------|---------|---------|
+| valor | nome da barbearia (tenant) | primeiro nome do cliente | valor (`R$ 0,00`) | nome do serviço | copia-e-cola do PIX |
+
+Cabeçalho:
+`Pagamento do seu horário 💳`
+
+Corpo:
+
+```text
+Olá, {{2}}! Para garantir seu horário na *{{1}}*, é só pagar via PIX.
+
+✂️ *Serviço:* {{4}}
+💰 *Valor:* {{3}}
+
+*PIX copia-e-cola:*
+{{5}}
+
+Copie o código acima e pague pelo app do seu banco. Assim que o pagamento cair,
+seu horário é confirmado automaticamente. 💈
+```
+
+> O `{{5}}` é o copia-e-cola (payload EMV do PIX) — uma linha única, sem quebras.
+> É ele que torna a mensagem pagável de qualquer banco, sem abrir o sistema.
+
 ## Checklist de produção
 
-- [ ] Criar os 4 templates na Meta com **exatamente** a ordem de parâmetros acima.
+- [ ] Criar os 5 templates na Meta com **exatamente** a ordem de parâmetros acima.
 - [ ] Aprovar no idioma de `WHATSAPP_TEMPLATE_LANGUAGE`.
 - [ ] Preencher as variáveis de ambiente (ver README/`.env.example`):
       `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_ACCESS_TOKEN`,

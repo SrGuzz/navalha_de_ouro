@@ -44,7 +44,13 @@ class SendPaymentInstructionsWhatsApp implements ShouldQueue
                 return;
             }
 
-            WhatsAppManager::for($tenant)->sendPaymentInstructions($agendamento, (string) $payment->amount);
+            // O copia-e-cola do PIX (pix_payload) vai na mensagem para o cliente
+            // pagar direto pelo app do banco, sem precisar abrir o sistema.
+            WhatsAppManager::for($tenant)->sendPaymentInstructions(
+                $agendamento,
+                (string) $payment->amount,
+                $payment->pix_payload,
+            );
         });
     }
 }

@@ -88,9 +88,9 @@ class WhatsAppManager
      * Instruções de pagamento (PIX) de um agendamento. Params determinísticos:
      * [barbearia, 1º nome, valor, serviço].
      */
-    public function sendPaymentInstructions(Agendamento $agendamento, string $valor): ?WhatsAppMessage
+    public function sendPaymentInstructions(Agendamento $agendamento, string $valor, ?string $copiaecola = null): ?WhatsAppMessage
     {
-        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $valor) {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $valor, $copiaecola) {
             $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
             $to = PhoneNumber::normalize($cliente?->telefone);
             if ($to === null) {
@@ -98,7 +98,15 @@ class WhatsAppManager
             }
 
             $primeiroNome = explode(' ', trim((string) ($cliente?->nome ?? '')))[0] ?: 'cliente';
-            $params = [$this->tenant->nome, $primeiroNome, 'R$ '.str_replace('.', ',', $valor), (string) $agendamento->servico_nome];
+            $params = [
+                $this->tenant->nome,
+                $primeiroNome,
+                'R$ '.str_replace('.', ',', $valor),
+                (string) $agendamento->servico_nome,
+                // {{5}} = copia-e-cola do PIX — é o que torna a mensagem PAGÁVEL de
+                // qualquer app de banco (o template aprovado na Meta precisa ter {{5}}).
+                (string) ($copiaecola ?? ''),
+            ];
 
             return $this->enviar(WhatsAppTemplate::PaymentInstructions, $to, $params, $agendamento->id);
         });
