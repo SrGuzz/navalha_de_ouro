@@ -117,7 +117,7 @@ export function AgendamentosPage() {
             <>
               <button
                 onClick={() => navigate('/agendar')}
-                className="flex-1 rounded-lg border border-border py-2 text-[12.5px] font-semibold text-foreground/85 hover:border-gold hover:text-gold"
+                className="flex-1 rounded-lg bg-gold py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
               >
                 Reagendar
               </button>
@@ -131,7 +131,7 @@ export function AgendamentosPage() {
           )}
           <button
             onClick={verLocal}
-            className="flex-1 rounded-lg bg-[#2b6cb0]/85 py-2 text-[12.5px] font-semibold text-white hover:bg-[#2b6cb0]"
+            className="flex-1 rounded-lg border border-gold/50 bg-gold-soft py-2 text-[12.5px] font-semibold text-gold hover:border-gold hover:bg-gold/15"
           >
             Ver local
           </button>

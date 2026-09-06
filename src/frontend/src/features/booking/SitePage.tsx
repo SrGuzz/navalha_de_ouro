@@ -228,9 +228,11 @@ export function SitePage() {
             <span className="text-red-soft">Fechado</span>
           </div>
         </div>
-        <button onClick={() => navigate('/conta')} className="mt-4.5 w-full text-center text-[12.5px] text-muted-foreground">
-          Já é cliente? <span className="font-semibold text-gold">Entrar na minha conta</span>
-        </button>
+        {!cliente && (
+          <button onClick={() => navigate('/login')} className="mt-4.5 w-full text-center text-[12.5px] text-muted-foreground">
+            Já é cliente? <span className="font-semibold text-gold">Entrar na minha conta</span>
+          </button>
+        )}
       </div>
 
       <div className={cn('fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4', cliente ? 'bottom-16' : 'bottom-0')}>

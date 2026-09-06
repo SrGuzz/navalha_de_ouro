@@ -111,4 +111,15 @@ describe('AgendamentosPage', () => {
     expect(screen.queryByText('Corte Futuro')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull()
   })
+
+  it('usa a identidade dourada nas ações do agendamento', async () => {
+    vi.stubGlobal('fetch', fakeFetch(
+      [{ ...base, id: 'a1', servicoNome: 'Corte', data: '2099-01-01', inicioMin: 600 }],
+      () => json({}),
+    ))
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Reagendar' })).toHaveClass('bg-gold')
+    expect(screen.getByRole('button', { name: 'Ver local' })).toHaveClass('border-gold/50', 'text-gold')
+  })
 })
