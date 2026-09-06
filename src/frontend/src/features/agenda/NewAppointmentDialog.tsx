@@ -14,6 +14,7 @@ import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { calcularSlots } from '@/features/booking/availability'
+import { useCreatePixPayment } from '@/features/booking/payment-api'
 import { useAgendamentos, useCreateAgendamento } from './api'
 import { horaParaMinutos } from './constants'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
@@ -44,6 +45,7 @@ export function NewAppointmentDialog({
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
+  const criarPix = useCreatePixPayment()
 
   // "Hoje" no horário local — toISOString jogaria para o dia seguinte à noite
   // (UTC-3). Datas anteriores a hoje ficam bloqueadas no calendário.
@@ -163,20 +165,44 @@ export function NewAppointmentDialog({
         inicioMin: horaParaMinutos(values.horario),
         duracaoMin: servico.duracaoMin,
         status: 'agendado',
-        // "antecipado" só ENVIA um link de PIX — o pagamento ainda não ocorreu.
+        // Sem enviar a forma, o backend tratava como agendado normal e disparava
+        // a confirmação — mesmo sem pagamento. Com "antecipado", ele suprime a
+        // confirmação e o horário fica aguardando o pagamento online.
+        formaPagamento: values.formaPagamento,
         // O front nunca marca "pago": o backend confirma via webhook do provedor.
         pago: false,
         assinante: !!cliente.planoId,
       },
       {
-        onSuccess: () => {
-          toast.success(
-            values.formaPagamento === 'antecipado'
-              ? 'Agendamento criado — link PIX enviado por WhatsApp'
-              : 'Agendamento criado',
-          )
-          reset()
-          onOpenChange(false)
+        onSuccess: (agendamento) => {
+          // "Pagar na hora": cobrança na comanda, nada de PIX online.
+          if (values.formaPagamento !== 'antecipado') {
+            toast.success('Agendamento criado')
+            reset()
+            onOpenChange(false)
+            return
+          }
+
+          // "Link de pagamento antecipado": cria a cobrança PIX. É isso que
+          // dispara o envio das instruções de pagamento ao cliente por WhatsApp
+          // (evento PaymentCreated) — antes nada era enviado.
+          criarPix.mutate(agendamento.id, {
+            onSuccess: () => {
+              toast.success('Agendamento criado — cobrança PIX enviada ao cliente por WhatsApp')
+              reset()
+              onOpenChange(false)
+            },
+            onError: (err) => {
+              // Ex.: cliente sem CPF (422), recebimento não configurado (503) ou
+              // falha do provedor. O backend libera o horário quando a cobrança
+              // não gera — então o agendamento não fica "preso" sem pagamento.
+              toast.error(
+                err instanceof Error ? err.message : 'Não foi possível gerar a cobrança PIX. Tente novamente.',
+              )
+              reset()
+              onOpenChange(false)
+            },
+          })
         },
         onError: (err) => {
           // Ex.: 422 quando o horário conflita com outro do mesmo barbeiro.
@@ -348,7 +374,7 @@ export function NewAppointmentDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={criar.isPending || slots.length === 0}>
+            <Button type="submit" disabled={criar.isPending || criarPix.isPending || slots.length === 0}>
               {formaPagamento === 'antecipado' ? 'Agendar e enviar link' : 'Agendar'}
             </Button>
           </DialogFooter>

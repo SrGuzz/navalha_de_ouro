@@ -10,7 +10,9 @@ export type StatusAgendamento =
   | 'noshow'
   | 'bloqueio'
 
-export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'local' | 'plano'
+// 'antecipado' = link de pagamento PIX enviado ao cliente (agendamento pelo painel);
+// o backend o trata como pagamento online pendente, igual ao 'pix'.
+export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'local' | 'plano' | 'antecipado'
 
 export interface Usuario {
   id: string
