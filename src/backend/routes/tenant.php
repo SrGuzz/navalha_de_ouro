@@ -103,26 +103,12 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 /*
-| 3a) PAINEL — SOMENTE FUNCIONÁRIO do tenant (auth:sanctum + tenant_staff)
+| 3a) PAINEL — AGENDA E CLIENTES: qualquer funcionário do tenant.
+|     (RBAC por perfil espelha a matriz da sidebar; dono acessa tudo.)
 */
 Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
-    Route::get('/dashboard', [DashboardController::class, 'index']);
-    Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
-
     Route::get('/clientes', [ClienteController::class, 'index']);
     Route::post('/clientes', [ClienteController::class, 'store']);
-
-    Route::post('/servicos', [ServicoController::class, 'store']);
-    Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);
-
-    Route::post('/barbeiros', [BarbeiroController::class, 'store']);
-    Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
-
-    Route::get('/produtos', [ProdutoController::class, 'index']);
-    Route::patch('/produtos/{produto}', [ProdutoController::class, 'update']);
-
-    Route::get('/comandas', [ComandaController::class, 'index']);
-    Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
 
     // Exceções de agenda (folga/férias/feriado/bloqueio/ausência).
     Route::get('/schedule-exceptions', [ScheduleExceptionController::class, 'index']);
@@ -134,7 +120,33 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 });
 
 /*
-| 3b) PAINEL SENSÍVEL — SOMENTE DONO (configurações, usuários, planos, billing)
+| 3b) GESTÃO — DONO e GERENTE: dashboard, serviços, equipe, estoque, prontidão.
+|     (barbeiro/recepção não gerenciam isso, conforme a matriz de perfis.)
+*/
+Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index']);
+    Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
+
+    Route::post('/servicos', [ServicoController::class, 'store']);
+    Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);
+
+    Route::post('/barbeiros', [BarbeiroController::class, 'store']);
+    Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
+
+    Route::get('/produtos', [ProdutoController::class, 'index']);
+    Route::patch('/produtos/{produto}', [ProdutoController::class, 'update']);
+});
+
+/*
+| 3c) CAIXA — DONO, GERENTE e RECEPÇÃO (barbeiro não mexe no caixa).
+*/
+Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group(function () {
+    Route::get('/comandas', [ComandaController::class, 'index']);
+    Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
+});
+
+/*
+| 3d) SENSÍVEL — SOMENTE DONO (configurações, usuários, planos, billing).
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/barbearia', [BarbeariaController::class, 'update']);

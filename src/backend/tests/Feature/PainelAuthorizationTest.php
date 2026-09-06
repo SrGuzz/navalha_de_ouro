@@ -62,9 +62,31 @@ class PainelAuthorizationTest extends TestCase
         $this->atuarComo('recepcao');
 
         // Operacional (qualquer funcionário) → ok.
-        $this->getJson('/api/dashboard')->assertOk();
+        $this->getJson('/api/clientes')->assertOk();
         // Sensível (só dono) → 403.
         $this->getJson('/api/usuarios')->assertForbidden();
+    }
+
+    public function test_rbac_por_perfil_no_painel(): void
+    {
+        // Gerente: gestão (dashboard/estoque) sim; usuários (dono) não.
+        $this->atuarComo('gerente');
+        $this->getJson('/api/dashboard')->assertOk();
+        $this->getJson('/api/produtos')->assertOk();
+        $this->getJson('/api/usuarios')->assertForbidden();
+
+        // Recepção: caixa sim; dashboard e estoque não.
+        $this->atuarComo('recepcao');
+        $this->getJson('/api/comandas')->assertOk();
+        $this->getJson('/api/dashboard')->assertForbidden();
+        $this->getJson('/api/produtos')->assertForbidden();
+
+        // Barbeiro: clientes sim; caixa, estoque e dashboard não.
+        $this->atuarComo('barbeiro');
+        $this->getJson('/api/clientes')->assertOk();
+        $this->getJson('/api/comandas')->assertForbidden();
+        $this->getJson('/api/produtos')->assertForbidden();
+        $this->getJson('/api/dashboard')->assertForbidden();
     }
 
     public function test_dono_acessa_rotas_sensiveis(): void
