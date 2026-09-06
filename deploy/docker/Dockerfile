@@ -29,7 +29,9 @@ COPY src/frontend/ ./
 # (precisa casar com o TENANT_DOMAIN do backend). Vazio → landing não aparece.
 ARG VITE_TENANT_DOMAIN=""
 ENV VITE_TENANT_DOMAIN=$VITE_TENANT_DOMAIN
-RUN npm run build   # → /spa/dist
+# O argumento explícito também mantém esta etapa fácil de invalidar quando o
+# provedor conserva cache de camadas entre builds consecutivos do frontend.
+RUN npm run build -- --emptyOutDir   # → /spa/dist
 
 # ---- Stage 2: runtime PHP (FrankenPHP, modo clássico) ----------------------
 FROM dunglas/frankenphp:1-php8.4 AS app
