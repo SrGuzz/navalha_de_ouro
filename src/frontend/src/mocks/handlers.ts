@@ -832,6 +832,22 @@ export const handlers = [
     return HttpResponse.json(produtos)
   }),
 
+  http.post('/api/produtos', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as Partial<Produto>
+    const novo: Produto = {
+      id: `p${Date.now()}`,
+      nome: body.nome ?? 'Produto',
+      categoria: body.categoria ?? 'revenda',
+      quantidade: body.quantidade ?? 0,
+      minimo: body.minimo ?? 0,
+      custo: body.custo ?? 0,
+      venda: body.venda ?? undefined,
+    }
+    produtos.push(novo)
+    return HttpResponse.json(novo, { status: 201 })
+  }),
+
   http.patch('/api/produtos/:id', async ({ params, request }) => {
     await delay()
     const idx = produtos.findIndex((p) => p.id === params.id)
@@ -839,6 +855,14 @@ export const handlers = [
     const patch = (await request.json()) as Partial<Produto>
     produtos[idx] = { ...produtos[idx], ...patch }
     return HttpResponse.json(produtos[idx])
+  }),
+
+  http.delete('/api/produtos/:id', async ({ params }) => {
+    await delay()
+    const idx = produtos.findIndex((p) => p.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    produtos.splice(idx, 1)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get('/api/usuarios', async () => {

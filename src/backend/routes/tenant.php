@@ -143,7 +143,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
     Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
 
     Route::get('/produtos', [ProdutoController::class, 'index']);
+    Route::post('/produtos', [ProdutoController::class, 'store']);
     Route::patch('/produtos/{produto}', [ProdutoController::class, 'update']);
+    Route::delete('/produtos/{produto}', [ProdutoController::class, 'destroy']);
 });
 
 /*
