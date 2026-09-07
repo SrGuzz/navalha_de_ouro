@@ -1,0 +1,101 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Agendamento;
+use App\Models\Assinatura;
+use App\Models\Produto;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class NotificacaoApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (['dono', 'gerente', 'barbeiro', 'recepcao', 'cliente'] as $r) {
+            Role::findOrCreate($r, 'web');
+        }
+    }
+
+    private function agendamento(array $o = []): Agendamento
+    {
+        return Agendamento::create(array_merge([
+            'id' => (string) Str::ulid(),
+            'cliente_id' => 'c1',
+            'cliente_nome' => 'Cliente Teste',
+            'barbeiro_id' => 'b1',
+            'servico_nome' => 'Corte',
+            'data' => now()->addDay()->toDateString(),
+            'inicio_min' => 600,
+            'duracao_min' => 45,
+            'status' => 'agendado',
+        ], $o));
+    }
+
+    private function inadimplente(string $nome): void
+    {
+        Assinatura::create([
+            'id' => (string) Str::ulid(),
+            'cliente_id' => 'c1',
+            'cliente_nome' => $nome,
+            'plano_id' => 'plano-clube',
+            'plano_nome' => 'Plano Clube',
+            'status' => 'inadimplente',
+        ]);
+    }
+
+    public function test_dono_ve_agendamento_estoque_e_inadimplencia(): void
+    {
+        $this->atuarComoDono();
+        $this->agendamento(['cliente_nome' => 'João Silva']);
+        Produto::create(['nome' => 'Lâmina', 'categoria' => 'insumo', 'quantidade' => 1, 'minimo' => 5, 'custo' => 1]);
+        $this->inadimplente('Carlos Menezes');
+
+        $resp = $this->getJson('/api/notificacoes')->assertOk();
+
+        $resp->assertJsonFragment(['tipo' => 'estoque']);
+        $resp->assertJsonFragment(['tipo' => 'assinatura']);
+        $tipos = array_column($resp->json(), 'tipo');
+        $this->assertContains('agendamento', $tipos);
+        // O texto do agendamento traz o nome do cliente.
+        $this->assertStringContainsString('João Silva', json_encode($resp->json(), JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_agendamento_antigo_nao_aparece(): void
+    {
+        $this->atuarComoDono();
+        $a = $this->agendamento(['cliente_nome' => 'Antigo Cliente']);
+        // Criado há 3 dias → fora da janela de 48h.
+        DB::table('agendamentos')->where('id', $a->id)->update(['created_at' => now()->subDays(3)]);
+
+        $resp = $this->getJson('/api/notificacoes')->assertOk();
+        $this->assertStringNotContainsString('Antigo Cliente', json_encode($resp->json()));
+    }
+
+    public function test_barbeiro_nao_ve_estoque_nem_inadimplencia(): void
+    {
+        $this->atuarComo('barbeiro');
+        $this->agendamento(['cliente_nome' => 'Cliente do Barbeiro']);
+        Produto::create(['nome' => 'Cera', 'categoria' => 'revenda', 'quantidade' => 0, 'minimo' => 3, 'custo' => 5]);
+        $this->inadimplente('Devedor');
+
+        $resp = $this->getJson('/api/notificacoes')->assertOk();
+
+        $tipos = array_column($resp->json(), 'tipo');
+        $this->assertContains('agendamento', $tipos);
+        $this->assertNotContains('estoque', $tipos);
+        $this->assertNotContains('assinatura', $tipos);
+    }
+
+    public function test_cliente_nao_acessa(): void
+    {
+        // Sem sessão de staff → 401 (rota é tenant_staff).
+        $this->getJson('/api/notificacoes')->assertUnauthorized();
+    }
+}

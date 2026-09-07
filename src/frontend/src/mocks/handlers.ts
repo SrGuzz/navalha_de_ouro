@@ -15,6 +15,7 @@ import type {
   Barbeiro,
   Cliente,
   Comanda,
+  Notificacao,
   PlanoAssinatura,
   Produto,
   Servico,
@@ -863,6 +864,58 @@ export const handlers = [
     if (idx === -1) return new HttpResponse(null, { status: 404 })
     produtos.splice(idx, 1)
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  // Notificações derivadas dos dados do mock (espelha o backend).
+  http.get('/api/notificacoes', async () => {
+    await delay()
+    const notes: Notificacao[] = []
+    const agora = Date.now()
+
+    agendamentos
+      .filter((a) => a.clienteNome && ['agendado', 'aguardando_pagamento', 'confirmado'].includes(a.status))
+      .slice(0, 5)
+      .forEach((a, i) => {
+        const aguardando = a.status === 'aguardando_pagamento'
+        const [, m, d] = String(a.data).split('-')
+        const hora = `${String(Math.floor(a.inicioMin / 60)).padStart(2, '0')}:${String(a.inicioMin % 60).padStart(2, '0')}`
+        notes.push({
+          id: `agendamento:${a.id}`,
+          tipo: 'agendamento',
+          nivel: aguardando ? 'alerta' : 'sucesso',
+          texto: `${aguardando ? 'Aguardando pagamento — ' : 'Novo agendamento — '}${a.clienteNome}, ${d}/${m} às ${hora}`,
+          quando: new Date(agora - (i + 1) * 18 * 60_000).toISOString(),
+          link: '/admin/agenda',
+        })
+      })
+
+    const baixos = produtos.filter((p) => p.quantidade < p.minimo).length
+    if (baixos > 0) {
+      notes.push({
+        id: 'estoque-baixo',
+        tipo: 'estoque',
+        nivel: 'alerta',
+        texto: `${baixos} ${baixos === 1 ? 'item abaixo do mínimo' : 'itens abaixo do mínimo'} no estoque`,
+        quando: null,
+        link: '/admin/estoque',
+      })
+    }
+
+    assinantes
+      .filter((a) => a.status === 'inadimplente')
+      .slice(0, 8)
+      .forEach((a) => {
+        notes.push({
+          id: `assinatura:${a.id}`,
+          tipo: 'assinatura',
+          nivel: 'perigo',
+          texto: `Assinatura inadimplente — ${a.clienteNome}${a.planoNome ? ` (${a.planoNome})` : ''}`,
+          quando: null,
+          link: '/admin/assinaturas',
+        })
+      })
+
+    return HttpResponse.json(notes)
   }),
 
   http.get('/api/usuarios', async () => {

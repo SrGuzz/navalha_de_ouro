@@ -202,3 +202,14 @@ export interface Produto {
   custo: number
   venda?: number
 }
+
+export interface Notificacao {
+  id: string
+  tipo: 'agendamento' | 'estoque' | 'assinatura'
+  nivel: 'sucesso' | 'alerta' | 'perigo' | 'info'
+  texto: string
+  /** ISO 8601, ou null quando o alerta não tem um instante (ex.: estoque baixo). */
+  quando: string | null
+  /** Rota do painel para onde o clique leva. */
+  link: string
+}

@@ -1,6 +1,9 @@
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bell, Search, PanelLeft, ChevronDown, Check } from 'lucide-react'
+import { formatDistanceToNow } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,15 +15,35 @@ import {
 import { ROLE_INFO, getNavItems, useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
 import { useAuthStore } from '@/store/auth-store'
+import { useNotificacoes } from '@/features/notificacoes/api'
 import { logoutAdmin } from '@/features/auth/api'
 import { initials } from '@/lib/format'
-import type { Perfil } from '@/types/domain'
+import type { Notificacao, Perfil } from '@/types/domain'
 
-const NOTIFICACOES = [
-  { dot: 'bg-green', txt: 'Pagamento PIX confirmado — Marcos Vidal, R$ 55 (sinal)', when: 'há 4 min' },
-  { dot: 'bg-gold', txt: 'Novo agendamento online — Renan Duarte, hoje 18:30', when: 'há 22 min' },
-  { dot: 'bg-red', txt: 'Assinatura inadimplente — Carlos Menezes (Plano Clube)', when: 'há 2 h' },
-]
+const NIVEL_DOT: Record<Notificacao['nivel'], string> = {
+  sucesso: 'bg-green',
+  alerta: 'bg-gold',
+  perigo: 'bg-red',
+  info: 'bg-muted-2',
+}
+
+const LIDAS_KEY = 'notif-lidas'
+
+function lerLidas(): Set<string> {
+  try {
+    const raw = localStorage.getItem(LIDAS_KEY)
+    return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function quandoRelativo(quando: string | null): string | null {
+  if (!quando) return null
+  const d = new Date(quando)
+  if (Number.isNaN(d.getTime())) return null
+  return formatDistanceToNow(d, { addSuffix: true, locale: ptBR })
+}
 
 export function AdminTopbar() {
   const navigate = useNavigate()
@@ -31,6 +54,28 @@ export function AdminTopbar() {
   const limparAdmin = useAuthStore((s) => s.clearAdmin)
   const qc = useQueryClient()
   const role = ROLE_INFO[perfil]
+
+  const { data: notificacoes = [] } = useNotificacoes()
+  const [lidas, setLidas] = useState<Set<string>>(() => lerLidas())
+  const naoLidas = useMemo(() => notificacoes.filter((n) => !lidas.has(n.id)).length, [notificacoes, lidas])
+
+  function persistirLidas(next: Set<string>) {
+    setLidas(next)
+    try {
+      localStorage.setItem(LIDAS_KEY, JSON.stringify([...next]))
+    } catch {
+      // localStorage indisponível (privado/limpo) — a marcação vale só nesta sessão.
+    }
+  }
+
+  function abrirNotificacao(n: Notificacao) {
+    persistirLidas(new Set(lidas).add(n.id))
+    navigate(n.link)
+  }
+
+  function marcarTodasLidas() {
+    persistirLidas(new Set([...lidas, ...notificacoes.map((n) => n.id)]))
+  }
   // O seletor "Demonstrar perfil" é um showcase de demo (personas fixas). Em
   // produção/HML o perfil vem da sessão autenticada — ninguém deve trocar de
   // papel pela UI. Mesma condição do MSW (dev sem backend real).
@@ -79,24 +124,52 @@ export function AdminTopbar() {
         <DropdownMenuTrigger asChild>
           <button
             className="relative flex size-9 items-center justify-center rounded-lg border border-border hover:border-gold"
-            aria-label="Notificações"
+            aria-label={naoLidas > 0 ? `Notificações (${naoLidas} não lidas)` : 'Notificações'}
           >
             <Bell className="size-4" strokeWidth={1.8} color="#b9b9b4" />
-            <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full border-[1.5px] border-surface-1 bg-red" />
+            {naoLidas > 0 && (
+              <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full border-[1.5px] border-surface-1 bg-red" />
+            )}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
-          <DropdownMenuLabel>Notificações</DropdownMenuLabel>
+        <DropdownMenuContent align="end" className="max-h-[70vh] w-80 overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+            <DropdownMenuLabel className="p-0">Notificações</DropdownMenuLabel>
+            {naoLidas > 0 && (
+              <button
+                onClick={(e) => {
+                  e.preventDefault()
+                  marcarTodasLidas()
+                }}
+                className="text-[11px] font-semibold text-gold hover:underline"
+              >
+                Marcar todas como lidas
+              </button>
+            )}
+          </div>
           <DropdownMenuSeparator />
-          {NOTIFICACOES.map((n, i) => (
-            <DropdownMenuItem key={i} className="flex items-start gap-2.5 whitespace-normal py-2.5">
-              <span className={`mt-1.5 size-2 flex-none rounded-full ${n.dot}`} />
-              <div>
-                <div className="text-[13px] text-foreground">{n.txt}</div>
-                <div className="mt-0.5 text-[11px] text-muted-2">{n.when}</div>
-              </div>
-            </DropdownMenuItem>
-          ))}
+          {notificacoes.length === 0 ? (
+            <div className="px-3 py-6 text-center text-[13px] text-muted-foreground">Nenhuma notificação no momento.</div>
+          ) : (
+            notificacoes.map((n) => {
+              const naoLida = !lidas.has(n.id)
+              const rel = quandoRelativo(n.quando)
+              return (
+                <DropdownMenuItem
+                  key={n.id}
+                  onSelect={() => abrirNotificacao(n)}
+                  className="flex items-start gap-2.5 whitespace-normal py-2.5"
+                >
+                  <span className={`mt-1.5 size-2 flex-none rounded-full ${NIVEL_DOT[n.nivel]} ${naoLida ? '' : 'opacity-30'}`} />
+                  <div className="min-w-0 flex-1">
+                    <div className={`text-[13px] ${naoLida ? 'text-foreground' : 'text-muted-foreground'}`}>{n.texto}</div>
+                    {rel && <div className="mt-0.5 text-[11px] text-muted-2">{rel}</div>}
+                  </div>
+                  {naoLida && <span className="mt-1.5 size-1.5 flex-none rounded-full bg-gold" />}
+                </DropdownMenuItem>
+              )
+            })
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Agendamento;
+use App\Models\Assinatura;
+use App\Models\Produto;
+use Illuminate\Http\Request;
+
+/**
+ * Notificações do painel, derivadas dos dados vivos do tenant (não há tabela
+ * própria). Escopadas pelo tenant atual (global scope) e filtradas por perfil:
+ * gestão (dono/gerente) vê estoque e inadimplência; barbeiro vê só a própria
+ * agenda. Cada item traz um `id` estável para o front controlar "lida" (local).
+ */
+class NotificacaoController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        $ehGestao = $user->hasAnyRole(['dono', 'gerente']);
+        $notes = [];
+
+        // 1) Agendamentos recentes (48h) com cliente. Barbeiro vê só a sua agenda.
+        $query = Agendamento::whereNotNull('cliente_id')
+            ->where('created_at', '>=', now()->subDays(2))
+            ->whereIn('status', ['agendado', 'aguardando_pagamento', 'confirmado']);
+
+        if ($user->barbeiro_id) {
+            $query->where('barbeiro_id', $user->barbeiro_id);
+        }
+
+        foreach ($query->latest('created_at')->limit(12)->get() as $a) {
+            $aguardando = $a->status === 'aguardando_pagamento';
+            $hora = sprintf('%02d:%02d', intdiv((int) $a->inicio_min, 60), (int) $a->inicio_min % 60);
+
+            $notes[] = [
+                'id' => 'agendamento:'.$a->id,
+                'tipo' => 'agendamento',
+                'nivel' => $aguardando ? 'alerta' : 'sucesso',
+                'texto' => ($aguardando ? 'Aguardando pagamento — ' : 'Novo agendamento — ')
+                    .$a->cliente_nome.', '.$a->data->format('d/m').' às '.$hora,
+                'quando' => $a->created_at?->toIso8601String(),
+                'link' => '/admin/agenda',
+            ];
+        }
+
+        // 2) Estoque abaixo do mínimo (gestão).
+        if ($ehGestao) {
+            $baixos = Produto::whereColumn('quantidade', '<', 'minimo')->count();
+            if ($baixos > 0) {
+                $notes[] = [
+                    'id' => 'estoque-baixo',
+                    'tipo' => 'estoque',
+                    'nivel' => 'alerta',
+                    'texto' => $baixos.($baixos === 1 ? ' item abaixo do mínimo' : ' itens abaixo do mínimo').' no estoque',
+                    'quando' => null,
+                    'link' => '/admin/estoque',
+                ];
+            }
+        }
+
+        // 3) Assinaturas inadimplentes (gestão).
+        if ($ehGestao) {
+            foreach (Assinatura::where('status', 'inadimplente')->latest('updated_at')->limit(8)->get() as $s) {
+                $notes[] = [
+                    'id' => 'assinatura:'.$s->id,
+                    'tipo' => 'assinatura',
+                    'nivel' => 'perigo',
+                    'texto' => 'Assinatura inadimplente — '.$s->cliente_nome
+                        .($s->plano_nome ? ' ('.$s->plano_nome.')' : ''),
+                    'quando' => $s->updated_at?->toIso8601String(),
+                    'link' => '/admin/assinaturas',
+                ];
+            }
+        }
+
+        return response()->json($notes);
+    }
+}

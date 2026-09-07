@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
+use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\ScheduleExceptionController;
 use App\Http\Controllers\Api\ServicoController;
@@ -126,6 +127,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 
     // Excluir agendamento é ação de gestão (o cliente cancela via PATCH).
     Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
+
+    // Notificações do painel (derivadas dos dados; filtradas por perfil dentro).
+    Route::get('/notificacoes', [NotificacaoController::class, 'index']);
 });
 
 /*
