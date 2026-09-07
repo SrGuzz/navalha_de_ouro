@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agendamento;
+use App\Models\Barbeiro;
 use App\Models\Comanda;
 use App\Models\ComandaItem;
 use App\Models\ComandaPagamento;
 use App\Models\Produto;
+use App\Models\Servico;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -31,6 +34,9 @@ class RelatorioController extends Controller
             'periodo' => ['de' => $de->toDateString(), 'ate' => $ate->toDateString()],
             'faturamento' => $this->faturamento($de, $ate),
             'produtos' => $this->produtos($de, $ate),
+            'comissoes' => $this->comissoes($de, $ate),
+            'ocupacao' => $this->ocupacao($de, $ate),
+            'noshow' => $this->noshow($de, $ate),
         ]);
     }
 
@@ -129,6 +135,138 @@ class RelatorioController extends Controller
             'bars' => $bars,
             'tableTitle' => 'Lucro por produto',
             'headers' => ['Produto', 'Vendidos', 'Lucro'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function comissoes(Carbon $de, Carbon $ate): array
+    {
+        $concluidos = Agendamento::where('status', 'concluido')
+            ->whereBetween('data', [$de->toDateString(), $ate->toDateString()])->get();
+        $precos = Servico::pluck('preco', 'id');
+        $pcts = Servico::pluck('comissao_pct', 'id');
+        $nomes = Barbeiro::pluck('nome', 'id');
+
+        $comissaoDe = fn ($a) => (float) ($precos[$a->servico_id] ?? 0) * (float) ($pcts[$a->servico_id] ?? 0) / 100;
+
+        $porBarbeiro = [];
+        foreach ($concluidos as $a) {
+            $porBarbeiro[$a->barbeiro_id] ??= ['nome' => $nomes[$a->barbeiro_id] ?? '—', 'comissao' => 0.0];
+            $porBarbeiro[$a->barbeiro_id]['comissao'] += $comissaoDe($a);
+        }
+        $lista = array_values($porBarbeiro);
+        usort($lista, fn ($a, $b) => $b['comissao'] <=> $a['comissao']);
+        $max = max(1, ...array_map(fn ($p) => $p['comissao'], $lista ?: [['comissao' => 0]]));
+        $bars = array_map(fn ($p) => [
+            'label' => $p['nome'], 'val' => $this->brl(round($p['comissao'], 2)), 'pct' => (int) round($p['comissao'] / $max * 100),
+        ], array_slice($lista, 0, 6));
+
+        $avulso = $concluidos->where('assinante', false);
+        $assinatura = $concluidos->where('assinante', true);
+        $somaCom = fn ($col) => $this->brl(round($col->sum($comissaoDe), 2));
+        $rows = [
+            ['Avulso', (string) $avulso->count(), $somaCom($avulso)],
+            ['Assinatura', (string) $assinatura->count(), $somaCom($assinatura)],
+        ];
+
+        return [
+            'chartTitle' => 'Comissões por barbeiro',
+            'bars' => $bars,
+            'tableTitle' => 'Origem do valor',
+            'headers' => ['Origem', 'Atend.', 'Comissão'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ocupacao(Carbon $de, Carbon $ate): array
+    {
+        $ativos = Agendamento::whereNotIn('status', ['cancelado', 'noshow', 'bloqueio'])
+            ->whereBetween('data', [$de->toDateString(), $ate->toDateString()])->get();
+        $nomes = Barbeiro::pluck('nome', 'id');
+
+        $porBarbeiro = [];
+        foreach ($ativos as $a) {
+            $porBarbeiro[$a->barbeiro_id] = ($porBarbeiro[$a->barbeiro_id] ?? 0) + 1;
+        }
+        arsort($porBarbeiro);
+        $max = max(1, ...(array_values($porBarbeiro) ?: [0]));
+        $bars = [];
+        foreach (array_slice($porBarbeiro, 0, 6, true) as $bid => $qt) {
+            $bars[] = ['label' => $nomes[$bid] ?? '—', 'val' => $qt.' atend.', 'pct' => (int) round($qt / $max * 100)];
+        }
+
+        $faixas = ['8h — 11h' => [480, 660], '11h — 14h' => [660, 840], '14h — 17h' => [840, 1020], '17h — 20h' => [1020, 1200]];
+        $total = max(1, $ativos->count());
+        $rows = [];
+        foreach ($faixas as $label => [$ini, $fim]) {
+            $c = $ativos->filter(fn ($a) => $a->inicio_min >= $ini && $a->inicio_min < $fim)->count();
+            $rows[] = [$label, (string) $c, round($c / $total * 100).'%'];
+        }
+
+        return [
+            'chartTitle' => 'Atendimentos por barbeiro',
+            'bars' => $bars,
+            'tableTitle' => 'Movimento por faixa de horário',
+            'headers' => ['Faixa', 'Atend.', '%'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function noshow(Carbon $de, Carbon $ate): array
+    {
+        $meses = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+        // Barras: taxa de no-show nos 3 meses até o fim do período.
+        $taxas = [];
+        for ($i = 2; $i >= 0; $i--) {
+            $ini = $ate->copy()->startOfMonth()->subMonthsNoOverflow($i);
+            $fim = $ini->copy()->endOfMonth();
+            $tot = Agendamento::whereBetween('data', [$ini->toDateString(), $fim->toDateString()])
+                ->whereNotIn('status', ['bloqueio', 'cancelado'])->count();
+            $ns = Agendamento::whereBetween('data', [$ini->toDateString(), $fim->toDateString()])
+                ->where('status', 'noshow')->count();
+            $taxas[] = ['label' => $meses[$ini->month], 'taxa' => $tot > 0 ? round($ns / $tot * 100, 1) : 0.0];
+        }
+        $maxTaxa = max(0.1, ...array_map(fn ($t) => $t['taxa'], $taxas));
+        $bars = array_map(fn ($t) => [
+            'label' => $t['label'],
+            'val' => str_replace('.', ',', (string) $t['taxa']).'%',
+            'pct' => (int) round($t['taxa'] / $maxTaxa * 100),
+        ], $taxas);
+
+        // Tabela: efeito do sinal no período.
+        $noPeriodo = Agendamento::whereBetween('data', [$de->toDateString(), $ate->toDateString()])
+            ->whereNotIn('status', ['bloqueio', 'cancelado'])->get();
+        $grupo = function ($col) {
+            $t = $col->count();
+            $ns = $col->where('status', 'noshow')->count();
+
+            return [$t, $t > 0 ? round($ns / $t * 100, 1) : 0.0];
+        };
+        [$t1, $r1] = $grupo($noPeriodo->where('pago', true));
+        [$t2, $r2] = $grupo($noPeriodo->where('assinante', true));
+        [$t3, $r3] = $grupo($noPeriodo->where('pago', false)->where('assinante', false));
+        $pct = fn ($r) => str_replace('.', ',', (string) $r).'%';
+        $rows = [
+            ['Com sinal pago', (string) $t1, $pct($r1)],
+            ['Assinantes', (string) $t2, $pct($r2)],
+            ['Sem sinal', (string) $t3, $pct($r3)],
+        ];
+
+        return [
+            'chartTitle' => 'No-show por mês',
+            'bars' => $bars,
+            'tableTitle' => 'Efeito do sinal',
+            'headers' => ['Grupo', 'Agend.', 'No-show'],
             'rows' => $rows,
         ];
     }

@@ -1114,6 +1114,9 @@ export const handlers = [
       periodo: { de: url.searchParams.get('de'), ate: url.searchParams.get('ate') },
       faturamento: pick('faturamento'),
       produtos: pick('produtos'),
+      comissoes: pick('comissoes'),
+      ocupacao: pick('ocupacao'),
+      noshow: pick('noshow'),
     })
   }),
 
