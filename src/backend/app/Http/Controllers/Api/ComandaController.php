@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ComandaResource;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
+use App\Models\Caixa;
 use App\Models\Cliente;
 use App\Models\Comanda;
 use App\Models\ComandaItem;
@@ -162,6 +163,59 @@ class ComandaController extends Controller
                 Produto::where('id', $item->produto_id)->increment('quantidade', $item->quantidade);
             }
             $item->delete();
+        });
+
+        return new ComandaResource($comanda->fresh()->load('itens'));
+    }
+
+    /**
+     * Recebe o pagamento e fecha a comanda. Aceita várias formas (dividido) e
+     * créditos do cliente — a soma precisa bater com o total. Créditos são
+     * debitados do saldo do cliente na mesma transação.
+     */
+    public function pagar(Request $request, Comanda $comanda)
+    {
+        $this->assertAberta($comanda);
+
+        $data = $request->validate([
+            'pagamentos' => ['required', 'array', 'min:1'],
+            'pagamentos.*.forma' => ['required', Rule::in(['pix', 'dinheiro', 'cartao', 'credito'])],
+            'pagamentos.*.valor' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $comanda->load('itens');
+        // Itens cobertos (plano) não entram no valor a pagar.
+        $total = round($comanda->itens->sum(fn ($i) => $i->coberto ? 0 : $i->valor * $i->quantidade), 2);
+        $soma = round(collect($data['pagamentos'])->sum('valor'), 2);
+
+        if (abs($soma - $total) > 0.001) {
+            throw ValidationException::withMessages([
+                'pagamentos' => 'A soma dos pagamentos deve ser igual ao total da comanda.',
+            ]);
+        }
+
+        $creditoUsado = round(collect($data['pagamentos'])->where('forma', 'credito')->sum('valor'), 2);
+        $cliente = $comanda->cliente_id ? Cliente::find($comanda->cliente_id) : null;
+        if ($creditoUsado > 0) {
+            if (! $cliente) {
+                throw ValidationException::withMessages(['pagamentos' => 'Comanda sem cliente vinculado para usar créditos.']);
+            }
+            if (round((float) $cliente->creditos, 2) + 0.001 < $creditoUsado) {
+                throw ValidationException::withMessages(['pagamentos' => 'Créditos insuficientes do cliente.']);
+            }
+        }
+
+        // Vincula o recebimento ao caixa aberto (se houver), para os totais do dia.
+        $caixaId = Caixa::where('status', 'aberto')->latest('aberto_em')->value('id');
+
+        DB::transaction(function () use ($comanda, $data, $creditoUsado, $cliente, $caixaId) {
+            foreach ($data['pagamentos'] as $p) {
+                $comanda->pagamentos()->create(['forma' => $p['forma'], 'valor' => $p['valor'], 'caixa_id' => $caixaId]);
+            }
+            if ($creditoUsado > 0 && $cliente) {
+                $cliente->decrement('creditos', $creditoUsado);
+            }
+            $comanda->update(['status' => 'fechada', 'fechada_em' => now()]);
         });
 
         return new ComandaResource($comanda->fresh()->load('itens'));

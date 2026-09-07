@@ -55,7 +55,7 @@ export function AdminTopbar() {
   const qc = useQueryClient()
   const role = ROLE_INFO[perfil]
 
-  const { data: notificacoes = [] } = useNotificacoes()
+  const { data: notificacoes = [] } = useNotificacoes(!!admin)
   const [lidas, setLidas] = useState<Set<string>>(() => lerLidas())
   const naoLidas = useMemo(() => notificacoes.filter((n) => !lidas.has(n.id)).length, [notificacoes, lidas])
 

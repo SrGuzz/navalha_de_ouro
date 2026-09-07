@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\CustomerCardController;
+use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GoogleAuthController;
@@ -156,11 +157,17 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
 | 3c) CAIXA — DONO, GERENTE e RECEPÇÃO (barbeiro não mexe no caixa).
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group(function () {
+    Route::get('/caixa', [CaixaController::class, 'atual']);
+    Route::post('/caixa/abrir', [CaixaController::class, 'abrir']);
+    Route::post('/caixa/movimento', [CaixaController::class, 'movimento']);
+    Route::post('/caixa/fechar', [CaixaController::class, 'fechar']);
+
     Route::get('/comandas', [ComandaController::class, 'index']);
     Route::post('/comandas', [ComandaController::class, 'store']);
     Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
     Route::post('/comandas/{comanda}/itens', [ComandaController::class, 'adicionarItem']);
     Route::delete('/comandas/{comanda}/itens/{item}', [ComandaController::class, 'removerItem']);
+    Route::post('/comandas/{comanda}/pagar', [ComandaController::class, 'pagar']);
 });
 
 /*

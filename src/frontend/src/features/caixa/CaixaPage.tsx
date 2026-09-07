@@ -1,19 +1,17 @@
 import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { format } from 'date-fns'
 import { Plus, Trash2, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatBRL, initials } from '@/lib/format'
-import { useComandas, useUpdateComanda, useRemoveComandaItem } from './api'
+import { useComandas, useRemoveComandaItem, useCaixa } from './api'
 import { NovaComandaDialog } from './NovaComandaDialog'
 import { AdicionarItemDialog } from './AdicionarItemDialog'
+import { PagamentoDialog } from './PagamentoDialog'
+import { AbrirCaixaDialog } from './AbrirCaixaDialog'
+import { MovimentoCaixaDialog } from './MovimentoCaixaDialog'
+import { FecharCaixaDialog } from './FecharCaixaDialog'
 import type { Comanda, ComandaItem } from '@/types/domain'
-
-const FORMAS = [
-  { label: 'Dinheiro', val: 385, qtd: '6 pagamentos' },
-  { label: 'PIX', val: 1240, qtd: '14 pagamentos' },
-  { label: 'Cartão', val: 860, qtd: '9 pagamentos' },
-]
 
 /** Total da linha = preço unitário × quantidade. */
 function totalLinha(i: ComandaItem): number {
@@ -21,54 +19,63 @@ function totalLinha(i: ComandaItem): number {
 }
 
 function totalComanda(c: Comanda): number {
-  return c.itens.reduce((sum, i) => sum + totalLinha(i), 0)
+  return c.itens.reduce((sum, i) => sum + (i.coberto ? 0 : totalLinha(i)), 0)
 }
 
 export function CaixaPage() {
   const { data: comandas = [] } = useComandas()
-  const atualizar = useUpdateComanda()
+  const { data: caixa } = useCaixa()
   const removerItem = useRemoveComandaItem()
   const [selecionadaId, setSelecionadaId] = useState<string | null>(null)
   const [novaOpen, setNovaOpen] = useState(false)
   const [itemOpen, setItemOpen] = useState(false)
+  const [pagamentoOpen, setPagamentoOpen] = useState(false)
+  const [abrirOpen, setAbrirOpen] = useState(false)
+  const [movOpen, setMovOpen] = useState(false)
+  const [fecharOpen, setFecharOpen] = useState(false)
 
   const abertas = comandas.filter((c) => c.status === 'aberta')
   const selecionada = abertas.find((c) => c.id === selecionadaId) ?? abertas[0]
-
   const total = useMemo(() => (selecionada ? totalComanda(selecionada) : 0), [selecionada])
 
-  function pagar(label: string) {
-    if (!selecionada) return
-    atualizar.mutate(
-      { id: selecionada.id, patch: { status: 'fechada' } },
-      {
-        onSuccess: () => {
-          toast.success(`Pagamento (${label}) registrado — comanda ${selecionada.numero} fechada`)
-          setSelecionadaId(null)
-        },
-      },
-    )
-  }
+  const caixaAberto = !!caixa?.aberto
+  const totais = caixa?.totais
+  const abertoDesde = caixa?.abertoEm ? format(new Date(caixa.abertoEm), 'HH:mm') : null
 
   return (
     <div>
       <PageHeader
         title="Comandas / Caixa"
-        subtitle="Comandas abertas do dia"
+        subtitle={
+          caixaAberto
+            ? `Caixa aberto por ${caixa?.abertoPorNome ?? '—'}${abertoDesde ? ` · desde ${abertoDesde}` : ''}`
+            : 'Caixa fechado'
+        }
         actions={
           <>
-            <button
-              onClick={() => toast.success('Sangria de R$ 300,00 registrada')}
-              className="rounded-lg border border-border px-3.5 py-2 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold"
-            >
-              Sangria
-            </button>
-            <button
-              onClick={() => toast.success('Conferência iniciada — caixa será fechado após confirmação')}
-              className="rounded-lg border border-[#3a2626] px-3.5 py-2 text-[12.5px] text-red-soft hover:border-red"
-            >
-              Fechar caixa
-            </button>
+            {caixaAberto ? (
+              <>
+                <button
+                  onClick={() => setMovOpen(true)}
+                  className="rounded-lg border border-border px-3.5 py-2 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold"
+                >
+                  Sangria
+                </button>
+                <button
+                  onClick={() => setFecharOpen(true)}
+                  className="rounded-lg border border-[#3a2626] px-3.5 py-2 text-[12.5px] text-red-soft hover:border-red"
+                >
+                  Fechar caixa
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setAbrirOpen(true)}
+                className="rounded-lg border border-green/40 px-3.5 py-2 text-[12.5px] font-semibold text-green-soft hover:bg-green/8"
+              >
+                Abrir caixa
+              </button>
+            )}
             <button
               onClick={() => setNovaOpen(true)}
               className="rounded-lg bg-gold px-3.5 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
@@ -79,22 +86,46 @@ export function CaixaPage() {
         }
       />
 
-      <div className="mb-3.5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="rounded-xl border border-green/40 bg-green/7 p-4">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] text-green-soft">
-            <span className="size-1.5 rounded-full bg-green" /> Caixa aberto desde 8h02
+      {caixaAberto && totais ? (
+        <div className="mb-3.5 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-xl border border-green/40 bg-green/7 p-4">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] text-green-soft">
+              <span className="size-1.5 rounded-full bg-green" /> Recebido hoje
+            </div>
+            <div className="text-xl font-bold">{formatBRL(totais.total)}</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              esperado na gaveta: {formatBRL(caixa?.dinheiroEsperado ?? 0)}
+            </div>
           </div>
-          <div className="text-xl font-bold">{formatBRL(FORMAS.reduce((s, f) => s + f.val, 0))}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">total do dia</div>
+          <div className="rounded-xl border border-border bg-surface-2 p-4">
+            <div className="mb-1.5 text-[11.5px] text-muted-foreground">Dinheiro</div>
+            <div className="text-xl font-bold">{formatBRL(totais.dinheiro)}</div>
+            <div className="mt-1 text-[11px] text-muted-foreground">fundo: {formatBRL(caixa?.valorInicial ?? 0)}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface-2 p-4">
+            <div className="mb-1.5 text-[11.5px] text-muted-foreground">PIX</div>
+            <div className="text-xl font-bold">{formatBRL(totais.pix)}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface-2 p-4">
+            <div className="mb-1.5 text-[11.5px] text-muted-foreground">Cartão</div>
+            <div className="text-xl font-bold">{formatBRL(totais.cartao)}</div>
+            {totais.credito > 0 && <div className="mt-1 text-[11px] text-muted-foreground">crédito: {formatBRL(totais.credito)}</div>}
+          </div>
         </div>
-        {FORMAS.map((f) => (
-          <div key={f.label} className="rounded-xl border border-border bg-surface-2 p-4">
-            <div className="mb-1.5 text-[11.5px] text-muted-foreground">{f.label}</div>
-            <div className="text-xl font-bold">{formatBRL(f.val)}</div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{f.qtd}</div>
+      ) : (
+        <div className="mb-3.5 flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface-1 px-6 py-8 text-center">
+          <div className="text-sm font-semibold text-foreground">Caixa fechado</div>
+          <div className="max-w-sm text-[13px] text-muted-foreground">
+            Abra o caixa com o fundo de troco para acompanhar os recebimentos do dia por forma de pagamento.
           </div>
-        ))}
-      </div>
+          <button
+            onClick={() => setAbrirOpen(true)}
+            className="mt-1 rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+          >
+            Abrir caixa
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.5fr_1fr]">
         <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
@@ -138,7 +169,9 @@ export function CaixaPage() {
                         <div className={`mt-0.5 text-[11.5px] ${item.coberto ? 'text-gold' : 'text-muted-foreground'}`}>{item.observacao}</div>
                       )}
                     </div>
-                    <div className={`font-bold ${item.coberto ? 'text-gold' : ''}`}>{formatBRL(totalLinha(item))}</div>
+                    <div className={`font-bold ${item.coberto ? 'text-gold' : ''}`}>
+                      {item.coberto ? formatBRL(0) : formatBRL(totalLinha(item))}
+                    </div>
                     <button
                       aria-label={`Remover ${item.nome}`}
                       onClick={() => removerItem.mutate({ comandaId: selecionada.id, itemId: item.id })}
@@ -153,15 +186,13 @@ export function CaixaPage() {
                 <span className="text-[13px] text-muted-foreground">Total a pagar</span>
                 <span className="text-2xl font-extrabold text-ink">{formatBRL(total)}</span>
               </div>
-              <div className="flex flex-wrap gap-2 px-4 pb-4">
-                <button onClick={() => pagar('PIX')} disabled={total === 0} className="min-w-22.5 flex-1 rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-50">
-                  PIX
-                </button>
-                <button onClick={() => pagar('Dinheiro')} disabled={total === 0} className="min-w-22.5 flex-1 rounded-lg border border-border py-2.5 text-[13px] text-foreground/85 hover:border-gold disabled:opacity-50">
-                  Dinheiro
-                </button>
-                <button onClick={() => pagar('Cartão')} disabled={total === 0} className="min-w-22.5 flex-1 rounded-lg border border-border py-2.5 text-[13px] text-foreground/85 hover:border-gold disabled:opacity-50">
-                  Cartão
+              <div className="px-4 pb-4">
+                <button
+                  onClick={() => setPagamentoOpen(true)}
+                  disabled={total === 0}
+                  className="w-full rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-50"
+                >
+                  Receber pagamento
                 </button>
               </div>
             </>
@@ -199,6 +230,10 @@ export function CaixaPage() {
 
       <NovaComandaDialog open={novaOpen} onOpenChange={setNovaOpen} />
       <AdicionarItemDialog open={itemOpen} onOpenChange={setItemOpen} comandaId={selecionada?.id ?? null} />
+      <PagamentoDialog open={pagamentoOpen} onOpenChange={setPagamentoOpen} comanda={selecionada ?? null} total={total} />
+      <AbrirCaixaDialog open={abrirOpen} onOpenChange={setAbrirOpen} />
+      <MovimentoCaixaDialog open={movOpen} onOpenChange={setMovOpen} />
+      <FecharCaixaDialog open={fecharOpen} onOpenChange={setFecharOpen} dinheiroEsperado={caixa?.dinheiroEsperado ?? 0} />
     </div>
   )
 }

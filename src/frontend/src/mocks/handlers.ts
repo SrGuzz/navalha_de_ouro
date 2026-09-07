@@ -34,6 +34,35 @@ const produtos = produtosSeed.map((p) => ({ ...p }))
 const assinantes = assinantesSeed.map((a) => ({ ...a }))
 const comandas = comandasSeed.map((c) => ({ ...c, itens: [...c.itens] }))
 const usuarios = usuariosSeed.map((u) => ({ ...u }))
+
+// Estado do caixa (sessão do dia) — em memória para a demo.
+const round2 = (n: number) => Math.round(n * 100) / 100
+let caixaState = {
+  aberto: false,
+  id: '',
+  abertoPorNome: '',
+  valorInicial: 0,
+  abertoEm: '',
+  totais: { pix: 0, dinheiro: 0, cartao: 0, credito: 0 },
+  sangrias: 0,
+  suprimentos: 0,
+}
+
+function resumoCaixa() {
+  if (!caixaState.aberto) return { aberto: false }
+  const t = caixaState.totais
+  return {
+    aberto: true,
+    id: caixaState.id,
+    abertoPorNome: caixaState.abertoPorNome,
+    valorInicial: caixaState.valorInicial,
+    abertoEm: caixaState.abertoEm,
+    totais: { ...t, total: round2(t.pix + t.dinheiro + t.cartao + t.credito) },
+    sangrias: caixaState.sangrias,
+    suprimentos: caixaState.suprimentos,
+    dinheiroEsperado: round2(caixaState.valorInicial + t.dinheiro + caixaState.suprimentos - caixaState.sangrias),
+  }
+}
 const avaliacoes: Array<{
   id: string
   clienteId: string
@@ -1038,5 +1067,72 @@ export const handlers = [
       if (p) p.quantidade += removido.quantidade
     }
     return HttpResponse.json(comanda)
+  }),
+
+  http.post('/api/comandas/:id/pagar', async ({ params, request }) => {
+    await delay()
+    const round = (n: number) => Math.round(n * 100) / 100
+    const comanda = comandas.find((c) => c.id === params.id)
+    if (!comanda) return new HttpResponse(null, { status: 404 })
+    const body = (await request.json()) as { pagamentos: { forma: string; valor: number }[] }
+    const total = round(comanda.itens.reduce((s, i) => s + (i.coberto ? 0 : i.valor * i.quantidade), 0))
+    const soma = round((body.pagamentos ?? []).reduce((s, p) => s + (p.valor || 0), 0))
+    if (Math.abs(soma - total) > 0.01) return erro422('A soma dos pagamentos deve ser igual ao total da comanda.')
+    const creditoUsado = round((body.pagamentos ?? []).filter((p) => p.forma === 'credito').reduce((s, p) => s + p.valor, 0))
+    const cliente = clientes.find((c) => c.id === comanda.clienteId)
+    if (creditoUsado > 0 && cliente) {
+      if ((cliente.creditos ?? 0) + 0.01 < creditoUsado) return erro422('Créditos insuficientes do cliente.')
+      cliente.creditos = round((cliente.creditos ?? 0) - creditoUsado)
+    }
+    // Alimenta os totais do caixa aberto por forma de pagamento.
+    if (caixaState.aberto) {
+      for (const p of body.pagamentos ?? []) {
+        const f = p.forma as 'pix' | 'dinheiro' | 'cartao' | 'credito'
+        if (f in caixaState.totais) caixaState.totais[f] = round2(caixaState.totais[f] + (p.valor || 0))
+      }
+    }
+    comanda.status = 'fechada'
+    return HttpResponse.json(comanda)
+  }),
+
+  http.get('/api/caixa', async () => {
+    await delay()
+    return HttpResponse.json(resumoCaixa())
+  }),
+
+  http.post('/api/caixa/abrir', async ({ request }) => {
+    await delay()
+    if (caixaState.aberto) return erro422('Já existe um caixa aberto. Feche-o antes de abrir outro.')
+    const body = (await request.json()) as { valorInicial: number }
+    caixaState = {
+      aberto: true,
+      id: `cx${Date.now()}`,
+      abertoPorNome: 'Ricardo Amaral',
+      valorInicial: round2(body.valorInicial ?? 0),
+      abertoEm: new Date().toISOString(),
+      totais: { pix: 0, dinheiro: 0, cartao: 0, credito: 0 },
+      sangrias: 0,
+      suprimentos: 0,
+    }
+    return HttpResponse.json(resumoCaixa(), { status: 201 })
+  }),
+
+  http.post('/api/caixa/movimento', async ({ request }) => {
+    await delay()
+    if (!caixaState.aberto) return erro422('Nenhum caixa aberto.')
+    const body = (await request.json()) as { tipo: string; valor: number }
+    if (body.tipo === 'sangria') caixaState.sangrias = round2(caixaState.sangrias + (body.valor || 0))
+    else caixaState.suprimentos = round2(caixaState.suprimentos + (body.valor || 0))
+    return HttpResponse.json(resumoCaixa(), { status: 201 })
+  }),
+
+  http.post('/api/caixa/fechar', async ({ request }) => {
+    await delay()
+    if (!caixaState.aberto) return erro422('Nenhum caixa aberto.')
+    const body = (await request.json()) as { valorInformado: number }
+    const esperado = resumoCaixa().dinheiroEsperado ?? 0
+    const diferenca = round2((body.valorInformado ?? 0) - esperado)
+    caixaState = { ...caixaState, aberto: false }
+    return HttpResponse.json({ fechado: true, valorEsperado: esperado, valorInformado: round2(body.valorInformado ?? 0), diferenca })
   }),
 ]

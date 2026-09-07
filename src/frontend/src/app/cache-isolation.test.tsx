@@ -54,7 +54,16 @@ describe('Isolamento de cache entre sessões/tenants', () => {
     await user.click(screen.getByRole('button', { name: /Camila Duarte/ }))
     await user.click(await screen.findByText('Sair da conta'))
 
-    await waitFor(() => expect(qc.getQueryCache().getAll()).toHaveLength(0))
+    // O logout (qc.clear) apaga os dados do tenant. O topbar mantém a própria
+    // query de notificações montada — mas ela fica SEM dado (limpa e desabilitada
+    // sem sessão), então nenhum dado do tenant/sessão anterior sobrevive.
+    await waitFor(() => {
+      expect(qc.getQueryData(['servicos'])).toBeUndefined()
+      expect(qc.getQueryData(['clientes'])).toBeUndefined()
+      expect(qc.getQueryData(['agendamentos', '2099-01-01'])).toBeUndefined()
+      expect(qc.getQueryData(['config-agendamento'])).toBeUndefined()
+    })
+    expect(qc.getQueryCache().getAll().every((q) => q.state.data === undefined)).toBe(true)
   })
 
   it('logout do platform admin limpa o cache', async () => {

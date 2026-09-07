@@ -161,4 +161,70 @@ class ComandaApiTest extends TestCase
         $this->postJson("/api/comandas/{$comanda->id}/itens", ['tipo' => 'servico', 'servicoId' => $s->id])
             ->assertStatus(422);
     }
+
+    private function comandaComTotal(Cliente $c, float $valor): Comanda
+    {
+        $comanda = $this->comandaAberta($c);
+        $comanda->itens()->create(['nome' => 'Corte', 'tipo' => 'servico', 'quantidade' => 1, 'valor' => $valor, 'coberto' => false]);
+
+        return $comanda;
+    }
+
+    public function test_pagar_uma_forma_fecha_a_comanda(): void
+    {
+        $comanda = $this->comandaComTotal($this->cliente(), 55);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", ['pagamentos' => [['forma' => 'pix', 'valor' => 55]]])
+            ->assertOk()
+            ->assertJsonFragment(['status' => 'fechada']);
+
+        $this->assertDatabaseHas('comanda_pagamentos', ['comanda_id' => $comanda->id, 'forma' => 'pix']);
+    }
+
+    public function test_pagar_dividido_em_duas_formas(): void
+    {
+        $comanda = $this->comandaComTotal($this->cliente(), 100);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", [
+            'pagamentos' => [['forma' => 'pix', 'valor' => 60], ['forma' => 'dinheiro', 'valor' => 40]],
+        ])->assertOk();
+
+        $this->assertSame('fechada', $comanda->fresh()->status);
+        $this->assertDatabaseCount('comanda_pagamentos', 2);
+    }
+
+    public function test_pagar_com_credito_debita_o_saldo(): void
+    {
+        $c = $this->cliente(['creditos' => 50]);
+        $comanda = $this->comandaComTotal($c, 55);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", [
+            'pagamentos' => [['forma' => 'credito', 'valor' => 50], ['forma' => 'pix', 'valor' => 5]],
+        ])->assertOk();
+
+        $this->assertEquals(0.0, (float) $c->fresh()->creditos);
+    }
+
+    public function test_soma_diferente_do_total_recusa(): void
+    {
+        $comanda = $this->comandaComTotal($this->cliente(), 55);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", ['pagamentos' => [['forma' => 'pix', 'valor' => 40]]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('pagamentos');
+
+        $this->assertSame('aberta', $comanda->fresh()->status);
+    }
+
+    public function test_credito_acima_do_saldo_recusa(): void
+    {
+        $c = $this->cliente(['creditos' => 10]);
+        $comanda = $this->comandaComTotal($c, 55);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", ['pagamentos' => [['forma' => 'credito', 'valor' => 55]]])
+            ->assertStatus(422);
+
+        $this->assertSame('aberta', $comanda->fresh()->status);
+        $this->assertEquals(10.0, (float) $c->fresh()->creditos);
+    }
 }

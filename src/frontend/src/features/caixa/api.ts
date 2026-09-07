@@ -55,6 +55,78 @@ export function useRemoveComandaItem() {
   })
 }
 
+export type FormaPagamentoComanda = 'pix' | 'dinheiro' | 'cartao' | 'credito'
+
+export interface PagamentoLinha {
+  forma: FormaPagamentoComanda
+  valor: number
+}
+
+export function usePagarComanda() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ comandaId, pagamentos }: { comandaId: string; pagamentos: PagamentoLinha[] }) =>
+      apiPost<Comanda>(`/api/comandas/${comandaId}/pagar`, { pagamentos }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['comandas'] })
+      // Créditos podem ter sido debitados do cliente; o caixa recebe o valor.
+      qc.invalidateQueries({ queryKey: ['clientes'] })
+      qc.invalidateQueries({ queryKey: ['caixa'] })
+    },
+  })
+}
+
+// -- Caixa (sessão do dia) -----------------------------------------------------
+
+export interface CaixaResumo {
+  aberto: boolean
+  id?: string
+  abertoPorNome?: string
+  valorInicial?: number
+  abertoEm?: string
+  totais?: { pix: number; dinheiro: number; cartao: number; credito: number; total: number }
+  sangrias?: number
+  suprimentos?: number
+  dinheiroEsperado?: number
+}
+
+export interface FecharCaixaResultado {
+  fechado: boolean
+  valorEsperado: number
+  valorInformado: number
+  diferenca: number
+}
+
+export function useCaixa() {
+  return useQuery({ queryKey: ['caixa'], queryFn: () => apiGet<CaixaResumo>('/api/caixa') })
+}
+
+export function useAbrirCaixa() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (valorInicial: number) => apiPost<CaixaResumo>('/api/caixa/abrir', { valorInicial }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['caixa'] }),
+  })
+}
+
+export function useMovimentoCaixa() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (m: { tipo: 'sangria' | 'suprimento'; valor: number; motivo?: string }) =>
+      apiPost<CaixaResumo>('/api/caixa/movimento', m),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['caixa'] }),
+  })
+}
+
+export function useFecharCaixa() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { valorInformado: number; observacao?: string }) =>
+      apiPost<FecharCaixaResultado>('/api/caixa/fechar', payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['caixa'] }),
+  })
+}
+
 export function useUpdateComanda() {
   const qc = useQueryClient()
   return useMutation({

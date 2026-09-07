@@ -31,4 +31,9 @@ class Comanda extends Model
     {
         return $this->hasMany(ComandaItem::class);
     }
+
+    public function pagamentos(): HasMany
+    {
+        return $this->hasMany(ComandaPagamento::class);
+    }
 }
