@@ -19,11 +19,12 @@ class Comanda extends Model
 
     protected $fillable = [
         'id', 'tenant_id', 'numero', 'cliente_id', 'cliente_nome',
-        'barbeiro_id', 'barbeiro_nome', 'status', 'assinante',
+        'barbeiro_id', 'barbeiro_nome', 'agendamento_id', 'status', 'fechada_em', 'assinante',
     ];
 
     protected $casts = [
         'assinante' => 'boolean',
+        'fechada_em' => 'datetime',
     ];
 
     public function itens(): HasMany

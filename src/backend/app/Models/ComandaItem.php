@@ -14,10 +14,13 @@ class ComandaItem extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['id', 'comanda_id', 'nome', 'tipo', 'valor', 'coberto', 'observacao'];
+    protected $fillable = [
+        'id', 'comanda_id', 'nome', 'tipo', 'quantidade', 'servico_id', 'produto_id', 'valor', 'coberto', 'observacao',
+    ];
 
     protected $casts = [
         'valor' => 'float',
+        'quantidade' => 'integer',
         'coberto' => 'boolean',
     ];
 

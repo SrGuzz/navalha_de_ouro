@@ -4,8 +4,17 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ComandaResource;
+use App\Models\Agendamento;
+use App\Models\Barbeiro;
+use App\Models\Cliente;
 use App\Models\Comanda;
+use App\Models\ComandaItem;
+use App\Models\Produto;
+use App\Models\Servico;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ComandaController extends Controller
 {
@@ -14,6 +23,148 @@ class ComandaController extends Controller
         return ComandaResource::collection(
             Comanda::with('itens')->orderBy('numero')->get()
         );
+    }
+
+    /**
+     * Abre uma comanda — a partir de um agendamento (herda cliente/barbeiro e já
+     * lança o serviço) ou avulsa (walk-in, escolhendo o cliente).
+     */
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'agendamentoId' => ['nullable', 'string'],
+            'clienteId' => ['required_without:agendamentoId', 'nullable', 'string'],
+            'barbeiroId' => ['nullable', 'string'],
+        ], [
+            'clienteId.required_without' => 'Selecione um cliente para abrir a comanda.',
+        ]);
+
+        $agendamento = ! empty($data['agendamentoId']) ? Agendamento::find($data['agendamentoId']) : null;
+
+        // Uma comanda aberta por atendimento — reaproveita se já existir.
+        if ($agendamento) {
+            $existente = Comanda::with('itens')->where('agendamento_id', $agendamento->id)
+                ->where('status', 'aberta')->first();
+            if ($existente) {
+                return new ComandaResource($existente);
+            }
+        }
+
+        $cliente = ($agendamento?->cliente_id ?? $data['clienteId'] ?? null)
+            ? Cliente::find($agendamento->cliente_id ?? $data['clienteId'])
+            : null;
+        if (! $cliente) {
+            throw ValidationException::withMessages(['clienteId' => 'Cliente não encontrado.']);
+        }
+
+        $barbeiroId = $agendamento?->barbeiro_id ?? ($data['barbeiroId'] ?? null);
+        $barbeiro = $barbeiroId && $barbeiroId !== 'any' ? Barbeiro::find($barbeiroId) : null;
+
+        $comanda = DB::transaction(function () use ($cliente, $barbeiro, $agendamento) {
+            $comanda = Comanda::create([
+                'numero' => (string) (Comanda::count() + 1),
+                'cliente_id' => $cliente->id,
+                'cliente_nome' => $cliente->nome,
+                'barbeiro_id' => $barbeiro?->id,
+                'barbeiro_nome' => $barbeiro?->nome ?? '—',
+                'agendamento_id' => $agendamento?->id,
+                'status' => 'aberta',
+                'assinante' => (bool) $cliente->plano_id,
+            ]);
+
+            // Vindo da agenda: já lança o serviço do atendimento na comanda.
+            if ($agendamento && $agendamento->servico_nome) {
+                $servico = $agendamento->servico_id ? Servico::find($agendamento->servico_id) : null;
+                $comanda->itens()->create([
+                    'nome' => $agendamento->servico_nome,
+                    'tipo' => 'servico',
+                    'quantidade' => 1,
+                    'servico_id' => $agendamento->servico_id,
+                    'valor' => $servico?->preco ?? 0,
+                    'coberto' => false,
+                ]);
+            }
+
+            return $comanda;
+        });
+
+        return (new ComandaResource($comanda->fresh()->load('itens')))->response()->setStatusCode(201);
+    }
+
+    /** Lança um item (serviço ou produto). Produto baixa o estoque. */
+    public function adicionarItem(Request $request, Comanda $comanda)
+    {
+        $this->assertAberta($comanda);
+
+        $data = $request->validate([
+            'tipo' => ['required', Rule::in(['servico', 'produto'])],
+            'servicoId' => ['nullable', 'string', 'required_if:tipo,servico'],
+            'produtoId' => ['nullable', 'string', 'required_if:tipo,produto'],
+            'quantidade' => ['sometimes', 'integer', 'min:1', 'max:99'],
+            'observacao' => ['nullable', 'string', 'max:200'],
+        ]);
+        $quantidade = $data['quantidade'] ?? 1;
+
+        DB::transaction(function () use ($comanda, $data, $quantidade) {
+            if ($data['tipo'] === 'produto') {
+                $produto = Produto::where('id', $data['produtoId'])->lockForUpdate()->first();
+                if (! $produto) {
+                    throw ValidationException::withMessages(['produtoId' => 'Produto não encontrado.']);
+                }
+                if ($produto->quantidade < $quantidade) {
+                    throw ValidationException::withMessages([
+                        'produtoId' => "Estoque insuficiente de {$produto->nome} (disponível: {$produto->quantidade}).",
+                    ]);
+                }
+                $produto->decrement('quantidade', $quantidade);
+
+                $comanda->itens()->create([
+                    'nome' => $produto->nome,
+                    'tipo' => 'produto',
+                    'quantidade' => $quantidade,
+                    'produto_id' => $produto->id,
+                    'valor' => $produto->venda ?? 0,
+                    'coberto' => false,
+                    'observacao' => $data['observacao'] ?? null,
+                ]);
+
+                return;
+            }
+
+            $servico = Servico::find($data['servicoId']);
+            if (! $servico) {
+                throw ValidationException::withMessages(['servicoId' => 'Serviço não encontrado.']);
+            }
+            $comanda->itens()->create([
+                'nome' => $servico->nome,
+                'tipo' => 'servico',
+                'quantidade' => $quantidade,
+                'servico_id' => $servico->id,
+                'valor' => $servico->preco,
+                'coberto' => false,
+                'observacao' => $data['observacao'] ?? null,
+            ]);
+        });
+
+        return (new ComandaResource($comanda->fresh()->load('itens')))->response()->setStatusCode(201);
+    }
+
+    /** Remove um item. Produto devolve a quantidade ao estoque. */
+    public function removerItem(Comanda $comanda, ComandaItem $item)
+    {
+        if ($item->comanda_id !== $comanda->id) {
+            abort(404);
+        }
+        $this->assertAberta($comanda);
+
+        DB::transaction(function () use ($item) {
+            if ($item->tipo === 'produto' && $item->produto_id) {
+                Produto::where('id', $item->produto_id)->increment('quantidade', $item->quantidade);
+            }
+            $item->delete();
+        });
+
+        return new ComandaResource($comanda->fresh()->load('itens'));
     }
 
     public function update(Request $request, Comanda $comanda)
@@ -25,5 +176,12 @@ class ComandaController extends Controller
         $comanda->update($data);
 
         return new ComandaResource($comanda->fresh()->load('itens'));
+    }
+
+    private function assertAberta(Comanda $comanda): void
+    {
+        if ($comanda->status !== 'aberta') {
+            throw ValidationException::withMessages(['comanda' => 'A comanda já foi fechada.']);
+        }
     }
 }

@@ -17,12 +17,17 @@ class ComandaResource extends JsonResource
             'clienteNome' => $this->cliente_nome,
             'barbeiroId' => $this->barbeiro_id,
             'barbeiroNome' => $this->barbeiro_nome,
+            'agendamentoId' => $this->agendamento_id,
             'status' => $this->status,
             'assinante' => $this->assinante,
             'itens' => $this->itens->map(fn ($item) => array_filter([
                 'id' => $item->id,
                 'nome' => $item->nome,
                 'tipo' => $item->tipo,
+                'quantidade' => $item->quantidade,
+                'servicoId' => $item->servico_id,
+                'produtoId' => $item->produto_id,
+                // `valor` é o preço UNITÁRIO; o total da linha é valor × quantidade.
                 'valor' => $item->valor,
                 'coberto' => $item->coberto,
                 'observacao' => $item->observacao,

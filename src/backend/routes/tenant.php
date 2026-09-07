@@ -157,7 +157,10 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group(function () {
     Route::get('/comandas', [ComandaController::class, 'index']);
+    Route::post('/comandas', [ComandaController::class, 'store']);
     Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);
+    Route::post('/comandas/{comanda}/itens', [ComandaController::class, 'adicionarItem']);
+    Route::delete('/comandas/{comanda}/itens/{item}', [ComandaController::class, 'removerItem']);
 });
 
 /*

@@ -11,9 +11,9 @@ export const comandas: Comanda[] = [
     status: 'aberta',
     assinante: true,
     itens: [
-      { id: 'i1', nome: 'Corte + Barba', tipo: 'servico', valor: 0, coberto: true, observacao: 'Incluído no plano — Plano Clube' },
-      { id: 'i2', nome: 'Cerveja artesanal Lager', tipo: 'produto', valor: 18, coberto: false, observacao: 'Consumo no salão' },
-      { id: 'i3', nome: 'Pomada Modeladora 120g', tipo: 'produto', valor: 40.5, coberto: false, observacao: '10% off assinante (de R$ 45,00)' },
+      { id: 'i1', nome: 'Corte + Barba', tipo: 'servico', quantidade: 1, valor: 0, coberto: true, observacao: 'Incluído no plano — Plano Clube' },
+      { id: 'i2', nome: 'Cerveja artesanal Lager', tipo: 'produto', quantidade: 1, valor: 18, coberto: false, observacao: 'Consumo no salão' },
+      { id: 'i3', nome: 'Pomada Modeladora 120g', tipo: 'produto', quantidade: 1, valor: 40.5, coberto: false, observacao: '10% off assinante (de R$ 45,00)' },
     ],
   },
   {
@@ -25,7 +25,7 @@ export const comandas: Comanda[] = [
     barbeiroNome: 'Diego Nunes',
     status: 'aberta',
     assinante: false,
-    itens: [{ id: 'i4', nome: 'Corte + Barba', tipo: 'servico', valor: 65, coberto: false }],
+    itens: [{ id: 'i4', nome: 'Corte + Barba', tipo: 'servico', quantidade: 1, valor: 65, coberto: false }],
   },
   {
     id: 'cd3',
@@ -36,7 +36,7 @@ export const comandas: Comanda[] = [
     barbeiroNome: 'Caio Martins',
     status: 'aberta',
     assinante: true,
-    itens: [{ id: 'i5', nome: 'Sobrancelha', tipo: 'servico', valor: 18, coberto: false }],
+    itens: [{ id: 'i5', nome: 'Sobrancelha', tipo: 'servico', quantidade: 1, valor: 18, coberto: false }],
   },
   {
     id: 'cd4',
@@ -47,6 +47,6 @@ export const comandas: Comanda[] = [
     barbeiroNome: 'André Luz',
     status: 'aberta',
     assinante: false,
-    itens: [{ id: 'i6', nome: 'Corte Clássico', tipo: 'servico', valor: 55, coberto: false }],
+    itens: [{ id: 'i6', nome: 'Corte Clássico', tipo: 'servico', quantidade: 1, valor: 55, coberto: false }],
   },
 ]

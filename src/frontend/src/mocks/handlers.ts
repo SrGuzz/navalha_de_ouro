@@ -15,6 +15,7 @@ import type {
   Barbeiro,
   Cliente,
   Comanda,
+  ComandaItem,
   Notificacao,
   PlanoAssinatura,
   Produto,
@@ -971,5 +972,71 @@ export const handlers = [
     const patch = (await request.json()) as Partial<Comanda>
     comandas[idx] = { ...comandas[idx], ...patch }
     return HttpResponse.json(comandas[idx])
+  }),
+
+  http.post('/api/comandas', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as { agendamentoId?: string; clienteId?: string; barbeiroId?: string }
+    const ag = body.agendamentoId ? agendamentos.find((a) => a.id === body.agendamentoId) : undefined
+    if (ag) {
+      const existente = comandas.find((c) => c.agendamentoId === ag.id && c.status === 'aberta')
+      if (existente) return HttpResponse.json(existente)
+    }
+    const cliente = clientes.find((c) => c.id === (ag?.clienteId ?? body.clienteId))
+    if (!cliente) return erro422('Cliente não encontrado.')
+    const barbeiro = barbeiros.find((b) => b.id === (ag?.barbeiroId ?? body.barbeiroId))
+    const itens: ComandaItem[] = []
+    if (ag) {
+      const servico = servicos.find((s) => s.id === ag.servicoId)
+      itens.push({ id: `i${Date.now()}`, nome: ag.servicoNome, tipo: 'servico', quantidade: 1, servicoId: ag.servicoId, valor: servico?.preco ?? 0, coberto: false })
+    }
+    const nova: Comanda = {
+      id: `cd${Date.now()}`,
+      numero: String(comandas.length + 1),
+      clienteId: cliente.id,
+      clienteNome: cliente.nome,
+      barbeiroId: barbeiro?.id ?? '',
+      barbeiroNome: barbeiro?.nome ?? '—',
+      agendamentoId: ag?.id,
+      status: 'aberta',
+      assinante: !!cliente.planoId,
+      itens,
+    }
+    comandas.push(nova)
+    return HttpResponse.json(nova, { status: 201 })
+  }),
+
+  http.post('/api/comandas/:id/itens', async ({ params, request }) => {
+    await delay()
+    const comanda = comandas.find((c) => c.id === params.id)
+    if (!comanda) return new HttpResponse(null, { status: 404 })
+    const body = (await request.json()) as { tipo: 'servico' | 'produto'; servicoId?: string; produtoId?: string; quantidade?: number }
+    const q = body.quantidade ?? 1
+    if (body.tipo === 'produto') {
+      const p = produtos.find((x) => x.id === body.produtoId)
+      if (!p) return erro422('Produto não encontrado.')
+      if (p.quantidade < q) return erro422(`Estoque insuficiente de ${p.nome} (disponível: ${p.quantidade}).`)
+      p.quantidade -= q
+      comanda.itens.push({ id: `i${Date.now()}`, nome: p.nome, tipo: 'produto', quantidade: q, produtoId: p.id, valor: p.venda ?? 0, coberto: false })
+    } else {
+      const s = servicos.find((x) => x.id === body.servicoId)
+      if (!s) return erro422('Serviço não encontrado.')
+      comanda.itens.push({ id: `i${Date.now()}`, nome: s.nome, tipo: 'servico', quantidade: q, servicoId: s.id, valor: s.preco, coberto: false })
+    }
+    return HttpResponse.json(comanda, { status: 201 })
+  }),
+
+  http.delete('/api/comandas/:id/itens/:itemId', async ({ params }) => {
+    await delay()
+    const comanda = comandas.find((c) => c.id === params.id)
+    if (!comanda) return new HttpResponse(null, { status: 404 })
+    const idx = comanda.itens.findIndex((i) => i.id === params.itemId)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    const [removido] = comanda.itens.splice(idx, 1)
+    if (removido.tipo === 'produto' && removido.produtoId) {
+      const p = produtos.find((x) => x.id === removido.produtoId)
+      if (p) p.quantidade += removido.quantidade
+    }
+    return HttpResponse.json(comanda)
   }),
 ]

@@ -176,6 +176,11 @@ export interface ComandaItem {
   id: string
   nome: string
   tipo: 'servico' | 'produto'
+  /** Quantidade da linha (o total é `valor` × `quantidade`). */
+  quantidade: number
+  servicoId?: string
+  produtoId?: string
+  /** Preço UNITÁRIO do item. */
   valor: number
   coberto: boolean
   observacao?: string
@@ -188,6 +193,8 @@ export interface Comanda {
   clienteNome: string
   barbeiroId: string
   barbeiroNome: string
+  /** Agendamento de origem, quando a comanda foi aberta a partir da agenda. */
+  agendamentoId?: string
   status: 'aberta' | 'fechada'
   itens: ComandaItem[]
   assinante: boolean
