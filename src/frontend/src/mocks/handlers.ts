@@ -10,6 +10,7 @@ import { comandas as comandasSeed } from './data/comandas'
 import { usuarios as usuariosSeed } from './data/usuarios'
 import { barbearia as barbeariaSeed } from './data/barbearia'
 import { diaDaSemanaISO, janelaDoDia, rotuloEscala, DIAS_CURTOS } from '@/lib/expediente'
+import { relatorios as relatoriosSeed } from '@/features/relatorios/data'
 import type {
   Agendamento,
   Barbeiro,
@@ -1098,6 +1099,22 @@ export const handlers = [
   http.get('/api/caixa', async () => {
     await delay()
     return HttpResponse.json(resumoCaixa())
+  }),
+
+  http.get('/api/relatorios', async ({ request }) => {
+    await delay()
+    const url = new URL(request.url)
+    const pick = (id: string) => {
+      const t = relatoriosSeed.find((r) => r.id === id)
+      return t ? { chartTitle: t.chartTitle, bars: t.bars, tableTitle: t.tableTitle, headers: t.headers, rows: t.rows } : undefined
+    }
+    // Demo: os relatórios já implementados (faturamento/produtos) vêm populados;
+    // os demais caem no exemplo estático da própria tela.
+    return HttpResponse.json({
+      periodo: { de: url.searchParams.get('de'), ate: url.searchParams.get('ate') },
+      faturamento: pick('faturamento'),
+      produtos: pick('produtos'),
+    })
   }),
 
   http.post('/api/caixa/abrir', async ({ request }) => {

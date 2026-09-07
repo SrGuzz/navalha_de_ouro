@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
+use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\ScheduleExceptionController;
@@ -139,6 +140,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
+    Route::get('/relatorios', [RelatorioController::class, 'index']);
     Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
 
     Route::post('/servicos', [ServicoController::class, 'store']);
