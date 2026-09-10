@@ -52,7 +52,8 @@ class MembershipRecurringBillingTest extends TestCase
     {
         return [
             'planoId' => $this->plano->id,
-            'number' => '5162306219378829',
+            // Cartão oficial de aprovação do Asaas Sandbox (não passa no Luhn).
+            'number' => '4444444444444444',
             'holderName' => 'THIAGO PRADO',
             'expiryMonth' => 5,
             'expiryYear' => 2030,
@@ -96,14 +97,14 @@ class MembershipRecurringBillingTest extends TestCase
         $response = $this->postJson('/api/assinantes', $this->payload())
             ->assertCreated()
             ->assertJsonPath('status', 'ativo')
-            ->assertJsonPath('paymentMethod.lastFour', '8829');
+            ->assertJsonPath('paymentMethod.lastFour', '4444');
 
         $subscription = Assinatura::find($response->json('id'));
         $this->assertSame('sub_membership_1', $subscription->provider_subscription_id);
         $this->assertSame($this->plano->id, $this->cliente->fresh()->plano_id);
         $card = CustomerCard::find($subscription->customer_card_id);
-        $this->assertSame('8829', $card->last_four);
-        $this->assertSame('Mastercard', $card->brand);
+        $this->assertSame('4444', $card->last_four);
+        $this->assertSame('Visa', $card->brand);
         $this->assertNotSame('token-seguro-123', $card->getRawOriginal('provider_token'));
 
         Http::assertSent(fn (Request $request) =>

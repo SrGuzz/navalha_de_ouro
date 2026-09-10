@@ -82,7 +82,9 @@ class CustomerCardController extends Controller
         ]);
         $data = $request->validate([
             'number' => ['required', 'digits_between:13,19', function ($attribute, $value, $fail) {
-                if (! $this->luhn((string) $value)) {
+                $officialSandboxCard = config('payments.asaas.environment') === 'sandbox'
+                    && (string) $value === '4444444444444444';
+                if (! $officialSandboxCard && ! $this->luhn((string) $value)) {
                     $fail('Número do cartão inválido.');
                 }
             }],
