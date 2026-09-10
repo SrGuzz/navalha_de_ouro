@@ -26,7 +26,15 @@ class DashboardController extends Controller
         $total = max(Agendamento::whereNotIn('status', $naoAtendimento)->count(), 1);
 
         $mrr = Assinatura::where('status', 'ativo')->get()->sum(function (Assinatura $a) {
-            return optional(Plano::find($a->plano_id))->preco_mensal ?? 0;
+            $plan = Plano::find($a->plano_id);
+            $price = (float) ($a->contracted_price ?? $plan?->preco_mensal ?? 0);
+            $cycle = $a->billing_cycle ?: $plan?->ciclo;
+
+            return match ($cycle) {
+                'trimestral' => $price / 3,
+                'anual' => $price / 12,
+                default => $price,
+            };
         });
 
         $estoqueBaixo = Produto::whereColumn('quantidade', '<', 'minimo')->count();

@@ -28,6 +28,7 @@ describe('SubscriptionManagementPage', () => {
       if (url.includes('/api/assinantes')) return json([{
         id: 'sub-1', clienteId: 'cliente-1', clienteNome: 'Cliente Teste', planoId: 'plano-1',
         planoNome: 'Clube Ouro', status: 'ativo', usoCicloLabel: '0/1 serviços',
+        contractedPrice: 89.9, billingCycle: 'mensal',
         proximaCobranca: '2026-10-06', nextDueDate: '2026-10-06',
         paymentMethod: { id: 'card-1', brand: 'Visa', lastFour: '4444' },
       }])
@@ -45,6 +46,7 @@ describe('SubscriptionManagementPage', () => {
     renderPage()
 
     expect(await screen.findByText('Clube Ouro')).toBeInTheDocument()
+    expect(screen.getByText(/R\$\s*89,90 \/ mensal/)).toBeInTheDocument()
     expect(screen.getAllByText(/Visa.*4444/)).toHaveLength(2)
     expect(screen.getByText('Cancelar assinatura')).toBeInTheDocument()
     expect(screen.getByText('EM USO')).toBeInTheDocument()

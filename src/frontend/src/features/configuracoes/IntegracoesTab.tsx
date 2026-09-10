@@ -38,6 +38,16 @@ export function IntegracoesTab() {
     )
   }
 
+  function changeMembershipPolicy(policy: 'preserve_existing' | 'update_existing') {
+    salvarPagamento.mutate(
+      { membershipPlanChangePolicy: policy },
+      {
+        onSuccess: () => toast.success('Política de alteração dos planos atualizada'),
+        onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar'),
+      },
+    )
+  }
+
   function toggleWhatsapp(usarProprio: boolean) {
     salvarWhatsapp.mutate(
       { mode: usarProprio ? 'tenant' : 'platform' },
@@ -108,6 +118,48 @@ export function IntegracoesTab() {
             onCheckedChange={togglePagamento}
           />
         </label>
+      </div>
+
+      {/* Planos vendidos pela barbearia aos clientes */}
+      <div className="rounded-xl border border-border bg-surface-2 p-4.5 sm:col-span-2">
+        <div className="mb-2 text-sm font-bold">Alterações de preço e ciclo dos planos</div>
+        <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
+          Define o que acontece quando você editar o valor ou a periodicidade de um plano que já possui assinantes.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            disabled={!pagamento || salvarPagamento.isPending}
+            onClick={() => changeMembershipPolicy('preserve_existing')}
+            className={cn(
+              'rounded-xl border p-3 text-left transition disabled:opacity-60',
+              pagamento?.membershipPlanChangePolicy !== 'update_existing'
+                ? 'border-gold bg-gold/8'
+                : 'border-border hover:border-gold/50',
+            )}
+          >
+            <span className="block text-[12.5px] font-bold">Preservar assinantes atuais</span>
+            <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
+              O novo preço/ciclo vale somente para novas assinaturas. Clientes atuais mantêm o contratado.
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={!pagamento || salvarPagamento.isPending}
+            onClick={() => changeMembershipPolicy('update_existing')}
+            className={cn(
+              'rounded-xl border p-3 text-left transition disabled:opacity-60',
+              pagamento?.membershipPlanChangePolicy === 'update_existing'
+                ? 'border-gold bg-gold/8'
+                : 'border-border hover:border-gold/50',
+            )}
+          >
+            <span className="block text-[12.5px] font-bold">Atualizar assinantes atuais</span>
+            <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
+              Atualiza todas as recorrências ativas no Asaas; a mudança entra no próximo ciclo.
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   )

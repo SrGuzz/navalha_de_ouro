@@ -16,6 +16,7 @@ use App\Support\Payments\PaymentNotConfiguredException;
 use App\Support\Payments\Providers\AsaasPaymentProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /** Recorrência dos planos vendidos pela barbearia aos seus clientes. */
@@ -90,6 +91,8 @@ class MembershipManager
                         'cliente_nome' => $cliente->nome,
                         'plano_id' => $plano->id,
                         'plano_nome' => $plano->nome,
+                        'contracted_price' => $plano->preco_mensal,
+                        'billing_cycle' => $plano->ciclo,
                         'status' => 'ativo',
                         'uso_ciclo_label' => '0/1 serviços',
                         'proxima_cobranca' => $nextDueDate,
@@ -193,6 +196,72 @@ class MembershipManager
 
             return $subscription->fresh()->load('card');
         });
+    }
+
+    /**
+     * Atualiza preço/ciclo das recorrências vigentes antes de alterar o plano
+     * local. Retorna os contratos remotos alterados para eventual compensação.
+     *
+     * @return array<int, array{subscription: Assinatura, account: PaymentAccount, price: float, cycle: string}>
+     */
+    public function updatePlanTerms(Plano $plan, float $newPrice, string $newCycle): array
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($plan, $newPrice, $newCycle) {
+            $subscriptions = Assinatura::where('plano_id', $plan->id)
+                ->whereIn('status', ['ativo', 'inadimplente'])
+                ->with('card.account')
+                ->get();
+            $updated = [];
+
+            try {
+                foreach ($subscriptions as $subscription) {
+                    if (! $subscription->provider_subscription_id) {
+                        continue;
+                    }
+
+                    $account = $subscription->card?->account ?? $this->activeAccount();
+                    app(AsaasMembershipProvider::class)->updateSubscriptionTerms(
+                        $this->credentials($account),
+                        $subscription->provider_subscription_id,
+                        (int) round($newPrice * 100),
+                        $this->cycle($newCycle),
+                    );
+                    $updated[] = [
+                        'subscription' => $subscription,
+                        'account' => $account,
+                        'price' => (float) ($subscription->contracted_price ?? $plan->preco_mensal),
+                        'cycle' => (string) ($subscription->billing_cycle ?: $plan->ciclo),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                $this->rollbackPlanTerms($updated);
+                throw $e;
+            }
+
+            return $updated;
+        });
+    }
+
+    /** @param array<int, array{subscription: Assinatura, account: PaymentAccount, price: float, cycle: string}> $updated */
+    public function rollbackPlanTerms(array $updated): void
+    {
+        foreach (array_reverse($updated) as $item) {
+            try {
+                app(AsaasMembershipProvider::class)->updateSubscriptionTerms(
+                    $this->credentials($item['account']),
+                    $item['subscription']->provider_subscription_id,
+                    (int) round($item['price'] * 100),
+                    $this->cycle($item['cycle']),
+                );
+            } catch (\Throwable $rollbackError) {
+                Log::critical('Falha ao compensar atualização de assinatura no Asaas.', [
+                    'tenant_id' => $this->tenant->id,
+                    'subscription_id' => $item['subscription']->id,
+                    'provider_subscription_id' => $item['subscription']->provider_subscription_id,
+                    'error' => $rollbackError->getMessage(),
+                ]);
+            }
+        }
     }
 
     /** @param array<string, mixed> $data */

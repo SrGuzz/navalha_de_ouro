@@ -88,6 +88,23 @@ class AsaasMembershipProvider
         $this->ensureSuccess($response, 'Não foi possível trocar o cartão da assinatura.');
     }
 
+    public function updateSubscriptionTerms(
+        PaymentCredentials $creds,
+        string $subscriptionId,
+        int $amountCents,
+        string $cycle,
+    ): void {
+        $response = $this->request(fn () => $this->client($creds)->post("/subscriptions/{$subscriptionId}", [
+            'value' => round($amountCents / 100, 2),
+            'cycle' => $cycle,
+            // A cobrança já emitida mantém o contrato anterior; a mudança
+            // passa a valer a partir do próximo ciclo.
+            'updatePendingPayments' => false,
+        ]), 'Não foi possível atualizar o plano da assinatura.');
+
+        $this->ensureSuccess($response, 'Não foi possível atualizar o plano da assinatura.');
+    }
+
     public function cancelSubscription(PaymentCredentials $creds, string $subscriptionId): void
     {
         $response = $this->request(

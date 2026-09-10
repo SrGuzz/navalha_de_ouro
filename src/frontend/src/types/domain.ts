@@ -144,6 +144,8 @@ export interface Assinante {
   clienteNome: string
   planoId: string
   planoNome: string
+  contractedPrice?: number | null
+  billingCycle?: 'mensal' | 'trimestral' | 'anual' | null
   status: StatusAssinante
   usoCicloLabel: string
   proximaCobranca: string

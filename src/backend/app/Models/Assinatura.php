@@ -14,12 +14,14 @@ class Assinatura extends Model
 
     protected $fillable = [
         'id', 'tenant_id', 'cliente_id', 'cliente_nome', 'plano_id', 'plano_nome',
+        'contracted_price', 'billing_cycle',
         'status', 'uso_ciclo_label', 'proxima_cobranca', 'provider',
         'provider_subscription_id', 'customer_card_id', 'next_due_date', 'canceled_at',
     ];
 
     protected $casts = [
         'next_due_date' => 'date:Y-m-d',
+        'contracted_price' => 'decimal:2',
         'canceled_at' => 'datetime',
     ];
 

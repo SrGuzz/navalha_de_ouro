@@ -12,6 +12,7 @@ import {
   useRemoveCustomerCard,
 } from '@/features/assinaturas/api'
 import { mensagemErro } from '@/lib/http'
+import { formatBRL } from '@/lib/format'
 
 const emptyCard = {
   number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '',
@@ -100,6 +101,14 @@ export function SubscriptionManagementPage() {
           <div>
             <div className="rounded-xl border border-gold/25 bg-gold-soft p-3.5">
               <div className="font-display text-lg text-ink-gold">{subscription.planoNome}</div>
+              {subscription.contractedPrice != null && (
+                <div className="mt-2 flex justify-between text-xs">
+                  <span className="text-muted-foreground">Valor contratado</span>
+                  <span className="font-semibold">
+                    {formatBRL(subscription.contractedPrice)} / {subscription.billingCycle ?? 'mensal'}
+                  </span>
+                </div>
+              )}
               <div className="mt-2 flex justify-between text-xs">
                 <span className="text-muted-foreground">Próxima cobrança</span>
                 <span className="font-semibold">{subscription.proximaCobranca || subscription.nextDueDate || '—'}</span>

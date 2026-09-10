@@ -76,6 +76,7 @@ class TenantSettingsController extends Controller
             'depositValue' => ['sometimes', 'numeric', 'min:0'],
             'autoConfirmAfterPayment' => ['sometimes', 'boolean'],
             'paymentExpirationMinutes' => ['sometimes', 'integer', 'min:5', 'max:1440'],
+            'membershipPlanChangePolicy' => ['sometimes', 'in:preserve_existing,update_existing'],
         ]);
 
         $tenant = $this->tenant();
@@ -95,6 +96,7 @@ class TenantSettingsController extends Controller
             'deposit_value' => $data['depositValue'] ?? null,
             'auto_confirm_after_payment' => array_key_exists('autoConfirmAfterPayment', $data) ? $data['autoConfirmAfterPayment'] : null,
             'payment_expiration_minutes' => $data['paymentExpirationMinutes'] ?? null,
+            'membership_plan_change_policy' => $data['membershipPlanChangePolicy'] ?? null,
         ], fn ($v) => $v !== null));
 
         TenantAudit::log('payment_settings_changed', 'tenant', $tenant->id, array_keys($data));
@@ -193,6 +195,7 @@ class TenantSettingsController extends Controller
             'paymentExpirationMinutes' => (int) ($tenant->payment_expiration_minutes ?: 30),
             // Estado da conta de recebimento — sem NENHUM segredo.
             'hasActiveAccount' => $this->temContaPagamentoAtiva(),
+            'membershipPlanChangePolicy' => $tenant->membership_plan_change_policy ?: 'preserve_existing',
         ];
     }
 

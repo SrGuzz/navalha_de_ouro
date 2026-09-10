@@ -32,6 +32,7 @@ class Tenant extends Model
         'whatsapp_mode', 'timezone', 'saas_plan_id', 'cnpj', 'whatsapp', 'endereco', 'horarios',
         'online_payment_enabled', 'require_deposit', 'deposit_type', 'deposit_value',
         'auto_confirm_after_payment', 'payment_expiration_minutes',
+        'membership_plan_change_policy',
         'is_system', 'accepted_terms_at', 'terms_version', 'privacy_version', 'onboarding_completed_at',
         'min_advance_minutes', 'max_advance_days', 'slot_minutes', 'allow_cancellation',
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',

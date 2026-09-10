@@ -16,6 +16,8 @@ class AssinanteResource extends JsonResource
             'clienteNome' => $this->cliente_nome,
             'planoId' => $this->plano_id,
             'planoNome' => $this->plano_nome,
+            'contractedPrice' => $this->contracted_price !== null ? (float) $this->contracted_price : null,
+            'billingCycle' => $this->billing_cycle,
             'status' => $this->status,
             'usoCicloLabel' => $this->uso_ciclo_label,
             'proximaCobranca' => $this->proxima_cobranca,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { IntegracoesTab } from './IntegracoesTab'
 
 const h = vi.hoisted(() => ({
@@ -22,6 +22,7 @@ function wa(over: Record<string, unknown> = {}) {
 function pay(over: Record<string, unknown> = {}) {
   return {
     onlinePaymentEnabled: false, requireDeposit: false, depositType: null, depositValue: '0',
+    membershipPlanChangePolicy: 'preserve_existing',
     autoConfirmAfterPayment: false, paymentExpirationMinutes: 15, hasActiveAccount: true, ...over,
   }
 }
@@ -63,5 +64,18 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByText('SEM CONTA')).toBeInTheDocument()
     expect(screen.getByText(/Conecte uma conta de recebimento/)).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Habilitar pagamento online' })).toBeDisabled()
+  })
+
+  it('permite escolher se a edição do plano atualiza assinaturas existentes', () => {
+    h.wa = wa()
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Atualizar assinantes atuais/ }))
+
+    expect(h.savePay).toHaveBeenCalledWith(
+      { membershipPlanChangePolicy: 'update_existing' },
+      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+    )
   })
 })

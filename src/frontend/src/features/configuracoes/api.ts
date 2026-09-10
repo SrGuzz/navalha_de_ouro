@@ -110,6 +110,7 @@ export interface PaymentSettings {
   paymentExpirationMinutes: number
   /** Estado da conta de recebimento — sem nenhum segredo. */
   hasActiveAccount: boolean
+  membershipPlanChangePolicy: 'preserve_existing' | 'update_existing'
 }
 
 export function usePaymentSettings() {
