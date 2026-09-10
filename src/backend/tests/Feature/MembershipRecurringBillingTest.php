@@ -63,9 +63,9 @@ class MembershipRecurringBillingTest extends TestCase
         ];
     }
 
-    private function fakeAsaas(): void
+    private function fakeAsaas(bool $refuseSubscription = false): void
     {
-        Http::fake(function (Request $request) {
+        Http::fake(function (Request $request) use ($refuseSubscription) {
             if ($request->method() === 'POST' && str_ends_with($request->url(), '/customers')) {
                 return Http::response(['id' => 'cus_membership'], 200);
             }
@@ -76,6 +76,9 @@ class MembershipRecurringBillingTest extends TestCase
                 return Http::response(['data' => []], 200);
             }
             if ($request->method() === 'POST' && str_ends_with($request->url(), '/subscriptions')) {
+                if ($refuseSubscription) {
+                    return Http::response(['errors' => [['description' => 'Valor abaixo do mínimo.']]], 400);
+                }
                 return Http::response([
                     'id' => 'sub_membership_1',
                     'status' => 'ACTIVE',
@@ -130,6 +133,18 @@ class MembershipRecurringBillingTest extends TestCase
         Http::assertSentCount(4); // customer + busca + tokenização + assinatura
     }
 
+    public function test_falha_ao_criar_assinatura_nao_deixa_cartao_orfao(): void
+    {
+        $this->fakeAsaas(refuseSubscription: true);
+
+        $this->postJson('/api/assinantes', $this->payload())
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.subscription.0', 'Valor abaixo do mínimo.');
+
+        $this->assertSame(0, CustomerCard::where('cliente_id', $this->cliente->id)->count());
+        $this->assertSame(0, Assinatura::where('cliente_id', $this->cliente->id)->count());
+    }
+
     public function test_cliente_cancela_recorrencia_no_provider_e_localmente(): void
     {
         $this->fakeAsaas();
@@ -154,6 +169,8 @@ class MembershipRecurringBillingTest extends TestCase
             'status' => 'ativo',
             'provider' => 'asaas',
             'provider_subscription_id' => 'sub_membership_1',
+            'next_due_date' => '2030-06-10',
+            'proxima_cobranca' => '2030-06-10',
         ]);
 
         $headers = ['asaas-access-token' => 'webhook-key'];
@@ -170,6 +187,7 @@ class MembershipRecurringBillingTest extends TestCase
             'payment' => ['id' => 'pay_cycle_1', 'status' => 'CONFIRMED', 'subscription' => 'sub_membership_1'],
         ], $headers)->assertOk();
         $this->assertSame('ativo', $subscription->fresh()->status);
+        $this->assertSame('2030-06-10', $subscription->fresh()->next_due_date->toDateString());
     }
 
     public function test_cliente_nao_enxerga_cartao_de_outro_cliente(): void

@@ -77,11 +77,9 @@ class AsaasWebhookHandler
                     'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' => ['status' => 'inadimplente'],
                     default => [],
                 };
-                $dueDate = data_get($payload, 'payment.dueDate');
-                if ($dueDate) {
-                    $updates['next_due_date'] = $dueDate;
-                    $updates['proxima_cobranca'] = $dueDate;
-                }
+                // payment.dueDate pertence à parcela que gerou o evento, não
+                // à próxima cobrança da assinatura. Sobrescrever aqui faria
+                // uma parcela paga regredir a data futura para o ciclo anterior.
                 if ($updates !== []) {
                     $subscription->update($updates);
                 }

@@ -57,17 +57,24 @@ class MembershipManager
                 $card = null;
                 if ($remote === null) {
                     $card = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
-                    $remote = $provider->createSubscription(
-                        $creds,
-                        $customerId,
-                        $card->provider_token,
-                        (int) round(((float) $plano->preco_mensal) * 100),
-                        $this->cycle($plano->ciclo),
-                        now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
-                        "{$this->tenant->nome} — {$plano->nome}",
-                        $externalReference,
-                        $remoteIp,
-                    );
+                    try {
+                        $remote = $provider->createSubscription(
+                            $creds,
+                            $customerId,
+                            $card->provider_token,
+                            (int) round(((float) $plano->preco_mensal) * 100),
+                            $this->cycle($plano->ciclo),
+                            now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
+                            "{$this->tenant->nome} — {$plano->nome}",
+                            $externalReference,
+                            $remoteIp,
+                        );
+                    } catch (\Throwable $e) {
+                        // A tokenização acontece antes da assinatura. Se o provider
+                        // recusar a recorrência, não deixe um cartão órfão na carteira.
+                        $card->delete();
+                        throw $e;
+                    }
                 }
 
                 $providerId = (string) data_get($remote, 'id');
