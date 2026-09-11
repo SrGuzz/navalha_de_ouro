@@ -20,7 +20,7 @@ Internet → DNS (subdomínios HML) → Northflank Edge LB (TLS) → Web Service
 
 | Recurso | Tipo Northflank | Comando | Porta | RUN_MIGRATIONS |
 |--------|------------------|---------|-------|----------------|
-| **web** | Service (build+deploy) | *(CMD padrão)* `frankenphp php-server --listen :8000 --root public/` | 8000 (público) | `true` |
+| **web** | Service (build+deploy) | *(CMD padrão)* `frankenphp run --config /etc/caddy/Caddyfile` | 8000 (público) | `true` |
 | **worker** | Service (deploy image) | `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120` | — | `false` |
 | **scheduler** | **Cron Job** `* * * * *` | `php artisan schedule:run` | — | `false` |
 
@@ -229,7 +229,7 @@ O Dockerfile faz: composer (--no-dev), npm ci + `npm run build` do SPA, copia
 (`import.meta.env.PROD` em `main.tsx`). Nada muda por trocar de plataforma.
 
 ## 16. Start command
-Web = CMD padrão do Dockerfile (`frankenphp php-server --listen :8000 --root public/`).
+Web = CMD padrão do Dockerfile (`frankenphp run --config /etc/caddy/Caddyfile`).
 Worker/cron sobrescrevem o comando (tabela acima). **Mesma stack (FrankenPHP)** —
 não trocar servidor por trocar de plataforma.
 

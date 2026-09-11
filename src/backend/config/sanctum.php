@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Tokens Bearer não devem viver indefinidamente. Sete dias por padrão;
+    // ambientes podem reduzir o período sem alterar código.
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 10080),
 
     /*
     |--------------------------------------------------------------------------

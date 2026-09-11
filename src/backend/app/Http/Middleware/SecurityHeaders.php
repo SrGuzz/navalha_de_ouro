@@ -7,9 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Cabeçalhos de segurança para as respostas da API (JSON). CSP fica no host do
- * SPA (Nginx) — aqui não faz sentido e poderia quebrar clientes legítimos.
- * HSTS só sai em conexão segura, para não travar o dev em HTTP.
+ * Cabeçalhos de segurança para respostas geradas pelo Laravel. O servidor de
+ * arquivos estáticos replica o conjunto no Caddyfile do container.
  */
 class SecurityHeaders
 {
@@ -21,6 +20,30 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-site');
+        $response->headers->set('X-XSS-Protection', '0');
+
+        if ($request->is('api/*')) {
+            $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('Pragma', 'no-cache');
+        } else {
+            $response->headers->set('Content-Security-Policy', implode('; ', [
+                "default-src 'self'",
+                "base-uri 'self'",
+                "object-src 'none'",
+                "frame-ancestors 'none'",
+                "form-action 'self'",
+                "script-src 'self'",
+                "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' data: https:",
+                "font-src 'self' data:",
+                "connect-src 'self'",
+                'frame-src https://www.google.com https://maps.google.com',
+            ]));
+        }
 
         // HSTS: só quando a requisição chegou por HTTPS (respeita X-Forwarded-Proto
         // via trusted proxies). 1 ano + subdomínios — cobre *.hml/prod.

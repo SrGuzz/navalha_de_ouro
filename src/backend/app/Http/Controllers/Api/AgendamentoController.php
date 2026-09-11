@@ -352,7 +352,7 @@ class AgendamentoController extends Controller
         $preco = optional($agendamento->servico)->preco ?? 0;
         if ($preco > 0) {
             Cliente::where('id', $agendamento->cliente_id)
-                ->update(['creditos' => DB::raw("creditos + {$preco}")]);
+                ->increment('creditos', $preco);
         }
     }
 

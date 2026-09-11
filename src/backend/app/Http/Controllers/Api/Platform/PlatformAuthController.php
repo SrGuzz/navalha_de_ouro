@@ -6,8 +6,8 @@ use App\Enums\UserType;
 use App\Http\Controllers\Controller;
 use App\Models\Scopes\TenantScope;
 use App\Models\User;
+use App\Support\Auth\PasswordVerifier;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,7 +29,7 @@ class PlatformAuthController extends Controller
             ->whereNull('disabled_at') // conta desabilitada não entra
             ->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
+        if (! PasswordVerifier::matches($data['password'], $user?->password)) {
             throw ValidationException::withMessages(['email' => 'Credenciais inválidas.']);
         }
 

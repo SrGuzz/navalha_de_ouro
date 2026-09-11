@@ -18,6 +18,15 @@ Route::fallback(function () {
         abort(404);
     }
 
+    // Não transforme probes de arquivos internos em uma resposta 200 do SPA.
+    // Além de evitar falso positivo em scanners, reduz fingerprinting.
+    if (request()->is(
+        '.env', '.env.*', '.git/*', 'composer.*', 'artisan',
+        'storage/*', 'vendor/*', 'server-status'
+    )) {
+        abort(404);
+    }
+
     $spa = public_path('index.html');
 
     // Sem build do SPA (dev/testes, onde o front roda no Vite) → 404 normal.

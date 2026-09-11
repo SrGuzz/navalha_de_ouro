@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Auth\PasswordResetService;
+use App\Support\Auth\PasswordVerifier;
 use App\Support\CurrentTenant;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -21,7 +21,7 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
+        if (! PasswordVerifier::matches($data['password'], $user?->password)) {
             throw ValidationException::withMessages([
                 'email' => 'Credenciais inválidas.',
             ]);

@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -148,14 +147,42 @@ class PlatformTest extends TestCase
             'www.googleapis.com/*' => Http::response(['email' => 'joao@gmail.com', 'name' => 'João']),
         ]);
 
-        $state = Crypt::encryptString(json_encode(['sub' => 'tenant-b', 'exp' => now()->addMinutes(5)->getTimestamp()]));
+        app(CurrentTenant::class)->set($tenantB);
+        $oauthRedirect = $this->get('/api/auth/google/redirect');
+        parse_str((string) parse_url((string) $oauthRedirect->headers->get('Location'), PHP_URL_QUERY), $oauthQuery);
+        $state = $oauthQuery['state'];
+        app(CurrentTenant::class)->forget();
 
-        $this->get('/api/auth/google/callback?code=abc&state='.urlencode($state))->assertRedirect();
+        $response = $this->get('/api/auth/google/callback?code=abc&state='.urlencode($state));
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringContainsString('/login/google#token=', $location);
+        $this->assertStringNotContainsString('?token=', $location);
 
         $existeEmB = app(CurrentTenant::class)->run($tenantB, fn () => Cliente::whereRaw('LOWER(email) = ?', ['joao@gmail.com'])->exists());
         $existeEmA = app(CurrentTenant::class)->run($this->tenant, fn () => Cliente::whereRaw('LOWER(email) = ?', ['joao@gmail.com'])->exists());
         $this->assertTrue($existeEmB);
         $this->assertFalse($existeEmA);
+    }
+
+    public function test_oauth_state_nao_pode_ser_reutilizado(): void
+    {
+        config()->set('services.google.client_id', 'cid');
+        config()->set('services.google.client_secret', 'sec');
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake']),
+            'www.googleapis.com/*' => Http::response(['email' => 'joao@gmail.com', 'name' => 'João']),
+        ]);
+
+        $redirect = $this->get('/api/auth/google/redirect');
+        parse_str((string) parse_url((string) $redirect->headers->get('Location'), PHP_URL_QUERY), $query);
+        $callback = '/api/auth/google/callback?code=abc&state='.urlencode($query['state']);
+
+        $this->get($callback)->assertRedirect();
+        Http::assertSentCount(2);
+
+        $this->get($callback)->assertRedirect();
+        Http::assertSentCount(2); // o replay foi rejeitado antes de falar com Google
     }
 
     public function test_oauth_state_adulterado_e_rejeitado(): void

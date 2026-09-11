@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholders explícitos dos roteiros operacionais"
+regexTarget = "match"
+regexes = ['''SEU_TOKEN''']
+
+[[allowlists]]
+description = "Tokens efêmeros e senhas fictícias em teste automatizado"
+paths = ['''src/backend/tests/Feature/PasswordResetTest\.php''']
+

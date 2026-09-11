@@ -69,24 +69,59 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurarRateLimiters(): void
     {
-        // Login: protege contra brute force. Por IP confiável + host do tenant.
-        RateLimiter::for('login', fn (Request $r) => Limit::perMinute((int) env('RATE_LIMIT_LOGIN', 10))
-            ->by(RequestIp::trusted($r).'|'.$r->getHost()));
+        // Login: duas dimensões impedem tanto brute force distribuído contra uma
+        // conta quanto abuso concentrado vindo de um único IP. Identificadores e
+        // tokens entram nas chaves somente depois de SHA-256 (sem PII no cache).
+        RateLimiter::for('login', fn (Request $r) => [
+            Limit::perMinute((int) config('security.rate_limits.login', 10))
+                ->by('ip|'.RequestIp::trusted($r).'|'.$r->getHost()),
+            Limit::perMinute((int) config('security.rate_limits.login_account', 5))
+                ->by('account|'.$this->loginIdentifierHash($r).'|'.$r->getHost()),
+        ]);
+
+        RateLimiter::for('platform-login', fn (Request $r) => [
+            Limit::perMinute((int) config('security.rate_limits.platform_login', 10))
+                ->by('ip|'.RequestIp::trusted($r).'|'.$r->getHost()),
+            Limit::perMinute((int) config('security.rate_limits.platform_login_account', 5))
+                ->by('account|'.$this->loginIdentifierHash($r).'|'.$r->getHost()),
+        ]);
+
+        // Defesa geral contra abuso de endpoints que não possuem uma cota mais
+        // restrita. Bearer tokens são hasheados; visitantes usam IP + host.
+        RateLimiter::for('api-global', function (Request $r) {
+            $token = $r->bearerToken();
+            $actor = $token
+                ? 'token|'.hash('sha256', $token)
+                : 'ip|'.RequestIp::trusted($r);
+
+            return Limit::perMinute((int) config('security.rate_limits.api', 300))
+                ->by($actor.'|'.$r->getHost());
+        });
 
         // OTP (WhatsApp): caro e sensível — janela curta.
-        RateLimiter::for('otp', fn (Request $r) => Limit::perMinute((int) env('RATE_LIMIT_OTP', 8))
+        RateLimiter::for('otp', fn (Request $r) => Limit::perMinute((int) config('security.rate_limits.otp', 8))
             ->by(RequestIp::trusted($r).'|'.$r->getHost()));
 
         // Consulta de disponibilidade: leitura, pode ser mais generosa.
-        RateLimiter::for('availability', fn (Request $r) => Limit::perMinute((int) env('RATE_LIMIT_AVAILABILITY', 60))
+        RateLimiter::for('availability', fn (Request $r) => Limit::perMinute((int) config('security.rate_limits.availability', 60))
             ->by(RequestIp::trusted($r).'|'.$r->getHost()));
 
         // Criação de agendamento público.
-        RateLimiter::for('booking', fn (Request $r) => Limit::perMinute((int) env('RATE_LIMIT_BOOKING', 30))
+        RateLimiter::for('booking', fn (Request $r) => Limit::perMinute((int) config('security.rate_limits.booking', 30))
             ->by(RequestIp::trusted($r).'|'.$r->getHost()));
 
         // Webhooks (Meta/Asaas): burst legítimo; limite alto por IP de origem.
-        RateLimiter::for('webhook', fn (Request $r) => Limit::perMinute((int) env('RATE_LIMIT_WEBHOOK', 300))
+        RateLimiter::for('webhook', fn (Request $r) => Limit::perMinute((int) config('security.rate_limits.webhook', 300))
             ->by(RequestIp::trusted($r)));
+    }
+
+    private function loginIdentifierHash(Request $request): string
+    {
+        $identifier = mb_strtolower(trim((string) $request->input(
+            'email',
+            $request->input('identificador', 'unknown')
+        )));
+
+        return hash('sha256', $identifier);
     }
 }

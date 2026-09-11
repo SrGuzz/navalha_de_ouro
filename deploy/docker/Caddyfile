@@ -1,0 +1,30 @@
+{
+    auto_https off
+}
+
+:8000 {
+    root * /app/public
+    encode zstd br gzip
+
+    @blocked path /.env /.env.* /.git/* /composer.* /artisan /storage/* /vendor/* /server-status
+    respond @blocked 404
+
+    header {
+        -Server
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-Permitted-Cross-Domain-Policies "none"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        Cross-Origin-Opener-Policy "same-origin-allow-popups"
+        Cross-Origin-Resource-Policy "same-site"
+        X-XSS-Protection "0"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-src https://www.google.com https://maps.google.com"
+    }
+
+    @sensitive path /api/*
+    header @sensitive Cache-Control "no-store, private"
+
+    php_server
+}

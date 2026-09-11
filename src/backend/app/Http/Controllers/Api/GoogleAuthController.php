@@ -8,8 +8,10 @@ use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -105,15 +107,21 @@ class GoogleAuthController extends Controller
 
         $token = $cliente->createToken('cliente-google')->plainTextToken;
 
-        return redirect($urls->frontend($tenant, '/login/google', ['token' => $token]));
+        // Fragmentos não são enviados ao servidor em requisições HTTP: assim o
+        // Bearer token não aparece em access logs, Referer ou query history.
+        return redirect($urls->frontend($tenant, '/login/google').'#token='.rawurlencode($token));
     }
 
     /** State cifrado (integridade) com expiração de 10 minutos. */
     private function assinarState(Tenant $tenant): string
     {
+        $nonce = Str::random(48);
+        Cache::put('google-oauth-state:'.hash('sha256', $nonce), true, now()->addMinutes(10));
+
         return Crypt::encryptString(json_encode([
             'sub' => $tenant->subdomain,
             'exp' => now()->addMinutes(10)->getTimestamp(),
+            'nonce' => $nonce,
         ]));
     }
 
@@ -131,6 +139,12 @@ class GoogleAuthController extends Controller
 
         if (! is_array($payload) || (int) ($payload['exp'] ?? 0) < now()->getTimestamp()) {
             return null; // expirado
+        }
+
+        $nonce = $payload['nonce'] ?? null;
+        if (! is_string($nonce)
+            || ! Cache::pull('google-oauth-state:'.hash('sha256', $nonce))) {
+            return null; // não iniciado por nós ou já utilizado (replay)
         }
 
         return Tenant::where('subdomain', $payload['sub'] ?? '')->first();

@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
 import { meClienteComToken } from './api'
 
 /**
- * Retorno do OAuth do Google: o backend redireciona para cá com ?token=...
+ * Retorno do OAuth do Google: o backend entrega o token no fragmento da URL,
+ * que nunca é enviado ao servidor. O fragmento é apagado antes de validar.
  * Buscamos a conta com esse token, abrimos a sessão do cliente e seguimos para
  * /conta. Sem token válido, volta ao login com aviso.
  */
 export function GoogleCallbackPage() {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
   const setCliente = useAuthStore((s) => s.setCliente)
   const qc = useQueryClient()
   const jaTratado = useRef(false)
@@ -20,7 +20,8 @@ export function GoogleCallbackPage() {
     if (jaTratado.current) return
     jaTratado.current = true
 
-    const token = params.get('token')
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
+    window.history.replaceState(null, '', window.location.pathname)
     if (!token) {
       navigate('/login?erro=google', { replace: true })
       return
@@ -34,7 +35,7 @@ export function GoogleCallbackPage() {
         navigate('/conta', { replace: true })
       })
       .catch(() => navigate('/login?erro=google', { replace: true }))
-  }, [params, navigate, setCliente, qc])
+  }, [navigate, setCliente, qc])
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#0b0b0b] text-sm text-muted-foreground">

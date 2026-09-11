@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Support\Auth\PasswordResetService;
-use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
 use App\Rules\Cpf;
+use App\Support\Auth\PasswordResetService;
+use App\Support\Auth\PasswordVerifier;
+use App\Support\CurrentTenant;
 use App\Support\WhatsApp\OtpService;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -57,7 +57,7 @@ class ClienteAuthController extends Controller
         // este telefone (nunca confiamos num "verified=true" do frontend). O
         // consumo e a criação ficam na mesma transação: se algo falhar, a
         // verificação não é gasta. Sem token, o telefone fica não verificado.
-        $cliente = DB::transaction(function () use ($data, $request) {
+        $cliente = DB::transaction(function () use ($data) {
             $verificadoEm = null;
 
             if (! empty($data['verificationToken'])) {
@@ -116,7 +116,7 @@ class ClienteAuthController extends Controller
 
         $cliente = $this->encontrarPorIdentificador(trim($data['identificador']));
 
-        if (! $cliente || ! $cliente->password || ! Hash::check($data['password'], $cliente->password)) {
+        if (! PasswordVerifier::matches($data['password'], $cliente?->password)) {
             throw ValidationException::withMessages([
                 'identificador' => 'E-mail/telefone ou senha inválidos.',
             ]);
@@ -239,7 +239,8 @@ class ClienteAuthController extends Controller
         // exige confirmar a senha atual (contas criadas via Google ainda não têm
         // senha, então podem definir a primeira sem confirmar).
         if (! empty($data['password'])) {
-            if (filled($cliente->password) && ! Hash::check($data['senhaAtual'] ?? '', $cliente->password)) {
+            if (filled($cliente->password)
+                && ! PasswordVerifier::matches($data['senhaAtual'] ?? '', $cliente->password)) {
                 throw ValidationException::withMessages([
                     'senhaAtual' => 'Senha atual incorreta.',
                 ]);

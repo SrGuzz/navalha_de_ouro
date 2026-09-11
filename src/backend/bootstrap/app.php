@@ -3,6 +3,7 @@
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureTenantStaff;
+use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -28,12 +29,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 ResolveTenant::class,
                 CheckTenantSubscription::class,
                 'api',
+                'throttle:api-global',
             ])
                 ->prefix('api')
                 ->group(base_path('routes/tenant.php'));
 
             // PLATAFORMA: contexto global (sem ResolveTenant).
-            Route::middleware('api')
+            Route::middleware(['api', 'throttle:api-global'])
                 ->prefix('api/platform')
                 ->group(base_path('routes/platform.php'));
 
@@ -72,8 +74,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 | Request::HEADER_X_FORWARDED_PROTO,
         );
 
-        // Cabeçalhos de segurança em toda resposta de API.
-        $middleware->appendToGroup('api', SecurityHeaders::class);
+        // Esta aplicação não possui rotas web autenticadas por sessão. Em API,
+        // ausência de credencial deve lançar 401 JSON, nunca tentar gerar uma
+        // URL para uma rota "login" inexistente (que acabaria virando 500).
+        $middleware->redirectGuestsTo(fn (Request $request) => null);
+
+        // Controles transversais também cobrem callbacks e páginas processadas
+        // pelo Laravel; arquivos estáticos recebem os mesmos headers no Caddy.
+        $middleware->prepend(LimitRequestSize::class);
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,

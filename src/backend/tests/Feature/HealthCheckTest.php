@@ -29,6 +29,37 @@ class HealthCheckTest extends TestCase
     {
         $this->getJson('/api/health')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeader('X-Frame-Options', 'DENY');
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+            ->assertHeader('Cross-Origin-Resource-Policy', 'same-site');
+    }
+
+    public function test_api_com_bearer_token_nao_pode_ser_cacheada(): void
+    {
+        $this->withToken('token-invalido')
+            ->getJson('/api/health')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('Pragma', 'no-cache');
+    }
+
+    public function test_corpo_acima_do_limite_e_rejeitado_antes_do_controller(): void
+    {
+        config()->set('app.debug', false);
+
+        $this->call(
+            'POST',
+            '/api/platform/auth/login',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: str_repeat('x', 1024 * 1024 + 1),
+        )
+            ->assertStatus(413)
+            ->assertJsonPath('message', 'O corpo da requisição excede o limite permitido.');
+    }
+
+    public function test_api_sem_accept_json_ainda_responde_401_e_nunca_500(): void
+    {
+        $this->get('/api/platform/tenants')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Unauthenticated.');
     }
 }

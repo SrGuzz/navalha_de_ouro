@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Route;
 | Contexto global (CurrentTenant vazio). Login exige platform_admin; as demais
 | exigem Sanctum + EnsurePlatformAdmin. Prefixo aplicado no bootstrap: /api/platform.
 */
-Route::post('/auth/login', [PlatformAuthController::class, 'login']);
+Route::post('/auth/login', [PlatformAuthController::class, 'login'])
+    ->middleware('throttle:platform-login');
 
 Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::get('/auth/me', [PlatformAuthController::class, 'me']);

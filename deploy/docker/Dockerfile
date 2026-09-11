@@ -41,6 +41,8 @@ RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath
 
 WORKDIR /app
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY deploy/docker/security.ini /usr/local/etc/php/conf.d/zz-security.ini
+COPY deploy/docker/Caddyfile /etc/caddy/Caddyfile
 
 # Código do backend + dependências de produção.
 COPY src/backend/ /app/
@@ -59,8 +61,12 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 
 # HTTP puro na :8000 (o edge da plataforma termina o TLS e encaminha em HTTP).
 ENV SERVER_NAME=:8000
+ENV XDG_CONFIG_HOME=/tmp/caddy/config
+ENV XDG_DATA_HOME=/tmp/caddy/data
 EXPOSE 8000
 
 ENTRYPOINT ["entrypoint.sh"]
+# Runtime sem privilégios: reduz o impacto de uma eventual execução remota.
+USER www-data
 # CMD padrão = serviço WEB. Worker/Scheduler sobrescrevem o comando na plataforma.
-CMD ["frankenphp", "php-server", "--listen", ":8000", "--root", "public/"]
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
