@@ -45,11 +45,11 @@ class SaasInvoiceSyncTest extends TestCase
         ]);
     }
 
-    private function invoice(SaasSubscription $sub, string $providerPaymentId): SaasInvoice
+    private function invoice(SaasSubscription $sub, string $providerPaymentId, ?string $dueAt = null): SaasInvoice
     {
         return SaasInvoice::create([
             'tenant_id' => $sub->tenant_id, 'saas_subscription_id' => $sub->id, 'provider' => 'asaas',
-            'provider_payment_id' => $providerPaymentId, 'amount' => '129.90', 'status' => 'pending',
+            'provider_payment_id' => $providerPaymentId, 'amount' => '129.90', 'status' => 'pending', 'due_at' => $dueAt,
         ]);
     }
 
@@ -105,6 +105,45 @@ class SaasInvoiceSyncTest extends TestCase
         $sync->syncInvoice($inv->id, SaasInvoiceStatus::Paid);
 
         Event::assertDispatchedTimes(SaasInvoicePaid::class, 1);
+    }
+
+    public function test_cobrancas_distintas_do_mesmo_vencimento_nao_renovam_duas_vezes(): void
+    {
+        $sub = $this->assinatura($this->tenant, 'sub_1', SaasSubscriptionStatus::Active);
+        $fimInicial = $sub->current_period_end->copy();
+        $vencimento = now()->addDays(5)->toDateString();
+        $primeira = $this->invoice($sub, 'inv_ciclo_a', $vencimento);
+        $duplicada = $this->invoice($sub, 'inv_ciclo_b', $vencimento);
+        $sync = app(SaasSubscriptionSynchronizer::class);
+
+        $sync->syncInvoice($primeira->id, SaasInvoiceStatus::Paid);
+        $fimAposPrimeira = $sub->fresh()->current_period_end->copy();
+        $sync->syncInvoice($duplicada->id, SaasInvoiceStatus::Paid);
+
+        $this->assertTrue($fimAposPrimeira->equalTo($this->plano->billingInterval()->advance($fimInicial)));
+        $this->assertTrue($sub->fresh()->current_period_end->equalTo($fimAposPrimeira));
+        $this->assertSame(SaasInvoiceStatus::Paid, $duplicada->fresh()->status);
+        $this->assertDatabaseHas('saas_billing_audit_logs', [
+            'saas_subscription_id' => $sub->id,
+            'event' => 'duplicate_billing_cycle_ignored',
+        ]);
+    }
+
+    public function test_segunda_cobranca_de_outro_ciclo_renova_mesma_assinatura(): void
+    {
+        $sub = $this->assinatura($this->tenant, 'sub_recorrente', SaasSubscriptionStatus::Active);
+        $primeira = $this->invoice($sub, 'inv_mes_1', now()->addDays(5)->toDateString());
+        $segunda = $this->invoice($sub, 'inv_mes_2', now()->addMonth()->addDays(5)->toDateString());
+        $sync = app(SaasSubscriptionSynchronizer::class);
+
+        $sync->syncInvoice($primeira->id, SaasInvoiceStatus::Paid);
+        $fimAposPrimeira = $sub->fresh()->current_period_end->copy();
+        $sync->syncInvoice($segunda->id, SaasInvoiceStatus::Paid);
+
+        $this->assertTrue($sub->fresh()->current_period_end->equalTo(
+            $this->plano->billingInterval()->advance($fimAposPrimeira)
+        ));
+        $this->assertSame('sub_recorrente', $sub->fresh()->provider_subscription_id);
     }
 
     public function test_tenant_a_nunca_altera_subscription_de_b(): void

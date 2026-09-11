@@ -2,6 +2,7 @@
 
 namespace App\Support\SaasBilling;
 
+use App\Enums\BillingInterval;
 use App\Enums\SaasInvoiceStatus;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasInvoicePaid;
@@ -60,13 +61,26 @@ class SaasSubscriptionSynchronizer
             return []; // idempotência: já paga
         }
 
+        // Serializa pagamentos distintos da mesma assinatura. O Asaas pode
+        // reenviar/reemitir cobranças com ids diferentes para o mesmo vencimento;
+        // ambas pertencem ao mesmo ciclo e não podem conceder dois meses.
+        $sub = SaasSubscription::whereKey($invoice->saas_subscription_id)
+            ->lockForUpdate()
+            ->first();
+        $cicloJaPago = $sub && $invoice->due_at
+            ? SaasInvoice::where('saas_subscription_id', $sub->id)
+                ->whereKeyNot($invoice->id)
+                ->where('status', SaasInvoiceStatus::Paid->value)
+                ->whereDate('due_at', $invoice->due_at->toDateString())
+                ->exists()
+            : false;
+
         $invoice->update(['status' => SaasInvoiceStatus::Paid, 'paid_at' => now()]);
         SaasAudit::log('invoice_paid', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
 
         $eventos = [new SaasInvoicePaid($invoice->tenant_id, $invoice->saas_subscription_id, $invoice->id)];
 
-        $sub = SaasSubscription::find($invoice->saas_subscription_id);
-        if ($sub) {
+        if ($sub && ! $cicloJaPago) {
             $eraAtiva = $sub->status === SaasSubscriptionStatus::Active;
             $this->ativarOuRenovar($sub);
 
@@ -74,6 +88,11 @@ class SaasSubscriptionSynchronizer
                 SaasAudit::log('subscription_activated', $sub->tenant_id, $sub->id);
                 $eventos[] = new SaasSubscriptionActivated($sub->tenant_id, $sub->id);
             }
+        } elseif ($sub && $cicloJaPago) {
+            SaasAudit::log('duplicate_billing_cycle_ignored', $sub->tenant_id, $sub->id, [
+                'invoice_id' => $invoice->id,
+                'due_at' => $invoice->due_at?->toDateString(),
+            ]);
         }
 
         return $eventos;
@@ -120,7 +139,7 @@ class SaasSubscriptionSynchronizer
     private function ativarOuRenovar(SaasSubscription $sub): void
     {
         $plan = SaasPlan::find($sub->saas_plan_id);
-        $intervalo = $plan?->billingInterval() ?? \App\Enums\BillingInterval::Monthly;
+        $intervalo = $plan?->billingInterval() ?? BillingInterval::Monthly;
 
         // Renovação contínua: parte do fim do período atual se ainda no futuro.
         $base = ($sub->current_period_end && $sub->current_period_end->isFuture())
