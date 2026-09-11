@@ -83,6 +83,10 @@ class SaasRecurringBillingTest extends TestCase
             '*/subscriptions/*/payments' => Http::response(['data' => []], 200),
             '*/subscriptions*' => function ($request) use ($subId) {
                 if ($request->method() === 'GET') {
+                    if (preg_match('~/subscriptions/[^/?]+$~', $request->url())) {
+                        return Http::response(['id' => $subId, 'status' => 'ACTIVE', 'value' => 129.90], 200);
+                    }
+
                     return Http::response(['data' => []], 200); // find: não existe ainda
                 }
 
@@ -206,7 +210,7 @@ class SaasRecurringBillingTest extends TestCase
         $manager->ensureRemoteSubscription($this->tenant, $plano, $sub->fresh());
 
         $this->assertSame('sub_1', $sub->fresh()->provider_subscription_id);
-        // A 2ª chamada sai cedo (já tem id) → só 1 POST /subscriptions no total.
+        // A 2ª chamada confirma o id existente → só 1 POST /subscriptions no total.
         $this->assertSame(1, Http::recorded(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions'))->count());
     }
 
@@ -518,17 +522,68 @@ class SaasRecurringBillingTest extends TestCase
         Http::assertSent(fn ($req) => $req->method() === 'DELETE' && str_ends_with($req->url(), '/subscriptions/sub_1'));
     }
 
-    // ---- 19. Assinatura já com id: subscribe/ensure não chama o provider ----
+    // ---- 19. Assinatura já com id: confirma no provider e não recria --------
 
-    public function test_ensure_com_id_existente_e_noop(): void
+    public function test_ensure_com_id_existente_ativo_nao_recria(): void
     {
-        Http::fake();
+        Http::fake([
+            '*/subscriptions/sub_ja_existe' => Http::response([
+                'id' => 'sub_ja_existe', 'status' => 'ACTIVE', 'value' => 129.90,
+            ], 200),
+        ]);
         $plano = $this->planoPago();
         $sub = $this->assinaturaTrial($this->tenant, $plano, 'sub_ja_existe');
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
-        Http::assertNothingSent();
+        Http::assertSent(fn ($req) => $req->method() === 'GET' && str_ends_with($req->url(), '/subscriptions/sub_ja_existe'));
+        Http::assertNotSent(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions'));
         $this->assertSame('sub_ja_existe', $sub->fresh()->provider_subscription_id);
+    }
+
+    public function test_ensure_repara_id_remoto_inexistente_sem_cobrar_trial_passado(): void
+    {
+        Http::fake([
+            '*/subscriptions/sub_orfa' => Http::response([
+                'errors' => [['code' => 'not_found', 'description' => 'Assinatura inexistente']],
+            ], 404),
+            '*/subscriptions?*' => Http::response(['data' => []], 200),
+            '*/subscriptions' => Http::response(['id' => 'sub_reparada', 'status' => 'ACTIVE'], 200),
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+        ]);
+        $plano = $this->planoPago();
+        $sub = $this->assinaturaTrial($this->tenant, $plano, 'sub_orfa');
+        $sub->update([
+            'status' => SaasSubscriptionStatus::Active,
+            'trial_ends_at' => now()->subMonth(),
+            'current_period_end' => now()->addMonth()->startOfDay(),
+        ]);
+
+        app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
+
+        $this->assertSame('sub_reparada', $sub->fresh()->provider_subscription_id);
+        Http::assertSent(fn ($req) => $req->method() === 'POST'
+            && str_ends_with($req->url(), '/subscriptions')
+            && data_get($req->data(), 'nextDueDate') === $sub->current_period_end->toDateString());
+        $this->assertDatabaseHas('saas_billing_audit_logs', [
+            'saas_subscription_id' => $sub->id, 'event' => 'remote_subscription_stale_detected',
+        ]);
+    }
+
+    public function test_ensure_nao_duplica_quando_consulta_remota_falha_transitoriamente(): void
+    {
+        Http::fake([
+            '*/subscriptions/sub_incerta' => Http::response([], 503),
+        ]);
+        $plano = $this->planoPago();
+        $sub = $this->assinaturaTrial($this->tenant, $plano, 'sub_incerta');
+
+        app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
+
+        $this->assertSame('sub_incerta', $sub->fresh()->provider_subscription_id);
+        Http::assertNotSent(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions'));
+        $this->assertDatabaseHas('saas_billing_audit_logs', [
+            'saas_subscription_id' => $sub->id, 'event' => 'remote_subscription_check_failed',
+        ]);
     }
 }

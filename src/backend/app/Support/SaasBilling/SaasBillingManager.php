@@ -321,8 +321,8 @@ class SaasBillingManager
      */
     public function ensureRemoteSubscription(Tenant $tenant, SaasPlan $plan, SaasSubscription $sub): void
     {
-        if ($sub->provider_subscription_id || (float) $plan->preco <= 0) {
-            return; // idempotência rápida / plano grátis não cobra
+        if ((float) $plan->preco <= 0) {
+            return; // plano grátis não cobra
         }
 
         $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 30);
@@ -332,11 +332,34 @@ class SaasBillingManager
 
         try {
             $sub->refresh();
+            $provider = $this->provider();
+
             if ($sub->provider_subscription_id) {
-                return; // criada por outra requisição enquanto aguardávamos o lock
+                $remota = $provider->getSubscription($sub->provider_subscription_id);
+                if ($remota->success && strtoupper((string) $remota->status) === 'ACTIVE') {
+                    return; // vínculo confirmado no provider
+                }
+
+                // Indisponibilidade/erro transitório não autoriza criar uma segunda
+                // assinatura. Só reparamos quando o provider confirma que o id não
+                // existe mais ou que a assinatura remota deixou de estar ativa.
+                if (! $remota->success && ! $this->providerSubscriptionNotFound($remota)) {
+                    SaasAudit::log('remote_subscription_check_failed', $tenant->id, $sub->id, [
+                        'provider_subscription_id' => $sub->provider_subscription_id,
+                        'code' => $remota->errorCode,
+                    ]);
+
+                    return;
+                }
+
+                SaasAudit::log('remote_subscription_stale_detected', $tenant->id, $sub->id, [
+                    'provider_subscription_id' => $sub->provider_subscription_id,
+                    'remote_status' => $remota->status,
+                    'code' => $remota->errorCode,
+                ]);
+                $sub->update(['provider_subscription_id' => null]);
             }
 
-            $provider = $this->provider();
             $customerId = $this->resolveCustomer($tenant, $provider);
 
             // Idempotência contra retry/crash: reaproveita a remota já existente,
@@ -360,7 +383,7 @@ class SaasBillingManager
                     customerId: $customerId,
                     amountCents: (int) round(((float) $plan->preco) * 100),
                     cycle: $plan->billingInterval()->asaasCycle(),
-                    nextDueDate: ($sub->trial_ends_at ?? now())->toDateString(),
+                    nextDueDate: $this->remoteSubscriptionNextDueDate($sub),
                     billingType: 'PIX',
                     description: "Assinatura {$plan->nome} — {$tenant->nome}",
                     externalReference: $sub->id,
@@ -397,6 +420,33 @@ class SaasBillingManager
         } finally {
             $lock->release();
         }
+    }
+
+    private function providerSubscriptionNotFound(SaasBillingResult $result): bool
+    {
+        return in_array(strtolower((string) $result->errorCode), [
+            '404',
+            'not_found',
+            'resource_not_found',
+        ], true);
+    }
+
+    /**
+     * Trial futuro vence no fim do trial. Ao reparar uma assinatura ativa cujo
+     * id remoto desapareceu, preserva o período já concedido e agenda a próxima
+     * cobrança para current_period_end. Datas antigas nunca voltam ao provider.
+     */
+    private function remoteSubscriptionNextDueDate(SaasSubscription $sub): string
+    {
+        $hoje = now()->startOfDay();
+
+        foreach ([$sub->trial_ends_at, $sub->current_period_end] as $candidate) {
+            if ($candidate && $candidate->copy()->startOfDay()->greaterThanOrEqualTo($hoje)) {
+                return $candidate->toDateString();
+            }
+        }
+
+        return $hoje->toDateString();
     }
 
     /**
