@@ -32,7 +32,7 @@ Conta de teste: tenant `navalha` · dono `dono@navalha.com.br` / `senha1234`.
 | 13 | Health/ops | ✅ | `/api/health`, `/api/health/ready`, `ops:status` |
 | 14 | Meta WhatsApp | ⛔ | credenciais + webhook + templates aprovados |
 | 15 | Asaas Payments | ⛔ | PaymentAccount ativa + webhook sandbox |
-| 16 | SaaS Billing | ⛔ | credenciais Asaas da plataforma |
+| 16 | SaaS Billing | ✅ | recorrência real + webhook + reconciliação idempotente no Asaas Sandbox |
 | 17 | Playwright | ⏳ | `npx playwright test` contra o host público |
 | 18 | Backup/restore | ⏳ | `pg_dump` do hml → restore em branch de teste |
 | P | Proxy (XFF/host/secure) | ✅ | `/api/diagnostics/request` (com `DIAGNOSTICS_TOKEN`) |
@@ -200,11 +200,32 @@ Pré: `PaymentAccount` ativa no tenant + `online_payment_enabled` + webhook
 **reconciliação** (ignorar o webhook e rodar `payments:reconcile-pix`).
 **Esperado:** status muda só por webhook/reconciliação (o front nunca marca pago).
 
-## 16. SaaS Billing (sandbox) ⛔
-Pré: `SAAS_BILLING_ASAAS_*` (conta da plataforma) + webhook próprio.
-**Ciclo:** trialing → active → past_due → grace → suspended → pagamento → active.
-**Esperado:** dados do tenant **nunca** apagados; billing acessível mesmo suspenso.
-Parte do ciclo por tempo dá pra exercitar com `saas:process-subscription-lifecycle`.
+## 16. SaaS Billing (sandbox) ✅
+Validado em 10/09/2026 com o tenant `Barbearia Imperial (HML)` e o plano Pro:
+
+- assinatura local `01M1A4VTNKQYJ6TQS85G0CAYGW` vinculada à assinatura Asaas
+  `sub_fjq64iliawf76eoq`;
+- consulta por `externalReference` retornou exatamente **1 assinatura remota** e
+  exatamente **1 ativa**, com `billingType=PIX`, ciclo mensal e valor R$ 129,90;
+- a segunda cobrança real da recorrência (`pay_u3p6mfjzckae6jms`, vencimento em
+  30/09/2026) foi confirmada pelo endpoint oficial de simulação do Asaas Sandbox;
+- o webhook atualizou a `SaasInvoice` para `paid` e manteve a
+  `SaasSubscription` em `active`, usando o mesmo `provider_subscription_id`;
+- o período avançou uma única vez, de 30/09/2026 para 30/10/2026;
+- duas reconciliações consecutivas mantiveram o mesmo período e a mesma
+  assinatura remota, comprovando idempotência;
+- pagamentos duplicados do mesmo ciclo agora ficam registrados como pagos, mas
+  não renovam o período duas vezes (`duplicate_billing_cycle_ignored`).
+
+As correções operacionais estão nos commits `82c9e0f` (reparo seguro de vínculo
+remoto órfão) e `5d4dbea` (deduplicação de renovação por ciclo). O ajuste do
+período histórico duplicado foi registrado no audit log como
+`duplicate_billing_cycle_repaired`, sem apagar faturas nem histórico.
+
+O ciclo temporal `past_due → grace → suspended → active` continua coberto pelos
+testes automatizados e pode ser reexecutado operacionalmente com
+`saas:process-subscription-lifecycle`; a recorrência e a recuperação por
+pagamento foram comprovadas contra o provider Sandbox.
 
 ## 17. Playwright (E2E de UI) ⏳
 ```bash
