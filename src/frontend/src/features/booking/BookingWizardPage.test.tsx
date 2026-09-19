@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Cliente } from '@/types/domain'
+import type { Cliente, MembershipBenefit } from '@/types/domain'
 import { ApiError } from '@/lib/http'
 import { useAuthStore } from '@/store/auth-store'
 import { useBookingStore } from './store'
@@ -25,6 +25,22 @@ const fx = vi.hoisted(() => ({
   mutate: vi.fn(),
   atualizarPerfil: vi.fn(),
   appointmentSettings: { allowNoPreference: true },
+  membershipBenefit: {
+    isSubscriber: false,
+    subscriptionId: null,
+    subscriptionStatus: null,
+    planId: null,
+    planName: null,
+    serviceCovered: false,
+    canUse: false,
+    unlimited: false,
+    limit: null,
+    used: 0,
+    remaining: 0,
+    cycleStartsAt: null,
+    cycleEndsAt: null,
+    message: 'Você não possui uma assinatura ativa.',
+  } as MembershipBenefit,
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
@@ -41,6 +57,9 @@ vi.mock('@/features/agenda/api', () => ({
 }))
 vi.mock('@/features/auth/api', () => ({
   atualizarPerfilCliente: (...args: unknown[]) => fx.atualizarPerfil(...args),
+}))
+vi.mock('@/features/assinaturas/api', () => ({
+  useMembershipBenefit: () => ({ data: fx.membershipBenefit, isLoading: false, isError: false, refetch: vi.fn() }),
 }))
 
 const cliente: Cliente = {
@@ -72,6 +91,22 @@ describe('BookingWizardPage', () => {
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
     fx.appointmentSettings.allowNoPreference = true
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: false,
+      subscriptionId: null,
+      subscriptionStatus: null,
+      planId: null,
+      planName: null,
+      serviceCovered: false,
+      canUse: false,
+      unlimited: false,
+      limit: null,
+      used: 0,
+      remaining: 0,
+      cycleStartsAt: null,
+      cycleEndsAt: null,
+      message: 'Você não possui uma assinatura ativa.',
+    })
     useBookingStore.getState().reset()
     useAuthStore.setState({ clienteToken: 't', cliente })
   })
@@ -206,8 +241,63 @@ describe('BookingWizardPage', () => {
     expect(pagamentoLocal).toBeDisabled()
     await user.click(pagamentoLocal)
     expect(fx.mutate).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Simular cliente assinante do Plano Clube' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '←' })).toBeDisabled()
+  })
+
+  it('assinante com benefício disponível agenda pelo plano sem seletor de simulação', async () => {
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true,
+      subscriptionId: 'as1',
+      subscriptionStatus: 'ativo',
+      planId: 'p2',
+      planName: 'Plano Clube',
+      serviceCovered: true,
+      canUse: true,
+      unlimited: false,
+      limit: 4,
+      used: 0,
+      remaining: 4,
+      message: null,
+    })
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.queryByText(/Simular cliente/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Incluído no Plano Clube — sem custo adicional')).toBeInTheDocument()
+    expect(screen.getByText('4 de 4 uso(s) disponível(is) neste ciclo.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+    const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; assinante: boolean; pago: boolean }
+    expect(payload.formaPagamento).toBe('plano')
+    expect(payload.assinante).toBe(false)
+    expect(payload.pago).toBe(false)
+  })
+
+  it('assinante sem cobertura vê o motivo e segue pelo fluxo avulso', async () => {
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true,
+      subscriptionId: 'as1',
+      subscriptionStatus: 'ativo',
+      planId: 'p2',
+      planName: 'Plano Clube',
+      serviceCovered: false,
+      canUse: false,
+      message: 'Este serviço não está incluído no Plano Clube.',
+    })
+
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.getByText('Plano Clube ativo')).toBeInTheDocument()
+    expect(screen.getByText('Este serviço não está incluído no Plano Clube.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Pagar agora com PIX/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Pagar na barbearia/i })).toBeInTheDocument()
   })
 
   it('conflito (409) no fluxo "sem preferência" também volta ao passo do horário', async () => {

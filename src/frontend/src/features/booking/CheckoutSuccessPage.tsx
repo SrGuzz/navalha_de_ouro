@@ -4,6 +4,7 @@ import { usePlanos } from '@/features/catalogo/api'
 import { useCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
+import { useAssinantes } from '@/features/assinaturas/api'
 
 export function CheckoutSuccessPage() {
   const navigate = useNavigate()
@@ -11,7 +12,9 @@ export function CheckoutSuccessPage() {
   const { data: planos = [] } = usePlanos()
   const clienteId = useAuthStore((s) => s.cliente?.id)
   const { data: cliente } = useCliente(clienteId)
-  const planoId = (location.state as { planoId?: string } | null)?.planoId ?? cliente?.planoId
+  const { data: assinaturas = [] } = useAssinantes()
+  const assinatura = assinaturas.find((item) => item.status === 'ativo')
+  const planoId = (location.state as { planoId?: string } | null)?.planoId ?? assinatura?.planoId ?? cliente?.planoId
   const plano = planos.find((p) => p.id === planoId)
 
   return (
@@ -37,7 +40,11 @@ export function CheckoutSuccessPage() {
         </div>
         <div className="flex justify-between">
           <span className="text-muted-foreground">Cartão</span>
-          <span className="font-semibold">•••• 4481</span>
+          <span className="font-semibold">
+            {assinatura?.paymentMethod
+              ? `${assinatura.paymentMethod.brand} •••• ${assinatura.paymentMethod.lastFour}`
+              : 'Tokenizado com segurança no Asaas'}
+          </span>
         </div>
       </div>
 

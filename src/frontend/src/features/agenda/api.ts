@@ -56,7 +56,10 @@ export function useCreateAgendamento() {
     // onSettled (e não só onSuccess): num conflito de concorrência (horário que
     // acabou de ser ocupado → 409/422) a disponibilidade precisa ser refeita para
     // o slot aparecer como ocupado. Invalida tanto no sucesso quanto no erro.
-    onSettled: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['agendamentos'] })
+      qc.invalidateQueries({ queryKey: ['membership-benefit'] })
+    },
   })
 }
 

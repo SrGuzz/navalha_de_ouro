@@ -155,6 +155,23 @@ export interface Assinante {
   paymentMethod?: Pick<CustomerCard, 'id' | 'brand' | 'lastFour'> | null
 }
 
+export interface MembershipBenefit {
+  isSubscriber: boolean
+  subscriptionId: string | null
+  subscriptionStatus: StatusAssinante | null
+  planId: string | null
+  planName: string | null
+  serviceCovered: boolean
+  canUse: boolean
+  unlimited: boolean
+  limit: number | null
+  used: number
+  remaining: number | null
+  cycleStartsAt: string | null
+  cycleEndsAt: string | null
+  message: string | null
+}
+
 export interface CustomerCard {
   id: string
   brand: string

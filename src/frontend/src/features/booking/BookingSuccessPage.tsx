@@ -7,6 +7,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { gerarLinkGoogleAgenda } from './calendar'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
+import { useMembershipBenefit } from '@/features/assinaturas/api'
 
 export function BookingSuccessPage() {
   const navigate = useNavigate()
@@ -14,6 +15,10 @@ export function BookingSuccessPage() {
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
   const { servicoId, barbeiroId, dia, horario, formaPagamento } = useBookingStore()
+  const { data: beneficio } = useMembershipBenefit(
+    formaPagamento === 'plano' ? servicoId : undefined,
+    formaPagamento === 'plano' ? dia : undefined,
+  )
 
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
@@ -31,11 +36,17 @@ export function BookingSuccessPage() {
       ? 'Pagamento confirmado! Agendamento garantido'
       : 'Horário reservado!'
   const sub = isPlano
-    ? 'Uso registrado no seu Plano Clube — 3 de 4 cortes deste ciclo.'
+    ? beneficio?.unlimited
+      ? `Uso registrado no ${beneficio.planName ?? 'seu plano'} — benefício ilimitado neste ciclo.`
+      : `Uso registrado no ${beneficio?.planName ?? 'seu plano'} — ${beneficio?.used ?? 1} de ${beneficio?.limit ?? '—'} uso(s) neste ciclo.`
     : isPago
       ? 'Enviamos o comprovante e os detalhes por WhatsApp.'
       : 'Você paga na barbearia. Cancelamentos com menos de 2h de antecedência podem gerar cobrança de sinal.'
-  const pagLabel = isPlano ? 'Incluído no plano — R$ 0,00' : isPago ? 'PIX — pago' : 'Na barbearia'
+  const pagLabel = isPlano
+    ? `Incluído no ${beneficio?.planName ?? 'plano'} — R$ 0,00`
+    : isPago
+      ? 'PIX — pago'
+      : 'Na barbearia'
   const pagCor = isPlano ? 'text-gold' : isPago ? 'text-green-soft' : 'text-foreground/85'
 
   function adicionarAoCalendario() {

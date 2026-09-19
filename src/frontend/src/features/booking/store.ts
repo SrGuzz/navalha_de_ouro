@@ -8,7 +8,6 @@ interface BookingState {
   dia?: string
   horario?: string
   formaPagamento?: FormaPagamento
-  simularAssinante: boolean
   agendamentoCriadoId?: string
   setStep: (step: 1 | 2 | 3 | 4) => void
   setServico: (id: string) => void
@@ -16,7 +15,6 @@ interface BookingState {
   setDia: (dia: string) => void
   setHorario: (horario: string) => void
   setFormaPagamento: (f: FormaPagamento) => void
-  toggleAssinante: () => void
   setAgendamentoCriadoId: (id: string) => void
   reset: () => void
 }
@@ -28,7 +26,6 @@ const initial = {
   dia: undefined,
   horario: undefined,
   formaPagamento: undefined,
-  simularAssinante: false,
   agendamentoCriadoId: undefined,
 }
 
@@ -40,7 +37,6 @@ export const useBookingStore = create<BookingState>((set) => ({
   setDia: (dia) => set({ dia, horario: undefined }),
   setHorario: (horario) => set({ horario }),
   setFormaPagamento: (formaPagamento) => set({ formaPagamento }),
-  toggleAssinante: () => set((s) => ({ simularAssinante: !s.simularAssinante })),
   setAgendamentoCriadoId: (agendamentoCriadoId) => set({ agendamentoCriadoId }),
   reset: () => set(initial),
 }))

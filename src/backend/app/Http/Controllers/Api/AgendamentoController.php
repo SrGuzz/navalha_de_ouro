@@ -15,11 +15,13 @@ use App\Models\ScheduleException;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
+use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Tenant\AvailabilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 
 class AgendamentoController extends Controller
 {
@@ -97,7 +99,7 @@ class AgendamentoController extends Controller
             'pago' => ['boolean'],
             'assinante' => ['boolean'],
             'observacoes' => ['nullable', 'string'],
-            'formaPagamento' => ['nullable', 'string'],
+            'formaPagamento' => ['nullable', Rule::in(['pix', 'cartao', 'dinheiro', 'local', 'plano', 'antecipado'])],
         ]);
 
         // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
@@ -105,6 +107,31 @@ class AgendamentoController extends Controller
         $actor = $request->user();
         if ($actor instanceof Cliente) {
             $data['clienteId'] = $actor->id;
+            $data['clienteNome'] = $actor->nome;
+        }
+
+        // Estado financeiro e benefício nunca vêm do navegador. Nem cliente nem
+        // painel podem declarar uma reserva como paga/assinante sem validação.
+        $data['assinante'] = false;
+        $data['pago'] = false;
+
+        $clienteDoBeneficio = null;
+        if (($data['formaPagamento'] ?? null) === 'plano') {
+            if (empty($data['servicoId'])) {
+                throw ValidationException::withMessages([
+                    'servicoId' => 'Selecione um serviço para usar o benefício do plano.',
+                ]);
+            }
+
+            $clienteDoBeneficio = $actor instanceof Cliente
+                ? $actor
+                : (! empty($data['clienteId']) ? Cliente::find($data['clienteId']) : null);
+
+            if (! $clienteDoBeneficio) {
+                throw ValidationException::withMessages([
+                    'clienteId' => 'Selecione um cliente para usar o benefício do plano.',
+                ]);
+            }
         }
 
         $this->assertClientePodeAgendar($request);
@@ -166,7 +193,7 @@ class AgendamentoController extends Controller
         // do barbeiro travada (lockForUpdate): duas reservas concorrentes do mesmo
         // horário serializam aqui, então a segunda revalida já vendo a primeira e
         // é rejeitada — sem dupla marcação.
-        $agendamento = DB::transaction(function () use ($data) {
+        $agendamento = DB::transaction(function () use ($data, $clienteDoBeneficio) {
             Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
 
             $this->assertSemConflito(
@@ -175,6 +202,27 @@ class AgendamentoController extends Controller
                 $data['inicioMin'],
                 $data['duracaoMin'],
             );
+
+            if ($clienteDoBeneficio && ($data['formaPagamento'] ?? null) === 'plano') {
+                $beneficio = app(MembershipEntitlementService::class)->forService(
+                    $clienteDoBeneficio,
+                    $data['servicoId'],
+                    $data['data'],
+                    true,
+                );
+
+                if (! ($beneficio['canUse'] ?? false)) {
+                    throw ValidationException::withMessages([
+                        'formaPagamento' => $beneficio['message'] ?? 'Este serviço não pode ser usado pelo plano.',
+                    ]);
+                }
+
+                $data['assinante'] = true;
+                // Benefício consumido não é pagamento em dinheiro. Mantém pago=false
+                // para cancelamento não gerar crédito financeiro indevido.
+                $data['pago'] = false;
+                $data['status'] = 'confirmado';
+            }
 
             return Agendamento::create([
                 'cliente_id' => $data['clienteId'] ?? null,

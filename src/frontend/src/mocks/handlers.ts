@@ -17,6 +17,7 @@ import type {
   Cliente,
   Comanda,
   ComandaItem,
+  MembershipBenefit,
   Notificacao,
   PlanoAssinatura,
   Produto,
@@ -810,6 +811,38 @@ export const handlers = [
   http.get('/api/assinantes', async () => {
     await delay()
     return HttpResponse.json(assinantes)
+  }),
+
+  http.get('/api/assinatura/beneficio', async ({ request }) => {
+    await delay()
+    const url = new URL(request.url)
+    const servicoId = url.searchParams.get('servicoId')
+    const assinatura = assinantes.find((item) => item.clienteId === 'c1' && item.status === 'ativo')
+    const plano = planos.find((item) => item.id === assinatura?.planoId)
+    const item = plano?.servicosIncluidos.find((incluido) =>
+      incluido.servicoId === servicoId
+      || (servicoId === 's1' && incluido.servicoNome.includes('Clássico ou Degradê')),
+    )
+    const limit = item?.quantidade === 'ilimitado' ? null : (item?.quantidade ?? null)
+    const used = item ? 2 : 0
+    const remaining = limit === null ? null : Math.max(0, limit - used)
+    const result: MembershipBenefit = {
+      isSubscriber: !!assinatura,
+      subscriptionId: assinatura?.id ?? null,
+      subscriptionStatus: assinatura?.status ?? null,
+      planId: assinatura?.planoId ?? null,
+      planName: assinatura?.planoNome ?? null,
+      serviceCovered: !!item,
+      canUse: !!item && (remaining === null || remaining > 0),
+      unlimited: !!item && limit === null,
+      limit,
+      used,
+      remaining,
+      cycleStartsAt: null,
+      cycleEndsAt: null,
+      message: item ? null : `Este serviço não está incluído no ${assinatura?.planoNome ?? 'plano'}.`,
+    }
+    return HttpResponse.json(result)
   }),
 
   http.get('/api/avaliacoes/destaques', async () => {

@@ -18,6 +18,7 @@ import { useBookingStore } from './store'
 import { useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
 import { ApiError } from '@/lib/http'
+import { useMembershipBenefit } from '@/features/assinaturas/api'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
 
@@ -43,14 +44,12 @@ export function BookingWizardPage() {
     barbeiroId,
     dia,
     horario,
-    simularAssinante,
     setStep,
     setServico,
     setBarbeiro,
     setDia,
     setHorario,
     setFormaPagamento,
-    toggleAssinante,
     setAgendamentoCriadoId,
   } = useBookingStore()
 
@@ -80,7 +79,8 @@ export function BookingWizardPage() {
       ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio)
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
-  const cobrePorAssinatura = simularAssinante && !!servico?.cobrePorAssinatura
+  const beneficio = useMembershipBenefit(servicoId, diaSelecionado)
+  const cobrePorAssinatura = beneficio.data?.canUse === true
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending
 
   const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
@@ -142,7 +142,8 @@ export function BookingWizardPage() {
         // (webhook do provedor / validação do plano). Aqui só informamos a
         // forma pretendida e se é uso de plano — o backend decide o pagamento.
         pago: false,
-        assinante: forma === 'plano',
+        // O backend ignora este indicador para clientes e valida a assinatura.
+        assinante: false,
         formaPagamento: forma,
       },
       {
@@ -405,33 +406,30 @@ export function BookingWizardPage() {
             </div>
           </div>
 
-          <button
-            onClick={toggleAssinante}
-            disabled={processandoPagamento}
-            className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-dashed border-[#33333a] bg-[#17171a] p-3 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <div className={cn('relative h-5 w-8.5 flex-none rounded-full transition-colors', simularAssinante ? 'bg-gold' : 'bg-[#33333a]')}>
-              <div
-                className={cn(
-                  'absolute top-0.5 size-4 rounded-full bg-white transition-all',
-                  simularAssinante ? 'left-4' : 'left-0.5',
-                )}
-              />
+          {beneficio.isLoading ? (
+            <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 p-4 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Consultando os benefícios do seu plano…
             </div>
-            <div className="text-xs text-muted-foreground">
-              Simular cliente <b className="text-gold">assinante do Plano Clube</b>
+          ) : beneficio.isError ? (
+            <div className="mt-4 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-left">
+              <div className="text-[13px] font-semibold text-red-300">Não foi possível consultar sua assinatura.</div>
+              <button type="button" onClick={() => beneficio.refetch()} className="mt-2 text-xs font-bold text-gold hover:underline">
+                Tentar novamente
+              </button>
             </div>
-          </button>
-
-          {cobrePorAssinatura ? (
+          ) : cobrePorAssinatura ? (
             <>
               <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-gold/40 bg-gold-soft p-3.5">
                 <div className="flex size-5.5 flex-none items-center justify-center rounded-full bg-gold text-xs font-bold text-primary-foreground">
                   ✓
                 </div>
                 <div>
-                  <div className="text-[13.5px] font-bold text-ink-gold">Incluído no seu plano — sem custo adicional</div>
-                  <div className="mt-0.5 text-xs text-gold-text">Plano Clube: este será seu 3º de 4 cortes do ciclo atual.</div>
+                  <div className="text-[13.5px] font-bold text-ink-gold">Incluído no {beneficio.data?.planName} — sem custo adicional</div>
+                  <div className="mt-0.5 text-xs text-gold-text">
+                    {beneficio.data?.unlimited
+                      ? 'Uso ilimitado durante o ciclo atual.'
+                      : `${beneficio.data?.remaining} de ${beneficio.data?.limit} uso(s) disponível(is) neste ciclo.`}
+                  </div>
                 </div>
               </div>
               <button
@@ -444,6 +442,13 @@ export function BookingWizardPage() {
             </>
           ) : (
             <>
+              {beneficio.data?.isSubscriber && (
+                <div className="mt-3 rounded-xl border border-border bg-surface-2 p-3.5 text-left">
+                  <div className="text-[13px] font-semibold">{beneficio.data.planName} ativo</div>
+                  <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{beneficio.data.message}</div>
+                  <div className="mt-1 text-[11.5px] text-muted-2">Este agendamento será cobrado normalmente.</div>
+                </div>
+              )}
               <div className="mt-4.5 mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Pagamento</div>
               {!cliente?.cpf && (
                 <div className="mb-3 rounded-xl border border-gold/40 bg-gold-soft p-3.5 text-left">

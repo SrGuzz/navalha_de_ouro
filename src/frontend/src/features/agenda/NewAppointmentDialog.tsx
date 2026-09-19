@@ -19,6 +19,7 @@ import { useAgendamentos, useCreateAgendamento } from './api'
 import { horaParaMinutos } from './constants'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
 import { cn } from '@/lib/utils'
+import { useMembershipBenefit } from '@/features/assinaturas/api'
 
 const schema = z.object({
   clienteId: z.string().min(1, 'Selecione um cliente'),
@@ -26,7 +27,7 @@ const schema = z.object({
   barbeiroId: z.string().min(1, 'Selecione um barbeiro'),
   data: z.string().min(1),
   horario: z.string().min(1, 'Selecione um horário'),
-  formaPagamento: z.enum(['antecipado', 'local']),
+  formaPagamento: z.enum(['antecipado', 'local', 'plano']),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -80,8 +81,20 @@ export function NewAppointmentDialog({
   const formaPagamento = watch('formaPagamento')
   const dataSelecionada = watch('data')
   const barbeiroId = watch('barbeiroId')
+  const clienteId = watch('clienteId')
   const servicoId = watch('servicoId')
   const horarioSelecionado = watch('horario')
+  const beneficio = useMembershipBenefit(servicoId, dataSelecionada, clienteId)
+
+  // Benefício válido é a escolha natural para assinantes. Se a seleção mudar e
+  // deixar de ter cobertura, volta ao pagamento local sem enviar um uso inválido.
+  useEffect(() => {
+    if (beneficio.data?.canUse) {
+      setValue('formaPagamento', 'plano')
+    } else if (formaPagamento === 'plano' && !beneficio.isLoading) {
+      setValue('formaPagamento', 'local')
+    }
+  }, [beneficio.data?.canUse, beneficio.isLoading, formaPagamento, setValue])
 
   // Só oferece horários que a API aceitaria: interseção entre funcionamento da
   // barbearia e escala do barbeiro, já descontando a duração do serviço.
@@ -171,7 +184,9 @@ export function NewAppointmentDialog({
         formaPagamento: values.formaPagamento,
         // O front nunca marca "pago": o backend confirma via webhook do provedor.
         pago: false,
-        assinante: !!cliente.planoId,
+        // Somente formaPagamento="plano" pode consumir benefício; o backend
+        // deriva e valida assinante/pago, sem confiar neste formulário.
+        assinante: false,
       },
       {
         onSuccess: (agendamento) => {
@@ -340,7 +355,31 @@ export function NewAppointmentDialog({
 
           <div>
             <Label className="mb-1.5 text-xs font-semibold">Pagamento</Label>
-            <div className="flex gap-2.5">
+            {beneficio.data?.isSubscriber && !beneficio.data.canUse && (
+              <div className="mb-2.5 rounded-lg border border-border bg-surface-2 p-2.5 text-[11.5px] text-muted-foreground">
+                <span className="font-semibold text-foreground">{beneficio.data.planName}:</span> {beneficio.data.message}
+              </div>
+            )}
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {beneficio.data?.canUse && (
+                <button
+                  type="button"
+                  onClick={() => setValue('formaPagamento', 'plano')}
+                  className={cn(
+                    'rounded-lg border p-2.5 text-left sm:col-span-2',
+                    formaPagamento === 'plano' ? 'border-[1.5px] border-gold bg-gold-soft' : 'border-border',
+                  )}
+                >
+                  <div className={cn('text-[13px] font-semibold', formaPagamento === 'plano' && 'text-ink-gold')}>
+                    Usar {beneficio.data.planName}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    {beneficio.data.unlimited
+                      ? 'Serviço incluído — uso ilimitado no ciclo'
+                      : `Serviço incluído — ${beneficio.data.remaining} uso(s) restante(s)`}
+                  </div>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setValue('formaPagamento', 'antecipado')}
@@ -375,7 +414,11 @@ export function NewAppointmentDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={criar.isPending || criarPix.isPending || slots.length === 0}>
-              {formaPagamento === 'antecipado' ? 'Agendar e enviar link' : 'Agendar'}
+              {formaPagamento === 'antecipado'
+                ? 'Agendar e enviar link'
+                : formaPagamento === 'plano'
+                  ? 'Agendar pelo plano'
+                  : 'Agendar'}
             </Button>
           </DialogFooter>
         </form>

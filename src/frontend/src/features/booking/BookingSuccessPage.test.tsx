@@ -15,6 +15,12 @@ vi.mock('@/features/configuracoes/api', () => ({
   useBarbearia: () => ({ data: { nome: 'Barbearia X', endereco: 'Rua Y, 10' } }),
 }))
 
+vi.mock('@/features/assinaturas/api', () => ({
+  useMembershipBenefit: () => ({
+    data: { planName: 'Plano Clube', unlimited: false, used: 1, limit: 4 },
+  }),
+}))
+
 function renderSuccess(forma: FormaPagamento | undefined) {
   useBookingStore.setState({ servicoId: 's1', barbeiroId: 'b1', dia: '2026-07-07', horario: '09:00', formaPagamento: forma })
   return render(
@@ -41,7 +47,7 @@ describe('BookingSuccessPage — não comunica pagamento inexistente', () => {
   it('plano: mostra "Agendamento confirmado!" e "Incluído no plano", sem "pago"', () => {
     renderSuccess('plano')
     expect(screen.getByText('Agendamento confirmado!')).toBeInTheDocument()
-    expect(screen.getByText(/Incluído no plano/)).toBeInTheDocument()
+    expect(screen.getByText(/Incluído no Plano Clube/)).toBeInTheDocument()
     expect(screen.queryByText(/Pagamento confirmado/i)).toBeNull()
   })
 

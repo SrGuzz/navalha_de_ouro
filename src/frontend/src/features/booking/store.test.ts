@@ -10,7 +10,6 @@ describe('booking wizard store', () => {
     const s = useBookingStore.getState()
     expect(s.step).toBe(1)
     expect(s.servicoId).toBeUndefined()
-    expect(s.simularAssinante).toBe(false)
   })
 
   it('advances through steps as the user picks options', () => {
@@ -33,12 +32,5 @@ describe('booking wizard store', () => {
     setDia('2026-07-08')
     expect(useBookingStore.getState().horario).toBeUndefined()
     expect(useBookingStore.getState().dia).toBe('2026-07-08')
-  })
-
-  it('toggles the simulated-subscriber flag', () => {
-    const { toggleAssinante } = useBookingStore.getState()
-    expect(useBookingStore.getState().simularAssinante).toBe(false)
-    toggleAssinante()
-    expect(useBookingStore.getState().simularAssinante).toBe(true)
   })
 })

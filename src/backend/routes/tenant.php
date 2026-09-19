@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GoogleAuthController;
+use App\Http\Controllers\Api\MembershipBenefitController;
 use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
@@ -105,6 +106,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Assinatura: cliente vê só a própria; equipe vê todas.
     Route::get('/assinantes', [AssinanteController::class, 'index']);
+    Route::get('/assinatura/beneficio', [MembershipBenefitController::class, 'show']);
     Route::post('/assinantes', [AssinanteController::class, 'store'])->middleware('throttle:10,1');
     Route::delete('/assinantes/{assinante}', [AssinanteController::class, 'destroy'])->middleware('throttle:10,1');
     Route::patch('/assinantes/{assinante}/cartao', [AssinanteController::class, 'changeCard'])->middleware('throttle:10,1');
