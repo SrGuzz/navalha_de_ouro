@@ -1,11 +1,12 @@
 <?php
 
-namespace App\Support\WhatsApp;
+namespace App\Support\PhoneVerification;
 
 /**
- * Resultado da verificação de um código OTP. Em caso de sucesso carrega o token
- * de uso único (texto puro, entregue uma única vez ao cliente) que o cadastro
- * consome depois.
+ * Resultado da confirmação de um telefone, independente do provider. Em caso de
+ * sucesso carrega o token de uso único (texto puro, entregue uma única vez) que
+ * o cadastro consome depois — o resto do sistema nunca sabe qual provider
+ * (WhatsApp OTP ou Firebase) fez a verificação.
  */
 class PhoneVerificationResult
 {

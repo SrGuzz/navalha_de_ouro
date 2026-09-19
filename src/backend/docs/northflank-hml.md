@@ -186,6 +186,9 @@ RATE_LIMIT_OTP=8
 RATE_LIMIT_AVAILABILITY=60
 RATE_LIMIT_BOOKING=30
 RATE_LIMIT_WEBHOOK=300
+# PHONE VERIFICATION / FIREBASE
+PHONE_VERIFICATION_PROVIDER=firebase
+FIREBASE_PROJECT_ID=navalha-de-ouro-a8489
 # META / ASAAS / SAAS BILLING (sandbox)
 WHATSAPP_PROVIDER=meta
 WHATSAPP_TEMPLATE_LANGUAGE=pt_BR
@@ -210,6 +213,22 @@ MAIL_FROM_NAME=Navalha de Ouro
 # Só no WEB:
 RUN_MIGRATIONS=true               # worker/cron = false
 ```
+
+**Build args do Web Service** (o Vite embute estes valores no bundle; runtime
+env não substitui build arg):
+```env
+VITE_FIREBASE_API_KEY=valor do app Web no Firebase
+VITE_FIREBASE_AUTH_DOMAIN=navalha-de-ouro-a8489.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=navalha-de-ouro-a8489
+VITE_FIREBASE_APP_ID=valor do app Web no Firebase
+```
+O Dockerfile traz defaults públicos para o projeto Firebase atual de HML, mas
+os build args devem ser sobrescritos quando produção ganhar um projeto separado.
+
+No Firebase Console, confirmar antes do smoke test: provedor **Phone** habilitado,
+plano **Blaze**/billing ativo, SMS Region Policy permitindo **Brasil** e
+`app.albert.dev.br` em **Authorized domains** (`navalha.albert.dev.br` também,
+caso a verificação de cliente seja exposta nesse host).
 A senha do branch `hml` está no Neon console (Project *navalha.ouro* → branch
 `hml` → Connection string). Host **não-pooled** acima (migrations + Laravel).
 
@@ -240,6 +259,7 @@ não trocar servidor por trocar de plataforma.
    - Source: repositório Git; Build: **Dockerfile**, path `deploy/docker/Dockerfile`, context `/`.
    - Port **8000**, público, HTTP; Health check **GET /api/health**.
    - Env: `RUN_MIGRATIONS=true`; instâncias: 1.
+   - Build args: conferir os quatro `VITE_FIREBASE_*` da seção 13.
 4. **Worker Service** (Deploy image = imagem buildada pelo web):
    - Command: `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120`.
    - Sem porta; `RUN_MIGRATIONS` ausente/false; 1 instância.

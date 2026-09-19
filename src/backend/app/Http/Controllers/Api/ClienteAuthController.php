@@ -10,7 +10,7 @@ use App\Rules\Cpf;
 use App\Support\Auth\PasswordResetService;
 use App\Support\Auth\PasswordVerifier;
 use App\Support\CurrentTenant;
-use App\Support\WhatsApp\OtpService;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +61,7 @@ class ClienteAuthController extends Controller
             $verificadoEm = null;
 
             if (! empty($data['verificationToken'])) {
-                $ok = app(OtpService::class)->consume(
+                $ok = app(PhoneVerificationProvider::class)->consumir(
                     app(CurrentTenant::class)->getOrFail(),
                     $data['telefone'],
                     $data['verificationToken'],

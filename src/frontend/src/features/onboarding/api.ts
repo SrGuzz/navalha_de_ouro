@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from '@/lib/http'
+import type { PhoneVerificationConfig } from '@/lib/phoneVerification'
 import type { AdminUser } from '@/store/auth-store'
 
 export interface OnboardingPlan {
@@ -29,11 +30,25 @@ export function checkSubdomain(subdomain: string) {
   return apiPost<SubdomainCheck>('/api/onboarding/subdomain/check', { subdomain })
 }
 
+/** Provider ativo de verificação (fonte única no backend). */
+export function fetchPhoneConfig() {
+  return apiGet<PhoneVerificationConfig>('/api/onboarding/phone/config')
+}
+
 export function sendPhoneCode(telefone: string) {
   return apiPost<{ message: string }>('/api/onboarding/phone/send', { telefone })
 }
-export function verifyPhoneCode(telefone: string, code: string) {
-  return apiPost<{ verified: boolean; verificationToken: string }>('/api/onboarding/phone/verify', { telefone, code })
+
+/**
+ * Confirma a verificação no backend. A credencial depende do provider: WhatsApp
+ * envia { code }; Firebase envia { idToken }. O backend valida e devolve o token
+ * de uso único.
+ */
+export function verifyPhone(telefone: string, credencial: { code?: string; idToken?: string }) {
+  return apiPost<{ verified: boolean; verificationToken: string }>(
+    '/api/onboarding/phone/verify',
+    { telefone, ...credencial },
+  )
 }
 
 export interface RegisterPayload {

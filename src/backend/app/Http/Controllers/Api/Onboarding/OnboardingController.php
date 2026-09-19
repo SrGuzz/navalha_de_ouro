@@ -8,13 +8,14 @@ use App\Models\Scopes\TenantScope;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Rules\Subdomain;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\SystemTenant;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
-use App\Support\WhatsApp\OtpService;
 use App\Support\WhatsApp\PhoneNumber;
 use App\Support\WhatsApp\WhatsAppNotConfiguredException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -22,13 +23,14 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Onboarding PÚBLICO de barbearias — fora do ResolveTenant (CurrentTenant vazio).
- * Reutiliza TenantProvisioningService (criação única), OtpService (OTP da Fase D,
- * sob o tenant de sistema) e TenantUrlGenerator (redirect). O frontend nunca
- * define tenant_id, role, preço ou trial — tudo vem do banco/serviço.
+ * Reutiliza TenantProvisioningService (criação única), a verificação de telefone
+ * (provider configurável, sob o tenant de sistema) e TenantUrlGenerator
+ * (redirect). O frontend nunca define tenant_id, role, preço ou trial — tudo vem
+ * do banco/serviço.
  */
 class OnboardingController extends Controller
 {
-    public function __construct(private readonly OtpService $otp) {}
+    public function __construct(private readonly PhoneVerificationProvider $phoneVerification) {}
 
     /** Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco). */
     public function plans()
@@ -69,31 +71,41 @@ class OnboardingController extends Controller
         ]);
     }
 
+    /** Provider ativo + canal — o frontend usa para decidir o fluxo e o rótulo. */
+    public function phoneConfig()
+    {
+        return response()->json([
+            'provider' => config('phone_verification.provider'),
+            'channel' => $this->phoneVerification->canal(),
+        ]);
+    }
+
     public function phoneSend(Request $request)
     {
         $this->normalizarTelefone($request);
         $data = $request->validate(['telefone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
 
         try {
-            $this->otp->request(SystemTenant::get(), $data['telefone']);
+            $this->phoneVerification->iniciar(SystemTenant::get(), $data['telefone']);
         } catch (WhatsAppNotConfiguredException) {
             return response()->json(['message' => 'Serviço de verificação indisponível no momento.'], 503);
         } catch (ValidationException) {
             return response()->json(['message' => 'Aguarde antes de solicitar um novo código.'], 429);
         }
 
-        return response()->json(['message' => 'Enviamos um código por WhatsApp para o número informado.']);
+        $canal = $this->phoneVerification->canal() === 'whatsapp' ? 'WhatsApp' : 'SMS';
+
+        return response()->json(['message' => "Enviamos um código por {$canal} para o número informado."]);
     }
 
     public function phoneVerify(Request $request)
     {
         $this->normalizarTelefone($request);
-        $data = $request->validate([
-            'telefone' => ['required', 'string', 'max:20', new BrazilianPhone],
-            'code' => ['required', 'string', 'max:10'],
-        ]);
+        // Só o telefone é obrigatório; cada provider valida sua própria credencial
+        // ('code' no WhatsApp, 'idToken' no Firebase) sem condicional aqui.
+        $data = $request->validate(['telefone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
 
-        $resultado = $this->otp->verify(SystemTenant::get(), $data['telefone'], $data['code']);
+        $resultado = $this->phoneVerification->confirmar(SystemTenant::get(), $data['telefone'], $request->all());
 
         if (! $resultado->ok) {
             return response()->json(['message' => 'Código inválido ou expirado.'], 422);
@@ -151,7 +163,7 @@ class OnboardingController extends Controller
         }
 
         // Telefone verificado por OTP: o token é de uso único e amarrado a ESTE telefone.
-        if (! $this->otp->consume(SystemTenant::get(), $data['owner']['telefone'], $data['verificationToken'])) {
+        if (! $this->phoneVerification->consumir(SystemTenant::get(), $data['owner']['telefone'], $data['verificationToken'])) {
             throw ValidationException::withMessages(['verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.']);
         }
 
@@ -174,7 +186,7 @@ class OnboardingController extends Controller
                     'privacyVersion' => $data['privacyVersion'],
                 ],
             ]);
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             // Corrida/double-submit: subdomínio ou e-mail já usados nesse instante.
             throw ValidationException::withMessages(['barbearia.subdomain' => 'Este subdomínio acabou de ser registrado. Tente outro.']);
         }

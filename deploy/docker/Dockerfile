@@ -29,6 +29,17 @@ COPY src/frontend/ ./
 # (precisa casar com o TENANT_DOMAIN do backend). Vazio → landing não aparece.
 ARG VITE_TENANT_DOMAIN=""
 ENV VITE_TENANT_DOMAIN=$VITE_TENANT_DOMAIN
+# Firebase Web config também é embutida pelo Vite durante o build. Esses
+# valores identificam o app/projeto e são públicos por natureza, mas continuam
+# parametrizados para HML e produção poderem usar projetos Firebase distintos.
+ARG VITE_FIREBASE_API_KEY=""
+ARG VITE_FIREBASE_AUTH_DOMAIN=""
+ARG VITE_FIREBASE_PROJECT_ID=""
+ARG VITE_FIREBASE_APP_ID=""
+ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY
+ENV VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN
+ENV VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID
+ENV VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID
 # O argumento explícito também mantém esta etapa fácil de invalidar quando o
 # provedor conserva cache de camadas entre builds consecutivos do frontend.
 RUN npm run build -- --emptyOutDir   # → /spa/dist

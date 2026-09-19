@@ -15,6 +15,8 @@ use App\Listeners\SendAppointmentCancellationWhatsApp;
 use App\Listeners\SendAppointmentConfirmationWhatsApp;
 use App\Listeners\SendPaymentInstructions;
 use App\Support\CurrentTenant;
+use App\Support\PhoneVerification\PhoneVerificationManager;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\RequestIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -30,6 +32,14 @@ class AppServiceProvider extends ServiceProvider
         // Fonte única do tenant no contexto — precisa ser singleton para manter
         // o estado durante toda a requisição/job.
         $this->app->singleton(CurrentTenant::class);
+
+        // Provider de verificação de telefone: resolvido em UM lugar, por
+        // config('phone_verification.provider'). Quem injeta a interface recebe a
+        // estratégia certa (Firebase/WhatsApp) sem condicional espalhado.
+        $this->app->bind(
+            PhoneVerificationProvider::class,
+            fn ($app) => $app->make(PhoneVerificationManager::class)->provider(),
+        );
     }
 
     public function boot(): void

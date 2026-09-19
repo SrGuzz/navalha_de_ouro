@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
@@ -9,14 +9,22 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { cn } from "@/lib/utils";
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from "@/lib/phone";
 import {
+  criarPhoneVerifier,
+  mascararTelefone,
+  rotuloCanal,
+} from "@/lib/phoneVerification";
+import {
   checkSubdomain,
+  fetchPhoneConfig,
   fetchPlans,
   fetchTerms,
   registerTenant,
   sendPhoneCode,
-  verifyPhoneCode,
+  verifyPhone,
   type OnboardingPlan,
 } from "./api";
+
+const RECAPTCHA_CONTAINER_ID = "onboarding-recaptcha";
 
 const PASSOS = [
   "Proprietário",
@@ -61,6 +69,25 @@ export function OnboardingPage() {
     queryKey: ["onboarding", "terms"],
     queryFn: fetchTerms,
   });
+  // Provider ativo de verificação (fonte única no backend). Decide o fluxo
+  // (SDK do Firebase vs. OTP do backend) e o rótulo do canal.
+  const { data: phoneConfig } = useQuery({
+    queryKey: ["onboarding", "phone-config"],
+    queryFn: fetchPhoneConfig,
+  });
+
+  const phoneVerifier = useMemo(
+    () =>
+      phoneConfig
+        ? criarPhoneVerifier(
+            phoneConfig,
+            { send: sendPhoneCode, verify: verifyPhone },
+            { recaptchaContainerId: RECAPTCHA_CONTAINER_ID },
+          )
+        : null,
+    [phoneConfig],
+  );
+  const canalLabel = phoneConfig ? rotuloCanal(phoneConfig.channel) : "código";
 
   // Checagem de subdomínio (debounce) — apenas UX; o backend re-valida.
   useEffect(() => {
@@ -110,8 +137,9 @@ export function OnboardingPage() {
 
   async function enviarOtp() {
     setErro(null);
+    if (!phoneVerifier) return;
     try {
-      await sendPhoneCode(owner.telefone);
+      await phoneVerifier.enviar(owner.telefone);
       setOtpEnviado(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao enviar código.");
@@ -119,8 +147,9 @@ export function OnboardingPage() {
   }
   async function verificarOtp() {
     setErro(null);
+    if (!phoneVerifier) return;
     try {
-      const r = await verifyPhoneCode(owner.telefone, otpCode);
+      const r = await phoneVerifier.confirmar(owner.telefone, otpCode);
       if (r.verified) setVerificationToken(r.verificationToken);
       // Código errado pode vir como 200 { verified:false } (sem throw): sem este
       // else, o usuário não recebia nenhum feedback (falha silenciosa).
@@ -351,15 +380,32 @@ export function OnboardingPage() {
 
           {passo === 3 && (
             <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Vamos verificar o WhatsApp{" "}
-                <b className="text-ink">{owner.telefone}</b>.
-              </p>
               {!verificationToken ? (
                 <>
+                  <p className="text-sm text-muted-foreground">
+                    {!otpEnviado ? (
+                      <>
+                        Vamos verificar seu telefone{" "}
+                        <b className="text-ink">{mascararTelefone(owner.telefone)}</b>.
+                      </>
+                    ) : (
+                      <>
+                        Enviamos um código por {canalLabel} para{" "}
+                        <b className="text-ink">{mascararTelefone(owner.telefone)}</b>.
+                      </>
+                    )}
+                  </p>
                   {!otpEnviado ? (
-                    <Button onClick={enviarOtp} className="w-full">
-                      Enviar código por WhatsApp
+                    <Button
+                      onClick={enviarOtp}
+                      disabled={!phoneVerifier}
+                      className="w-full"
+                    >
+                      {phoneVerifier ? (
+                        `Enviar código por ${canalLabel}`
+                      ) : (
+                        <Loader2 className="size-4 animate-spin" />
+                      )}
                     </Button>
                   ) : (
                     <>
@@ -370,6 +416,8 @@ export function OnboardingPage() {
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value)}
                           placeholder="000000"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
                         />
                       </div>
                       <div className="flex gap-2">
@@ -388,6 +436,8 @@ export function OnboardingPage() {
                   <Check className="size-4" /> Telefone verificado
                 </p>
               )}
+              {/* Âncora do reCAPTCHA invisível do Firebase (no-op nos demais providers). */}
+              <div id={RECAPTCHA_CONTAINER_ID} />
             </div>
           )}
 

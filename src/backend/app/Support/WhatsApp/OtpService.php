@@ -5,6 +5,7 @@ namespace App\Support\WhatsApp;
 use App\Models\PhoneVerification;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\PhoneVerification\PhoneVerificationResult;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -87,16 +88,50 @@ class OtpService
                 return PhoneVerificationResult::fail();
             }
 
-            $token = Str::random(64);
-            $otp->update([
-                'verified_at' => now(),
-                'token_hash' => Hash::make($token),
-                // Janela para concluir o cadastro com o token.
-                'expires_at' => now()->addMinutes($cfg['verification_ttl_minutes']),
-            ]);
-
-            return PhoneVerificationResult::ok($token);
+            return PhoneVerificationResult::ok($this->emitirToken($otp));
         });
+    }
+
+    /**
+     * Emite o token de uso único para um telefone JÁ verificado por OUTRO
+     * provider (ex.: Firebase, que valida o próprio ID token). Reaproveita a
+     * mesma tabela e o mesmo consumo do cadastro, sem code_hash (o OTP não é
+     * nosso). Reusa/atualiza o registro pendente do telefone para evitar mais de
+     * um token válido ao mesmo tempo.
+     */
+    public function issueVerifiedToken(Tenant $tenant, string $phone): PhoneVerificationResult
+    {
+        return app(CurrentTenant::class)->run($tenant, function () use ($phone) {
+            $phone = PhoneNumber::normalize($phone) ?? $phone;
+
+            $otp = PhoneVerification::where('phone', $phone)
+                ->whereNull('consumed_at')
+                ->latest()->first()
+                ?? PhoneVerification::create([
+                    'phone' => $phone,
+                    'code_hash' => null, // Firebase é dono do OTP — não guardamos código nosso.
+                    'attempts' => 0,
+                    'resends' => 0,
+                    'expires_at' => now(), // sobrescrito por emitirToken() com a janela do token
+                ]);
+
+            return PhoneVerificationResult::ok($this->emitirToken($otp));
+        });
+    }
+
+    /** Marca o registro como verificado e devolve o token de uso único (texto puro só aqui). */
+    private function emitirToken(PhoneVerification $otp): string
+    {
+        $token = Str::random(64);
+
+        $otp->update([
+            'verified_at' => now(),
+            'token_hash' => Hash::make($token),
+            // Janela para concluir o cadastro com o token.
+            'expires_at' => now()->addMinutes(config('whatsapp.otp.verification_ttl_minutes')),
+        ]);
+
+        return $token;
     }
 
     /**

@@ -24,6 +24,9 @@ class PhoneVerificationOtpTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Estes testes exercitam o fluxo de OTP por WhatsApp — fixam esse provider
+        // (o padrão da app é 'firebase').
+        config()->set('phone_verification.provider', 'whatsapp');
         config()->set('whatsapp.platform.provider', 'meta');
         config()->set('whatsapp.platform.phone_number_id', 'PLATFORM_PN');
         config()->set('whatsapp.platform.access_token', 'PLATFORM_TOKEN');

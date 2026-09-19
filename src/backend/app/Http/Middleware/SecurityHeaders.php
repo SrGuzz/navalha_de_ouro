@@ -36,11 +36,11 @@ class SecurityHeaders
                 "object-src 'none'",
                 "frame-ancestors 'none'",
                 "form-action 'self'",
-                "script-src 'self'",
+                "script-src 'self' https://www.google.com https://www.gstatic.com",
                 "style-src 'self' 'unsafe-inline'",
                 "img-src 'self' data: https:",
                 "font-src 'self' data:",
-                "connect-src 'self'",
+                "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
                 'frame-src https://www.google.com https://maps.google.com',
             ]));
         }

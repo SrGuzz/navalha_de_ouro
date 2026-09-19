@@ -21,6 +21,9 @@ class PhoneVerificationPreRegistrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Fluxo de pré-cadastro via OTP por WhatsApp — fixa esse provider
+        // (o padrão da app é 'firebase').
+        config()->set('phone_verification.provider', 'whatsapp');
         config()->set('whatsapp.platform.provider', 'meta');
         config()->set('whatsapp.platform.phone_number_id', 'PLATFORM_PN');
         config()->set('whatsapp.platform.access_token', 'PLATFORM_TOKEN');

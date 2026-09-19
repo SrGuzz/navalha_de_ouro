@@ -33,6 +33,9 @@ class OnboardingTest extends TestCase
         // Rate limiting é validado por rota (route:list) — aqui focamos na lógica;
         // o throttle compartilha estado entre os testes e geraria 429 espúrios.
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        // O onboarding é testado com o fluxo de OTP por WhatsApp — fixa esse
+        // provider (o padrão da app é 'firebase').
+        config()->set('phone_verification.provider', 'whatsapp');
         config()->set('whatsapp.platform.provider', 'meta');
         config()->set('whatsapp.platform.phone_number_id', 'PLATFORM_PN');
         config()->set('whatsapp.platform.access_token', 'PLATFORM_TOKEN');

@@ -6,9 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
-use App\Support\WhatsApp\OtpService;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\WhatsApp\PhoneNumber;
-use App\Support\WhatsApp\PhoneVerificationResult;
 use App\Support\WhatsApp\WhatsAppNotConfiguredException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +18,8 @@ use Illuminate\Validation\ValidationException;
  * Verificação de telefone por OTP via conta CENTRAL da plataforma. Respostas
  * genéricas (não revelam se o telefone existe/é de um cliente). Camadas de
  * proteção: rate limit por IP (aqui) + limites persistentes por telefone
- * (cooldown, reenvios, tentativas) no OtpService.
+ * (cooldown, reenvios, tentativas) no provider. O provider concreto (WhatsApp
+ * OTP ou Firebase) é resolvido pelo container — este controller não sabe qual é.
  */
 class PhoneVerificationController extends Controller
 {
@@ -27,7 +27,7 @@ class PhoneVerificationController extends Controller
 
     private const IP_MAX_VERIFY = 30;    // por hora, por IP
 
-    public function __construct(private readonly OtpService $otp) {}
+    public function __construct(private readonly PhoneVerificationProvider $phoneVerification) {}
 
     public function send(Request $request): JsonResponse
     {
@@ -41,14 +41,14 @@ class PhoneVerificationController extends Controller
         $tenant = app(CurrentTenant::class)->getOrFail();
 
         // Resposta genérica sempre (mesmo para número inválido) — anti-enumeração.
-        $generica = response()->json(['message' => 'Se o número for válido, enviaremos um código por WhatsApp.']);
+        $generica = response()->json(['message' => $this->mensagemEnvio()]);
 
         if ($phone === null) {
             return $generica;
         }
 
         try {
-            $this->otp->request($tenant, $phone);
+            $this->phoneVerification->iniciar($tenant, $phone);
         } catch (WhatsAppNotConfiguredException) {
             return response()->json(['message' => 'Serviço de verificação indisponível no momento.'], 503);
         } catch (ValidationException) {
@@ -61,10 +61,10 @@ class PhoneVerificationController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'phone' => ['required', 'string', 'max:20', new BrazilianPhone],
-            'code' => ['required', 'string', 'max:10'],
-        ]);
+        // Só o telefone é obrigatório aqui; cada provider valida internamente a
+        // sua credencial (WhatsApp: 'code'; Firebase: 'idToken'), sem condicional
+        // de provider neste controller.
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
 
         if ($resposta = $this->limitarPorIp('otp-verify:'.$request->ip(), self::IP_MAX_VERIFY)) {
             return $resposta;
@@ -74,11 +74,11 @@ class PhoneVerificationController extends Controller
         $tenant = app(CurrentTenant::class)->getOrFail();
 
         $resultado = $phone !== null
-            ? $this->otp->verify($tenant, $phone, $data['code'])
-            : PhoneVerificationResult::fail();
+            ? $this->phoneVerification->confirmar($tenant, $phone, $request->all())
+            : null;
 
-        if (! $resultado->ok) {
-            // Mesma resposta para código errado / expirado / excedido — sem vazar estado.
+        if ($resultado === null || ! $resultado->ok) {
+            // Mesma resposta para credencial errada / expirada / excedida — sem vazar estado.
             return response()->json(['message' => 'Código inválido ou expirado.'], 422);
         }
 
@@ -94,6 +94,14 @@ class PhoneVerificationController extends Controller
             'verified' => true,
             'verificationToken' => $resultado->token,
         ]);
+    }
+
+    /** Mensagem genérica de envio, ajustada ao canal do provider (anti-enumeração). */
+    private function mensagemEnvio(): string
+    {
+        $canal = $this->phoneVerification->canal() === 'whatsapp' ? 'WhatsApp' : 'SMS';
+
+        return "Se o número for válido, enviaremos um código por {$canal}.";
     }
 
     /** Rate limit por IP; devolve a resposta 429 genérica quando estourado, ou null. */

@@ -10,8 +10,9 @@ const api = vi.hoisted(() => ({
   ]),
   fetchTerms: vi.fn(async () => ({ termsVersion: '1', privacyVersion: '1' })),
   checkSubdomain: vi.fn(async () => ({ subdomain: 'navalha', available: true, reason: null })),
+  fetchPhoneConfig: vi.fn(async () => ({ provider: 'whatsapp', channel: 'whatsapp' })),
   sendPhoneCode: vi.fn(async () => ({ message: 'ok' })),
-  verifyPhoneCode: vi.fn(async () => ({ verified: false, verificationToken: '' })),
+  verifyPhone: vi.fn(async () => ({ verified: false, verificationToken: '' })),
   registerTenant: vi.fn(),
 }))
 vi.mock('./api', () => api)
@@ -98,6 +99,6 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Verificar' }))
 
     expect(await screen.findByText('Código inválido. Verifique e tente novamente.')).toBeInTheDocument()
-    expect(api.verifyPhoneCode).toHaveBeenCalledWith('(11) 99999-8888', '000000')
+    expect(api.verifyPhone).toHaveBeenCalledWith('(11) 99999-8888', { code: '000000' })
   })
 })
