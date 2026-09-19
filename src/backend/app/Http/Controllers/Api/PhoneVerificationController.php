@@ -29,6 +29,15 @@ class PhoneVerificationController extends Controller
 
     public function __construct(private readonly PhoneVerificationProvider $phoneVerification) {}
 
+    /** Provider ativo + canal para o frontend montar o fluxo correto. */
+    public function config(): JsonResponse
+    {
+        return response()->json([
+            'provider' => config('phone_verification.provider'),
+            'channel' => $this->phoneVerification->canal(),
+        ]);
+    }
+
     public function send(Request $request): JsonResponse
     {
         $data = $request->validate(['phone' => ['required', 'string', 'max:20', new BrazilianPhone]]);
@@ -82,9 +91,12 @@ class PhoneVerificationController extends Controller
             return response()->json(['message' => 'Código inválido ou expirado.'], 422);
         }
 
-        // Fluxo autenticado: persiste direto no cliente logado (preservado).
+        // Fluxo autenticado: só persiste direto quando o número confirmado é o
+        // mesmo que já pertence ao cliente. Ao incluir/trocar o número, o token
+        // retornado precisa ser consumido atomicamente na atualização do perfil.
         $usuario = $request->user('sanctum');
-        if ($usuario instanceof Cliente) {
+        if ($usuario instanceof Cliente
+            && PhoneNumber::nationalDigits($usuario->telefone) === PhoneNumber::nationalDigits($phone)) {
             $usuario->update(['telefone_verificado_em' => now()]);
         }
 

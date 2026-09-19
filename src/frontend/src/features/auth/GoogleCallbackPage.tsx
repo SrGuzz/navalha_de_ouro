@@ -32,7 +32,7 @@ export function GoogleCallbackPage() {
         // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
         qc.clear()
         setCliente(token, cliente)
-        navigate('/conta', { replace: true })
+        navigate(cliente.telefoneVerificado ? '/conta' : '/conta?completar=telefone', { replace: true })
       })
       .catch(() => navigate('/login?erro=google', { replace: true }))
   }, [navigate, setCliente, qc])

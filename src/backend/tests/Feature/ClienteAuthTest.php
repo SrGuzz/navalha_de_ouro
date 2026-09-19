@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Cliente;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -10,6 +11,15 @@ use Tests\TestCase;
 class ClienteAuthTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->mock(PhoneVerificationProvider::class)
+            ->shouldReceive('consumir')
+            ->andReturnUsing(fn ($tenant, $phone, $token) => $token === 'verification-token');
+    }
 
     private function criarCliente(): Cliente
     {
@@ -112,6 +122,7 @@ class ClienteAuthTest extends TestCase
             'telefone' => '(11) 90000-1234',
             'cpf' => '111.444.777-35', // CPF válido
             'password' => 'segredo123',
+            'verificationToken' => 'verification-token',
         ], $overrides);
     }
 
@@ -124,6 +135,7 @@ class ClienteAuthTest extends TestCase
 
         // CPF é guardado só com os dígitos (sem máscara).
         $this->assertDatabaseHas('clientes', ['email' => 'novo@exemplo.com', 'cpf' => '11144477735']);
+        $this->assertNotNull(Cliente::withoutGlobalScopes()->where('email', 'novo@exemplo.com')->first()->telefone_verificado_em);
     }
 
     public function test_registrar_exige_cpf(): void
@@ -213,6 +225,7 @@ class ClienteAuthTest extends TestCase
             'nome' => 'Thiago Prado Silva',
             'email' => 'thiago.prado@gmail.com',
             'telefone' => '(11) 90000-7777',
+            'verificationToken' => 'verification-token',
         ])
             ->assertOk()
             ->assertJsonPath('nome', 'Thiago Prado Silva')
@@ -225,6 +238,32 @@ class ClienteAuthTest extends TestCase
     {
         $this->patchJson('/api/auth/cliente/me', ['nome' => 'Sem Login', 'email' => 'x@y.com'])
             ->assertUnauthorized();
+    }
+
+    public function test_atualizar_perfil_exige_verificacao_ao_trocar_telefone(): void
+    {
+        $cliente = $this->criarCliente();
+        Sanctum::actingAs($cliente, ['*']);
+
+        $this->patchJson('/api/auth/cliente/me', [
+            'nome' => 'Thiago Prado',
+            'email' => 'thiago.prado@gmail.com',
+            'telefone' => '(11) 90000-7777',
+        ])->assertStatus(422)->assertJsonValidationErrorFor('verificationToken');
+
+        $this->assertDatabaseHas('clientes', ['id' => 'c1', 'telefone' => '(11) 98712-4432']);
+    }
+
+    public function test_cliente_nao_burla_verificacao_pela_rota_generica(): void
+    {
+        $cliente = $this->criarCliente();
+        Sanctum::actingAs($cliente, ['*']);
+
+        $this->patchJson('/api/clientes/c1', ['telefone' => '(11) 90000-7777'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('telefone');
+
+        $this->assertDatabaseHas('clientes', ['id' => 'c1', 'telefone' => '(11) 98712-4432']);
     }
 
     public function test_atualizar_perfil_recusa_telefone_invalido(): void
@@ -299,7 +338,8 @@ class ClienteAuthTest extends TestCase
 
         $this->getJson('/api/auth/cliente/me')
             ->assertOk()
-            ->assertJsonPath('temSenha', true);
+            ->assertJsonPath('temSenha', true)
+            ->assertJsonPath('telefoneVerificado', false);
     }
 
     public function test_atualizar_perfil_recusa_email_de_outro_cliente(): void

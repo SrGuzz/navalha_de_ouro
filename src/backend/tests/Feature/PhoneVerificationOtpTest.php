@@ -49,6 +49,13 @@ class PhoneVerificationOtpTest extends TestCase
         return (string) data_get($ultima[0]->data(), 'template.components.0.parameters.0.text');
     }
 
+    public function test_config_expoe_provider_e_canal_ativos(): void
+    {
+        $this->getJson('/api/phone-verification/config')
+            ->assertOk()
+            ->assertExactJson(['provider' => 'whatsapp', 'channel' => 'whatsapp']);
+    }
+
     public function test_sucesso_marca_telefone_verificado(): void
     {
         $cliente = app(CurrentTenant::class)->run($this->tenant, fn () => Cliente::factory()->create(['telefone' => self::PHONE]));
@@ -61,6 +68,25 @@ class PhoneVerificationOtpTest extends TestCase
             ->assertOk()->assertJson(['verified' => true]);
 
         $this->assertNotNull($cliente->refresh()->telefone_verificado_em);
+    }
+
+    public function test_nao_marca_cliente_autenticado_ao_confirmar_outro_numero(): void
+    {
+        $cliente = app(CurrentTenant::class)->run(
+            $this->tenant,
+            fn () => Cliente::factory()->create(['telefone' => self::PHONE]),
+        );
+        Sanctum::actingAs($cliente, [], 'sanctum');
+        $outroTelefone = '11988887777';
+
+        $this->postJson('/api/phone-verification/send', ['phone' => $outroTelefone])->assertOk();
+        $codigo = $this->codigoEnviado();
+
+        $this->postJson('/api/phone-verification/verify', ['phone' => $outroTelefone, 'code' => $codigo])
+            ->assertOk()
+            ->assertJson(['verified' => true]);
+
+        $this->assertNull($cliente->refresh()->telefone_verificado_em);
     }
 
     public function test_codigo_incorreto_e_rejeitado(): void

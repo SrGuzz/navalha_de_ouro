@@ -7,10 +7,11 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { useAuthStore } from '@/store/auth-store'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
-import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } from '@/lib/phone'
 import { registrarCliente } from './api'
 import { GoogleButton } from './GoogleButton'
 import { AuthLayout } from './AuthLayout'
+import { PhoneVerificationPanel } from './PhoneVerificationPanel'
 
 export function ClienteRegisterPage() {
   const navigate = useNavigate()
@@ -23,6 +24,7 @@ export function ClienteRegisterPage() {
   const [cpf, setCpf] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmarSenha, setConfirmarSenha] = useState('')
+  const [verificationToken, setVerificationToken] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
@@ -46,6 +48,10 @@ export function ClienteRegisterPage() {
       setErro('As senhas não coincidem.')
       return
     }
+    if (!verificationToken) {
+      setErro('Verifique seu telefone antes de criar a conta.')
+      return
+    }
 
     setEnviando(true)
     try {
@@ -55,6 +61,7 @@ export function ClienteRegisterPage() {
         telefone: telefone.trim(),
         cpf: cpfDigitos(cpf),
         password: senha,
+        verificationToken,
       })
       // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
       qc.clear()
@@ -89,7 +96,10 @@ export function ClienteRegisterPage() {
         <Input
           id="telefone"
           value={telefone}
-          onChange={(e) => setTelefone(formatarTelefone(e.target.value))}
+          onChange={(e) => {
+            setTelefone(formatarTelefone(e.target.value))
+            setVerificationToken(null)
+          }}
           placeholder="(11) 90000-0000"
           type="tel"
           inputMode="tel"
@@ -97,6 +107,16 @@ export function ClienteRegisterPage() {
           maxLength={PHONE_MAX_LENGTH}
           className="h-11"
         />
+
+        <div className="mt-2.5">
+          <PhoneVerificationPanel
+            key={telefoneDigitos(telefone)}
+            phone={telefone}
+            verified={verificationToken !== null}
+            onVerified={setVerificationToken}
+            recaptchaContainerId="register-recaptcha"
+          />
+        </div>
 
         <Label htmlFor="cpf" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
           CPF

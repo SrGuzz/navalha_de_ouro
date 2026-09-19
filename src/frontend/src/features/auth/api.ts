@@ -1,6 +1,7 @@
 import { apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { AdminUser } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
+import type { PhoneVerificationConfig, VerifyResult } from '@/lib/phoneVerification'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
@@ -20,6 +21,7 @@ export interface CadastroClientePayload {
   telefone: string
   cpf: string
   password: string
+  verificationToken: string
 }
 
 /** Login do painel (equipe) — e-mail + senha. */
@@ -47,11 +49,26 @@ export interface AtualizarPerfilPayload {
   password?: string
   /** Senha vigente — exigida pelo backend ao trocar a senha de uma conta que já tem uma. */
   senhaAtual?: string
+  /** Obrigatório ao incluir, trocar ou confirmar um telefone ainda não verificado. */
+  verificationToken?: string
 }
 
 /** O cliente edita os próprios dados (rota autenticada — usa o token da sessão). */
 export function atualizarPerfilCliente(payload: AtualizarPerfilPayload) {
   return apiPatch<Cliente>('/api/auth/cliente/me', payload)
+}
+
+/** Provider/canal usados pela confirmação de telefone da conta do cliente. */
+export function fetchPhoneVerificationConfig() {
+  return apiGet<PhoneVerificationConfig>('/api/phone-verification/config')
+}
+
+export function sendPhoneVerificationCode(phone: string) {
+  return apiPost<{ message: string }>('/api/phone-verification/send', { phone })
+}
+
+export function verifyPhoneVerificationCode(phone: string, credential: { code?: string; idToken?: string }) {
+  return apiPost<VerifyResult>('/api/phone-verification/verify', { phone, ...credential })
 }
 
 export interface RedefinirSenhaPayload {

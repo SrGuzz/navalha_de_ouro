@@ -78,7 +78,9 @@ export interface PreferenciasCliente {
 export interface Cliente {
   id: string
   nome: string
-  telefone: string
+  telefone?: string | null
+  /** Posse do telefone confirmada pelo provider ativo (Firebase em HML). */
+  telefoneVerificado?: boolean
   email?: string
   /** Só dígitos (11). Necessário para cobrança PIX (Asaas exige CPF do pagador). */
   cpf?: string

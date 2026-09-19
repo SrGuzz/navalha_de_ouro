@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Support\CurrentTenant;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
+use App\Support\CurrentTenant;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ClienteController extends Controller
 {
@@ -94,6 +95,17 @@ class ClienteController extends Controller
             'fidelidadeSelos' => ['sometimes', 'integer'],
             'creditos' => ['sometimes', 'numeric'],
         ]);
+
+        // O cliente altera o próprio telefone somente pelo endpoint de perfil,
+        // que consome o token de verificação. Esta rota genérica permanece para
+        // a equipe administrar a ficha sem abrir um atalho para burlar o OTP.
+        if ($request->user() instanceof Cliente
+            && array_key_exists('telefone', $data)
+            && PhoneNumber::nationalDigits($cliente->telefone) !== PhoneNumber::nationalDigits($data['telefone'])) {
+            throw ValidationException::withMessages([
+                'telefone' => 'Altere e confirme o telefone pela área da conta.',
+            ]);
+        }
 
         $cliente->update(array_filter([
             'nome' => $data['nome'] ?? null,

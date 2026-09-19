@@ -38,8 +38,8 @@ class ClienteAuthController extends Controller
             // CPF obrigatório: o Asaas exige CPF/CNPJ do pagador para cobrança PIX.
             'cpf' => ['required', 'string', new Cpf],
             'password' => ['required', 'string', 'min:8'],
-            // Token opcional da verificação de telefone (fluxo pré-cadastro).
-            'verificationToken' => ['nullable', 'string'],
+            // A conta só nasce depois de comprovar a posse do telefone.
+            'verificationToken' => ['required', 'string'],
         ], [
             'nome.required' => 'Informe seu nome.',
             'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
@@ -48,32 +48,26 @@ class ClienteAuthController extends Controller
             'email.unique' => 'Já existe uma conta com esse e-mail.',
             'telefone.required' => 'Informe seu telefone.',
             'telefone.unique' => 'Já existe uma conta com esse telefone.',
+            'verificationToken.required' => 'Confirme seu telefone antes de criar a conta.',
             'cpf.required' => 'Informe seu CPF.',
             'password.required' => 'Defina uma senha.',
             'password.min' => 'A senha deve ter ao menos 8 caracteres.',
         ]);
 
-        // Se veio um token de verificação, ele PRECISA ser válido para exatamente
-        // este telefone (nunca confiamos num "verified=true" do frontend). O
-        // consumo e a criação ficam na mesma transação: se algo falhar, a
-        // verificação não é gasta. Sem token, o telefone fica não verificado.
+        // O token PRECISA ser válido para exatamente este telefone (nunca
+        // confiamos num "verified=true" do frontend). O consumo e a criação
+        // ficam na mesma transação: se algo falhar, a verificação não é gasta.
         $cliente = DB::transaction(function () use ($data) {
-            $verificadoEm = null;
+            $ok = app(PhoneVerificationProvider::class)->consumir(
+                app(CurrentTenant::class)->getOrFail(),
+                $data['telefone'],
+                $data['verificationToken'],
+            );
 
-            if (! empty($data['verificationToken'])) {
-                $ok = app(PhoneVerificationProvider::class)->consumir(
-                    app(CurrentTenant::class)->getOrFail(),
-                    $data['telefone'],
-                    $data['verificationToken'],
-                );
-
-                if (! $ok) {
-                    throw ValidationException::withMessages([
-                        'verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.',
-                    ]);
-                }
-
-                $verificadoEm = now();
+            if (! $ok) {
+                throw ValidationException::withMessages([
+                    'verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.',
+                ]);
             }
 
             return Cliente::create([
@@ -81,7 +75,7 @@ class ClienteAuthController extends Controller
                 'email' => mb_strtolower(trim($data['email'])),
                 'telefone' => $data['telefone'],
                 'cpf' => Cpf::digits($data['cpf']),
-                'telefone_verificado_em' => $verificadoEm,
+                'telefone_verificado_em' => now(),
                 'password' => $data['password'], // cast 'hashed' faz o hash
                 'cliente_desde' => now()->toDateString(),
                 'visitas' => 0,
@@ -208,6 +202,7 @@ class ClienteAuthController extends Controller
             'cpf' => ['nullable', 'string', new Cpf],
             'password' => ['nullable', 'string', 'min:8'],
             'senhaAtual' => ['nullable', 'string'],
+            'verificationToken' => ['nullable', 'string'],
         ], [
             'nome.required' => 'Informe seu nome.',
             'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
@@ -224,8 +219,13 @@ class ClienteAuthController extends Controller
             'telefone' => $data['telefone'] ?? null,
         ];
 
+        $telefoneMudou = PhoneNumber::nationalDigits($cliente->telefone)
+            !== PhoneNumber::nationalDigits($update['telefone']);
+        $precisaVerificarTelefone = filled($update['telefone'])
+            && ($telefoneMudou || blank($cliente->telefone_verificado_em));
+
         // A verificação pertence ao número, não à conta em abstrato.
-        if (PhoneNumber::nationalDigits($cliente->telefone) !== PhoneNumber::nationalDigits($update['telefone'])) {
+        if ($telefoneMudou) {
             $update['telefone_verificado_em'] = null;
         }
 
@@ -248,7 +248,33 @@ class ClienteAuthController extends Controller
             $update['password'] = $data['password']; // cast 'hashed' faz o hash
         }
 
-        $cliente->update($update);
+        DB::transaction(function () use ($cliente, $data, $update, $precisaVerificarTelefone) {
+            $alteracoes = $update;
+
+            if ($precisaVerificarTelefone) {
+                if (empty($data['verificationToken'])) {
+                    throw ValidationException::withMessages([
+                        'verificationToken' => 'Confirme este telefone antes de salvar.',
+                    ]);
+                }
+
+                $ok = app(PhoneVerificationProvider::class)->consumir(
+                    app(CurrentTenant::class)->getOrFail(),
+                    $update['telefone'],
+                    $data['verificationToken'],
+                );
+
+                if (! $ok) {
+                    throw ValidationException::withMessages([
+                        'verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.',
+                    ]);
+                }
+
+                $alteracoes['telefone_verificado_em'] = now();
+            }
+
+            $cliente->update($alteracoes);
+        });
 
         return new ClienteResource($cliente->fresh());
     }

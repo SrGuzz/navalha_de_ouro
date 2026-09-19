@@ -60,7 +60,7 @@ export function ClientePerfilPage() {
           </div>
         </div>
         <a
-          href={`https://wa.me/55${cliente.telefone.replace(/\D/g, '')}`}
+          href={`https://wa.me/55${(cliente.telefone ?? '').replace(/\D/g, '')}`}
           target="_blank"
           rel="noreferrer"
           className="rounded-lg border border-border px-3.5 py-2 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold"

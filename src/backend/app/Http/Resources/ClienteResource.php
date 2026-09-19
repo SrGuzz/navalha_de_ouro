@@ -2,10 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Cliente;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Cliente */
+/** @mixin Cliente */
 class ClienteResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -14,6 +15,7 @@ class ClienteResource extends JsonResource
             'id' => $this->id,
             'nome' => $this->nome,
             'telefone' => $this->telefone,
+            'telefoneVerificado' => filled($this->telefone_verificado_em),
             'email' => $this->email,
             'cpf' => $this->cpf,
             'clienteDesde' => optional($this->cliente_desde)->format('Y-m-d'),

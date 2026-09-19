@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { GoogleCallbackPage } from './GoogleCallbackPage'
 import { useAuthStore } from '@/store/auth-store'
+
+function CurrentLocation() {
+  const location = useLocation()
+  return <div>{location.pathname + location.search}</div>
+}
 
 describe('GoogleCallbackPage', () => {
   beforeEach(() => {
@@ -23,7 +28,7 @@ describe('GoogleCallbackPage', () => {
       return new Response(JSON.stringify({
         id: 'c1', nome: 'Cliente Google', email: 'cliente@example.com',
         telefone: null, clienteDesde: '2026-01-01', visitas: 0, faltas: 0,
-        fidelidadeSelos: 0, creditos: 0,
+        fidelidadeSelos: 0, creditos: 0, telefoneVerificado: false,
       }), { headers: { 'Content-Type': 'application/json' } })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -34,7 +39,7 @@ describe('GoogleCallbackPage', () => {
         <MemoryRouter initialEntries={['/login/google']}>
           <Routes>
             <Route path="/login/google" element={<GoogleCallbackPage />} />
-            <Route path="/conta" element={<div>Conta</div>} />
+            <Route path="/conta" element={<CurrentLocation />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -43,5 +48,6 @@ describe('GoogleCallbackPage', () => {
     expect(window.location.hash).toBe('')
     await waitFor(() => expect(useAuthStore.getState().clienteToken).toBe('segredo-oauth'))
     expect(fetchMock).toHaveBeenCalledOnce()
+    expect(await screen.findByText('/conta?completar=telefone')).toBeInTheDocument()
   })
 })

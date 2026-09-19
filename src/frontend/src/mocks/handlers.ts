@@ -303,15 +303,31 @@ export const handlers = [
       (c) =>
         (!!c.email && c.email.toLowerCase() === idLower) ||
         c.telefone === identificador ||
-        (digitos !== '' && c.telefone.replace(/\D/g, '') === digitos),
+        (digitos !== '' && (c.telefone ?? '').replace(/\D/g, '') === digitos),
     )
     if (!cliente || password !== 'senha1234') return erro422('E-mail/telefone ou senha inválidos.')
     return HttpResponse.json({ token: `mock-cliente-${cliente.id}`, cliente })
   }),
 
+  http.get('/api/phone-verification/config', async () => HttpResponse.json({ provider: 'whatsapp', channel: 'whatsapp' })),
+  http.post('/api/phone-verification/send', async () => {
+    await delay()
+    return HttpResponse.json({ message: 'Código enviado por WhatsApp.' })
+  }),
+  http.post('/api/phone-verification/verify', async ({ request }) => {
+    await delay()
+    const { code } = (await request.json()) as { code?: string }
+    if (code !== '123456') return erro422('Código inválido ou expirado.')
+    return HttpResponse.json({ verified: true, verificationToken: 'mock-phone-verification-token' })
+  }),
+
   http.post('/api/auth/cliente/registrar', async ({ request }) => {
     await delay()
-    const body = (await request.json()) as Partial<Cliente> & { password?: string; cpf?: string }
+    const body = (await request.json()) as Partial<Cliente> & {
+      password?: string
+      cpf?: string
+      verificationToken?: string
+    }
     const nome = (body.nome ?? '').trim()
     const email = (body.email ?? '').trim().toLowerCase()
     const telefone = (body.telefone ?? '').trim()
@@ -321,6 +337,7 @@ export const handlers = [
     if (!/^\S+@\S+\.\S+$/.test(email)) return erro422('E-mail inválido.')
     if (cpf.length !== 11) return erro422('Informe seu CPF.')
     if ((body.password ?? '').length < 8) return erro422('A senha deve ter ao menos 8 caracteres.')
+    if (body.verificationToken !== 'mock-phone-verification-token') return erro422('Confirme seu telefone antes de criar a conta.')
     if (clientes.some((c) => c.email?.toLowerCase() === email)) return erro422('Já existe uma conta com esse e-mail.')
     if (clientes.some((c) => c.telefone === telefone)) return erro422('Já existe uma conta com esse telefone.')
 
@@ -335,6 +352,7 @@ export const handlers = [
       faltas: 0,
       fidelidadeSelos: 0,
       creditos: 0,
+      telefoneVerificado: true,
     }
     clientes.push(novo)
     return HttpResponse.json({ token: `mock-cliente-${novo.id}`, cliente: novo }, { status: 201 })
@@ -373,9 +391,19 @@ export const handlers = [
   http.get('/api/auth/cliente/me', async () => HttpResponse.json(clientes[0])),
   http.patch('/api/auth/cliente/me', async ({ request }) => {
     await delay()
-    const patch = (await request.json()) as Partial<Cliente> & { password?: string; senhaAtual?: string }
+    const patch = (await request.json()) as Partial<Cliente> & {
+      password?: string
+      senhaAtual?: string
+      verificationToken?: string
+    }
+    if (patch.telefone && patch.telefone !== clientes[0].telefone
+      && patch.verificationToken !== 'mock-phone-verification-token') {
+      return erro422('Confirme este telefone antes de salvar.')
+    }
     delete patch.password
     delete patch.senhaAtual
+    delete patch.verificationToken
+    if (patch.telefone) patch.telefoneVerificado = true
     clientes[0] = { ...clientes[0], ...patch }
     return HttpResponse.json(clientes[0])
   }),

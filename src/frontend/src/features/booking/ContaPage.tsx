@@ -16,9 +16,10 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { formatBRL, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
-import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from '@/lib/phone'
+import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } from '@/lib/phone'
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
+import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
 
 function parseUso(label: string) {
   const matches = [...label.matchAll(/(\d+)\/(\d+)\s*([a-zçãáâéê]+)/gi)]
@@ -65,6 +66,7 @@ export function ContaPage() {
   // --- Meus dados (edição do cadastro) ---
   const [editandoDados, setEditandoDados] = useState(false)
   const [form, setForm] = useState({ nome: '', email: '', telefone: '', cpf: '', senha: '', senhaAtual: '' })
+  const [verificationToken, setVerificationToken] = useState<string | null>(null)
 
   function abrirEdicao() {
     if (!cliente) return
@@ -76,23 +78,30 @@ export function ContaPage() {
       senha: '',
       senhaAtual: '',
     })
+    setVerificationToken(null)
     setEditandoDados(true)
   }
 
-  // Sem telefone (típico de conta criada via Google) o cliente não pode agendar.
+  // Conta via Google começa sem telefone; contas antigas também podem ter um
+  // número ainda não confirmado.
   const semTelefone = !!cliente && !cliente.telefone?.trim()
+  const telefonePendente = !!cliente && (semTelefone || cliente.telefoneVerificado === false)
+  const telefoneMudou = !!cliente
+    && telefoneDigitos(form.telefone) !== telefoneDigitos(cliente.telefone ?? '')
+  const precisaVerificarTelefone = !!form.telefone.trim()
+    && (telefoneMudou || cliente?.telefoneVerificado === false)
 
   // Ao ser mandado do agendamento para cá (?completar=telefone), abre a edição e
   // avisa — uma única vez.
   const avisouTelefone = useRef(false)
   useEffect(() => {
-    if (!avisouTelefone.current && params.get('completar') === 'telefone' && semTelefone) {
+    if (!avisouTelefone.current && params.get('completar') === 'telefone' && telefonePendente) {
       avisouTelefone.current = true
       abrirEdicao()
-      toast.warning('Cadastre seu telefone para poder agendar.')
+      toast.warning('Cadastre e confirme seu telefone para continuar.')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, semTelefone])
+  }, [params, telefonePendente])
 
   const salvarDados = useMutation({
     mutationFn: atualizarPerfilCliente,
@@ -101,6 +110,7 @@ export function ContaPage() {
       if (clienteToken) setCliente(clienteToken, atualizado)
       qc.invalidateQueries({ queryKey: ['clientes'] })
       toast.success('Dados atualizados')
+      setVerificationToken(null)
       setEditandoDados(false)
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar seus dados'),
@@ -123,6 +133,10 @@ export function ContaPage() {
       toast.error('Telefone inválido. Informe um DDD e número válidos.')
       return
     }
+    if (precisaVerificarTelefone && !verificationToken) {
+      toast.error('Confirme este telefone antes de salvar.')
+      return
+    }
     salvarDados.mutate({
       nome: form.nome.trim(),
       email: form.email.trim(),
@@ -130,6 +144,7 @@ export function ContaPage() {
       cpf: form.cpf.trim() ? cpfDigitos(form.cpf) : undefined,
       password: form.senha ? form.senha : undefined,
       senhaAtual: precisaSenhaAtual ? form.senhaAtual : undefined,
+      verificationToken: verificationToken ?? undefined,
     })
   }
 
@@ -182,17 +197,19 @@ export function ContaPage() {
         </button>
       </div>
 
-      {semTelefone && (
+      {telefonePendente && (
         <div className="mb-3.5 rounded-2xl border border-[#3a2626] bg-red/8 p-4">
-          <div className="text-[13.5px] font-bold text-red-soft">Cadastre seu telefone</div>
+          <div className="text-[13.5px] font-bold text-red-soft">
+            {semTelefone ? 'Cadastre seu telefone' : 'Confirme seu telefone'}
+          </div>
           <div className="mt-1 text-[12.5px] leading-relaxed text-foreground/80">
-            Você só poderá fazer agendamentos depois de informar um telefone de contato.
+            Você só poderá concluir seu cadastro depois de confirmar o telefone com o código recebido.
           </div>
           <button
             onClick={abrirEdicao}
             className="mt-2.5 rounded-lg bg-gold px-3.5 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
           >
-            Cadastrar telefone
+            {semTelefone ? 'Cadastrar telefone' : 'Confirmar telefone'}
           </button>
         </div>
       )}
@@ -252,7 +269,10 @@ export function ContaPage() {
               <Input
                 id="perfil-telefone"
                 value={form.telefone}
-                onChange={(e) => setForm((f) => ({ ...f, telefone: formatarTelefone(e.target.value) }))}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, telefone: formatarTelefone(e.target.value) }))
+                  setVerificationToken(null)
+                }}
                 placeholder="(11) 90000-0000"
                 type="tel"
                 inputMode="tel"
@@ -260,6 +280,15 @@ export function ContaPage() {
                 maxLength={PHONE_MAX_LENGTH}
               />
             </div>
+            {precisaVerificarTelefone && (
+              <PhoneVerificationPanel
+                key={telefoneDigitos(form.telefone)}
+                phone={form.telefone}
+                verified={verificationToken !== null}
+                onVerified={setVerificationToken}
+                recaptchaContainerId="account-phone-recaptcha"
+              />
+            )}
             <div>
               <Label htmlFor="perfil-cpf" className="mb-1 text-xs font-semibold">
                 CPF
@@ -395,10 +424,10 @@ export function ContaPage() {
       )}
 
       <button
-        onClick={() => (semTelefone ? abrirEdicao() : navigate('/agendar'))}
+        onClick={() => (telefonePendente ? abrirEdicao() : navigate('/agendar'))}
         className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
       >
-        {semTelefone ? 'Cadastre seu telefone para agendar' : 'Agendar novo horário'}
+        {telefonePendente ? 'Confirme seu telefone para agendar' : 'Agendar novo horário'}
       </button>
     </div>
   )

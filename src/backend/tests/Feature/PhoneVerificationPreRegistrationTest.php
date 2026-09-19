@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Cliente;
 use App\Models\PhoneVerification;
 use App\Support\CurrentTenant;
 use App\Support\WhatsApp\OtpService;
@@ -70,7 +71,7 @@ class PhoneVerificationPreRegistrationTest extends TestCase
         ]))->assertCreated();
 
         $this->assertDatabaseHas('clientes', ['email' => 'novo@exemplo.com']);
-        $cliente = \App\Models\Cliente::withoutGlobalScopes()->where('email', 'novo@exemplo.com')->first();
+        $cliente = Cliente::withoutGlobalScopes()->where('email', 'novo@exemplo.com')->first();
         $this->assertNotNull($cliente->telefone_verificado_em);
 
         $v = app(CurrentTenant::class)->run($this->tenant, fn () => PhoneVerification::where('phone', '5511988887777')->first());
@@ -102,12 +103,13 @@ class PhoneVerificationPreRegistrationTest extends TestCase
         $this->assertFalse(app(OtpService::class)->consume($this->tenant, '11955554444', $resultado->token));
     }
 
-    public function test_registrar_sem_token_nao_marca_verificado(): void
+    public function test_registrar_sem_token_e_rejeitado(): void
     {
-        $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro())->assertCreated();
+        $this->postJson('/api/auth/cliente/registrar', $this->payloadCadastro())
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('verificationToken');
 
-        $cliente = \App\Models\Cliente::withoutGlobalScopes()->where('email', 'novo@exemplo.com')->first();
-        $this->assertNull($cliente->telefone_verificado_em);
+        $this->assertDatabaseMissing('clientes', ['email' => 'novo@exemplo.com']);
     }
 
     public function test_registrar_com_token_invalido_falha(): void

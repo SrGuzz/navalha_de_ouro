@@ -226,7 +226,7 @@ export function NewAppointmentDialog({
               name="clienteId"
               render={({ field }) => (
                 <Combobox
-                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone }))}
+                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone ?? undefined }))}
                   value={field.value}
                   onChange={field.onChange}
                   placeholder="Buscar por nome…"

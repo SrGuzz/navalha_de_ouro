@@ -14,11 +14,24 @@ function stubFetch(ok: boolean) {
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       if (method === 'GET') {
+        if (String(input).includes('/phone-verification/config')) {
+          return new Response(JSON.stringify({ provider: 'whatsapp', channel: 'whatsapp' }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
         // GET /api/auth/google/status
         return new Response(JSON.stringify({ ativo: false }), { headers: { 'Content-Type': 'application/json' } })
       }
       escritas.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) })
-      if (!ok) {
+      if (String(input).includes('/phone-verification/send')) {
+        return new Response(JSON.stringify({ message: 'Código enviado.' }), { headers: { 'Content-Type': 'application/json' } })
+      }
+      if (String(input).includes('/phone-verification/verify')) {
+        return new Response(JSON.stringify({ verified: true, verificationToken: 'phone-token' }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (!ok && String(input).includes('/registrar')) {
         return new Response(JSON.stringify({ message: 'Já existe uma conta com esse e-mail.', errors: {} }), {
           status: 422,
           headers: { 'Content-Type': 'application/json' },
@@ -36,6 +49,13 @@ function stubFetch(ok: boolean) {
       )
     }),
   )
+}
+
+async function verifyPhone(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Enviar código por WhatsApp' }))
+  await user.type(await screen.findByLabelText('Código recebido'), '123456')
+  await user.click(screen.getByRole('button', { name: 'Verificar telefone' }))
+  await screen.findByText('Telefone verificado')
 }
 
 function renderPage() {
@@ -67,12 +87,16 @@ describe('ClienteRegisterPage', () => {
     await user.type(screen.getByLabelText('CPF'), '11144477735')
     await user.type(screen.getByLabelText('Senha'), 'segredo123')
     await user.type(screen.getByLabelText('Confirmar senha'), 'segredo123')
+    await verifyPhone(user)
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))
 
     await waitFor(() => expect(useAuthStore.getState().cliente?.id).toBe('c99'))
     const cadastro = escritas.find((w) => w.url.includes('/registrar'))
     // CPF vai só com os dígitos para o backend.
-    expect(cadastro?.body).toMatchObject({ nome: 'Maria Souza', email: 'maria@ex.com', cpf: '11144477735', password: 'segredo123' })
+    expect(cadastro?.body).toMatchObject({
+      nome: 'Maria Souza', email: 'maria@ex.com', cpf: '11144477735',
+      password: 'segredo123', verificationToken: 'phone-token',
+    })
   })
 
   it('recusa e não envia quando o CPF é inválido', async () => {
@@ -135,6 +159,7 @@ describe('ClienteRegisterPage', () => {
     await user.type(screen.getByLabelText('CPF'), '11144477735')
     await user.type(screen.getByLabelText('Senha'), 'segredo123')
     await user.type(screen.getByLabelText('Confirmar senha'), 'segredo123')
+    await verifyPhone(user)
     await user.click(screen.getByRole('button', { name: 'Criar conta' }))
 
     expect(await screen.findByText('Já existe uma conta com esse e-mail.')).toBeInTheDocument()

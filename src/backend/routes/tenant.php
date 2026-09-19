@@ -7,19 +7,19 @@ use App\Http\Controllers\Api\AvaliacaoController;
 use App\Http\Controllers\Api\BarbeariaController;
 use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
-use App\Http\Controllers\Api\CustomerCardController;
-use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\ComandaController;
+use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GoogleAuthController;
+use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
-use App\Http\Controllers\Api\RelatorioController;
-use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\ProdutoController;
+use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\ScheduleExceptionController;
 use App\Http\Controllers\Api\ServicoController;
 use App\Http\Controllers\Api\TenantReadinessController;
@@ -54,6 +54,7 @@ Route::post('/auth/cliente/password/forgot', [ClienteAuthController::class, 'for
 Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'resetPassword'])->middleware('throttle:login');
 
 // Verificação de telefone por OTP (conta central da plataforma).
+Route::get('/phone-verification/config', [PhoneVerificationController::class, 'config']);
 Route::post('/phone-verification/send', [PhoneVerificationController::class, 'send'])->middleware('throttle:otp');
 Route::post('/phone-verification/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:otp');
 

@@ -132,7 +132,7 @@ export function NovaComandaDialog({ open, onOpenChange }: { open: boolean; onOpe
               <div>
                 <Label className="mb-1.5 text-xs font-semibold">Cliente</Label>
                 <Combobox
-                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone }))}
+                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone ?? undefined }))}
                   value={clienteId}
                   onChange={setClienteId}
                   placeholder="Buscar por nome…"
