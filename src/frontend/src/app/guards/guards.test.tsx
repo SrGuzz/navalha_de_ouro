@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { Cliente } from '@/types/domain'
 import { useAuthStore } from '@/store/auth-store'
@@ -49,7 +49,10 @@ function renderRoute(initial: string, guard: React.ReactElement, protPath: strin
 
 describe('guards de rota', () => {
   beforeEach(limpar)
-  afterEach(limpar)
+  afterEach(() => {
+    limpar()
+    vi.unstubAllGlobals()
+  })
 
   it('RequireAdmin sem sessão → redireciona ao login do painel', () => {
     renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
@@ -57,10 +60,30 @@ describe('guards de rota', () => {
     expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
   })
 
-  it('RequireAdmin com sessão → renderiza o painel', () => {
+  it('RequireAdmin com sessão válida → só renderiza após confirmar no backend', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
+    }))
     useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
     renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
-    expect(screen.getByText('PAINEL')).toBeInTheDocument()
+    expect(screen.getByText('Validando sua sessão…')).toBeInTheDocument()
+    expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('PAINEL')).toBeInTheDocument())
+    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/auth/me'), expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer t' }),
+    }))
+  })
+
+  it('RequireAdmin com sessão expirada → limpa os dados e abre o login sem exibir o painel', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+    useAuthStore.setState({ adminToken: 'expirado', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
+
+    expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('ADMIN_LOGIN')).toBeInTheDocument())
+    expect(useAuthStore.getState().admin).toBeNull()
+    expect(useAuthStore.getState().adminToken).toBeNull()
   })
 
   it('RequireCliente sem sessão → login do cliente', () => {

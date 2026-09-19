@@ -29,6 +29,19 @@ export function loginAdmin(email: string, senha: string) {
   return apiPost<AdminLoginResposta>('/api/auth/login', { email, password: senha })
 }
 
+/**
+ * Confirma uma sessão administrativa sem depender da rota atual. Isso é
+ * importante na página pública, onde o cliente e o admin podem ter tokens
+ * diferentes armazenados ao mesmo tempo.
+ */
+export async function meAdminComToken(token: string): Promise<AdminUser> {
+  const res = await fetch(`${API_BASE}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  })
+  if (!res.ok) throw new Error('Sessão administrativa inválida.')
+  return (await res.json()) as AdminUser
+}
+
 /** Login da área do cliente — e-mail OU telefone + senha. */
 export function loginCliente(identificador: string, senha: string) {
   return apiPost<ClienteLoginResposta>('/api/auth/cliente/login', { identificador, password: senha })
