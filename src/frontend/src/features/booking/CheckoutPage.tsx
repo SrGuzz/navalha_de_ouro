@@ -4,7 +4,6 @@ import { Check, CreditCard, LockKeyhole, Wifi } from 'lucide-react'
 import { usePlanos } from '@/features/catalogo/api'
 import { useCreateMembership } from '@/features/assinaturas/api'
 import { formatBRL } from '@/lib/format'
-import { mensagemErro } from '@/lib/http'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useAuthStore } from '@/store/auth-store'
 import { toast } from 'sonner'
@@ -50,7 +49,6 @@ export function CheckoutPage() {
       addressNumber: numeroEndereco.trim(),
     }, {
       onSuccess: () => navigate('/assinar/sucesso', { state: { planoId: plano.id } }),
-      onError: (error) => toast.error(mensagemErro(error)),
     })
   }
 
