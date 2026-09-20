@@ -12,7 +12,7 @@ Artisan::command('inspire', function () {
 // Heartbeat do scheduler: grava um timestamp a cada minuto. `ops:status` e a
 // monitoração usam isso para detectar scheduler parado (cron quebrado).
 Schedule::call(fn () => Cache::put('scheduler:heartbeat', now()->toIso8601String(), now()->addMinutes(30)))
-    ->everyMinute()
+    ->cron(config('operations.scheduler_heartbeat_cron'))
     ->name('scheduler-heartbeat')
     ->withoutOverlapping();
 
@@ -20,21 +20,21 @@ Schedule::call(fn () => Cache::put('scheduler:heartbeat', now()->toIso8601String
 // entraram na janela de lembrete e despacha os Jobs. withoutOverlapping evita
 // duas execuções simultâneas; a idempotência real é a marca lembrete_enviado_em.
 Schedule::command('whatsapp:send-reminders')
-    ->everyFifteenMinutes()
+    ->cron(config('operations.whatsapp_reminders_cron'))
     ->withoutOverlapping();
 
 // Reconciliação ativa de PIX pendentes: não depende só do webhook. Só despacha
 // Jobs (a consulta ao provider é feita na fila); withoutOverlapping evita pilha.
 Schedule::command('payments:reconcile-pix')
-    ->everyFiveMinutes()
+    ->cron(config('operations.payment_reconcile_cron'))
     ->withoutOverlapping();
 
 // Billing SaaS: ciclo de vida por tempo (trial/grace) — diário.
 Schedule::command('saas:process-subscription-lifecycle')
-    ->dailyAt('03:00')
+    ->cron(config('operations.saas_lifecycle_cron'))
     ->withoutOverlapping();
 
 // Billing SaaS: reconciliação ativa das faturas pendentes.
 Schedule::command('saas:reconcile-invoices')
-    ->hourly()
+    ->cron(config('operations.saas_invoices_cron'))
     ->withoutOverlapping();

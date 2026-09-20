@@ -9,7 +9,10 @@ TLS, envs/secrets, proxy): [`src/backend/docs/northflank-hml.md`](../../src/back
   - **Web Service** — CMD padrão do Dockerfile; porta 8000; health `GET /api/health`; `RUN_MIGRATIONS=true`.
   - **Worker Service** — `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120`.
   - **Cron Job** — schedule `* * * * *`, comando `php artisan schedule:run`.
-- **Banco**: branch Neon `hml` (não criar Postgres no Northflank).
+- **Banco**: Neon via endpoint pooled no runtime; migrations usam o endpoint
+  direto por `MIGRATION_DB_HOST`/`MIGRATION_DB_URL`.
+- **Estado efêmero**: addon Redis privado/TLS para cache, sessões e filas. O
+  Postgres fica reservado aos dados persistentes do produto.
 - **Domínio**: wildcard `*.hml.SEUDOMINIO` + wildcard TLS via DCV → assign `*` ao Web Service.
 - **TRUSTED_PROXIES=*** mantido (sem CIDRs documentadas); `RequestIp` a validar no
   Northflank real (ver o guia §11) — não alterado por suposição.

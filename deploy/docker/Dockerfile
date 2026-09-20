@@ -48,7 +48,7 @@ RUN npm run build -- --emptyOutDir   # → /spa/dist
 FROM dunglas/frankenphp:1-php8.4 AS app
 
 # Extensões PHP necessárias (Postgres/Neon, filas, i18n, performance).
-RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath
+RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath redis
 
 WORKDIR /app
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
