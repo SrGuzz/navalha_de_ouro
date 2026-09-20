@@ -7,6 +7,7 @@ import {
   type Auth,
   type ConfirmationResult,
 } from 'firebase/auth'
+import { mensagemErroFirebase } from './phoneVerification'
 
 /**
  * Encapsula o SDK do Firebase Phone Authentication. Fica ISOLADO neste módulo,
@@ -56,19 +57,24 @@ function firebaseAuth(): Auth {
  * `containerId`. Retorna o `ConfirmationResult` que confirma o código depois.
  */
 export async function enviarSmsFirebase(e164: string, containerId: string): Promise<ConfirmationResult> {
+  // firebaseAuth() valida a config e já lança mensagem amigável e específica
+  // ("Configuração do Firebase incompleta: ..."), então fica fora do catch abaixo.
   const auth = firebaseAuth()
   // Reenvios precisam destruir o widget anterior antes de criar outro no mesmo
   // container; caso contrário o SDK falha com "reCAPTCHA already rendered".
   limparRecaptcha()
-  const verifier = new RecaptchaVerifier(auth, containerId, { size: 'invisible' })
-  activeVerifier = verifier
 
   try {
+    // A criação do RecaptchaVerifier também pode lançar erro cru do SDK — por
+    // isso fica dentro do try, junto do envio do SMS.
+    const verifier = new RecaptchaVerifier(auth, containerId, { size: 'invisible' })
+    activeVerifier = verifier
+
     return await signInWithPhoneNumber(auth, e164, verifier)
   } catch (erro) {
     // Libera o widget para permitir nova tentativa sem recarregar a página.
     limparRecaptcha()
-    throw erro
+    throw new Error(mensagemErroFirebase(erro, 'Não foi possível enviar o código. Tente novamente.'))
   }
 }
 
@@ -77,8 +83,15 @@ export async function enviarSmsFirebase(e164: string, containerId: string): Prom
  * backend valida antes de emitir o token de verificação.
  */
 export async function confirmarSmsFirebase(confirmation: ConfirmationResult, codigo: string): Promise<string> {
-  const credencial = await confirmation.confirm(codigo)
-  const idToken = await credencial.user.getIdToken()
+  let idToken: string
+  try {
+    const credencial = await confirmation.confirm(codigo)
+    idToken = await credencial.user.getIdToken()
+  } catch (erro) {
+    // Código errado/expirado: NÃO limpa o reCAPTCHA nem o confirmation — o mesmo
+    // ConfirmationResult aceita novas tentativas de código sem reenviar o SMS.
+    throw new Error(mensagemErroFirebase(erro))
+  }
 
   // O Firebase é usado somente para comprovar a posse do número; não deve
   // manter uma sessão paralela no navegador depois que o backend recebeu o JWT.

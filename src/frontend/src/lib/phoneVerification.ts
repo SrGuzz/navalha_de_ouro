@@ -59,6 +59,45 @@ export function rotuloCanal(channel: 'sms' | 'whatsapp'): string {
   return channel === 'whatsapp' ? 'WhatsApp' : 'SMS'
 }
 
+/** Texto genérico usado quando o erro do Firebase não é um dos casos conhecidos. */
+export const ERRO_FIREBASE_GENERICO = 'Não foi possível validar o código. Tente novamente.'
+
+/**
+ * Traduz os erros do SDK do Firebase Auth para textos amigáveis. O SDK lança
+ * erros com mensagem crua em inglês (ex.: "Firebase: Error
+ * (auth/invalid-verification-code).") e um `code` estável — usamos o `code`. Fica
+ * aqui (sem depender do SDK) para ser testável e para a tela nunca exibir a
+ * mensagem crua. `fallback` ajusta o texto genérico ao contexto (envio × validação).
+ */
+export function mensagemErroFirebase(erro: unknown, fallback: string = ERRO_FIREBASE_GENERICO): string {
+  const code =
+    typeof erro === 'object' && erro !== null && 'code' in erro
+      ? String((erro as { code: unknown }).code)
+      : ''
+
+  switch (code) {
+    case 'auth/invalid-verification-code':
+      return 'Código inválido. Verifique e tente novamente.'
+    case 'auth/code-expired':
+      return 'O código expirou. Reenvie o código e tente novamente.'
+    case 'auth/missing-verification-code':
+      return 'Digite o código recebido por SMS.'
+    case 'auth/invalid-phone-number':
+    case 'auth/missing-phone-number':
+      return 'Número de telefone inválido.'
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+    case 'auth/quota-exceeded':
+      return 'Limite de envios de SMS atingido. Tente novamente mais tarde.'
+    case 'auth/captcha-check-failed':
+      return 'Falha na verificação de segurança. Recarregue a página e tente novamente.'
+    case 'auth/network-request-failed':
+      return 'Falha de conexão. Verifique sua internet e tente novamente.'
+    default:
+      return fallback
+  }
+}
+
 export interface PhoneVerifierOptions {
   /** Id do elemento onde o reCAPTCHA invisível do Firebase é ancorado. */
   recaptchaContainerId?: string
