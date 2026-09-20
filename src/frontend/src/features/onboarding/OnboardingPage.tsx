@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from "@/lib/phone";
 import {
   criarPhoneVerifier,
   mascararTelefone,
+  PHONE_CARRIERS,
   rotuloCanal,
+  type PhoneCarrier,
 } from "@/lib/phoneVerification";
 import {
   checkSubdomain,
@@ -19,6 +22,7 @@ import {
   fetchPlans,
   fetchTerms,
   registerTenant,
+  reportPhoneDiagnostic,
   sendPhoneCode,
   verifyPhone,
   type OnboardingPlan,
@@ -56,6 +60,7 @@ export function OnboardingPage() {
   const [planoId, setPlanoId] = useState("");
   const [otpEnviado, setOtpEnviado] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  const [phoneCarrier, setPhoneCarrier] = useState<PhoneCarrier>('nao_informada');
   const [verificationToken, setVerificationToken] = useState<string | null>(
     null,
   );
@@ -81,11 +86,11 @@ export function OnboardingPage() {
       phoneConfig
         ? criarPhoneVerifier(
             phoneConfig,
-            { send: sendPhoneCode, verify: verifyPhone },
-            { recaptchaContainerId: RECAPTCHA_CONTAINER_ID },
+            { send: sendPhoneCode, verify: verifyPhone, diagnostic: reportPhoneDiagnostic },
+            { recaptchaContainerId: RECAPTCHA_CONTAINER_ID, carrier: phoneCarrier },
           )
         : null,
-    [phoneConfig],
+    [phoneConfig, phoneCarrier],
   );
   const canalLabel = phoneConfig ? rotuloCanal(phoneConfig.channel) : "código";
 
@@ -395,6 +400,22 @@ export function OnboardingPage() {
                       </>
                     )}
                   </p>
+                  {phoneConfig?.provider === "firebase" && (
+                    <div>
+                      <Label className="mb-1 text-xs">Operadora (opcional)</Label>
+                      <Select value={phoneCarrier} onValueChange={(value) => setPhoneCarrier(value as PhoneCarrier)} disabled={otpEnviado}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PHONE_CARRIERS.map((carrier) => (
+                            <SelectItem key={carrier.value} value={carrier.value}>{carrier.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="mt-1 text-[11px] text-muted-2">Ajuda a investigar falhas de entrega; não armazenamos o número completo no diagnóstico.</p>
+                    </div>
+                  )}
                   {!otpEnviado ? (
                     <Button
                       onClick={enviarOtp}

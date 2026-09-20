@@ -4,14 +4,18 @@ import { Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { telefoneValido } from '@/lib/phone'
 import {
   criarPhoneVerifier,
   mascararTelefone,
+  PHONE_CARRIERS,
   rotuloCanal,
+  type PhoneCarrier,
 } from '@/lib/phoneVerification'
 import {
   fetchPhoneVerificationConfig,
+  reportPhoneVerificationDiagnostic,
   sendPhoneVerificationCode,
   verifyPhoneVerificationCode,
 } from './api'
@@ -34,6 +38,7 @@ export function PhoneVerificationPanel({
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [phoneCarrier, setPhoneCarrier] = useState<PhoneCarrier>('nao_informada')
 
   const { data: config, isError } = useQuery({
     queryKey: ['phone-verification', 'config'],
@@ -44,11 +49,11 @@ export function PhoneVerificationPanel({
     () => config
       ? criarPhoneVerifier(
           config,
-          { send: sendPhoneVerificationCode, verify: verifyPhoneVerificationCode },
-          { recaptchaContainerId },
+          { send: sendPhoneVerificationCode, verify: verifyPhoneVerificationCode, diagnostic: reportPhoneVerificationDiagnostic },
+          { recaptchaContainerId, carrier: phoneCarrier },
         )
       : null,
-    [config, recaptchaContainerId],
+    [config, recaptchaContainerId, phoneCarrier],
   )
   const channel = config ? rotuloCanal(config.channel) : 'SMS'
 
@@ -106,6 +111,22 @@ export function PhoneVerificationPanel({
               ? <>Enviamos um código por {channel} para <b className="text-foreground">{mascararTelefone(phone)}</b>.</>
               : 'Confirme que este telefone pertence a você antes de continuar.'}
           </p>
+
+          {config?.provider === 'firebase' && (
+            <div className="mt-2.5">
+              <Label className="mb-1 text-xs">Operadora (opcional)</Label>
+              <Select value={phoneCarrier} onValueChange={(value) => setPhoneCarrier(value as PhoneCarrier)} disabled={codeSent}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PHONE_CARRIERS.map((carrier) => (
+                    <SelectItem key={carrier.value} value={carrier.value}>{carrier.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {!codeSent ? (
             <Button

@@ -21,12 +21,36 @@ export interface VerifyResult {
   verificationToken: string
 }
 
+export type PhoneCarrier = 'vivo' | 'tim' | 'claro' | 'algar' | 'outra' | 'nao_informada'
+
+export const PHONE_CARRIERS: ReadonlyArray<{ value: PhoneCarrier; label: string }> = [
+  { value: 'vivo', label: 'Vivo' },
+  { value: 'tim', label: 'TIM' },
+  { value: 'claro', label: 'Claro' },
+  { value: 'algar', label: 'Algar' },
+  { value: 'outra', label: 'Outra' },
+  { value: 'nao_informada', label: 'Não sei / não informar' },
+]
+
+export type PhoneDiagnosticEvent = 'send_accepted' | 'send_failed' | 'verify_succeeded' | 'verify_failed'
+
+export interface PhoneDiagnostic {
+  event: PhoneDiagnosticEvent
+  errorCode?: string
+  ddd: string
+  phoneLast4: string
+  carrier: PhoneCarrier
+  clientOccurredAt: string
+}
+
 /** Chamadas ao backend, injetadas pela tela (mantém os endpoints fora daqui). */
 export interface PhoneServerApi {
   /** WhatsApp: pede o OTP ao backend. (No Firebase o SMS sai pelo SDK.) */
   send: (telefone: string) => Promise<unknown>
   /** Valida no backend: WhatsApp manda { code }; Firebase manda { idToken }. */
   verify: (telefone: string, credencial: { code?: string; idToken?: string }) => Promise<VerifyResult>
+  /** Telemetria sanitizada: nunca recebe o telefone completo. */
+  diagnostic?: (diagnostic: PhoneDiagnostic) => Promise<unknown>
 }
 
 export interface PhoneVerifier {
@@ -70,10 +94,7 @@ export const ERRO_FIREBASE_GENERICO = 'Não foi possível validar o código. Ten
  * mensagem crua. `fallback` ajusta o texto genérico ao contexto (envio × validação).
  */
 export function mensagemErroFirebase(erro: unknown, fallback: string = ERRO_FIREBASE_GENERICO): string {
-  const code =
-    typeof erro === 'object' && erro !== null && 'code' in erro
-      ? String((erro as { code: unknown }).code)
-      : ''
+  const code = codigoErroFirebase(erro)
 
   switch (code) {
     case 'auth/invalid-verification-code':
@@ -89,6 +110,8 @@ export function mensagemErroFirebase(erro: unknown, fallback: string = ERRO_FIRE
       return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
     case 'auth/quota-exceeded':
       return 'Limite de envios de SMS atingido. Tente novamente mais tarde.'
+    case 'auth/operation-not-allowed':
+      return 'O envio de SMS não está habilitado para este número ou região.'
     case 'auth/captcha-check-failed':
       return 'Falha na verificação de segurança. Recarregue a página e tente novamente.'
     case 'auth/network-request-failed':
@@ -98,9 +121,17 @@ export function mensagemErroFirebase(erro: unknown, fallback: string = ERRO_FIRE
   }
 }
 
+/** Extrai somente o código estável do SDK; nunca retorna a mensagem crua. */
+export function codigoErroFirebase(erro: unknown): string {
+  return typeof erro === 'object' && erro !== null && 'code' in erro
+    ? String((erro as { code: unknown }).code).slice(0, 100)
+    : ''
+}
+
 export interface PhoneVerifierOptions {
   /** Id do elemento onde o reCAPTCHA invisível do Firebase é ancorado. */
   recaptchaContainerId?: string
+  carrier?: PhoneCarrier
 }
 
 /**
@@ -117,20 +148,47 @@ export function criarPhoneVerifier(
     const containerId = options.recaptchaContainerId ?? 'recaptcha-container'
     let confirmation: Awaited<ReturnType<typeof import('./firebasePhone')['enviarSmsFirebase']>> | null = null
 
+    const diagnosticar = (telefone: string, event: PhoneDiagnosticEvent, erro?: unknown) => {
+      if (!api.diagnostic) return
+      const digitos = telefoneDigitos(telefone)
+      const diagnostic: PhoneDiagnostic = {
+        event,
+        ddd: digitos.slice(0, 2),
+        phoneLast4: digitos.slice(-4),
+        carrier: options.carrier ?? 'nao_informada',
+        clientOccurredAt: new Date().toISOString(),
+      }
+      const errorCode = codigoErroFirebase(erro)
+      if (errorCode) diagnostic.errorCode = errorCode
+      void api.diagnostic(diagnostic).catch(() => undefined)
+    }
+
     return {
       channel: config.channel,
       async enviar(telefone) {
-        const { enviarSmsFirebase } = await import('./firebasePhone')
-        confirmation = await enviarSmsFirebase(telefoneE164(telefone), containerId)
+        try {
+          const { enviarSmsFirebase } = await import('./firebasePhone')
+          confirmation = await enviarSmsFirebase(telefoneE164(telefone), containerId)
+          diagnosticar(telefone, 'send_accepted')
+        } catch (erro) {
+          diagnosticar(telefone, 'send_failed', erro)
+          throw erro
+        }
       },
       async confirmar(telefone, codigo) {
         if (!confirmation) {
           throw new Error('Envie o código antes de confirmar.')
         }
-        const { confirmarSmsFirebase } = await import('./firebasePhone')
-        const idToken = await confirmarSmsFirebase(confirmation, codigo)
-
-        return api.verify(telefone, { idToken })
+        try {
+          const { confirmarSmsFirebase } = await import('./firebasePhone')
+          const idToken = await confirmarSmsFirebase(confirmation, codigo)
+          const result = await api.verify(telefone, { idToken })
+          diagnosticar(telefone, result.verified ? 'verify_succeeded' : 'verify_failed')
+          return result
+        } catch (erro) {
+          diagnosticar(telefone, 'verify_failed', erro)
+          throw erro
+        }
       },
     }
   }

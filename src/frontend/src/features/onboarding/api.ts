@@ -1,5 +1,5 @@
 import { apiGet, apiPost } from '@/lib/http'
-import type { PhoneVerificationConfig } from '@/lib/phoneVerification'
+import type { PhoneDiagnostic, PhoneVerificationConfig } from '@/lib/phoneVerification'
 import type { AdminUser } from '@/store/auth-store'
 
 export interface OnboardingPlan {
@@ -37,6 +37,10 @@ export function fetchPhoneConfig() {
 
 export function sendPhoneCode(telefone: string) {
   return apiPost<{ message: string }>('/api/onboarding/phone/send', { telefone })
+}
+
+export function reportPhoneDiagnostic(diagnostic: PhoneDiagnostic) {
+  return apiPost<{ ok: boolean }>('/api/onboarding/phone/diagnostic', diagnostic)
 }
 
 /**

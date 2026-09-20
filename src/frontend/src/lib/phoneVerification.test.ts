@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ERRO_FIREBASE_GENERICO,
+  codigoErroFirebase,
   mascararTelefone,
   mensagemErroFirebase,
   rotuloCanal,
@@ -19,6 +20,7 @@ describe('mensagemErroFirebase', () => {
     expect(mensagemErroFirebase({ code: 'auth/too-many-requests' })).toMatch(/muitas tentativas/i)
     expect(mensagemErroFirebase({ code: 'auth/invalid-phone-number' })).toMatch(/telefone inválido/i)
     expect(mensagemErroFirebase({ code: 'auth/network-request-failed' })).toMatch(/conexão/i)
+    expect(mensagemErroFirebase({ code: 'auth/operation-not-allowed' })).toMatch(/não está habilitado/i)
   })
 
   it('nunca vaza a mensagem crua: erro desconhecido/estranho cai no texto genérico', () => {
@@ -34,6 +36,14 @@ describe('mensagemErroFirebase', () => {
     expect(mensagemErroFirebase({ code: 'auth/internal-error' }, fallbackEnvio)).toBe(fallbackEnvio)
     // Conhecido → mantém a mensagem específica, ignora o fallback.
     expect(mensagemErroFirebase({ code: 'auth/too-many-requests' }, fallbackEnvio)).toMatch(/muitas tentativas/i)
+  })
+})
+
+describe('codigoErroFirebase', () => {
+  it('extrai somente o código estável e não a mensagem crua', () => {
+    expect(codigoErroFirebase({ code: 'auth/too-many-requests', message: 'telefone 31998663664' }))
+      .toBe('auth/too-many-requests')
+    expect(codigoErroFirebase(new Error('telefone 31998663664'))).toBe('')
   })
 })
 

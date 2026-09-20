@@ -7,6 +7,7 @@ use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
+use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\WhatsApp\PhoneNumber;
 use App\Support\WhatsApp\WhatsAppNotConfiguredException;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,10 @@ class PhoneVerificationController extends Controller
 
     private const IP_MAX_VERIFY = 30;    // por hora, por IP
 
-    public function __construct(private readonly PhoneVerificationProvider $phoneVerification) {}
+    public function __construct(
+        private readonly PhoneVerificationProvider $phoneVerification,
+        private readonly PhoneVerificationDiagnostics $diagnostics,
+    ) {}
 
     /** Provider ativo + canal para o frontend montar o fluxo correto. */
     public function config(): JsonResponse
@@ -36,6 +40,11 @@ class PhoneVerificationController extends Controller
             'provider' => config('phone_verification.provider'),
             'channel' => $this->phoneVerification->canal(),
         ]);
+    }
+
+    public function diagnostic(Request $request): JsonResponse
+    {
+        return $this->diagnostics->record($request, 'tenant');
     }
 
     public function send(Request $request): JsonResponse

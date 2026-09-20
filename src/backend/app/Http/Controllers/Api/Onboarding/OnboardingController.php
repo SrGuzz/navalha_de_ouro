@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Rules\Subdomain;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
+use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\SystemTenant;
 use App\Support\Platform\TenantProvisioningService;
@@ -30,7 +31,10 @@ use Illuminate\Validation\ValidationException;
  */
 class OnboardingController extends Controller
 {
-    public function __construct(private readonly PhoneVerificationProvider $phoneVerification) {}
+    public function __construct(
+        private readonly PhoneVerificationProvider $phoneVerification,
+        private readonly PhoneVerificationDiagnostics $diagnostics,
+    ) {}
 
     /** Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco). */
     public function plans()
@@ -78,6 +82,11 @@ class OnboardingController extends Controller
             'provider' => config('phone_verification.provider'),
             'channel' => $this->phoneVerification->canal(),
         ]);
+    }
+
+    public function phoneDiagnostic(Request $request)
+    {
+        return $this->diagnostics->record($request, 'onboarding');
     }
 
     public function phoneSend(Request $request)

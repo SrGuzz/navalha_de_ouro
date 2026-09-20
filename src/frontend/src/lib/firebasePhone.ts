@@ -7,7 +7,7 @@ import {
   type Auth,
   type ConfirmationResult,
 } from 'firebase/auth'
-import { mensagemErroFirebase } from './phoneVerification'
+import { codigoErroFirebase, mensagemErroFirebase } from './phoneVerification'
 
 /**
  * Encapsula o SDK do Firebase Phone Authentication. Fica ISOLADO neste módulo,
@@ -74,7 +74,9 @@ export async function enviarSmsFirebase(e164: string, containerId: string): Prom
   } catch (erro) {
     // Libera o widget para permitir nova tentativa sem recarregar a página.
     limparRecaptcha()
-    throw new Error(mensagemErroFirebase(erro, 'Não foi possível enviar o código. Tente novamente.'))
+    const wrapped = new Error(mensagemErroFirebase(erro, 'Não foi possível enviar o código. Tente novamente.')) as Error & { code?: string }
+    wrapped.code = codigoErroFirebase(erro)
+    throw wrapped
   }
 }
 
@@ -90,7 +92,9 @@ export async function confirmarSmsFirebase(confirmation: ConfirmationResult, cod
   } catch (erro) {
     // Código errado/expirado: NÃO limpa o reCAPTCHA nem o confirmation — o mesmo
     // ConfirmationResult aceita novas tentativas de código sem reenviar o SMS.
-    throw new Error(mensagemErroFirebase(erro))
+    const wrapped = new Error(mensagemErroFirebase(erro)) as Error & { code?: string }
+    wrapped.code = codigoErroFirebase(erro)
+    throw wrapped
   }
 
   // O Firebase é usado somente para comprovar a posse do número; não deve

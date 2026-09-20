@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   checkSubdomain: vi.fn(async () => ({ subdomain: 'navalha', available: true, reason: null })),
   fetchPhoneConfig: vi.fn(async () => ({ provider: 'whatsapp', channel: 'whatsapp' })),
   sendPhoneCode: vi.fn(async () => ({ message: 'ok' })),
+  reportPhoneDiagnostic: vi.fn(async () => ({ ok: true })),
   verifyPhone: vi.fn(async () => ({ verified: false, verificationToken: '' })),
   registerTenant: vi.fn(),
 }))

@@ -1,7 +1,7 @@
 import { apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { AdminUser } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
-import type { PhoneVerificationConfig, VerifyResult } from '@/lib/phoneVerification'
+import type { PhoneDiagnostic, PhoneVerificationConfig, VerifyResult } from '@/lib/phoneVerification'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
@@ -78,6 +78,10 @@ export function fetchPhoneVerificationConfig() {
 
 export function sendPhoneVerificationCode(phone: string) {
   return apiPost<{ message: string }>('/api/phone-verification/send', { phone })
+}
+
+export function reportPhoneVerificationDiagnostic(diagnostic: PhoneDiagnostic) {
+  return apiPost<{ ok: boolean }>('/api/phone-verification/diagnostic', diagnostic)
 }
 
 export function verifyPhoneVerificationCode(phone: string, credential: { code?: string; idToken?: string }) {

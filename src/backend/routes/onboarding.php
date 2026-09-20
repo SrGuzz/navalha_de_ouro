@@ -18,6 +18,7 @@ Route::middleware('throttle:30,1')->group(function () {
     // Provider ativo de verificação (fonte única para o frontend saber se usa o
     // SDK do Firebase ou o OTP do backend, e qual o canal a exibir).
     Route::get('/onboarding/phone/config', [OnboardingController::class, 'phoneConfig']);
+    Route::post('/onboarding/phone/diagnostic', [OnboardingController::class, 'phoneDiagnostic'])->middleware('throttle:30,1');
     Route::post('/onboarding/phone/send', [OnboardingController::class, 'phoneSend'])->middleware('throttle:8,1');
     Route::post('/onboarding/phone/verify', [OnboardingController::class, 'phoneVerify'])->middleware('throttle:15,1');
 

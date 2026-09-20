@@ -56,6 +56,7 @@ Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'rese
 
 // Verificação de telefone por OTP (conta central da plataforma).
 Route::get('/phone-verification/config', [PhoneVerificationController::class, 'config']);
+Route::post('/phone-verification/diagnostic', [PhoneVerificationController::class, 'diagnostic'])->middleware('throttle:30,1');
 Route::post('/phone-verification/send', [PhoneVerificationController::class, 'send'])->middleware('throttle:otp');
 Route::post('/phone-verification/verify', [PhoneVerificationController::class, 'verify'])->middleware('throttle:otp');
 
