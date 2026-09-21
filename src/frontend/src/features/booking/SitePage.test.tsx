@@ -20,21 +20,26 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 }
 
-function renderPage() {
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[] }) {
+  const fetchMock = vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/barbearia')) return json({ id: 't1', nome: 'Navalha de Ouro', endereco: '', horarios: [] })
+    if (url.includes('/api/planos')) return json(responses?.planos ?? [])
+    if (url.includes('/api/assinantes')) return json(responses?.assinaturas ?? [])
     return json([])
-  }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <SitePage />
       </MemoryRouter>
     </QueryClientProvider>,
   )
+
+  return { ...view, fetchMock }
 }
 
 describe('SitePage', () => {
@@ -55,5 +60,30 @@ describe('SitePage', () => {
     expect(screen.getByRole('button', { name: /Minha conta/i })).toBeInTheDocument()
     expect(screen.queryByText('Já é cliente?')).toBeNull()
     expect(screen.queryByText('Entrar na minha conta')).toBeNull()
+  })
+
+  it('marca a assinatura vigente como plano atual e não oferece nova contratação', async () => {
+    useAuthStore.setState({ clienteToken: 'token', cliente })
+    renderPage({
+      planos: [{
+        id: 'plano-ouro', nome: 'Clube Ouro', precoMensal: 129, ciclo: 'mensal',
+        servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 2 }], assinantesAtivos: 1,
+      }],
+      assinaturas: [{
+        id: 'sub-1', clienteId: cliente.id, clienteNome: cliente.nome, planoId: 'plano-ouro', planoNome: 'Clube Ouro',
+        status: 'ativo', usoCicloLabel: '0/2 serviços', proximaCobranca: '21/10/2026',
+      }],
+    })
+
+    expect(await screen.findByText('SEU PLANO ATUAL')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '✓ Plano atual' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByRole('button', { name: 'Assinar' })).not.toBeInTheDocument()
+  })
+
+  it('não consulta assinatura privada para visitante', async () => {
+    const { fetchMock } = renderPage()
+
+    await screen.findByText('Já é cliente?')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/assinantes'))).toBe(false)
   })
 })

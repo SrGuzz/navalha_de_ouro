@@ -2,8 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Assinante, CardPayload, CustomerCard, MembershipBenefit, PlanoAssinatura } from '@/types/domain'
 
-export function useAssinantes() {
-  return useQuery({ queryKey: ['assinantes'], queryFn: () => apiGet<Assinante[]>('/api/assinantes') })
+export function useAssinantes(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ['assinantes'],
+    queryFn: () => apiGet<Assinante[]>('/api/assinantes'),
+    enabled: options?.enabled,
+  })
 }
 
 export function useMembershipBenefit(servicoId?: string, data?: string, clienteId?: string) {

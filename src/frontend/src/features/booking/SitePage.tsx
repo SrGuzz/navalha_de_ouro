@@ -5,6 +5,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
 import { useAuthStore } from '@/store/auth-store'
 import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
+import { useAssinantes } from '@/features/assinaturas/api'
 import { initials } from '@/lib/format'
 import { avaliacoesSite } from './reviews'
 import { useBookingStore } from './store'
@@ -23,10 +24,18 @@ export function SitePage() {
   const { data: planos = [] } = usePlanos()
   const { data: barbearia } = useBarbearia()
   const cliente = useAuthStore((s) => s.cliente)
+  const { data: assinaturas = [], isLoading: carregandoAssinatura } = useAssinantes({ enabled: !!cliente })
   const { data: destaques = [] } = useAvaliacoesDestaque()
   const reset = useBookingStore((s) => s.reset)
 
   const endereco = barbearia?.endereco?.trim() ?? ''
+  const assinaturaAtual = assinaturas.find(
+    (assinatura) => assinatura.clienteId === cliente?.id && assinatura.status !== 'cancelado',
+  )
+  // A assinatura consultada é a fonte da verdade. O plano salvo na sessão é
+  // fallback para não exibir "Assinar" enquanto a consulta ainda carrega.
+  const planoAtualId = assinaturaAtual?.planoId ?? cliente?.planoId
+  const verificandoAssinatura = !!cliente && carregandoAssinatura && !planoAtualId
 
   // Depoimentos reais (5★ com comentário); se ainda não houver, cai nos de exemplo.
   const depoimentos =
@@ -147,12 +156,19 @@ export function SitePage() {
         <div className="flex flex-col gap-2.5">
           {planos.map((p, i) => {
             const popular = i === 1
+            const planoAtual = p.id === planoAtualId
             return (
               <div
                 key={p.id}
-                className={`relative rounded-xl border p-4 ${popular ? 'border-gold/50 bg-gold-soft' : 'border-border bg-surface-2'}`}
+                className={`relative rounded-xl border p-4 ${
+                  planoAtual || popular ? 'border-gold/50 bg-gold-soft' : 'border-border bg-surface-2'
+                }`}
               >
-                {popular && (
+                {planoAtual ? (
+                  <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
+                    SEU PLANO ATUAL
+                  </div>
+                ) : popular && (
                   <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
                     MAIS POPULAR
                   </div>
@@ -168,14 +184,18 @@ export function SitePage() {
                   {p.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' · ')}
                 </div>
                 <button
-                  onClick={() => navigate(`/assinar/${p.id}`)}
+                  onClick={() => (planoAtual ? navigate('/conta/assinaturas') : navigate(`/assinar/${p.id}`))}
+                  disabled={verificandoAssinatura}
+                  aria-current={planoAtual ? 'true' : undefined}
                   className={`w-full rounded-lg py-2 text-sm font-semibold ${
-                    popular
+                    planoAtual
+                      ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
+                      : popular
                       ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
                       : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold'
-                  }`}
+                  } disabled:cursor-wait disabled:opacity-60`}
                 >
-                  Assinar
+                  {planoAtual ? '✓ Plano atual' : verificandoAssinatura ? 'Verificando assinatura…' : 'Assinar'}
                 </button>
               </div>
             )
