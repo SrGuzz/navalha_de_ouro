@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, LogIn } from 'lucide-react'
+import { LayoutDashboard } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CLIENT_TAB_PATHS, ClientTabBar } from '@/features/booking/ClientTabBar'
 import { useAuthStore } from '@/store/auth-store'
@@ -11,16 +11,19 @@ export function ClientLayout() {
   const location = useLocation()
   const adminToken = useAuthStore((s) => s.adminToken)
   const admin = useAuthStore((s) => s.admin)
+  const clienteToken = useAuthStore((s) => s.clienteToken)
   const clearAdmin = useAuthStore((s) => s.clearAdmin)
   const [adminValido, setAdminValido] = useState(false)
+  const mostrarRetornoAdmin = Boolean(clienteToken && admin && adminToken && adminValido)
   // Barra inferior só nas telas principais (Início/Agendamentos/Perfil); nos
   // fluxos (wizard, PIX, checkout) ela sai do caminho.
   const mostrarTabs = CLIENT_TAB_PATHS.includes(location.pathname)
 
-  // A sessão administrativa é independente da sessão do cliente. Só chama o
-  // link de "Painel admin" depois que o backend confirmar o token persistido.
+  // Não divulga a rota administrativa na navegação pública. O retorno ao
+  // painel só aparece quando há, ao mesmo tempo, uma sessão de cliente e uma
+  // sessão administrativa válida (administrador navegando como cliente).
   useEffect(() => {
-    if (!admin || !adminToken) {
+    if (!clienteToken || !admin || !adminToken) {
       setAdminValido(false)
       return
     }
@@ -39,19 +42,19 @@ export function ClientLayout() {
     return () => {
       ativo = false
     }
-  }, [admin, adminToken, clearAdmin])
-
-  const destinoAdmin = adminValido ? '/admin' : '/admin/login'
+  }, [admin, adminToken, clienteToken, clearAdmin])
 
   return (
     <div className="flex min-h-screen justify-center bg-[#0b0b0b]">
-      <button
-        onClick={() => navigate(destinoAdmin)}
-        className="fixed top-3.5 left-3.5 z-[150] flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-3 py-1.5 text-xs text-foreground/80 hover:border-gold hover:text-gold"
-      >
-        {adminValido ? <LayoutDashboard className="size-3.5" /> : <LogIn className="size-3.5" />}
-        {adminValido ? 'Painel admin' : 'Área administrativa'}
-      </button>
+      {mostrarRetornoAdmin && (
+        <button
+          onClick={() => navigate('/admin')}
+          className="fixed top-3.5 left-3.5 z-[150] flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-3 py-1.5 text-xs text-foreground/80 hover:border-gold hover:text-gold"
+        >
+          <LayoutDashboard className="size-3.5" />
+          Painel admin
+        </button>
+      )}
       <div className={cn('relative min-h-screen w-full max-w-[430px] border-r border-l border-[#222] bg-[#121212]', mostrarTabs && 'pb-20')}>
         <Outlet />
         {mostrarTabs && <ClientTabBar />}

@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth-store'
 import { ClientLayout } from './ClientLayout'
 
 function limpar() {
-  useAuthStore.setState({ adminToken: null, admin: null })
+  act(() => {
+    useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
+  })
 }
 
 function renderLayout() {
@@ -30,25 +32,48 @@ describe('ClientLayout', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sem sessão mostra Área administrativa e abre diretamente o login', async () => {
-    const user = userEvent.setup()
+  it('não exibe acesso administrativo na visão pública do cliente', () => {
     renderLayout()
 
     expect(screen.queryByRole('button', { name: /painel admin/i })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /área administrativa/i }))
-    expect(screen.getByText('LOGIN_ADMIN')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /área administrativa/i })).not.toBeInTheDocument()
   })
 
-  it('só mostra Painel admin depois que o backend valida a sessão', async () => {
+  it('não exibe o atalho quando existe somente a sessão administrativa', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
     }))
     useAuthStore.setState({ adminToken: 'valido', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    renderLayout()
+
+    expect(screen.queryByRole('button', { name: /painel admin/i })).not.toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('mostra Painel admin quando o administrador também está logado como cliente', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
+    }))
+    useAuthStore.setState({
+      adminToken: 'valido',
+      admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' },
+      clienteToken: 'cliente-valido',
+      cliente: {
+        id: 'c1',
+        nome: 'Cliente',
+        email: 'cliente@x.com',
+        clienteDesde: '2026-01-01',
+        visitas: 0,
+        faltas: 0,
+        fidelidadeSelos: 0,
+        creditos: 0,
+      },
+    })
     const user = userEvent.setup()
     renderLayout()
 
-    expect(screen.getByRole('button', { name: /área administrativa/i })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: /painel admin/i })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /painel admin/i }))
     expect(screen.getByText('PAINEL_ADMIN')).toBeInTheDocument()
