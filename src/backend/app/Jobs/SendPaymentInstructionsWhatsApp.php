@@ -48,6 +48,7 @@ class SendPaymentInstructionsWhatsApp implements ShouldQueue
             // pagar direto pelo app do banco, sem precisar abrir o sistema.
             WhatsAppManager::for($tenant)->sendPaymentInstructions(
                 $agendamento,
+                $payment->id,
                 (string) $payment->amount,
                 $payment->pix_payload,
             );

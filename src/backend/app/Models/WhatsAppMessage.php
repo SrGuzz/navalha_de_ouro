@@ -17,7 +17,7 @@ class WhatsAppMessage extends Model
     protected $fillable = [
         'id', 'tenant_id', 'conversation_id', 'agendamento_id', 'provider',
         'account_type', 'provider_message_id', 'direction', 'template_name',
-        'message_type', 'recipient', 'status', 'sent_at', 'delivered_at',
+        'message_type', 'recipient', 'deduplication_key', 'status', 'sent_at', 'delivered_at',
         'read_at', 'failed_at', 'error_code',
     ];
 

@@ -88,9 +88,9 @@ class WhatsAppManager
      * Instruções de pagamento (PIX) de um agendamento. Params determinísticos:
      * [barbearia, 1º nome, valor, serviço].
      */
-    public function sendPaymentInstructions(Agendamento $agendamento, string $valor, ?string $copiaecola = null): ?WhatsAppMessage
+    public function sendPaymentInstructions(Agendamento $agendamento, string $paymentId, string $valor, ?string $copiaecola = null): ?WhatsAppMessage
     {
-        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $valor, $copiaecola) {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $paymentId, $valor, $copiaecola) {
             $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
             $to = PhoneNumber::normalize($cliente?->telefone);
             if ($to === null) {
@@ -108,18 +108,29 @@ class WhatsAppManager
                 (string) ($copiaecola ?? ''),
             ];
 
-            return $this->enviar(WhatsAppTemplate::PaymentInstructions, $to, $params, $agendamento->id);
+            return $this->enviar(
+                WhatsAppTemplate::PaymentInstructions,
+                $to,
+                $params,
+                $agendamento->id,
+                "payment_instructions:{$paymentId}",
+            );
         });
     }
 
     /**
      * @param  array<int, string>  $params
      */
-    private function enviar(WhatsAppTemplate $template, string $to, array $params, ?string $agendamentoId): WhatsAppMessage
-    {
+    private function enviar(
+        WhatsAppTemplate $template,
+        string $to,
+        array $params,
+        ?string $agendamentoId,
+        ?string $deduplicationKey = null,
+    ): WhatsAppMessage {
         $creds = $this->credenciais();
 
-        $mensagem = WhatsAppMessage::create([
+        $attributes = [
             'agendamento_id' => $agendamentoId,
             'provider' => $creds?->provider ?? config('whatsapp.default_provider'),
             'account_type' => $creds?->accountType ?? ($this->tenant->whatsapp_mode?->value ?? WhatsAppMode::Platform->value),
@@ -128,7 +139,26 @@ class WhatsAppManager
             'message_type' => 'template',
             'recipient' => $to,
             'status' => WhatsAppMessageStatus::Pending,
-        ]);
+        ];
+
+        if ($deduplicationKey !== null) {
+            // A fila trabalha com entrega "pelo menos uma vez": o mesmo Job pode
+            // reaparecer após retry/restart. A chave persistida faz só o processo
+            // que criou a linha chamar a Meta; os demais reutilizam o resultado.
+            $mensagem = WhatsAppMessage::firstOrCreate(
+                [
+                    'tenant_id' => $this->tenant->id,
+                    'deduplication_key' => $deduplicationKey,
+                ],
+                $attributes,
+            );
+
+            if (! $mensagem->wasRecentlyCreated) {
+                return $mensagem;
+            }
+        } else {
+            $mensagem = WhatsAppMessage::create($attributes);
+        }
 
         if ($creds === null) {
             $mensagem->update([
