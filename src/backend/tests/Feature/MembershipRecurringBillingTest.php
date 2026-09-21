@@ -18,6 +18,7 @@ class MembershipRecurringBillingTest extends TestCase
     use RefreshDatabase;
 
     private Cliente $cliente;
+
     private Plano $plano;
 
     protected function setUp(): void
@@ -69,6 +70,9 @@ class MembershipRecurringBillingTest extends TestCase
             if ($request->method() === 'POST' && str_ends_with($request->url(), '/customers')) {
                 return Http::response(['id' => 'cus_membership'], 200);
             }
+            if ($request->method() === 'PUT' && str_ends_with($request->url(), '/customers/cus_membership')) {
+                return Http::response(['id' => 'cus_membership'], 200);
+            }
             if ($request->method() === 'POST' && str_ends_with($request->url(), '/creditCard/tokenizeCreditCard')) {
                 return Http::response(['creditCardToken' => 'token-seguro-123'], 200);
             }
@@ -79,11 +83,18 @@ class MembershipRecurringBillingTest extends TestCase
                 if ($refuseSubscription) {
                     return Http::response(['errors' => [['description' => 'Valor abaixo do mínimo.']]], 400);
                 }
+
                 return Http::response([
                     'id' => 'sub_membership_1',
                     'status' => 'ACTIVE',
                     'nextDueDate' => now()->toDateString(),
                 ], 200);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')) {
+                return Http::response(['id' => 'sub_membership_1', 'status' => 'ACTIVE'], 200);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($request->url(), '/subscriptions/sub_membership_1/creditCard')) {
+                return Http::response(['id' => 'sub_membership_1', 'status' => 'ACTIVE'], 200);
             }
             if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')) {
                 return Http::response(['deleted' => true], 200);
@@ -110,8 +121,7 @@ class MembershipRecurringBillingTest extends TestCase
         $this->assertSame('Visa', $card->brand);
         $this->assertNotSame('token-seguro-123', $card->getRawOriginal('provider_token'));
 
-        Http::assertSent(fn (Request $request) =>
-            $request->method() === 'POST'
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
             && str_ends_with($request->url(), '/subscriptions')
             && $request['billingType'] === 'CREDIT_CARD'
             && $request['cycle'] === 'MONTHLY'
@@ -131,6 +141,73 @@ class MembershipRecurringBillingTest extends TestCase
         $this->assertSame(1, Assinatura::where('cliente_id', $this->cliente->id)->count());
         $this->assertSame(1, CustomerCard::where('cliente_id', $this->cliente->id)->count());
         Http::assertSentCount(4); // customer + busca + tokenização + assinatura
+    }
+
+    public function test_cliente_troca_plano_mantendo_a_assinatura_e_o_cartao_atual(): void
+    {
+        $this->fakeAsaas();
+        $subscriptionId = $this->postJson('/api/assinantes', $this->payload())->assertCreated()->json('id');
+        $subscription = Assinatura::findOrFail($subscriptionId);
+        $newPlan = Plano::create([
+            'nome' => 'Plano Diamante',
+            'preco_mensal' => '129.90',
+            'ciclo' => 'trimestral',
+        ]);
+
+        $this->postJson('/api/assinantes', [
+            'planoId' => $newPlan->id,
+            'cardId' => $subscription->customer_card_id,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('id', $subscriptionId)
+            ->assertJsonPath('planoId', $newPlan->id)
+            ->assertJsonPath('paymentMethod.id', $subscription->customer_card_id);
+
+        $this->assertSame(1, Assinatura::where('cliente_id', $this->cliente->id)->count());
+        $this->assertSame(1, CustomerCard::where('cliente_id', $this->cliente->id)->count());
+        $this->assertSame($newPlan->id, $this->cliente->fresh()->plano_id);
+        $this->assertSame('129.90', Assinatura::findOrFail($subscriptionId)->contracted_price);
+        $this->assertSame('trimestral', Assinatura::findOrFail($subscriptionId)->billing_cycle);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/subscriptions/sub_membership_1')
+            && $request['value'] === 129.9
+            && $request['cycle'] === 'QUARTERLY'
+            && $request['updatePendingPayments'] === false
+        );
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/subscriptions/sub_membership_1/creditCard')
+        );
+    }
+
+    public function test_cliente_pode_trocar_plano_usando_um_novo_cartao(): void
+    {
+        $this->fakeAsaas();
+        $subscriptionId = $this->postJson('/api/assinantes', $this->payload())->assertCreated()->json('id');
+        $newPlan = Plano::create([
+            'nome' => 'Plano Diamante',
+            'preco_mensal' => '129.90',
+            'ciclo' => 'mensal',
+        ]);
+        $newCardPayload = array_merge($this->payload(), [
+            'planoId' => $newPlan->id,
+            'number' => '5555555555554444',
+        ]);
+
+        $this->postJson('/api/assinantes', $newCardPayload)
+            ->assertCreated()
+            ->assertJsonPath('id', $subscriptionId)
+            ->assertJsonPath('planoId', $newPlan->id)
+            ->assertJsonPath('paymentMethod.lastFour', '4444');
+
+        $subscription = Assinatura::findOrFail($subscriptionId);
+        $this->assertSame(2, CustomerCard::where('cliente_id', $this->cliente->id)->count());
+        $this->assertSame($newPlan->id, $subscription->plano_id);
+        $this->assertNotNull($subscription->customer_card_id);
+        Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/subscriptions/sub_membership_1/creditCard')
+            && $request['creditCardToken'] === 'token-seguro-123'
+        );
     }
 
     public function test_falha_ao_criar_assinatura_nao_deixa_cartao_orfao(): void
@@ -154,8 +231,7 @@ class MembershipRecurringBillingTest extends TestCase
 
         $this->assertNull($this->cliente->fresh()->plano_id);
         $this->assertNotNull(Assinatura::find($id)->canceled_at);
-        Http::assertSent(fn (Request $request) =>
-            $request->method() === 'DELETE' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')
+        Http::assertSent(fn (Request $request) => $request->method() === 'DELETE' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')
         );
     }
 

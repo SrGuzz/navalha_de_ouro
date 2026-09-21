@@ -94,7 +94,7 @@ class AsaasMembershipProvider
         int $amountCents,
         string $cycle,
     ): void {
-        $response = $this->request(fn () => $this->client($creds)->post("/subscriptions/{$subscriptionId}", [
+        $response = $this->request(fn () => $this->client($creds)->put("/subscriptions/{$subscriptionId}", [
             'value' => round($amountCents / 100, 2),
             'cycle' => $cycle,
             // A cobrança já emitida mantém o contrato anterior; a mudança

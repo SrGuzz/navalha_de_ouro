@@ -16,7 +16,9 @@ export function CheckoutSuccessPage() {
   const { data: assinaturas = [] } = useAssinantes()
   const resetBooking = useBookingStore((s) => s.reset)
   const assinatura = assinaturas.find((item) => item.status === 'ativo')
-  const planoId = (location.state as { planoId?: string } | null)?.planoId ?? assinatura?.planoId ?? cliente?.planoId
+  const checkoutState = location.state as { planoId?: string; trocandoPlano?: boolean } | null
+  const planoId = checkoutState?.planoId ?? assinatura?.planoId ?? cliente?.planoId
+  const trocandoPlano = checkoutState?.trocandoPlano === true
   const plano = planos.find((p) => p.id === planoId)
 
   return (
@@ -29,10 +31,21 @@ export function CheckoutSuccessPage() {
       >
         ★
       </motion.div>
-      <div className="mt-5 font-display text-[22px] text-ink">Bem-vindo ao Clube!</div>
+      <div className="mt-5 font-display text-[22px] text-ink">
+        {trocandoPlano ? 'Plano atualizado!' : 'Bem-vindo ao Clube!'}
+      </div>
       <div className="mt-2 max-w-70 text-[13px] leading-relaxed text-muted-foreground">
-        Sua assinatura do <b className="text-ink-gold">{plano?.nome ?? 'plano'}</b> está ativa.{' '}
-        {plano?.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' e ')} já disponíveis no seu ciclo.
+        {trocandoPlano ? (
+          <>
+            Sua assinatura foi atualizada para o <b className="text-ink-gold">{plano?.nome ?? 'plano'}</b>.{' '}
+          </>
+        ) : (
+          <>
+            Sua assinatura do <b className="text-ink-gold">{plano?.nome ?? 'plano'}</b> está ativa.{' '}
+          </>
+        )}
+        {plano?.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' e ')} já disponíveis no seu
+        ciclo.
       </div>
 
       <div className="mt-6 flex w-full flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-4 text-left text-[13.5px]">

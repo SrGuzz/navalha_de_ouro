@@ -33,13 +33,24 @@ class AssinanteController extends Controller
     public function store(Request $request, CustomerCardController $cards)
     {
         $cliente = $this->cliente($request);
-        $data = $request->validate(['planoId' => ['required', 'string']]);
+        $data = $request->validate([
+            'planoId' => ['required', 'string'],
+            'cardId' => ['nullable', 'string'],
+        ]);
         $plano = Plano::findOrFail($data['planoId']);
-        $payload = $cards->cardPayload($request, $cliente);
+        $savedCard = null;
+        $payload = null;
+
+        if (filled($data['cardId'] ?? null)) {
+            $savedCard = CustomerCard::findOrFail($data['cardId']);
+            abort_unless($savedCard->cliente_id === $cliente->id, 404);
+        } else {
+            $payload = $cards->cardPayload($request, $cliente);
+        }
 
         try {
             $subscription = MembershipManager::for(app(CurrentTenant::class)->getOrFail())
-                ->subscribe($cliente, $plano, $payload, $request->ip());
+                ->subscribe($cliente, $plano, $payload, $request->ip(), $savedCard);
         } catch (MembershipBillingException $e) {
             throw ValidationException::withMessages(['subscription' => $e->getMessage()]);
         } catch (PaymentNotConfiguredException $e) {

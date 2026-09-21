@@ -17,20 +17,30 @@ const cliente = {
 }
 
 function json(body: unknown) {
-  return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify(body), {
+    headers: { 'Content-Type': 'application/json' },
+  })
 }
 
 function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[] }) {
   const fetchMock = vi.fn(async (input: string) => {
     const url = String(input)
-    if (url.includes('/api/barbearia')) return json({ id: 't1', nome: 'Navalha de Ouro', endereco: '', horarios: [] })
+    if (url.includes('/api/barbearia'))
+      return json({
+        id: 't1',
+        nome: 'Navalha de Ouro',
+        endereco: '',
+        horarios: [],
+      })
     if (url.includes('/api/planos')) return json(responses?.planos ?? [])
     if (url.includes('/api/assinantes')) return json(responses?.assinaturas ?? [])
     return json([])
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -65,19 +75,71 @@ describe('SitePage', () => {
   it('marca a assinatura vigente como plano atual e não oferece nova contratação', async () => {
     useAuthStore.setState({ clienteToken: 'token', cliente })
     renderPage({
-      planos: [{
-        id: 'plano-ouro', nome: 'Clube Ouro', precoMensal: 129, ciclo: 'mensal',
-        servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 2 }], assinantesAtivos: 1,
-      }],
-      assinaturas: [{
-        id: 'sub-1', clienteId: cliente.id, clienteNome: cliente.nome, planoId: 'plano-ouro', planoNome: 'Clube Ouro',
-        status: 'ativo', usoCicloLabel: '0/2 serviços', proximaCobranca: '21/10/2026',
-      }],
+      planos: [
+        {
+          id: 'plano-ouro',
+          nome: 'Clube Ouro',
+          precoMensal: 129,
+          ciclo: 'mensal',
+          servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 2 }],
+          assinantesAtivos: 1,
+        },
+      ],
+      assinaturas: [
+        {
+          id: 'sub-1',
+          clienteId: cliente.id,
+          clienteNome: cliente.nome,
+          planoId: 'plano-ouro',
+          planoNome: 'Clube Ouro',
+          status: 'ativo',
+          usoCicloLabel: '0/2 serviços',
+          proximaCobranca: '21/10/2026',
+        },
+      ],
     })
 
     expect(await screen.findByText('SEU PLANO ATUAL')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '✓ Plano atual' })).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByRole('button', { name: 'Assinar' })).not.toBeInTheDocument()
+  })
+
+  it('oferece troca, em vez de nova assinatura, nos demais planos', async () => {
+    useAuthStore.setState({ clienteToken: 'token', cliente })
+    renderPage({
+      planos: [
+        {
+          id: 'plano-prata',
+          nome: 'Clube Prata',
+          precoMensal: 89,
+          ciclo: 'mensal',
+          servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 1 }],
+          assinantesAtivos: 1,
+        },
+        {
+          id: 'plano-ouro',
+          nome: 'Clube Ouro',
+          precoMensal: 129,
+          ciclo: 'mensal',
+          servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 2 }],
+          assinantesAtivos: 1,
+        },
+      ],
+      assinaturas: [
+        {
+          id: 'sub-1',
+          clienteId: cliente.id,
+          clienteNome: cliente.nome,
+          planoId: 'plano-prata',
+          planoNome: 'Clube Prata',
+          status: 'ativo',
+          usoCicloLabel: '0/1 serviço',
+          proximaCobranca: '21/10/2026',
+        },
+      ],
+    })
+
+    expect(await screen.findByRole('button', { name: 'Trocar para este plano' })).toBeInTheDocument()
   })
 
   it('não consulta assinatura privada para visitante', async () => {

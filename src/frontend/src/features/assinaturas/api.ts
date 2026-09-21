@@ -14,9 +14,10 @@ export function useMembershipBenefit(servicoId?: string, data?: string, clienteI
   const clienteQuery = clienteId ? `&clienteId=${encodeURIComponent(clienteId)}` : ''
   return useQuery({
     queryKey: ['membership-benefit', servicoId, data, clienteId],
-    queryFn: () => apiGet<MembershipBenefit>(
-      `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}`,
-    ),
+    queryFn: () =>
+      apiGet<MembershipBenefit>(
+        `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}`,
+      ),
     enabled: !!servicoId && !!data && (clienteId === undefined || !!clienteId),
   })
 }
@@ -33,7 +34,8 @@ export function useUpdateAssinante() {
 export function useCreateMembership() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: CardPayload & { planoId: string }) => apiPost<Assinante>('/api/assinantes', payload),
+    mutationFn: (payload: { planoId: string; cardId: string } | ({ planoId: string } & CardPayload)) =>
+      apiPost<Assinante>('/api/assinantes', payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assinantes'] })
       qc.invalidateQueries({ queryKey: ['clientes'] })
@@ -43,7 +45,10 @@ export function useCreateMembership() {
 }
 
 export function useCustomerCards() {
-  return useQuery({ queryKey: ['customer-cards'], queryFn: () => apiGet<CustomerCard[]>('/api/cartoes') })
+  return useQuery({
+    queryKey: ['customer-cards'],
+    queryFn: () => apiGet<CustomerCard[]>('/api/cartoes'),
+  })
 }
 
 export function useAddCustomerCard() {
@@ -66,7 +71,9 @@ export function useChangeSubscriptionCard() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ subscriptionId, cardId }: { subscriptionId: string; cardId: string }) =>
-      apiPatch<Assinante>(`/api/assinantes/${subscriptionId}/cartao`, { cardId }),
+      apiPatch<Assinante>(`/api/assinantes/${subscriptionId}/cartao`, {
+        cardId,
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assinantes'] })
       qc.invalidateQueries({ queryKey: ['customer-cards'] })

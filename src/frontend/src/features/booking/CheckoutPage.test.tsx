@@ -5,23 +5,31 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth-store'
 import { CheckoutPage } from './CheckoutPage'
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  cards: [] as Array<Record<string, unknown>>,
+  subscriptions: [] as Array<Record<string, unknown>>,
+}))
 
 vi.mock('@/features/catalogo/api', () => ({
   usePlanos: () => ({
-    data: [{
-      id: 'plano-ouro',
-      nome: 'Plano Ouro',
-      precoMensal: 89.9,
-      ciclo: 'mensal',
-      servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 1 }],
-      assinantesAtivos: 0,
-    }],
+    data: [
+      {
+        id: 'plano-ouro',
+        nome: 'Plano Ouro',
+        precoMensal: 89.9,
+        ciclo: 'mensal',
+        servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 1 }],
+        assinantesAtivos: 0,
+      },
+    ],
   }),
 }))
 
 vi.mock('@/features/assinaturas/api', () => ({
   useCreateMembership: () => ({ mutate: mocks.mutate, isPending: false }),
+  useCustomerCards: () => ({ data: mocks.cards, isLoading: false }),
+  useAssinantes: () => ({ data: mocks.subscriptions, isLoading: false }),
 }))
 
 function renderPage() {
@@ -37,6 +45,8 @@ function renderPage() {
 describe('CheckoutPage', () => {
   beforeEach(() => {
     mocks.mutate.mockReset()
+    mocks.cards = []
+    mocks.subscriptions = []
     useAuthStore.setState({
       clienteToken: 'token',
       cliente: {
@@ -71,5 +81,85 @@ describe('CheckoutPage', () => {
 
     await user.tab()
     expect(card).not.toHaveClass('is-flipped')
+  })
+
+  it('oferece o cartão vinculado ao trocar de plano e não exige redigitação', async () => {
+    const user = userEvent.setup()
+    mocks.cards = [
+      {
+        id: 'card-1',
+        brand: 'Visa',
+        lastFour: '4242',
+        expiryMonth: 12,
+        expiryYear: 2030,
+        holderName: 'CLIENTE',
+        isDefault: true,
+      },
+    ]
+    mocks.subscriptions = [
+      {
+        id: 'sub-1',
+        clienteId: 'cliente-1',
+        clienteNome: 'Cliente',
+        planoId: 'plano-prata',
+        planoNome: 'Plano Prata',
+        status: 'ativo',
+        usoCicloLabel: '',
+        proximaCobranca: '21/10/2026',
+        paymentMethod: { id: 'card-1', brand: 'Visa', lastFour: '4242' },
+      },
+    ]
+    renderPage()
+
+    expect(await screen.findByRole('radio', { name: /Visa.*4242/i })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByLabelText('Número do cartão')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar troca para Plano Ouro' }))
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      { planoId: 'plano-ouro', cardId: 'card-1' },
+      expect.objectContaining({
+        onSuccess: expect.any(Function),
+        onError: expect.any(Function),
+      }),
+    )
+  })
+
+  it('permite escolher um novo cartão mesmo quando já existe cartão salvo', async () => {
+    const user = userEvent.setup()
+    mocks.cards = [
+      {
+        id: 'card-1',
+        brand: 'Mastercard',
+        lastFour: '9876',
+        expiryMonth: 8,
+        expiryYear: 2031,
+        holderName: 'CLIENTE',
+        isDefault: true,
+      },
+    ]
+    renderPage()
+
+    await user.click(await screen.findByRole('radio', { name: 'Usar um novo cartão' }))
+    expect(screen.getByLabelText('Número do cartão')).toBeInTheDocument()
+    expect(screen.getByLabelText('Prévia do cartão')).toBeInTheDocument()
+  })
+
+  it('não oferece nova contratação quando a URL aponta para o plano atual', async () => {
+    mocks.subscriptions = [
+      {
+        id: 'sub-1',
+        clienteId: 'cliente-1',
+        clienteNome: 'Cliente',
+        planoId: 'plano-ouro',
+        planoNome: 'Plano Ouro',
+        status: 'ativo',
+        usoCicloLabel: '',
+        proximaCobranca: '21/10/2026',
+      },
+    ]
+    renderPage()
+
+    expect(await screen.findByText('Este já é o seu plano atual')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Assinar por/i })).not.toBeInTheDocument()
   })
 })

@@ -8,6 +8,7 @@ use App\Support\Payments\PaymentCustomer;
 use App\Support\Payments\PaymentRequest;
 use App\Support\Payments\PaymentResult;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -39,7 +40,7 @@ class AsaasPaymentProvider implements PaymentProvider
     public function updateCustomer(PaymentCredentials $creds, string $providerCustomerId, PaymentCustomer $customer): PaymentResult
     {
         try {
-            $resp = $this->client($creds)->post("/customers/{$providerCustomerId}", array_filter([
+            $resp = $this->client($creds)->put("/customers/{$providerCustomerId}", array_filter([
                 'name' => $customer->name,
                 'email' => $customer->email,
                 'mobilePhone' => $customer->phone,
@@ -157,7 +158,7 @@ class AsaasPaymentProvider implements PaymentProvider
             ->withHeaders(['access_token' => $creds->apiKey]);
     }
 
-    private function falhaHttp(\Illuminate\Http\Client\Response $resp): PaymentResult
+    private function falhaHttp(Response $resp): PaymentResult
     {
         $codigo = (string) data_get($resp->json(), 'errors.0.code', (string) $resp->status());
         $mensagem = (string) data_get($resp->json(), 'errors.0.description');

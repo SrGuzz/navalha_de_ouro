@@ -29,25 +29,42 @@ class MembershipManager
         return new self($tenant);
     }
 
-    /** @param array<string, mixed> $cardData */
-    public function subscribe(Cliente $cliente, Plano $plano, array $cardData, string $remoteIp): Assinatura
-    {
-        return app(CurrentTenant::class)->run($this->tenant, function () use ($cliente, $plano, $cardData, $remoteIp) {
-            return Cache::lock("membership:subscribe:{$this->tenant->id}:{$cliente->id}", 75)->block(10, function () use ($cliente, $plano, $cardData, $remoteIp) {
+    /** @param array<string, mixed>|null $cardData */
+    public function subscribe(
+        Cliente $cliente,
+        Plano $plano,
+        ?array $cardData,
+        string $remoteIp,
+        ?CustomerCard $savedCard = null,
+    ): Assinatura {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($cliente, $plano, $cardData, $remoteIp, $savedCard) {
+            return Cache::lock("membership:subscribe:{$this->tenant->id}:{$cliente->id}", 75)->block(10, function () use ($cliente, $plano, $cardData, $remoteIp, $savedCard) {
+                if ($savedCard !== null && $savedCard->cliente_id !== $cliente->id) {
+                    throw new MembershipBillingException('Cartão inválido.');
+                }
+
                 $existing = Assinatura::where('cliente_id', $cliente->id)
                     ->whereIn('status', ['ativo', 'inadimplente'])
+                    ->with(['card.account', 'plano'])
                     ->latest()
                     ->first();
 
                 if ($existing?->provider_subscription_id) {
                     if ($existing->plano_id !== $plano->id) {
-                        throw new MembershipBillingException('Você já possui uma assinatura ativa. Cancele-a antes de trocar de plano.');
+                        return $this->changeExistingPlan(
+                            $cliente,
+                            $existing,
+                            $plano,
+                            $cardData,
+                            $remoteIp,
+                            $savedCard,
+                        );
                     }
 
                     return $existing->load('card'); // retry idempotente
                 }
 
-                $account = $this->activeAccount();
+                $account = $savedCard?->account ?? $this->activeAccount();
                 $creds = $this->credentials($account);
                 $customerId = $this->providerCustomer($account, $creds, $cliente);
                 $externalReference = "membership:{$this->tenant->id}:{$cliente->id}";
@@ -55,14 +72,19 @@ class MembershipManager
 
                 // Recupera uma criação remota cujo retorno tenha se perdido.
                 $remote = $provider->findActiveSubscription($creds, $externalReference);
-                $card = null;
+                $card = $savedCard;
                 if ($remote === null) {
-                    $card = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
+                    if ($card === null) {
+                        if ($cardData === null) {
+                            throw new MembershipBillingException('Escolha um cartão salvo ou informe um novo cartão.');
+                        }
+                        $card = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
+                    }
                     try {
                         $remote = $provider->createSubscription(
                             $creds,
                             $customerId,
-                            $card->provider_token,
+                            (string) $card->provider_token,
                             (int) round(((float) $plano->preco_mensal) * 100),
                             $this->cycle($plano->ciclo),
                             now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
@@ -108,6 +130,133 @@ class MembershipManager
                 });
             });
         });
+    }
+
+    /**
+     * Troca o plano da recorrência já existente. A cobrança emitida não é
+     * alterada; preço e ciclo passam a valer no próximo ciclo do Asaas.
+     *
+     * @param  array<string, mixed>|null  $cardData
+     */
+    private function changeExistingPlan(
+        Cliente $cliente,
+        Assinatura $subscription,
+        Plano $plano,
+        ?array $cardData,
+        string $remoteIp,
+        ?CustomerCard $savedCard,
+    ): Assinatura {
+        if ($subscription->status === 'inadimplente') {
+            throw new MembershipBillingException('Regularize a assinatura atual antes de trocar de plano.');
+        }
+
+        $oldCard = $subscription->card;
+        $account = $oldCard?->account ?? $savedCard?->account ?? $this->activeAccount();
+        $creds = $this->credentials($account);
+        $targetCard = $savedCard;
+        $createdCard = null;
+
+        if ($targetCard === null && $cardData !== null) {
+            $customerId = $this->providerCustomer($account, $creds, $cliente);
+            $targetCard = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
+            $createdCard = $targetCard;
+        }
+        $targetCard ??= $oldCard;
+
+        if ($targetCard === null || $targetCard->payment_account_id !== $account->id) {
+            $createdCard?->delete();
+            throw new MembershipBillingException('Escolha um cartão válido para esta assinatura.');
+        }
+
+        $provider = app(AsaasMembershipProvider::class);
+        $oldPrice = (int) round(((float) ($subscription->contracted_price ?? $subscription->plano?->preco_mensal ?? 0)) * 100);
+        $oldCycle = (string) ($subscription->billing_cycle ?: $subscription->plano?->ciclo ?: 'mensal');
+        $cardChanged = $oldCard?->id !== $targetCard->id;
+
+        try {
+            $provider->updateSubscriptionTerms(
+                $creds,
+                (string) $subscription->provider_subscription_id,
+                (int) round(((float) $plano->preco_mensal) * 100),
+                $this->cycle($plano->ciclo),
+            );
+
+            if ($cardChanged) {
+                $provider->updateSubscriptionCard(
+                    $creds,
+                    (string) $subscription->provider_subscription_id,
+                    (string) $targetCard->provider_token,
+                    $remoteIp,
+                );
+            }
+
+            DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard) {
+                $subscription->update([
+                    'plano_id' => $plano->id,
+                    'plano_nome' => $plano->nome,
+                    'contracted_price' => $plano->preco_mensal,
+                    'billing_cycle' => $plano->ciclo,
+                    'customer_card_id' => $targetCard->id,
+                ]);
+                $cliente->update(['plano_id' => $plano->id]);
+            });
+        } catch (\Throwable $error) {
+            $this->rollbackCustomerPlanChange(
+                $provider,
+                $creds,
+                $subscription,
+                $oldPrice,
+                $oldCycle,
+                $oldCard,
+                $cardChanged,
+                $remoteIp,
+            );
+            $createdCard?->delete();
+
+            if ($error instanceof MembershipBillingException) {
+                throw $error;
+            }
+            throw new MembershipBillingException('Não foi possível concluir a troca de plano.');
+        }
+
+        return $subscription->fresh()->load('card');
+    }
+
+    private function rollbackCustomerPlanChange(
+        AsaasMembershipProvider $provider,
+        PaymentCredentials $creds,
+        Assinatura $subscription,
+        int $oldPrice,
+        string $oldCycle,
+        ?CustomerCard $oldCard,
+        bool $cardChanged,
+        string $remoteIp,
+    ): void {
+        try {
+            if ($oldPrice > 0) {
+                $provider->updateSubscriptionTerms(
+                    $creds,
+                    (string) $subscription->provider_subscription_id,
+                    $oldPrice,
+                    $this->cycle($oldCycle),
+                );
+            }
+            if ($cardChanged && $oldCard !== null) {
+                $provider->updateSubscriptionCard(
+                    $creds,
+                    (string) $subscription->provider_subscription_id,
+                    (string) $oldCard->provider_token,
+                    $remoteIp,
+                );
+            }
+        } catch (\Throwable $rollbackError) {
+            Log::critical('Falha ao compensar troca de plano do cliente no Asaas.', [
+                'tenant_id' => $this->tenant->id,
+                'subscription_id' => $subscription->id,
+                'provider_subscription_id' => $subscription->provider_subscription_id,
+                'error' => $rollbackError->getMessage(),
+            ]);
+        }
     }
 
     /** @param array<string, mixed> $cardData */

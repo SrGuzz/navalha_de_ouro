@@ -35,12 +35,17 @@ export function SitePage() {
   // A assinatura consultada é a fonte da verdade. O plano salvo na sessão é
   // fallback para não exibir "Assinar" enquanto a consulta ainda carrega.
   const planoAtualId = assinaturaAtual?.planoId ?? cliente?.planoId
+  const temAssinaturaAtual = !!assinaturaAtual || !!cliente?.planoId
   const verificandoAssinatura = !!cliente && carregandoAssinatura && !planoAtualId
 
   // Depoimentos reais (5★ com comentário); se ainda não houver, cai nos de exemplo.
   const depoimentos =
     destaques.length > 0
-      ? destaques.map((d) => ({ nome: nomeCurto(d.nome), stars: '★'.repeat(d.estrelas), txt: d.comentario }))
+      ? destaques.map((d) => ({
+          nome: nomeCurto(d.nome),
+          stars: '★'.repeat(d.estrelas),
+          txt: d.comentario,
+        }))
       : avaliacoesSite
 
   function iniciarAgendamento() {
@@ -90,12 +95,7 @@ export function SitePage() {
         {endereco && (
           <>
             {' · '}
-            <a
-              href={mapsDirectionsUrl(endereco)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gold"
-            >
+            <a href={mapsDirectionsUrl(endereco)} target="_blank" rel="noopener noreferrer" className="text-gold">
               Como chegar
             </a>
           </>
@@ -168,10 +168,12 @@ export function SitePage() {
                   <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
                     SEU PLANO ATUAL
                   </div>
-                ) : popular && (
-                  <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
-                    MAIS POPULAR
-                  </div>
+                ) : (
+                  popular && (
+                    <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
+                      MAIS POPULAR
+                    </div>
+                  )
                 )}
                 <div className="flex items-baseline justify-between">
                   <div className="text-sm font-bold text-ink-gold">{p.nome}</div>
@@ -191,11 +193,17 @@ export function SitePage() {
                     planoAtual
                       ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
                       : popular
-                      ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
-                      : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold'
+                        ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
+                        : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold'
                   } disabled:cursor-wait disabled:opacity-60`}
                 >
-                  {planoAtual ? '✓ Plano atual' : verificandoAssinatura ? 'Verificando assinatura…' : 'Assinar'}
+                  {planoAtual
+                    ? '✓ Plano atual'
+                    : verificandoAssinatura
+                      ? 'Verificando assinatura…'
+                      : temAssinaturaAtual
+                        ? 'Trocar para este plano'
+                        : 'Assinar'}
                 </button>
               </div>
             )
@@ -249,13 +257,21 @@ export function SitePage() {
           </div>
         </div>
         {!cliente && (
-          <button onClick={() => navigate('/login')} className="mt-4.5 w-full text-center text-[12.5px] text-muted-foreground">
+          <button
+            onClick={() => navigate('/login')}
+            className="mt-4.5 w-full text-center text-[12.5px] text-muted-foreground"
+          >
             Já é cliente? <span className="font-semibold text-gold">Entrar na minha conta</span>
           </button>
         )}
       </div>
 
-      <div className={cn('fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4', cliente ? 'bottom-16' : 'bottom-0')}>
+      <div
+        className={cn(
+          'fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4',
+          cliente ? 'bottom-16' : 'bottom-0',
+        )}
+      >
         <button
           onClick={iniciarAgendamento}
           className="w-full rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground shadow-[0_8px_30px_rgba(201,162,39,.25)] hover:bg-gold-hover"
