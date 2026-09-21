@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
 import { AgendamentosPage } from './AgendamentosPage'
+import { useBookingStore } from './store'
 
 const cliente = { id: 'c1', nome: 'Thiago Prado', telefone: '(11) 98712-4432', clienteDesde: '2023-01-01', visitas: 3, faltas: 0, fidelidadeSelos: 2, creditos: 0 }
 const base = { clienteId: 'c1', clienteNome: 'Thiago Prado', servicoId: 's1', barbeiroId: 'b1', duracaoMin: 30, status: 'agendado', pago: false, assinante: false }
@@ -37,7 +38,10 @@ function renderPage() {
 }
 
 describe('AgendamentosPage', () => {
-  beforeEach(() => useAuthStore.setState({ clienteToken: 't', cliente }))
+  beforeEach(() => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    useBookingStore.getState().reset()
+  })
   afterEach(() => vi.unstubAllGlobals())
 
   it('em 422 no cancelar: o agendamento permanece e o PATCH é tentado uma única vez', async () => {
@@ -121,5 +125,25 @@ describe('AgendamentosPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Reagendar' })).toHaveClass('bg-gold')
     expect(screen.getByRole('button', { name: 'Ver local' })).toHaveClass('border-gold/50', 'text-gold')
+  })
+
+  it('inicia o reagendamento no passo de data e horário com o id existente', async () => {
+    vi.stubGlobal('fetch', fakeFetch(
+      [{ ...base, id: 'a1', servicoNome: 'Corte', data: '2099-01-01', inicioMin: 600 }],
+      () => json({}),
+    ))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Reagendar' }))
+
+    expect(useBookingStore.getState()).toMatchObject({
+      step: 3,
+      reagendamentoId: 'a1',
+      servicoId: 's1',
+      barbeiroId: 'b1',
+      dia: '2099-01-01',
+      horario: undefined,
+    })
   })
 })

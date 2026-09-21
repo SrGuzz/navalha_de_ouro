@@ -4,7 +4,7 @@ import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useAppointmentSettings, useBarbearia } from '@/features/configuracoes/api'
-import { useAgendamentos, useCreateAgendamento } from '@/features/agenda/api'
+import { useAgendamentos, useCreateAgendamento, useUpdateAgendamento } from '@/features/agenda/api'
 import { atualizarPerfilCliente } from '@/features/auth/api'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,6 +29,7 @@ export function BookingWizardPage() {
   const { data: barbearia } = useBarbearia()
   const { data: appointmentSettings } = useAppointmentSettings()
   const criar = useCreateAgendamento()
+  const atualizar = useUpdateAgendamento()
   // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
   const cliente = useAuthStore((s) => s.cliente)
   const clienteToken = useAuthStore((s) => s.clienteToken)
@@ -40,6 +41,7 @@ export function BookingWizardPage() {
 
   const {
     step,
+    reagendamentoId,
     servicoId,
     barbeiroId,
     dia,
@@ -51,7 +53,9 @@ export function BookingWizardPage() {
     setHorario,
     setFormaPagamento,
     setAgendamentoCriadoId,
+    reset,
   } = useBookingStore()
+  const reagendando = !!reagendamentoId
 
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
@@ -79,9 +83,9 @@ export function BookingWizardPage() {
       ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio)
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
-  const beneficio = useMembershipBenefit(servicoId, diaSelecionado)
+  const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado)
   const cobrePorAssinatura = beneficio.data?.canUse === true
-  const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending
+  const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
 
   const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
   const ctaLabel = canNext
@@ -93,6 +97,11 @@ export function BookingWizardPage() {
         : 'Selecione um horário'
 
   function voltar() {
+    if (reagendando && step === 3) {
+      reset()
+      navigate('/agendamentos')
+      return
+    }
     if (step > 1) setStep((step - 1) as 1 | 2 | 3)
     else navigate('/')
   }
@@ -148,6 +157,35 @@ export function BookingWizardPage() {
       },
       {
         onSuccess: (novo) => onDone(novo.id),
+        onError: (e) => {
+          aoFalharCriacao(e)
+          acaoEmCursoRef.current = false
+          setAcaoEmCurso(null)
+        },
+      },
+    )
+  }
+
+  function confirmarReagendamento() {
+    if (!reagendamentoId || !servico || !horario || acaoEmCursoRef.current) return
+
+    acaoEmCursoRef.current = true
+    setAcaoEmCurso('local')
+    atualizar.mutate(
+      {
+        id: reagendamentoId,
+        patch: {
+          data: diaSelecionado,
+          inicioMin: horaParaMinutos(horario),
+          duracaoMin: servico.duracaoMin,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success('Agendamento reagendado com sucesso.')
+          reset()
+          navigate('/agendamentos')
+        },
         onError: (e) => {
           aoFalharCriacao(e)
           acaoEmCursoRef.current = false
@@ -239,7 +277,13 @@ export function BookingWizardPage() {
             ←
           </button>
           <div className="flex-1">
-            <div className="text-[15px] font-bold">{TITULOS[step - 1]}</div>
+            <div className="text-[15px] font-bold">
+              {reagendando && step === 3
+                ? 'Escolha a nova data e horário'
+                : reagendando && step === 4
+                  ? 'Confirme o reagendamento'
+                  : TITULOS[step - 1]}
+            </div>
             <div className="text-[11.5px] text-muted-foreground">Passo {step} de 4</div>
           </div>
           <div className="font-display text-[13px] tracking-wide text-gold">N·OURO</div>
@@ -399,14 +443,27 @@ export function BookingWizardPage() {
               <span className="font-semibold">{servico.duracaoMin} min</span>
             </div>
             <div className="flex items-baseline justify-between border-t border-border pt-2.5">
-              <span className="text-muted-foreground">Total</span>
+              <span className="text-muted-foreground">{reagendando ? 'Valor preservado' : 'Total'}</span>
               <span className={cn('text-[19px] font-bold', cobrePorAssinatura ? 'text-gold' : 'text-ink')}>
                 {cobrePorAssinatura ? 'R$ 0,00' : `R$ ${servico.preco},00`}
               </span>
             </div>
           </div>
 
-          {beneficio.isLoading ? (
+          {reagendando ? (
+            <>
+              <div className="mt-4 rounded-xl border border-gold/35 bg-gold-soft p-3.5 text-[12.5px] leading-relaxed text-gold-text">
+                O pagamento, o plano e o status atuais serão preservados. Somente a data e o horário deste agendamento serão alterados.
+              </div>
+              <button
+                onClick={confirmarReagendamento}
+                disabled={processandoPagamento}
+                className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
+              >
+                {atualizar.isPending ? 'Reagendando…' : 'Confirmar reagendamento'}
+              </button>
+            </>
+          ) : beneficio.isLoading ? (
             <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 p-4 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Consultando os benefícios do seu plano…
             </div>

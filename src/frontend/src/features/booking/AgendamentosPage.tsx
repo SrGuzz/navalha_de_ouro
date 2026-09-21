@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { cn } from '@/lib/utils'
 import { formatMinutesToTime } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
+import { useBookingStore } from './store'
 import type { Agendamento } from '@/types/domain'
 
 const STATUS: Record<string, { label: string; classes: string }> = {
@@ -35,6 +36,8 @@ export function AgendamentosPage() {
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
   const atualizar = useUpdateAgendamento()
+  const iniciarReagendamento = useBookingStore((s) => s.iniciarReagendamento)
+  const resetBooking = useBookingStore((s) => s.reset)
 
   const [aba, setAba] = useState<'proximos' | 'passados'>('proximos')
   const [aCancelar, setACancelar] = useState<Agendamento | null>(null)
@@ -72,6 +75,21 @@ export function AgendamentosPage() {
       return
     }
     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`, '_blank', 'noopener')
+  }
+
+  function reagendar(a: Agendamento) {
+    iniciarReagendamento({
+      id: a.id,
+      servicoId: a.servicoId,
+      barbeiroId: a.barbeiroId,
+      dia: a.data,
+    })
+    navigate('/agendar')
+  }
+
+  function novoAgendamento() {
+    resetBooking()
+    navigate('/agendar')
   }
 
   function Card({ a }: { a: Agendamento }) {
@@ -116,7 +134,7 @@ export function AgendamentosPage() {
           {podeGerenciar && (
             <>
               <button
-                onClick={() => navigate('/agendar')}
+                onClick={() => reagendar(a)}
                 className="flex-1 rounded-lg bg-gold py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
               >
                 Reagendar
@@ -167,7 +185,7 @@ export function AgendamentosPage() {
           </div>
           {aba === 'proximos' && (
             <button
-              onClick={() => navigate('/agendar')}
+              onClick={novoAgendamento}
               className="mt-1 rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
             >
               Agendar horário

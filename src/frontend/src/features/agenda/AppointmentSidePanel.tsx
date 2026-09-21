@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useCliente } from '@/features/clientes/api'
 import { useBarbeiros } from '@/features/catalogo/api'
 import { formatMinutesToTime, initials } from '@/lib/format'
-import { useUpdateAgendamento } from './api'
+import { useAppointmentRescheduleHistory, useUpdateAgendamento } from './api'
 import type { Agendamento } from '@/types/domain'
 
 export function AppointmentSidePanel({
@@ -24,6 +24,7 @@ export function AppointmentSidePanel({
   const { data: cliente } = useCliente(agendamento?.clienteId)
   const { data: barbeiros = [] } = useBarbeiros()
   const atualizar = useUpdateAgendamento()
+  const { data: historicoReagendamentos = [] } = useAppointmentRescheduleHistory(agendamento?.id)
 
   const barbeiro = barbeiros.find((b) => b.id === agendamento?.barbeiroId)
 
@@ -156,6 +157,28 @@ export function AppointmentSidePanel({
                   {agendamento.observacoes || cliente?.observacoes || 'Sem observações registradas.'}
                 </div>
               </div>
+
+              {historicoReagendamentos.length > 0 && (
+                <div className="mt-3.5">
+                  <div className="mb-1.5 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    Histórico de reagendamentos
+                  </div>
+                  <div className="flex max-h-36 flex-col gap-2 overflow-y-auto rounded-lg border border-[#2a2a2a] bg-surface-3 p-3">
+                    {historicoReagendamentos.map((item) => (
+                      <div key={item.id} className="border-b border-[#2a2a2a] pb-2 text-[11.5px] last:border-0 last:pb-0">
+                        <div className="text-foreground/90">
+                          {item.from.data} às {formatMinutesToTime(item.from.inicioMin)} → {item.to.data} às{' '}
+                          {formatMinutesToTime(item.to.inicioMin)}
+                        </div>
+                        <div className="mt-0.5 text-muted-foreground">
+                          {item.actorType === 'cliente' ? 'Cliente' : (item.actorName ?? 'Equipe')}
+                          {item.createdAt ? ` · ${new Date(item.createdAt).toLocaleString('pt-BR')}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {agendamento.status !== 'bloqueio' && (
                 <div className="mt-5 flex flex-col gap-2.5">

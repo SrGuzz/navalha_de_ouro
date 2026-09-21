@@ -20,6 +20,7 @@ import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } f
 import { useAuthStore } from '@/store/auth-store'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
+import { useBookingStore } from './store'
 
 function parseUso(label: string) {
   const matches = [...label.matchAll(/(\d+)\/(\d+)\s*([a-zçãáâéê]+)/gi)]
@@ -40,6 +41,7 @@ export function ContaPage() {
   const clienteToken = useAuthStore((s) => s.clienteToken)
   const setCliente = useAuthStore((s) => s.setCliente)
   const limparCliente = useAuthStore((s) => s.clearCliente)
+  const resetBooking = useBookingStore((s) => s.reset)
 
   const { data: cliente } = useCliente(clienteId)
   const { data: assinantes = [] } = useAssinantes()
@@ -424,7 +426,14 @@ export function ContaPage() {
       )}
 
       <button
-        onClick={() => (telefonePendente ? abrirEdicao() : navigate('/agendar'))}
+        onClick={() => {
+          if (telefonePendente) {
+            abrirEdicao()
+            return
+          }
+          resetBooking()
+          navigate('/agendar')
+        }}
         className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
       >
         {telefonePendente ? 'Confirme seu telefone para agendar' : 'Agendar novo horário'}

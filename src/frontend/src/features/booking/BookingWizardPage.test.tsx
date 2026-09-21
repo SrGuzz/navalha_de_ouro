@@ -23,6 +23,7 @@ const fx = vi.hoisted(() => ({
   },
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
   mutate: vi.fn(),
+  updateMutate: vi.fn(),
   atualizarPerfil: vi.fn(),
   appointmentSettings: { allowNoPreference: true },
   membershipBenefit: {
@@ -53,7 +54,8 @@ vi.mock('@/features/configuracoes/api', () => ({
 }))
 vi.mock('@/features/agenda/api', () => ({
   useAgendamentos: () => ({ data: [] }),
-  useCreateAgendamento: () => ({ mutate: fx.mutate }),
+  useCreateAgendamento: () => ({ mutate: fx.mutate, isPending: false }),
+  useUpdateAgendamento: () => ({ mutate: fx.updateMutate, isPending: false }),
 }))
 vi.mock('@/features/auth/api', () => ({
   atualizarPerfilCliente: (...args: unknown[]) => fx.atualizarPerfil(...args),
@@ -88,6 +90,7 @@ function primeiroSlotLivre(): HTMLElement {
 describe('BookingWizardPage', () => {
   beforeEach(() => {
     fx.mutate.mockReset()
+    fx.updateMutate.mockReset()
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
     fx.appointmentSettings.allowNoPreference = true
@@ -134,6 +137,35 @@ describe('BookingWizardPage', () => {
     expect(useBookingStore.getState().horario).toBe('')
     expect(useBookingStore.getState().servicoId).toBe('s1')
     expect(useBookingStore.getState().barbeiroId).toBe('b1')
+  })
+
+  it('reagenda o registro existente por PATCH sem criar outro agendamento ou cobrar novamente', async () => {
+    fx.updateMutate.mockImplementation((_p: unknown, opts: { onSuccess?: () => void }) => opts?.onSuccess?.())
+    useBookingStore.getState().iniciarReagendamento({
+      id: 'a1',
+      servicoId: 's1',
+      barbeiroId: 'b1',
+      dia: '2099-01-01',
+    })
+    const user = userEvent.setup()
+    renderWizard()
+
+    expect(screen.getByText('Escolha a nova data e horário')).toBeInTheDocument()
+    expect(screen.queryByText('Escolha o serviço')).not.toBeInTheDocument()
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Confirme o reagendamento')).toBeInTheDocument()
+    expect(screen.queryByText('Pagamento')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pagar na barbearia')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar reagendamento' }))
+
+    expect(fx.updateMutate).toHaveBeenCalledTimes(1)
+    expect(fx.updateMutate.mock.calls[0][0]).toEqual({
+      id: 'a1',
+      patch: expect.objectContaining({ inicioMin: expect.any(Number), duracaoMin: 30 }),
+    })
+    expect(fx.mutate).not.toHaveBeenCalled()
   })
 
   it('"sem preferência" envia barbeiroId="any" ao backend', async () => {

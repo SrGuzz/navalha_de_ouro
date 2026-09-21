@@ -33,4 +33,22 @@ describe('booking wizard store', () => {
     expect(useBookingStore.getState().horario).toBeUndefined()
     expect(useBookingStore.getState().dia).toBe('2026-07-08')
   })
+
+  it('starts rescheduling at the date/time step and keeps the original id', () => {
+    useBookingStore.getState().iniciarReagendamento({
+      id: 'a1',
+      servicoId: 's1',
+      barbeiroId: 'b1',
+      dia: '2026-07-08',
+    })
+
+    expect(useBookingStore.getState()).toMatchObject({
+      step: 3,
+      reagendamentoId: 'a1',
+      servicoId: 's1',
+      barbeiroId: 'b1',
+      dia: '2026-07-08',
+      horario: undefined,
+    })
+  })
 })

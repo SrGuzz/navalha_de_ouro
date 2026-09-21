@@ -2,6 +2,15 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Agendamento } from '@/types/domain'
 
+export interface AppointmentRescheduleHistoryItem {
+  id: string
+  actorType: 'cliente' | 'equipe' | 'sistema'
+  actorName: string | null
+  from: { data: string; inicioMin: number; duracaoMin: number }
+  to: { data: string; inicioMin: number; duracaoMin: number }
+  createdAt: string | null
+}
+
 export function useAgendamentos(data: string) {
   return useQuery({
     queryKey: ['agendamentos', data],
@@ -72,6 +81,15 @@ export function useUpdateAgendamento() {
     // regra do tenant, ou conflito de concorrência) re-sincroniza a agenda —
     // sem alteração local fantasma (não há update otimista).
     onSettled: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
+  })
+}
+
+/** Trilha interna das remarcações; endpoint disponível somente para a equipe. */
+export function useAppointmentRescheduleHistory(id: string | undefined) {
+  return useQuery({
+    queryKey: ['agendamentos', id, 'reagendamentos'],
+    queryFn: () => apiGet<AppointmentRescheduleHistoryItem[]>(`/api/agendamentos/${id}/reagendamentos`),
+    enabled: !!id,
   })
 }
 

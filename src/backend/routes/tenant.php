@@ -133,6 +133,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 
     // Excluir agendamento é ação de gestão (o cliente cancela via PATCH).
     Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
+    Route::get('/agendamentos/{agendamento}/reagendamentos', [AgendamentoController::class, 'rescheduleHistory']);
 
     // Notificações do painel (derivadas dos dados; filtradas por perfil dentro).
     Route::get('/notificacoes', [NotificacaoController::class, 'index']);

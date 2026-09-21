@@ -13,15 +13,17 @@ use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\ScheduleException;
 use App\Models\Tenant;
+use App\Models\TenantAuditLog;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Tenant\AvailabilityService;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AgendamentoController extends Controller
 {
@@ -318,7 +320,7 @@ class AgendamentoController extends Controller
         // Agendamento e lembretes mudam de forma consistente (mesma transação): o
         // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
         // "agendamento novo + lembretes antigos ativos + novos ausentes".
-        DB::transaction(function () use ($agendamento, $data, $novoStatus) {
+        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor) {
             // Trava a linha e relê o estado ATUAL. Updates concorrentes do mesmo
             // agendamento (duplo-clique/retry de cancelamento) serializam aqui: o
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
@@ -331,6 +333,7 @@ class AgendamentoController extends Controller
             $mudouStatus = $novoStatus !== null && $novoStatus !== $statusAnterior;
             $dataAnterior = $agendamento->data->toDateString();
             $inicioAnterior = (int) $agendamento->inicio_min;
+            $duracaoAnterior = (int) $agendamento->duracao_min;
 
             $agendamento->update(array_filter([
                 'status' => $data['status'] ?? null,
@@ -365,16 +368,59 @@ class AgendamentoController extends Controller
                 }
             }
 
-            // Mudou a data ou o horário de início? Reconstrói os lembretes: os
-            // antigos (ainda não enviados) são cancelados e um novo é criado.
+            // Mudou data, horário ou duração? Reconstrói os lembretes: os antigos
+            // (ainda não enviados) são cancelados e um novo é criado.
             $mudouHorario = $agendamento->data->toDateString() !== $dataAnterior
-                || (int) $agendamento->inicio_min !== $inicioAnterior;
+                || (int) $agendamento->inicio_min !== $inicioAnterior
+                || (int) $agendamento->duracao_min !== $duracaoAnterior;
+            if ($mudouHorario) {
+                // Trilha imutável para controle interno. O agendamento continua
+                // sendo o mesmo registro; cada mudança guarda o antes/depois e
+                // quem a realizou, dentro da mesma transação do PATCH.
+                TenantAudit::log('appointment_rescheduled', 'agendamento', $agendamento->id, [
+                    'actorType' => $actor instanceof Cliente ? 'cliente' : 'equipe',
+                    'actorId' => $actor?->id,
+                    'actorName' => $actor?->nome,
+                    'from' => [
+                        'data' => $dataAnterior,
+                        'inicioMin' => $inicioAnterior,
+                        'duracaoMin' => $duracaoAnterior,
+                    ],
+                    'to' => [
+                        'data' => $agendamento->data->toDateString(),
+                        'inicioMin' => (int) $agendamento->inicio_min,
+                        'duracaoMin' => (int) $agendamento->duracao_min,
+                    ],
+                ]);
+            }
             if ($mudouHorario && $agendamento->cliente_id) {
                 AppointmentRescheduled::dispatch($agendamento->tenant_id, $agendamento->id);
             }
         });
 
         return new AgendamentoResource($agendamento->fresh());
+    }
+
+    /** Histórico interno e imutável das remarcações deste agendamento. */
+    public function rescheduleHistory(Agendamento $agendamento)
+    {
+        return response()->json(
+            TenantAuditLog::query()
+                ->where('action', 'appointment_rescheduled')
+                ->where('target_type', 'agendamento')
+                ->where('target_id', $agendamento->id)
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (TenantAuditLog $log) => [
+                    'id' => $log->id,
+                    'actorType' => $log->metadata['actorType'] ?? 'sistema',
+                    'actorName' => $log->metadata['actorName'] ?? null,
+                    'from' => $log->metadata['from'] ?? null,
+                    'to' => $log->metadata['to'] ?? null,
+                    'createdAt' => optional($log->created_at)->toIso8601String(),
+                ])
+                ->values(),
+        );
     }
 
     public function destroy(Agendamento $agendamento)

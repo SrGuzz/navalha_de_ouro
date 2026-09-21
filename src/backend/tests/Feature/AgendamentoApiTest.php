@@ -6,6 +6,7 @@ use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Servico;
+use App\Models\TenantAuditLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
@@ -123,6 +124,63 @@ class AgendamentoApiTest extends TestCase
         $this->patchJson("/api/agendamentos/{$ag->id}", ['data' => $ontem])
             ->assertStatus(422)
             ->assertJsonValidationErrorFor('data');
+    }
+
+    public function test_reagendamento_atualiza_o_mesmo_registro_e_mantem_historico_interno(): void
+    {
+        $ag = Agendamento::create([
+            'id' => 'ag1', 'tenant_id' => 'x', 'cliente_id' => 'c1',
+            'barbeiro_id' => 'b1', 'servico_id' => 's1', 'servico_nome' => 'Corte',
+            'data' => '2026-07-07', 'inicio_min' => 600, 'duracao_min' => 45,
+            'status' => 'confirmado', 'pago' => true, 'forma_pagamento' => 'pix',
+        ]);
+
+        $this->patchJson("/api/agendamentos/{$ag->id}", [
+            'data' => '2026-07-08',
+            'inicioMin' => 660,
+            'duracaoMin' => 45,
+        ])
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => 'ag1',
+                'data' => '2026-07-08',
+                'inicioMin' => 660,
+                'pago' => true,
+                'formaPagamento' => 'pix',
+            ]);
+
+        $this->assertDatabaseCount('agendamentos', 1);
+        $this->assertDatabaseHas('agendamentos', [
+            'id' => 'ag1',
+            'data' => '2026-07-08',
+            'inicio_min' => 660,
+            'pago' => true,
+            'forma_pagamento' => 'pix',
+        ]);
+
+        $log = TenantAuditLog::where('action', 'appointment_rescheduled')
+            ->where('target_id', 'ag1')
+            ->sole();
+
+        $this->assertSame(
+            ['data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45],
+            $log->metadata['from'],
+        );
+        $this->assertSame(
+            ['data' => '2026-07-08', 'inicioMin' => 660, 'duracaoMin' => 45],
+            $log->metadata['to'],
+        );
+
+        $this->getJson('/api/agendamentos/ag1/reagendamentos')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.from.data', '2026-07-07')
+            ->assertJsonPath('0.to.data', '2026-07-08')
+            ->assertJsonPath('0.to.inicioMin', 660);
+
+        // O cliente pode reagendar, mas a trilha detalhada é controle interno.
+        Sanctum::actingAs(Cliente::findOrFail('c1'));
+        $this->getJson('/api/agendamentos/ag1/reagendamentos')->assertForbidden();
     }
 
     public function test_bloqueia_horario_em_conflito(): void

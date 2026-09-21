@@ -3,6 +3,7 @@ import type { FormaPagamento } from '@/types/domain'
 
 interface BookingState {
   step: 1 | 2 | 3 | 4
+  reagendamentoId?: string
   servicoId?: string
   barbeiroId?: string
   dia?: string
@@ -16,11 +17,18 @@ interface BookingState {
   setHorario: (horario: string) => void
   setFormaPagamento: (f: FormaPagamento) => void
   setAgendamentoCriadoId: (id: string) => void
+  iniciarReagendamento: (dados: {
+    id: string
+    servicoId: string
+    barbeiroId: string
+    dia: string
+  }) => void
   reset: () => void
 }
 
 const initial = {
   step: 1 as const,
+  reagendamentoId: undefined,
   servicoId: undefined,
   barbeiroId: undefined,
   dia: undefined,
@@ -38,5 +46,16 @@ export const useBookingStore = create<BookingState>((set) => ({
   setHorario: (horario) => set({ horario }),
   setFormaPagamento: (formaPagamento) => set({ formaPagamento }),
   setAgendamentoCriadoId: (agendamentoCriadoId) => set({ agendamentoCriadoId }),
+  iniciarReagendamento: ({ id, servicoId, barbeiroId, dia }) => set({
+    ...initial,
+    step: 3,
+    reagendamentoId: id,
+    servicoId,
+    barbeiroId,
+    dia,
+    // Obriga a escolha consciente de um novo horário. O horário atual continua
+    // ocupado na grade até o PATCH ser confirmado, como deve ser.
+    horario: undefined,
+  }),
   reset: () => set(initial),
 }))

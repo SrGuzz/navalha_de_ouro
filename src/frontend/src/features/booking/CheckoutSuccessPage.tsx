@@ -5,6 +5,7 @@ import { useCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
 import { useAssinantes } from '@/features/assinaturas/api'
+import { useBookingStore } from './store'
 
 export function CheckoutSuccessPage() {
   const navigate = useNavigate()
@@ -13,6 +14,7 @@ export function CheckoutSuccessPage() {
   const clienteId = useAuthStore((s) => s.cliente?.id)
   const { data: cliente } = useCliente(clienteId)
   const { data: assinaturas = [] } = useAssinantes()
+  const resetBooking = useBookingStore((s) => s.reset)
   const assinatura = assinaturas.find((item) => item.status === 'ativo')
   const planoId = (location.state as { planoId?: string } | null)?.planoId ?? assinatura?.planoId ?? cliente?.planoId
   const plano = planos.find((p) => p.id === planoId)
@@ -49,7 +51,10 @@ export function CheckoutSuccessPage() {
       </div>
 
       <button
-        onClick={() => navigate('/agendar')}
+        onClick={() => {
+          resetBooking()
+          navigate('/agendar')
+        }}
         className="mt-5 w-full rounded-xl bg-gold py-3.5 font-bold text-primary-foreground hover:bg-gold-hover"
       >
         Agendar meu primeiro corte
