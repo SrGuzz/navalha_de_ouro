@@ -53,15 +53,32 @@ export function mensagemErro(error: unknown): string {
         return error.message || 'Alguns dados são inválidos.'
       case 429:
         return 'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.'
+      case 503:
+        // O backend usa 503 para "recurso não configurado" com mensagem
+        // específica e segura (ex.: "A barbearia ainda não configurou uma conta
+        // de recebimento."). Sem ela, o usuário só via o genérico e não sabia o
+        // motivo. Proxy/manutenção (sem JSON) continua no texto genérico.
+        return mensagemDoBackend(error) ?? INDISPONIVEL
       case 500:
       case 502:
-      case 503:
       case 504:
-        return 'Serviço temporariamente indisponível. Tente novamente em instantes.'
+        return INDISPONIVEL
     }
     return error.message || 'Não foi possível carregar.'
   }
   return 'Não foi possível carregar. Verifique sua conexão e tente novamente.'
+}
+
+const INDISPONIVEL = 'Serviço temporariamente indisponível. Tente novamente em instantes.'
+
+/**
+ * Mensagem escrita pelo backend, ou null quando só há o texto padrão (`Erro 503`,
+ * gerado quando a resposta não tem JSON) ou o genérico do framework.
+ */
+function mensagemDoBackend(error: ApiError): string | null {
+  const msg = error.message.trim()
+  if (!msg || /^Erro \d{3}$/.test(msg) || /^Service Unavailable$/i.test(msg)) return null
+  return msg
 }
 
 async function toError(res: Response): Promise<ApiError> {
