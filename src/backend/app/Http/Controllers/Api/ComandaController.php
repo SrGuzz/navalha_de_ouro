@@ -75,7 +75,7 @@ class ComandaController extends Controller
 
             // Vindo da agenda: já lança o serviço do atendimento na comanda.
             if ($agendamento && $agendamento->servico_nome) {
-                $servico = $agendamento->servico_id ? Servico::find($agendamento->servico_id) : null;
+                $servico = $agendamento->servico_id ? Servico::withTrashed()->find($agendamento->servico_id) : null;
                 $comanda->itens()->create([
                     'nome' => $agendamento->servico_nome,
                     'tipo' => 'servico',

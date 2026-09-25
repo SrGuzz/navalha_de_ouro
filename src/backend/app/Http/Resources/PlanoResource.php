@@ -2,10 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Plano;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Plano */
+/** @mixin Plano */
 class PlanoResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -15,6 +16,7 @@ class PlanoResource extends JsonResource
             'nome' => $this->nome,
             'precoMensal' => $this->preco_mensal,
             'ciclo' => $this->ciclo,
+            'ativo' => (bool) ($this->ativo ?? true),
             'servicosIncluidos' => $this->itens->map(fn ($item) => [
                 'servicoId' => $item->servico_id,
                 'servicoNome' => $item->servico_nome,

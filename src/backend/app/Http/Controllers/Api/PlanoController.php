@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PlanoResource;
+use App\Models\Assinatura;
 use App\Models\Plano;
 use App\Models\PlanoServico;
-use App\Models\Assinatura;
+use App\Models\Servico;
+use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Memberships\MembershipBillingException;
 use App\Support\Memberships\MembershipManager;
@@ -18,25 +20,37 @@ use Illuminate\Validation\ValidationException;
 
 class PlanoController extends Controller
 {
-    public function index()
+    /**
+     * Rota pública (site). Clientes e visitantes veem só os planos ATIVOS; a
+     * equipe vê também os desativados, para poder reativá-los. Excluídos nunca
+     * aparecem (SoftDeletes).
+     */
+    public function index(Request $request)
     {
+        $equipe = $request->user('sanctum') instanceof User;
+
         return PlanoResource::collection(
-            Plano::with(['itens', 'assinaturas'])->orderBy('preco_mensal')->get()
+            Plano::with(['itens', 'assinaturas'])
+                ->when(! $equipe, fn ($q) => $q->where('ativo', true))
+                ->orderBy('preco_mensal')
+                ->get()
         );
     }
 
     public function store(Request $request)
     {
         $data = $this->validatePlano($request);
+        $servicos = $this->validarServicos($data['servicosIncluidos'] ?? []);
 
         $plano = Plano::create([
             'nome' => $data['nome'],
             'preco_mensal' => $data['precoMensal'],
             'ciclo' => $data['ciclo'] ?? 'mensal',
             'beneficios_extras' => $data['beneficiosExtras'] ?? null,
+            'ativo' => $data['ativo'] ?? true,
         ]);
 
-        $this->syncItens($plano, $data['servicosIncluidos'] ?? []);
+        $this->syncItens($plano, $data['servicosIncluidos'] ?? [], $servicos);
 
         return (new PlanoResource($plano->load(['itens', 'assinaturas'])))
             ->response()->setStatusCode(201);
@@ -45,6 +59,9 @@ class PlanoController extends Controller
     public function update(Request $request, Plano $plano)
     {
         $data = $this->validatePlano($request, partial: true);
+        $servicos = array_key_exists('servicosIncluidos', $data)
+            ? $this->validarServicos($data['servicosIncluidos'], $plano)
+            : [];
 
         $tenant = app(CurrentTenant::class)->getOrFail();
         $newPrice = (float) ($data['precoMensal'] ?? $plano->preco_mensal);
@@ -66,17 +83,18 @@ class PlanoController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($plano, $data, $updateExisting, $newPrice, $newCycle) {
+            DB::transaction(function () use ($plano, $data, $updateExisting, $newPrice, $newCycle, $servicos) {
                 $plano->update(array_filter([
                     'nome' => $data['nome'] ?? null,
                     'preco_mensal' => $data['precoMensal'] ?? null,
                     'ciclo' => $data['ciclo'] ?? null,
                     'beneficios_extras' => $data['beneficiosExtras'] ?? null,
+                    'ativo' => $data['ativo'] ?? null,
                 ], fn ($v) => $v !== null));
 
                 if (array_key_exists('servicosIncluidos', $data)) {
                     $plano->itens()->delete();
-                    $this->syncItens($plano, $data['servicosIncluidos']);
+                    $this->syncItens($plano, $data['servicosIncluidos'], $servicos);
                 }
 
                 $subscriptionUpdates = [];
@@ -109,6 +127,26 @@ class PlanoController extends Controller
         return new PlanoResource($plano->fresh()->load(['itens', 'assinaturas']));
     }
 
+    /**
+     * Exclusão LÓGICA: o plano some do site e do painel, mas fica no banco para
+     * o histórico das assinaturas antigas. Com assinantes ativos, não exclui —
+     * a recorrência deles continua no Asaas; o caminho é desativar o plano.
+     */
+    public function destroy(Plano $plano)
+    {
+        $ativos = $plano->assinaturas()->whereIn('status', ['ativo', 'inadimplente'])->count();
+        if ($ativos > 0) {
+            throw ValidationException::withMessages([
+                'plano' => "Este plano tem {$ativos} assinante(s) ativo(s). Desative o plano para parar novas assinaturas e exclua quando não houver mais assinantes.",
+            ]);
+        }
+
+        $plano->delete();
+        TenantAudit::log('plano_excluido', 'plano', $plano->id, ['nome' => $plano->nome]);
+
+        return response()->noContent();
+    }
+
     private function validatePlano(Request $request, bool $partial = false): array
     {
         $req = $partial ? 'sometimes' : 'required';
@@ -118,21 +156,64 @@ class PlanoController extends Controller
             'precoMensal' => [$req, 'numeric', 'min:0'],
             'ciclo' => ['sometimes', 'in:mensal,trimestral,anual'],
             'beneficiosExtras' => ['sometimes', 'nullable', 'string'],
+            'ativo' => ['sometimes', 'boolean'],
             'servicosIncluidos' => ['sometimes', 'array'],
-            'servicosIncluidos.*.servicoId' => ['nullable', 'string'],
+            'servicosIncluidos.*.servicoId' => ['required', 'string'],
             'servicosIncluidos.*.servicoNome' => ['nullable', 'string'],
             'servicosIncluidos.*.quantidade' => ['nullable'],
+        ], [
+            'servicosIncluidos.*.servicoId.required' => 'Selecione o serviço de cada item do plano.',
         ]);
     }
 
-    private function syncItens(Plano $plano, array $itens): void
+    /**
+     * Só entra no plano serviço DESTA barbearia, não excluído e marcado como
+     * "Incluído nos planos". Serviço inativo não pode ser ADICIONADO — mas um
+     * que já estava no plano e foi desativado depois não bloqueia a edição.
+     *
+     * @param  array<int, array<string, mixed>>  $itens
+     * @return array<string, Servico> id => serviço
+     */
+    private function validarServicos(array $itens, ?Plano $plano = null): array
+    {
+        $ids = collect($itens)->pluck('servicoId')->filter()->unique()->values();
+        $servicos = Servico::whereIn('id', $ids)->get()->keyBy('id'); // tenant-scoped, sem excluídos
+        $jaNoPlano = $plano ? $plano->itens()->pluck('servico_id')->filter()->all() : [];
+        $erros = [];
+
+        foreach ($itens as $i => $item) {
+            $campo = "servicosIncluidos.{$i}.servicoId";
+            $servico = $servicos->get($item['servicoId'] ?? '');
+
+            if ($servico === null) {
+                $erros[$campo] = 'Um dos serviços do plano não existe mais. Remova-o e salve de novo.';
+            } elseif (! $servico->cobre_por_assinatura) {
+                $erros[$campo] = "O serviço \"{$servico->nome}\" não está marcado como \"Incluído nos planos\".";
+            } elseif (! $servico->ativo && ! in_array($servico->id, $jaNoPlano, true)) {
+                $erros[$campo] = "O serviço \"{$servico->nome}\" está inativo e não pode ser adicionado ao plano.";
+            }
+        }
+
+        if ($erros !== []) {
+            throw ValidationException::withMessages($erros);
+        }
+
+        return $servicos->all();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $itens
+     * @param  array<string, Servico>  $servicos
+     */
+    private function syncItens(Plano $plano, array $itens, array $servicos): void
     {
         foreach ($itens as $item) {
             $qtd = $item['quantidade'] ?? null;
             PlanoServico::create([
                 'plano_id' => $plano->id,
-                'servico_id' => $item['servicoId'] ?? null,
-                'servico_nome' => $item['servicoNome'] ?? '',
+                'servico_id' => $item['servicoId'],
+                // O nome vem do cadastro do serviço, não do navegador.
+                'servico_nome' => $servicos[$item['servicoId']]->nome ?? ($item['servicoNome'] ?? ''),
                 'quantidade' => ($qtd === 'ilimitado' || $qtd === null) ? null : (int) $qtd,
             ]);
         }

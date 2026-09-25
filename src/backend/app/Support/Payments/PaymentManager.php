@@ -111,6 +111,7 @@ class PaymentManager
                     'exception' => $e::class,
                     'message' => $e->getMessage(),
                 ]);
+
                 return $this->falharELiberarReserva($payment, $agendamento);
             }
 
@@ -330,7 +331,7 @@ class PaymentManager
             return 0;
         }
 
-        $preco = optional(Servico::find($agendamento->servico_id))->preco ?? 0;
+        $preco = optional(Servico::withTrashed()->find($agendamento->servico_id))->preco ?? 0;
 
         return (int) round(((float) $preco) * 100);
     }

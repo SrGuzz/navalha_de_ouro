@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ServicoResource;
+use App\Models\Plano;
 use App\Models\Servico;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ServicoController extends Controller
 {
@@ -40,6 +43,12 @@ class ServicoController extends Controller
     {
         $data = $request->validate($this->regras(parcial: true), $this->mensagens());
 
+        // Desmarcar "Incluído nos planos" com o serviço ainda em algum plano
+        // deixaria o plano oferecendo um serviço fora da assinatura.
+        if (($data['cobrePorAssinatura'] ?? null) === false && $servico->cobre_por_assinatura) {
+            $this->exigirForaDosPlanos($servico, 'cobrePorAssinatura', 'desmarcar esta opção');
+        }
+
         $servico->update(array_filter([
             'nome' => $data['nome'] ?? null,
             'duracao_min' => $data['duracaoMin'] ?? null,
@@ -51,6 +60,34 @@ class ServicoController extends Controller
         ], fn ($v) => $v !== null));
 
         return new ServicoResource($servico->fresh());
+    }
+
+    /**
+     * Exclusão LÓGICA: o serviço some do catálogo, do agendamento e da escolha
+     * de planos, mas continua no banco — agendamentos, comandas e relatórios
+     * antigos seguem enxergando-o. Bloqueada enquanto estiver em algum plano.
+     */
+    public function destroy(Servico $servico)
+    {
+        $this->exigirForaDosPlanos($servico, 'servico', 'excluir');
+
+        $servico->delete();
+        TenantAudit::log('servico_excluido', 'servico', $servico->id, ['nome' => $servico->nome]);
+
+        return response()->noContent();
+    }
+
+    private function exigirForaDosPlanos(Servico $servico, string $campo, string $acao): void
+    {
+        $planos = Plano::whereHas('itens', fn ($q) => $q->where('servico_id', $servico->id))
+            ->orderBy('nome')
+            ->pluck('nome');
+
+        if ($planos->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                $campo => "Este serviço faz parte do(s) plano(s) {$planos->implode(', ')}. Remova-o dos planos antes de {$acao}.",
+            ]);
+        }
     }
 
     /**

@@ -1,19 +1,28 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { formatBRL } from '@/lib/format'
-import { useServicos, useUpdateServico } from '@/features/catalogo/api'
+import { useDeleteServico, useServicos, useUpdateServico } from '@/features/catalogo/api'
 import { ServicoDialog } from './ServicoDialog'
 import type { Servico } from '@/types/domain'
 
 export function ServicosPage() {
   const { data: servicos = [] } = useServicos()
   const atualizar = useUpdateServico()
+  const excluir = useDeleteServico()
   const [dialogOpen, setDialogOpen] = useState(false)
   // null = criar; preenchido = editar aquele serviço.
   const [emEdicao, setEmEdicao] = useState<Servico | null>(null)
+  const [aExcluir, setAExcluir] = useState<Servico | null>(null)
+
+  function confirmarExclusao(servico: Servico) {
+    // Se o serviço estiver em algum plano, o backend recusa e o handler global
+    // mostra o motivo (quais planos) — nada é apagado.
+    excluir.mutate(servico.id, { onSuccess: () => toast.success(`${servico.nome} excluído`) })
+  }
 
   function abrirServico(servico: Servico | null) {
     setEmEdicao(servico)
@@ -74,19 +83,40 @@ export function ServicosPage() {
                 switch, e um botão dentro de outro é HTML inválido. */}
             <div className="mt-3 flex items-end justify-between">
               <span className="text-xl font-extrabold text-ink-gold">{formatBRL(s.preco)}</span>
-              <button
-                type="button"
-                onClick={() => abrirServico(s)}
-                className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
-              >
-                Editar
-              </button>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAExcluir(s)}
+                  aria-label={`Excluir ${s.nome}`}
+                  className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-red hover:text-red-soft"
+                >
+                  Excluir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirServico(s)}
+                  className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
+                >
+                  Editar
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
 
       <ServicoDialog open={dialogOpen} onOpenChange={setDialogOpen} servico={emEdicao} />
+
+      <ConfirmDialog
+        open={!!aExcluir}
+        onOpenChange={(aberto) => {
+          if (!aberto) setAExcluir(null)
+        }}
+        title={`Excluir "${aExcluir?.nome ?? ''}"?`}
+        description="O serviço sai do catálogo, do agendamento e da escolha de planos. Agendamentos, comandas e relatórios antigos continuam mostrando o serviço normalmente. Se ele estiver em algum plano, remova-o do plano antes."
+        confirmLabel="Excluir serviço"
+        onConfirm={() => aExcluir && confirmarExclusao(aExcluir)}
+      />
     </div>
   )
 }

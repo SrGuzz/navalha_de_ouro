@@ -32,7 +32,8 @@ class Assinatura extends Model
 
     public function plano(): BelongsTo
     {
-        return $this->belongsTo(Plano::class);
+        // Histórico: assinaturas antigas continuam enxergando um plano excluído.
+        return $this->belongsTo(Plano::class)->withTrashed();
     }
 
     public function card(): BelongsTo

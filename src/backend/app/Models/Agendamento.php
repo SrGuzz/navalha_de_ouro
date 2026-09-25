@@ -11,10 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Agendamento extends Model
 {
+    use BelongsToTenant;
+
     /** @use HasFactory<AgendamentoFactory> */
     use HasFactory;
-
-    use BelongsToTenant;
     use HasStringId;
 
     protected $fillable = [
@@ -43,6 +43,7 @@ class Agendamento extends Model
 
     public function servico(): BelongsTo
     {
-        return $this->belongsTo(Servico::class);
+        // Histórico: o agendamento continua enxergando um serviço já excluído.
+        return $this->belongsTo(Servico::class)->withTrashed();
     }
 }

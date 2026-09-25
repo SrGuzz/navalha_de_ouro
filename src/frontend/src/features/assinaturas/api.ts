@@ -116,3 +116,12 @@ export function useUpdatePlano() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['planos'] }),
   })
 }
+
+/** Exclusão lógica; o backend recusa (422) se o plano tiver assinantes ativos. */
+export function useDeletePlano() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/planos/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['planos'] }),
+  })
+}

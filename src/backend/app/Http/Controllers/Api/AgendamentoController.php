@@ -12,6 +12,7 @@ use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\ScheduleException;
+use App\Models\Servico;
 use App\Models\Tenant;
 use App\Models\TenantAuditLog;
 use App\Support\CurrentTenant;
@@ -103,6 +104,14 @@ class AgendamentoController extends Controller
             'observacoes' => ['nullable', 'string'],
             'formaPagamento' => ['nullable', Rule::in(['pix', 'cartao', 'dinheiro', 'local', 'plano', 'antecipado'])],
         ]);
+
+        // Serviço excluído (exclusão lógica) ou de outra barbearia não pode ser
+        // agendado — a consulta respeita o tenant e ignora os excluídos.
+        if (! empty($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->exists()) {
+            throw ValidationException::withMessages([
+                'servicoId' => 'Este serviço não está mais disponível.',
+            ]);
+        }
 
         // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
         // o próprio. A equipe (User) pode agendar para qualquer cliente.

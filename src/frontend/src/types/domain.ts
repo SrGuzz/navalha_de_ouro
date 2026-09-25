@@ -136,6 +136,8 @@ export interface PlanoAssinatura {
   servicosIncluidos: ItemPlano[]
   beneficiosExtras?: string
   assinantesAtivos: number
+  /** Desativado: sai do site e não aceita novas assinaturas (quem já assina segue). */
+  ativo?: boolean
 }
 
 export type StatusAssinante = 'ativo' | 'inadimplente' | 'cancelado'

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { Button } from '@/components/ui/button'
 import { formatBRL } from '@/lib/format'
 import { usePlanos } from '@/features/catalogo/api'
-import { useAssinantes, useUpdateAssinante } from './api'
+import { useAssinantes, useDeletePlano, useUpdateAssinante, useUpdatePlano } from './api'
 import { PlanoDialog } from './PlanoDialog'
 import type { PlanoAssinatura, StatusAssinante } from '@/types/domain'
 
@@ -25,8 +26,24 @@ export function AssinaturasPage() {
   const { data: planos = [] } = usePlanos()
   const { data: assinantes = [] } = useAssinantes()
   const atualizarAssinante = useUpdateAssinante()
+  const atualizarPlano = useUpdatePlano()
+  const excluirPlano = useDeletePlano()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [planoEditando, setPlanoEditando] = useState<PlanoAssinatura | undefined>(undefined)
+  const [planoAExcluir, setPlanoAExcluir] = useState<PlanoAssinatura | null>(null)
+
+  function alternarAtivo(p: PlanoAssinatura) {
+    const ativar = p.ativo === false
+    atualizarPlano.mutate(
+      { id: p.id, patch: { ativo: ativar } },
+      { onSuccess: () => toast.success(ativar ? `${p.nome} reativado` : `${p.nome} desativado — saiu do site`) },
+    )
+  }
+
+  function excluir(p: PlanoAssinatura) {
+    // Com assinantes ativos o backend recusa e o handler global mostra o motivo.
+    excluirPlano.mutate(p.id, { onSuccess: () => toast.success(`${p.nome} excluído`) })
+  }
 
   const ativos = assinantes.filter((a) => a.status === 'ativo')
   const inadimplentes = assinantes.filter((a) => a.status === 'inadimplente')
@@ -72,10 +89,17 @@ export function AssinaturasPage() {
         {planos.map((p) => (
           <div
             key={p.id}
-            className={`rounded-xl border p-4.5 ${p.nome === 'Plano Clube' ? 'border-gold/45 bg-gold-soft' : 'border-border bg-surface-2'}`}
+            className={`rounded-xl border p-4.5 transition-opacity ${p.nome === 'Plano Clube' ? 'border-gold/45 bg-gold-soft' : 'border-border bg-surface-2'} ${p.ativo === false ? 'opacity-55' : ''}`}
           >
-            <div className="flex items-start justify-between">
-              <div className="text-[15px] font-bold text-ink-gold">{p.nome}</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="text-[15px] font-bold text-ink-gold">{p.nome}</div>
+                {p.ativo === false && (
+                  <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[10px] font-bold tracking-wide text-muted-2">
+                    DESATIVADO
+                  </span>
+                )}
+              </div>
               <button
                 onClick={() => abrirEditar(p)}
                 className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
@@ -95,9 +119,42 @@ export function AssinaturasPage() {
               <span className="text-muted-foreground">Assinantes ativos</span>
               <span className="font-bold text-gold">{p.assinantesAtivos}</span>
             </div>
+            <div className="mt-2.5 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => alternarAtivo(p)}
+                disabled={atualizarPlano.isPending}
+                className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
+              >
+                {p.ativo === false ? 'Reativar' : 'Desativar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlanoAExcluir(p)}
+                aria-label={`Excluir ${p.nome}`}
+                className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-red hover:text-red-soft"
+              >
+                Excluir
+              </button>
+            </div>
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={!!planoAExcluir}
+        onOpenChange={(aberto) => {
+          if (!aberto) setPlanoAExcluir(null)
+        }}
+        title={`Excluir "${planoAExcluir?.nome ?? ''}"?`}
+        description={
+          planoAExcluir && planoAExcluir.assinantesAtivos > 0
+            ? `Este plano tem ${planoAExcluir.assinantesAtivos} assinante(s) ativo(s) e não pode ser excluído agora. Use "Desativar" para tirá-lo do site; exclua quando não houver mais assinantes.`
+            : 'O plano sai do site e do painel. As assinaturas antigas continuam no histórico normalmente.'
+        }
+        confirmLabel="Excluir plano"
+        onConfirm={() => planoAExcluir && excluir(planoAExcluir)}
+      />
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
         <div className="border-b border-border px-4 py-3 text-[13.5px] font-semibold">Assinantes</div>

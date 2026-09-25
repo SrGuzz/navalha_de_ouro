@@ -146,8 +146,8 @@ class RelatorioController extends Controller
     {
         $concluidos = Agendamento::where('status', 'concluido')
             ->whereBetween('data', [$de->toDateString(), $ate->toDateString()])->get();
-        $precos = Servico::pluck('preco', 'id');
-        $pcts = Servico::pluck('comissao_pct', 'id');
+        $precos = Servico::withTrashed()->pluck('preco', 'id'); // histórico: inclui excluídos
+        $pcts = Servico::withTrashed()->pluck('comissao_pct', 'id');
         $nomes = Barbeiro::pluck('nome', 'id');
 
         $comissaoDe = fn ($a) => (float) ($precos[$a->servico_id] ?? 0) * (float) ($pcts[$a->servico_id] ?? 0) / 100;

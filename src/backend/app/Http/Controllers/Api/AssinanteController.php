@@ -37,7 +37,12 @@ class AssinanteController extends Controller
             'planoId' => ['required', 'string'],
             'cardId' => ['nullable', 'string'],
         ]);
-        $plano = Plano::findOrFail($data['planoId']);
+        // Plano excluído (lógico) ou desativado não aceita nova assinatura nem
+        // troca para ele; quem já assina segue normalmente.
+        $plano = Plano::find($data['planoId']);
+        if ($plano === null || ! $plano->ativo) {
+            throw ValidationException::withMessages(['planoId' => 'Este plano não está mais disponível.']);
+        }
         $savedCard = null;
         $payload = null;
 

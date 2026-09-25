@@ -13,13 +13,12 @@ use Laravel\Sanctum\HasApiTokens;
 
 class Cliente extends Authenticatable
 {
-    /** @use HasFactory<ClienteFactory> */
-    use HasFactory;
+    use BelongsToTenant;
 
     // Permite ao cliente emitir tokens Sanctum e autenticar na área do cliente.
     use HasApiTokens;
-
-    use BelongsToTenant;
+    /** @use HasFactory<ClienteFactory> */
+    use HasFactory;
     use HasStringId;
 
     protected $fillable = [
@@ -44,7 +43,7 @@ class Cliente extends Authenticatable
 
     public function plano(): BelongsTo
     {
-        return $this->belongsTo(Plano::class);
+        return $this->belongsTo(Plano::class)->withTrashed();
     }
 
     public function assinatura(): BelongsTo

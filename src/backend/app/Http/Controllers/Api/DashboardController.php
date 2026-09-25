@@ -26,7 +26,7 @@ class DashboardController extends Controller
         $total = max(Agendamento::whereNotIn('status', $naoAtendimento)->count(), 1);
 
         $mrr = Assinatura::where('status', 'ativo')->get()->sum(function (Assinatura $a) {
-            $plan = Plano::find($a->plano_id);
+            $plan = Plano::withTrashed()->find($a->plano_id);
             $price = (float) ($a->contracted_price ?? $plan?->preco_mensal ?? 0);
             $cycle = $a->billing_cycle ?: $plan?->ciclo;
 

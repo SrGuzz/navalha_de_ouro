@@ -42,6 +42,12 @@ export function PlanoDialog({
   const criar = useCreatePlano()
   const atualizar = useUpdatePlano()
 
+  // Só serviço ativo e marcado como "Incluído nos planos" pode entrar num plano
+  // (o backend valida o mesmo). Os que já estão no plano — ex.: desativados
+  // depois — continuam na lista para não sumirem da edição.
+  const idsNoPlano = new Set(plano?.servicosIncluidos.map((i) => i.servicoId) ?? [])
+  const elegiveis = servicos.filter((s) => (s.ativo && s.cobrePorAssinatura) || idsNoPlano.has(s.id))
+
   const { control, register, handleSubmit, reset } = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
     defaultValues: { nome: '', precoMensal: 0, ciclo: 'mensal', beneficiosExtras: '', itens: [] },
@@ -134,7 +140,7 @@ export function PlanoDialog({
                           <SelectValue placeholder="Selecione um serviço" />
                         </SelectTrigger>
                         <SelectContent>
-                          {servicos.map((s) => (
+                          {elegiveis.map((s) => (
                             <SelectItem key={s.id} value={s.id}>
                               {s.nome}
                             </SelectItem>
@@ -149,13 +155,20 @@ export function PlanoDialog({
                   </button>
                 </div>
               ))}
-              <button
-                type="button"
-                onClick={() => append({ servicoId: servicos[0]?.id ?? '', quantidade: '1' })}
-                className="rounded-lg border border-dashed border-[#33333a] py-2 text-[12.5px] text-muted-2 hover:border-gold hover:text-gold"
-              >
-                + Adicionar serviço
-              </button>
+              {elegiveis.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#33333a] px-3 py-2 text-[12.5px] text-muted-2">
+                  Nenhum serviço disponível para planos. Em <b>Serviços</b>, edite o serviço e marque
+                  “Incluído nos planos”.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => append({ servicoId: elegiveis[0]?.id ?? '', quantidade: '1' })}
+                  className="rounded-lg border border-dashed border-[#33333a] py-2 text-[12.5px] text-muted-2 hover:border-gold hover:text-gold"
+                >
+                  + Adicionar serviço
+                </button>
+              )}
             </div>
           </div>
 

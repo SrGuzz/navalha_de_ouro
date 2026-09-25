@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Barbeiro, PlanoAssinatura, Servico } from '@/types/domain'
 
 export function useBarbeiros() {
@@ -74,6 +74,15 @@ export function useUpdateServico() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<Servico> }) =>
       apiPatch<Servico>(`/api/servicos/${id}`, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['servicos'] }),
+  })
+}
+
+/** Exclusão lógica: o serviço some do sistema, mas o histórico é preservado. */
+export function useDeleteServico() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/servicos/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['servicos'] }),
   })
 }

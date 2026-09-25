@@ -150,6 +150,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
 
     Route::post('/servicos', [ServicoController::class, 'store']);
     Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);
+    Route::delete('/servicos/{servico}', [ServicoController::class, 'destroy']); // exclusão lógica
 
     Route::post('/barbeiros', [BarbeiroController::class, 'store']);
     Route::patch('/barbeiros/{barbeiro}', [BarbeiroController::class, 'update']);
@@ -192,6 +193,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
 
     Route::post('/planos', [PlanoController::class, 'store']);
     Route::patch('/planos/{plano}', [PlanoController::class, 'update']);
+    Route::delete('/planos/{plano}', [PlanoController::class, 'destroy']); // exclusão lógica
     Route::patch('/assinantes/{assinante}', [AssinanteController::class, 'update']);
 
     Route::get('/usuarios', [UserController::class, 'index']);

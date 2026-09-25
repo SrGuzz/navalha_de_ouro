@@ -609,6 +609,20 @@ export const handlers = [
     return HttpResponse.json(servicos[idx])
   }),
 
+  // Exclusão lógica (espelha o backend): some da lista; recusa se estiver em plano.
+  http.delete('/api/servicos/:id', async ({ params }) => {
+    await delay()
+    const idx = servicos.findIndex((s) => s.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    const emPlanos = planos.filter((p) => p.servicosIncluidos.some((i) => i.servicoId === params.id)).map((p) => p.nome)
+    if (emPlanos.length > 0) {
+      const message = `Este serviço faz parte do(s) plano(s) ${emPlanos.join(', ')}. Remova-o dos planos antes de excluir.`
+      return HttpResponse.json({ message, errors: { servico: [message] } }, { status: 422 })
+    }
+    servicos.splice(idx, 1)
+    return new HttpResponse(null, { status: 204 })
+  }),
+
   http.get('/api/clientes', async () => {
     await delay()
     return HttpResponse.json(clientes)
@@ -794,6 +808,7 @@ export const handlers = [
       servicosIncluidos: body.servicosIncluidos ?? [],
       beneficiosExtras: body.beneficiosExtras,
       assinantesAtivos: 0,
+      ativo: body.ativo ?? true,
     }
     planos.push(novo)
     return HttpResponse.json(novo, { status: 201 })
@@ -806,6 +821,20 @@ export const handlers = [
     const patch = (await request.json()) as Partial<PlanoAssinatura>
     planos[idx] = { ...planos[idx], ...patch }
     return HttpResponse.json(planos[idx])
+  }),
+
+  // Exclusão lógica (espelha o backend): recusa com assinantes ativos.
+  http.delete('/api/planos/:id', async ({ params }) => {
+    await delay()
+    const idx = planos.findIndex((p) => p.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    const ativos = assinantes.filter((a) => a.planoId === params.id && a.status !== 'cancelado').length
+    if (ativos > 0) {
+      const message = `Este plano tem ${ativos} assinante(s) ativo(s). Desative o plano para parar novas assinaturas e exclua quando não houver mais assinantes.`
+      return HttpResponse.json({ message, errors: { plano: [message] } }, { status: 422 })
+    }
+    planos.splice(idx, 1)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get('/api/assinantes', async () => {
