@@ -142,6 +142,14 @@ export interface PlanoAssinatura {
 
 export type StatusAssinante = 'ativo' | 'inadimplente' | 'cancelado'
 
+/** Uso do ciclo atual do plano (o ciclo começa no pagamento confirmado). */
+export interface UsoCiclo {
+  inicio: string
+  fim: string
+  /** `limite` null = ilimitado. */
+  itens: Array<{ servicoNome: string; usados: number; limite: number | null }>
+}
+
 export interface Assinante {
   id: string
   clienteId: string
@@ -151,7 +159,10 @@ export interface Assinante {
   contractedPrice?: number | null
   billingCycle?: 'mensal' | 'trimestral' | 'anual' | null
   status: StatusAssinante
+  /** Resumo textual do uso real no ciclo (ex.: "Corte 2/4 · Barba 0/2"). */
   usoCicloLabel: string
+  /** Uso real no ciclo atual, por serviço (null se a assinatura não está ativa). */
+  usoCiclo?: UsoCiclo | null
   proximaCobranca: string
   nextDueDate?: string
   paymentMethod?: Pick<CustomerCard, 'id' | 'brand' | 'lastFour'> | null

@@ -21,7 +21,14 @@ const schema = z.object({
   itens: z.array(
     z.object({
       servicoId: z.string().min(1),
-      quantidade: z.string().min(1),
+      // "ilimitado" ou inteiro de 1 a 99 (o backend valida o mesmo). Antes,
+      // qualquer texto virava 0 em silêncio e o serviço ficava inutilizável.
+      quantidade: z
+        .string()
+        .refine(
+          (v) => v === 'ilimitado' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 99),
+          'Use um número de 1 a 99 ou marque "Ilimitado".',
+        ),
     }),
   ),
 })
@@ -48,7 +55,13 @@ export function PlanoDialog({
   const idsNoPlano = new Set(plano?.servicosIncluidos.map((i) => i.servicoId) ?? [])
   const elegiveis = servicos.filter((s) => (s.ativo && s.cobrePorAssinatura) || idsNoPlano.has(s.id))
 
-  const { control, register, handleSubmit, reset } = useForm<FormInput, unknown, FormOutput>({
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
     defaultValues: { nome: '', precoMensal: 0, ciclo: 'mensal', beneficiosExtras: '', itens: [] },
   })
@@ -69,7 +82,7 @@ export function PlanoDialog({
   function onSubmit(values: FormOutput) {
     const servicosIncluidos = values.itens.map((i) => {
       const s = servicos.find((sv) => sv.id === i.servicoId)
-      const quantidade = i.quantidade === 'ilimitado' ? ('ilimitado' as const) : Number(i.quantidade) || 0
+      const quantidade = i.quantidade === 'ilimitado' ? ('ilimitado' as const) : Number(i.quantidade)
       return { servicoId: i.servicoId, servicoNome: s?.nome ?? '', quantidade }
     })
     const payload = {
@@ -95,7 +108,9 @@ export function PlanoDialog({
         <DialogHeader>
           <DialogTitle className="font-display text-lg">{plano ? 'Editar plano' : 'Novo plano'}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3.5">
+        {/* noValidate: a validação é a do schema (mensagens em português no
+            próprio item), não o balão nativo do navegador. */}
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3.5">
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <Label className="mb-1.5 text-xs font-semibold">Nome do plano</Label>
@@ -130,7 +145,8 @@ export function PlanoDialog({
             <Label className="mb-2 text-xs font-semibold">Serviços incluídos</Label>
             <div className="flex flex-col gap-2">
               {fields.map((field, idx) => (
-                <div key={field.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-3 px-3 py-2">
+                <div key={field.id}>
+                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-3 px-3 py-2">
                   <Controller
                     control={control}
                     name={`itens.${idx}.servicoId`}
@@ -149,10 +165,45 @@ export function PlanoDialog({
                       </Select>
                     )}
                   />
-                  <Input className="w-24 flex-none bg-background text-center" placeholder="4 ou ilimitado" {...register(`itens.${idx}.quantidade`)} />
-                  <button type="button" onClick={() => remove(idx)} className="text-muted-2 hover:text-red">
+                  <Controller
+                    control={control}
+                    name={`itens.${idx}.quantidade`}
+                    render={({ field: f }) => {
+                      const ilimitado = f.value === 'ilimitado'
+                      return (
+                        <div className="flex flex-none items-center gap-2">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={99}
+                            step={1}
+                            inputMode="numeric"
+                            aria-label="Quantidade de usos por ciclo"
+                            className="w-16 bg-background text-center"
+                            disabled={ilimitado}
+                            placeholder={ilimitado ? '∞' : ''}
+                            value={ilimitado ? '' : f.value}
+                            onChange={(e) => f.onChange(e.target.value)}
+                          />
+                          <label className="flex cursor-pointer items-center gap-1 text-[11.5px] text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={ilimitado}
+                              onChange={(e) => f.onChange(e.target.checked ? 'ilimitado' : '1')}
+                            />
+                            Ilimitado
+                          </label>
+                        </div>
+                      )
+                    }}
+                  />
+                  <button type="button" onClick={() => remove(idx)} className="text-muted-2 hover:text-red" aria-label="Remover serviço do plano">
                     <X className="size-4" />
                   </button>
+                </div>
+                {errors.itens?.[idx]?.quantidade && (
+                  <p className="mt-1 text-[11.5px] text-red-soft">{errors.itens[idx]?.quantidade?.message}</p>
+                )}
                 </div>
               ))}
               {elegiveis.length === 0 ? (

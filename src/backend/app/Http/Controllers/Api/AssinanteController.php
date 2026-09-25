@@ -27,7 +27,7 @@ class AssinanteController extends Controller
             $query->where('cliente_id', $actor->id);
         }
 
-        return AssinanteResource::collection($query->with('card')->get());
+        return AssinanteResource::collection($query->with(['card', 'plano.itens'])->get());
     }
 
     public function store(Request $request, CustomerCardController $cards)

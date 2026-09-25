@@ -160,7 +160,17 @@ class PlanoController extends Controller
             'servicosIncluidos' => ['sometimes', 'array'],
             'servicosIncluidos.*.servicoId' => ['required', 'string'],
             'servicosIncluidos.*.servicoNome' => ['nullable', 'string'],
-            'servicosIncluidos.*.quantidade' => ['nullable'],
+            // Inteiro de 1 a 99 ou "ilimitado" (null também = ilimitado). Antes,
+            // qualquer texto virava 0 em silêncio e o serviço ficava inutilizável.
+            'servicosIncluidos.*.quantidade' => ['nullable', function (string $attribute, mixed $value, \Closure $fail) {
+                if ($value === null || $value === 'ilimitado') {
+                    return;
+                }
+                $inteiro = is_int($value) || (is_string($value) && ctype_digit(trim($value)));
+                if (! $inteiro || (int) $value < 1 || (int) $value > 99) {
+                    $fail('A quantidade de usos deve ser um número inteiro de 1 a 99, ou "ilimitado".');
+                }
+            }],
         ], [
             'servicosIncluidos.*.servicoId.required' => 'Selecione o serviço de cada item do plano.',
         ]);

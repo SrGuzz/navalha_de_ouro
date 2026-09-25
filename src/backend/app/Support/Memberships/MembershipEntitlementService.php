@@ -9,6 +9,7 @@ use App\Models\PlanoServico;
 use App\Models\Servico;
 use App\Support\CurrentTenant;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /** Decide, no backend, se um serviço pode ser consumido pela assinatura. */
@@ -80,14 +81,8 @@ class MembershipEntitlementService
             ]);
         }
 
-        [$inicio, $fim] = $this->cycleBounds($inicioAssinatura, $alvo, (string) ($assinatura->billing_cycle ?: 'mensal'));
-        $usados = Agendamento::where('cliente_id', $cliente->id)
-            ->where('assinante', true)
-            ->where('forma_pagamento', 'plano')
-            ->whereNotIn('status', ['cancelado', 'noshow'])
-            ->whereDate('data', '>=', $inicio->toDateString())
-            ->whereDate('data', '<', $fim->toDateString())
-            ->get(['servico_id', 'servico_nome'])
+        [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
+        $usados = $this->usosNoCiclo($assinatura, $inicio, $fim)
             ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento))
             ->count();
 
@@ -132,26 +127,89 @@ class MembershipEntitlementService
         ];
     }
 
-    /** @return array{Carbon, Carbon} */
-    private function cycleBounds(Carbon $inicioAssinatura, Carbon $alvo, string $ciclo): array
+    /**
+     * Uso REAL do ciclo atual, por serviço do plano — é o que as telas mostram
+     * (painel, perfil do cliente e "Minha conta"). Mesmas regras do forService.
+     *
+     * @return array{inicio: string, fim: string, itens: list<array{servicoNome: string, usados: int, limite: int|null}>}|null
+     */
+    public function resumoDoCiclo(Assinatura $assinatura, ?Carbon $alvo = null): ?array
     {
-        $inicio = $inicioAssinatura->copy();
+        $plano = $assinatura->plano;
+        if ($plano === null) {
+            return null;
+        }
+
+        $tz = app(CurrentTenant::class)->timezone();
+        $alvo = ($alvo ?? now($tz))->copy()->setTimezone($tz)->startOfDay();
+        [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
+        $agendamentos = $this->usosNoCiclo($assinatura, $inicio, $fim);
+
+        return [
+            'inicio' => $inicio->toDateString(),
+            'fim' => $fim->copy()->subDay()->toDateString(),
+            'itens' => $plano->itens->map(fn (PlanoServico $item) => [
+                'servicoNome' => (string) $item->servico_nome,
+                'usados' => $agendamentos->filter(fn (Agendamento $a) => $this->itemCobreAgendamento($item, $a))->count(),
+                'limite' => $item->quantidade === null ? null : (int) $item->quantidade,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Agendamentos do cliente pagos pelo plano dentro do ciclo. Falta (no-show)
+     * CONTA como uso — a vaga foi reservada; só o cancelamento devolve o uso.
+     *
+     * @return Collection<int, Agendamento>
+     */
+    private function usosNoCiclo(Assinatura $assinatura, Carbon $inicio, Carbon $fim)
+    {
+        return Agendamento::where('cliente_id', $assinatura->cliente_id)
+            ->where('assinante', true)
+            ->where('forma_pagamento', 'plano')
+            ->where('status', '!=', 'cancelado')
+            ->whereDate('data', '>=', $inicio->toDateString())
+            ->whereDate('data', '<', $fim->toDateString())
+            ->get(['servico_id', 'servico_nome']);
+    }
+
+    /**
+     * O ciclo conta a partir do PAGAMENTO: a âncora é a data da última cobrança
+     * confirmada (webhook do Asaas). Sem pagamento registrado ainda, usa a data
+     * da assinatura. Datas após a âncora caem nos ciclos seguintes (projetados)
+     * e datas anteriores, nos ciclos anteriores.
+     *
+     * @return array{Carbon, Carbon}
+     */
+    private function cicloDaData(Assinatura $assinatura, Carbon $alvo): array
+    {
+        $tz = $alvo->getTimezone();
+        $ancora = $assinatura->ciclo_pago_em
+            ? Carbon::parse($assinatura->ciclo_pago_em->toDateString(), $tz)
+            : Carbon::parse($assinatura->created_at, $tz)->startOfDay();
+        $ciclo = (string) ($assinatura->billing_cycle ?: 'mensal');
+
+        $inicio = $ancora->copy();
         $fim = $this->addCycle($inicio, $ciclo);
 
         while ($alvo->gte($fim)) {
             $inicio = $fim->copy();
             $fim = $this->addCycle($inicio, $ciclo);
         }
+        while ($alvo->lt($inicio)) {
+            $fim = $inicio->copy();
+            $inicio = $this->addCycle($inicio, $ciclo, -1);
+        }
 
         return [$inicio, $fim];
     }
 
-    private function addCycle(Carbon $data, string $ciclo): Carbon
+    private function addCycle(Carbon $data, string $ciclo, int $sinal = 1): Carbon
     {
         return match ($ciclo) {
-            'trimestral' => $data->copy()->addMonthsNoOverflow(3),
-            'anual' => $data->copy()->addYearNoOverflow(),
-            default => $data->copy()->addMonthNoOverflow(),
+            'trimestral' => $data->copy()->addMonthsNoOverflow(3 * $sinal),
+            'anual' => $data->copy()->addYearsNoOverflow($sinal),
+            default => $data->copy()->addMonthsNoOverflow($sinal),
         };
     }
 

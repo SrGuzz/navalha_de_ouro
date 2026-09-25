@@ -76,13 +76,17 @@ class ComandaController extends Controller
             // Vindo da agenda: já lança o serviço do atendimento na comanda.
             if ($agendamento && $agendamento->servico_nome) {
                 $servico = $agendamento->servico_id ? Servico::withTrashed()->find($agendamento->servico_id) : null;
+                // Agendamento pago pelo plano: o uso já foi validado e contado na
+                // reserva — o serviço entra coberto (R$ 0,00), sem cobrar de novo.
+                $pagoPeloPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
                 $comanda->itens()->create([
                     'nome' => $agendamento->servico_nome,
                     'tipo' => 'servico',
                     'quantidade' => 1,
                     'servico_id' => $agendamento->servico_id,
                     'valor' => $servico?->preco ?? 0,
-                    'coberto' => false,
+                    'coberto' => $pagoPeloPlano,
+                    'observacao' => $pagoPeloPlano ? 'Incluído no plano' : null,
                 ]);
             }
 

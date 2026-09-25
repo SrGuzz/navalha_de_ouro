@@ -22,9 +22,9 @@ import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
 import { useBookingStore } from './store'
 
-function parseUso(label: string) {
-  const matches = [...label.matchAll(/(\d+)\/(\d+)\s*([a-zçãáâéê]+)/gi)]
-  return matches.map((m) => ({ usados: Number(m[1]), total: Number(m[2]), label: m[3] }))
+/** "15 set" a partir de "2026-09-15". */
+function dataCurta(iso: string): string {
+  return format(new Date(`${iso}T00:00:00`), 'd MMM', { locale: ptBR })
 }
 
 /** "Hoje" para a data atual; senão a data curta (ex.: "12 ago"). */
@@ -63,7 +63,8 @@ export function ContaPage() {
     .sort((a, b) => b.data.localeCompare(a.data) || b.inicioMin - a.inicioMin)
     .find((a) => a.status === 'concluido' && !avaliadoPorAgendamento.has(a.id))
 
-  const uso = useMemo(() => (assinatura ? parseUso(assinatura.usoCicloLabel) : []), [assinatura])
+  // Uso REAL do ciclo, calculado no backend (antes vinha de um texto fixo).
+  const uso = useMemo(() => assinatura?.usoCiclo?.itens ?? [], [assinatura])
 
   // --- Meus dados (edição do cadastro) ---
   const [editandoDados, setEditandoDados] = useState(false)
@@ -364,16 +365,24 @@ export function ContaPage() {
           {uso.map((u, i) => (
             <div key={i} className={i > 0 ? 'mt-3' : ''}>
               <div className="mb-1.5 flex justify-between text-xs">
-                <span className="text-muted-foreground capitalize">{u.label}</span>
+                <span className="text-muted-foreground">{u.servicoNome}</span>
                 <span className="font-bold">
-                  {u.usados} de {u.total} usados
+                  {u.limite === null ? `${u.usados} usados · ilimitado` : `${u.usados} de ${u.limite} usados`}
                 </span>
               </div>
               <div className="h-1.75 rounded bg-surface-3">
-                <div className="h-full rounded bg-gold" style={{ width: `${(u.usados / u.total) * 100}%` }} />
+                <div
+                  className="h-full rounded bg-gold"
+                  style={{ width: u.limite === null ? '100%' : `${Math.min(100, (u.usados / u.limite) * 100)}%` }}
+                />
               </div>
             </div>
           ))}
+          {assinatura.usoCiclo && (
+            <div className="mt-3 text-[11px] text-muted-2">
+              Ciclo atual: {dataCurta(assinatura.usoCiclo.inicio)} a {dataCurta(assinatura.usoCiclo.fim)}
+            </div>
+          )}
         </div>
       )}
 

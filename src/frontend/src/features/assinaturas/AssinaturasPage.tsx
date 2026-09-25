@@ -112,7 +112,9 @@ export function AssinaturasPage() {
               <span className="text-xs text-muted-foreground">/mês</span>
             </div>
             <div className="min-h-10 text-[12.5px] leading-relaxed text-foreground/80">
-              {p.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' · ')}
+              {p.servicosIncluidos
+                .map((i) => (i.quantidade === 'ilimitado' ? `${i.servicoNome} ilimitado` : `${i.quantidade}× ${i.servicoNome}`))
+                .join(' · ')}
               {p.beneficiosExtras && ` · ${p.beneficiosExtras}`}
             </div>
             <div className="mt-3 flex justify-between border-t border-border pt-2.5 text-xs">

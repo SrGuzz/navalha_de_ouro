@@ -2,10 +2,11 @@
 
 namespace App\Support\Payments;
 
+use App\Models\Assinatura;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
-use App\Models\Assinatura;
 use App\Models\Scopes\TenantScope;
+use Illuminate\Support\Carbon;
 
 /**
  * Processa o webhook do Asaas. Fora do ResolveTenant: o tenant é resolvido pelo
@@ -80,6 +81,9 @@ class AsaasWebhookHandler
                 // payment.dueDate pertence à parcela que gerou o evento, não
                 // à próxima cobrança da assinatura. Sobrescrever aqui faria
                 // uma parcela paga regredir a data futura para o ciclo anterior.
+                if (in_array($evento, ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH'], true)) {
+                    $updates += $this->aberturaDeCiclo($subscription, $payload, (string) $providerPaymentId);
+                }
                 if ($updates !== []) {
                     $subscription->update($updates);
                 }
@@ -87,5 +91,38 @@ class AsaasWebhookHandler
         }
 
         $registro->update(['payment_id' => $payment?->id, 'processed_at' => now()]);
+    }
+
+    /**
+     * Cada cobrança confirmada da assinatura abre um novo ciclo de uso, na data
+     * da confirmação. A MESMA cobrança não reabre o ciclo (no cartão, o
+     * RECEIVED chega ~30 dias após o CONFIRMED, na liquidação), e um evento
+     * atrasado de cobrança mais antiga não faz o ciclo regredir.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, string>
+     */
+    private function aberturaDeCiclo(Assinatura $subscription, array $payload, string $providerPaymentId): array
+    {
+        if ($subscription->ciclo_pagamento_id === $providerPaymentId) {
+            return [];
+        }
+
+        $data = data_get($payload, 'payment.confirmedDate')
+            ?: data_get($payload, 'payment.paymentDate')
+            ?: data_get($payload, 'payment.clientPaymentDate')
+            ?: now()->toDateString();
+
+        try {
+            $pagoEm = Carbon::parse((string) $data)->toDateString();
+        } catch (\Throwable) {
+            $pagoEm = now()->toDateString();
+        }
+
+        if ($subscription->ciclo_pago_em && $pagoEm < $subscription->ciclo_pago_em->toDateString()) {
+            return [];
+        }
+
+        return ['ciclo_pago_em' => $pagoEm, 'ciclo_pagamento_id' => $providerPaymentId];
     }
 }

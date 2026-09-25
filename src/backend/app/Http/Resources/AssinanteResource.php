@@ -2,14 +2,22 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Assinatura;
+use App\Support\Memberships\MembershipEntitlementService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Assinatura */
+/** @mixin Assinatura */
 class AssinanteResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Uso REAL do ciclo, calculado agora (a coluna uso_ciclo_label era um
+        // texto fixo gravado na contratação e nunca atualizado).
+        $resumo = in_array($this->status, ['ativo', 'inadimplente'], true)
+            ? app(MembershipEntitlementService::class)->resumoDoCiclo($this->resource)
+            : null;
+
         return [
             'id' => $this->id,
             'clienteId' => $this->cliente_id,
@@ -19,7 +27,8 @@ class AssinanteResource extends JsonResource
             'contractedPrice' => $this->contracted_price !== null ? (float) $this->contracted_price : null,
             'billingCycle' => $this->billing_cycle,
             'status' => $this->status,
-            'usoCicloLabel' => $this->uso_ciclo_label,
+            'usoCiclo' => $resumo,
+            'usoCicloLabel' => $resumo ? self::rotulo($resumo['itens']) : '—',
             'proximaCobranca' => $this->proxima_cobranca,
             'nextDueDate' => optional($this->next_due_date)->format('Y-m-d'),
             'paymentMethod' => $this->card ? [
@@ -28,5 +37,22 @@ class AssinanteResource extends JsonResource
                 'lastFour' => $this->card->last_four,
             ] : null,
         ];
+    }
+
+    /**
+     * Ex.: "Corte 2/4 · Barba 0/2 · Sobrancelha 1 (ilimitado)".
+     *
+     * @param  list<array{servicoNome: string, usados: int, limite: int|null}>  $itens
+     */
+    private static function rotulo(array $itens): string
+    {
+        if ($itens === []) {
+            return 'Sem serviços no plano';
+        }
+
+        return collect($itens)->map(fn (array $i) => $i['limite'] === null
+            ? "{$i['servicoNome']} {$i['usados']} (ilimitado)"
+            : "{$i['servicoNome']} {$i['usados']}/{$i['limite']}"
+        )->implode(' · ');
     }
 }

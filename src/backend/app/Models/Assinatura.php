@@ -17,10 +17,13 @@ class Assinatura extends Model
         'contracted_price', 'billing_cycle',
         'status', 'uso_ciclo_label', 'proxima_cobranca', 'provider',
         'provider_subscription_id', 'customer_card_id', 'next_due_date', 'canceled_at',
+        'ciclo_pago_em', 'ciclo_pagamento_id',
     ];
 
     protected $casts = [
         'next_due_date' => 'date:Y-m-d',
+        // Data da cobrança confirmada que abriu o ciclo de uso atual.
+        'ciclo_pago_em' => 'date:Y-m-d',
         'contracted_price' => 'decimal:2',
         'canceled_at' => 'datetime',
     ];

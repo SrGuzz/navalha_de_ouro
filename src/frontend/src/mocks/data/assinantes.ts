@@ -8,7 +8,17 @@ export const assinantes: Assinante[] = [
     planoId: 'p2',
     planoNome: 'Plano Clube',
     status: 'ativo',
-    usoCicloLabel: '2/4 cortes · 1/2 barbas',
+    usoCicloLabel: 'Corte 2/4 · Barba 1/2 · Sobrancelha 1 (ilimitado)',
+    // Modo demo: é o cliente logado (c1) — alimenta o "Meu plano" da Minha conta.
+    usoCiclo: {
+      inicio: '2026-09-15',
+      fim: '2026-10-14',
+      itens: [
+        { servicoNome: 'Corte', usados: 2, limite: 4 },
+        { servicoNome: 'Barba', usados: 1, limite: 2 },
+        { servicoNome: 'Sobrancelha', usados: 1, limite: null },
+      ],
+    },
     proximaCobranca: '15/07',
   },
   {
