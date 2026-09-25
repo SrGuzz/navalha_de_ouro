@@ -206,9 +206,18 @@ class TenantSettingsController extends Controller
     {
         $conta = WhatsAppAccount::first();
         $usoMensagens = UsageLimitManager::for($tenant)->usage('whatsapp_messages');
+        $modo = $tenant->whatsapp_mode ?? WhatsAppMode::Platform;
+
+        // Mesma regra que o WhatsAppManager usa para enviar: central exige as
+        // credenciais da plataforma; número próprio exige conta ativa completa.
+        $configurado = $modo === WhatsAppMode::Tenant
+            ? $conta !== null && $conta->status === 'active' && filled($conta->access_token) && filled($conta->phone_number_id)
+            : filled(config('whatsapp.platform.phone_number_id')) && filled(config('whatsapp.platform.access_token'));
 
         return [
-            'mode' => $tenant->whatsapp_mode?->value ?? WhatsAppMode::Platform->value,
+            'mode' => $modo->value,
+            // Envio ativo de fato (sem expor credenciais) — o selo da tela usa isto.
+            'configured' => $configurado,
             'canUseCustom' => $tenant->hasFeature('custom_whatsapp'),
             // Conta própria: só metadados públicos (jamais o access_token).
             'account' => $conta ? [

@@ -111,6 +111,40 @@ class AsaasPaymentProvider implements PaymentProvider
         }
     }
 
+    /**
+     * Cartão à vista (sem parcelamento): o Asaas autoriza na hora e devolve
+     * CONFIRMED; recusa vem como erro HTTP com a descrição do motivo.
+     */
+    public function createCardPayment(PaymentCredentials $creds, PaymentRequest $request, string $creditCardToken, string $remoteIp): PaymentResult
+    {
+        try {
+            $customerId = $request->providerCustomerId;
+            if ($customerId === null || $customerId === '') {
+                return PaymentResult::fail('customer_missing', 'Customer do provider não informado.');
+            }
+
+            $resp = $this->client($creds)->post('/payments', array_filter([
+                'customer' => $customerId,
+                'billingType' => 'CREDIT_CARD',
+                'value' => $request->amount(),
+                'dueDate' => $request->dueDate,
+                'description' => $request->description,
+                'externalReference' => $request->externalReference,
+                'creditCardToken' => $creditCardToken,
+                'remoteIp' => $remoteIp,
+                'walletId' => $creds->walletId,
+            ], fn ($v) => $v !== null));
+
+            if (! $resp->successful()) {
+                return $this->falhaHttp($resp);
+            }
+
+            return PaymentResult::ok((string) data_get($resp->json(), 'id'), (string) data_get($resp->json(), 'status'));
+        } catch (\Throwable $e) {
+            return PaymentResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
     public function findPayment(PaymentCredentials $creds, string $providerPaymentId): PaymentResult
     {
         try {

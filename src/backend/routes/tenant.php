@@ -76,6 +76,8 @@ Route::get('/agendamentos/disponibilidade', [AgendamentoController::class, 'disp
 
 // PIX (cliente → barbearia): status só muda por webhook; show é polling.
 Route::post('/agendamentos/{agendamento}/pagamentos', [PaymentController::class, 'store']);
+// Métodos disponíveis (público) — ANTES de /pagamentos/{payment} para não virar um id.
+Route::get('/pagamentos/metodos', [PaymentController::class, 'metodos']);
 Route::get('/pagamentos/{payment}', [PaymentController::class, 'show']);
 
 // Avaliações: vitrine (destaques/lista) e envio pelo cliente.
@@ -111,6 +113,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/assinantes', [AssinanteController::class, 'store'])->middleware('throttle:10,1');
     Route::delete('/assinantes/{assinante}', [AssinanteController::class, 'destroy'])->middleware('throttle:10,1');
     Route::patch('/assinantes/{assinante}/cartao', [AssinanteController::class, 'changeCard'])->middleware('throttle:10,1');
+
+    // Cartão (cliente → barbearia): à vista, com cartão da carteira; estorno automático ao cancelar.
+    Route::post('/agendamentos/{agendamento}/pagamentos/cartao', [PaymentController::class, 'storeCard'])->middleware('throttle:10,1');
 
     Route::get('/cartoes', [CustomerCardController::class, 'index']);
     Route::post('/cartoes', [CustomerCardController::class, 'store'])->middleware('throttle:10,1');

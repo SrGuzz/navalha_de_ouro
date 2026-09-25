@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Cliente, MembershipBenefit } from '@/types/domain'
 import { ApiError } from '@/lib/http'
@@ -24,6 +24,7 @@ const fx = vi.hoisted(() => ({
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
   mutate: vi.fn(),
   updateMutate: vi.fn(),
+  metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean },
   atualizarPerfil: vi.fn(),
   appointmentSettings: { allowNoPreference: true },
   membershipBenefit: {
@@ -63,6 +64,9 @@ vi.mock('@/features/auth/api', () => ({
 vi.mock('@/features/assinaturas/api', () => ({
   useMembershipBenefit: () => ({ data: fx.membershipBenefit, isLoading: false, isError: false, refetch: vi.fn() }),
 }))
+vi.mock('./payment-api', () => ({
+  useMetodosPagamento: () => ({ data: fx.metodos }),
+}))
 
 const cliente: Cliente = {
   id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', email: 'c@x.com',
@@ -93,6 +97,7 @@ describe('BookingWizardPage', () => {
     fx.updateMutate.mockReset()
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
+    fx.metodos = { pix: true, cartao: false }
     fx.appointmentSettings.allowNoPreference = true
     Object.assign(fx.membershipBenefit, {
       isSubscriber: false,
@@ -208,6 +213,31 @@ describe('BookingWizardPage', () => {
     await user.click(primeiroSlotLivre())
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
   }
+
+  it('cartão aceito pela barbearia: leva à tela do cartão sem criar agendamento ainda', async () => {
+    fx.metodos = { pix: true, cartao: true }
+    const user = userEvent.setup()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/agendar']}>
+          <Routes>
+            <Route path="/agendar" element={<BookingWizardPage />} />
+            <Route path="/agendar/cartao" element={<div>tela do cartão</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await irAtePagamento(user)
+
+    expect(screen.getByText('Crédito à vista — confirmação imediata')).toBeInTheDocument()
+    await user.click(screen.getByText('Pagar com cartão').closest('button')!)
+
+    expect(await screen.findByText('tela do cartão')).toBeInTheDocument()
+    expect(useBookingStore.getState().formaPagamento).toBe('cartao')
+    // O agendamento só é criado na tela do cartão, na hora de pagar.
+    expect(fx.mutate).not.toHaveBeenCalled()
+  })
 
   it('cartão está indisponível: não cria agendamento nem sinaliza sucesso financeiro', async () => {
     fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>

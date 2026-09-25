@@ -29,6 +29,33 @@ export function useCreatePixPayment() {
   })
 }
 
+/** Métodos de pagamento online disponíveis na barbearia (e o valor a cobrar). */
+export interface MetodosPagamento {
+  pix: boolean
+  cartao: boolean
+  /** Valor que SERÁ cobrado online para o serviço (cheio ou só o sinal). */
+  valor?: number | null
+}
+
+export function useMetodosPagamento(servicoId?: string) {
+  return useQuery({
+    queryKey: ['pagamento-metodos', servicoId ?? null],
+    queryFn: () =>
+      apiGet<MetodosPagamento>(
+        `/api/pagamentos/metodos${servicoId ? `?servicoId=${encodeURIComponent(servicoId)}` : ''}`,
+      ),
+  })
+}
+
+/**
+ * Paga o agendamento À VISTA no cartão com um cartão da carteira do cliente. O
+ * backend autoriza no Asaas e confirma; recusa vem como 422 com o motivo (e o
+ * horário já foi liberado). Cancelamento posterior estorna automaticamente.
+ */
+export function pagarAgendamentoComCartao(agendamentoId: string, cardId: string) {
+  return apiPost<PixPayment>(`/api/agendamentos/${agendamentoId}/pagamentos/cartao`, { cardId })
+}
+
 /**
  * Consulta o status da cobrança (somente LEITURA). A confirmação de pagamento é
  * do backend/webhook — o front só lê e avança quando vira `paid`.

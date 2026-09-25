@@ -17,6 +17,7 @@ import { calcularSlots, calcularSlotsQualquer } from './availability'
 import { useBookingStore } from './store'
 import { useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
+import { useMetodosPagamento } from './payment-api'
 import { ApiError } from '@/lib/http'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
 
@@ -56,6 +57,9 @@ export function BookingWizardPage() {
     reset,
   } = useBookingStore()
   const reagendando = !!reagendamentoId
+  // Métodos online que a barbearia realmente aceita (conta de recebimento).
+  const { data: metodosPagamento } = useMetodosPagamento(servicoId)
+  const cartaoDisponivel = !!metodosPagamento?.cartao
 
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
@@ -547,22 +551,34 @@ export function BookingWizardPage() {
                   </div>
                   <div className="text-gold">›</div>
                 </button>
-                {/* Cartão ainda não integrado: desabilitado para a UI não
-                    comunicar um pagamento inexistente (nenhuma escrita/sucesso). */}
+                {/* Cartão só quando a barbearia aceita (conta de recebimento com
+                    cartão habilitado). O agendamento é criado na tela do cartão,
+                    na hora de pagar — nada é gravado ao só escolher o método. */}
                 <button
                   type="button"
-                  disabled
-                  aria-disabled="true"
-                  title="Método ainda não disponível"
-                  className="flex cursor-not-allowed items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 opacity-55"
+                  disabled={!cartaoDisponivel || processandoPagamento}
+                  aria-disabled={!cartaoDisponivel || processandoPagamento}
+                  title={cartaoDisponivel ? undefined : 'Método ainda não disponível'}
+                  onClick={() => {
+                    if (!cartaoDisponivel) return
+                    setFormaPagamento('cartao')
+                    navigate('/agendar/cartao')
+                  }}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5',
+                    cartaoDisponivel ? 'hover:border-gold/60' : 'cursor-not-allowed opacity-55',
+                  )}
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
                     <CreditCard className="size-4 text-foreground/80" strokeWidth={1.8} />
                   </div>
                   <div className="flex-1 text-left">
                     <div className="text-sm font-semibold">Pagar com cartão</div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">Método ainda não disponível</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      {cartaoDisponivel ? 'Crédito à vista — confirmação imediata' : 'Método ainda não disponível'}
+                    </div>
                   </div>
+                  {cartaoDisponivel && <div className="text-gold">›</div>}
                 </button>
                 <button
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}

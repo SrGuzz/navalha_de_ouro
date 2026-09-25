@@ -136,6 +136,8 @@ export function useUpdatePaymentSettings() {
 
 export interface WhatsAppSettings {
   mode: 'platform' | 'tenant'
+  /** Envio ativo de fato (credenciais da central ou conta própria ativa). */
+  configured?: boolean
   canUseCustom: boolean
   account: { status: string; phoneNumber: string | null; displayName: string | null } | null
   usage: { used: number; limit: number | null }

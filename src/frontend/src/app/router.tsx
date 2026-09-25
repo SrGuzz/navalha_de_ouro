@@ -32,6 +32,7 @@ import { AgendaPage } from "@/features/agenda/AgendaPage";
 import { SitePage } from "@/features/booking/SitePage";
 import { BookingWizardPage } from "@/features/booking/BookingWizardPage";
 import { PixPage } from "@/features/booking/PixPage";
+import { CartaoPage } from "@/features/booking/CartaoPage";
 import { BookingSuccessPage } from "@/features/booking/BookingSuccessPage";
 import { CheckoutPage } from "@/features/booking/CheckoutPage";
 import { CheckoutSuccessPage } from "@/features/booking/CheckoutSuccessPage";
@@ -146,6 +147,7 @@ export const router = createBrowserRouter([
             children: [
               { path: "agendar", element: <BookingWizardPage /> },
               { path: "agendar/pix", element: <PixPage /> },
+              { path: "agendar/cartao", element: <CartaoPage /> },
               { path: "agendar/sucesso", element: <BookingSuccessPage /> },
             ],
           },

@@ -64,7 +64,11 @@ export function IntegracoesTab() {
       <div className="rounded-xl border border-border bg-surface-2 p-4.5">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-sm font-bold">WhatsApp Business</span>
-          <Badge ok={whatsapp?.mode === 'tenant'}>
+          {/* O selo mostra se o envio está ATIVO; o modo (central ou número
+              próprio) é só a origem. Antes, o modo central aparecia cinza e
+              parecia desligado, mesmo enviando normalmente. */}
+          <Badge ok={!!whatsapp?.configured}>
+            {whatsapp?.configured ? 'ATIVO' : 'NÃO CONFIGURADO'} ·{' '}
             {whatsapp?.mode === 'tenant' ? 'NÚMERO PRÓPRIO' : 'CENTRAL DA PLATAFORMA'}
           </Badge>
         </div>
@@ -96,7 +100,7 @@ export function IntegracoesTab() {
       {/* Pagamentos */}
       <div className="rounded-xl border border-border bg-surface-2 p-4.5">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-bold">Pagamentos online (PIX)</span>
+          <span className="text-sm font-bold">Pagamentos online (PIX e cartão)</span>
           <Badge ok={!!pagamento?.hasActiveAccount}>
             {pagamento?.hasActiveAccount ? 'CONTA CONECTADA' : 'SEM CONTA'}
           </Badge>

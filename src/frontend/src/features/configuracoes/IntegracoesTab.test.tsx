@@ -17,7 +17,7 @@ vi.mock('./api', () => ({
 }))
 
 function wa(over: Record<string, unknown> = {}) {
-  return { mode: 'platform', canUseCustom: true, account: null, usage: { used: 12, limit: 100 }, recentErrors: 0, ...over }
+  return { mode: 'platform', configured: true, canUseCustom: true, account: null, usage: { used: 12, limit: 100 }, recentErrors: 0, ...over }
 }
 function pay(over: Record<string, unknown> = {}) {
   return {
@@ -39,12 +39,21 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     h.pay = pay({ hasActiveAccount: true })
     render(<IntegracoesTab />)
 
-    expect(screen.getByText('CENTRAL DA PLATAFORMA')).toBeInTheDocument()
+    // Central da plataforma configurada = ATIVO (antes aparecia cinza, como se desligado).
+    expect(screen.getByText('ATIVO · CENTRAL DA PLATAFORMA')).toBeInTheDocument()
     expect(screen.getByText(/Enviadas este mês: 12 \/ 100/)).toBeInTheDocument()
     expect(screen.getByText('CONTA CONECTADA')).toBeInTheDocument()
 
     // Nenhum segredo é renderizado (o backend nem os envia).
     expect(screen.queryByText(/access_token|app_secret|token|secret|credenc/i)).toBeNull()
+  })
+
+  it('sem credenciais de envio, o selo avisa que não está configurado', () => {
+    h.wa = wa({ configured: false })
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText('NÃO CONFIGURADO · CENTRAL DA PLATAFORMA')).toBeInTheDocument()
   })
 
   it('sem a feature de número próprio, o toggle fica desabilitado (requer upgrade)', () => {

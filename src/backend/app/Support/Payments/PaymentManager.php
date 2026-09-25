@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Events\PaymentCreated;
 use App\Models\Agendamento;
 use App\Models\Cliente;
+use App\Models\CustomerCard;
 use App\Models\CustomerPaymentProfile;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
@@ -155,6 +156,151 @@ class PaymentManager
             PaymentCreated::dispatch($this->tenant->id, $payment->id);
 
             return $payment->fresh();
+        });
+    }
+
+    /**
+     * Cobrança À VISTA no cartão (sem parcelamento) com um cartão salvo do
+     * cliente. O Asaas autoriza na hora: CONFIRMED já confirma o agendamento
+     * (mesma regra única do webhook, via PaymentStatusSynchronizer). Recusa ou
+     * falha liberam o horário e lançam PaymentDeclinedException com o motivo.
+     */
+    public function createCardPayment(Agendamento $agendamento, CustomerCard $card, string $remoteIp): Payment
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($agendamento, $card, $remoteIp) {
+            $conta = PaymentAccount::find($card->payment_account_id);
+            if (! $conta || $conta->status !== 'active' || ! $conta->credit_card_enabled) {
+                throw new PaymentNotConfiguredException('O recebimento por cartão não está habilitado para esta barbearia.');
+            }
+            $creds = $this->credenciais($conta);
+
+            $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
+            if (! $cliente || $card->cliente_id !== $cliente->id) {
+                throw new \InvalidArgumentException('Cartão não pertence ao cliente do agendamento.');
+            }
+            if (! filled($cliente->cpf)) {
+                throw new PaymentNeedsDocumentException('Cliente sem CPF: informe o CPF para pagar com cartão.');
+            }
+
+            $policy = $this->tenant->paymentPolicy();
+            $valorCents = $policy->chargeableCents($this->precoBaseCents($agendamento));
+            if ($valorCents <= 0) {
+                throw new \InvalidArgumentException('Valor de cobrança inválido (base 0).');
+            }
+            $valor = number_format($valorCents / 100, 2, '.', '');
+
+            $payment = DB::transaction(function () use ($agendamento, $conta, $valor, $policy) {
+                $payment = Payment::create([
+                    'agendamento_id' => $agendamento->id,
+                    'cliente_id' => $agendamento->cliente_id,
+                    'payment_account_id' => $conta->id,
+                    'provider' => $conta->provider,
+                    'amount' => $valor,
+                    'platform_fee' => '0.00',
+                    'net_amount' => $valor,
+                    'method' => PaymentMethod::CreditCard,
+                    'status' => PaymentStatus::Pending,
+                    'expires_at' => now()->addMinutes($policy->expirationMinutes),
+                ]);
+
+                if (in_array($agendamento->status, ['agendado'], true)) {
+                    $agendamento->update(['status' => 'aguardando_pagamento']);
+                }
+
+                return $payment;
+            });
+
+            try {
+                $customerId = $this->resolverProviderCustomer($conta, $creds, $cliente);
+                $resultado = $this->provider($conta->provider)->createCardPayment(
+                    $creds,
+                    $this->request($agendamento, $payment, $valorCents, $customerId, PaymentMethod::CreditCard),
+                    (string) $card->provider_token,
+                    $remoteIp,
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Cobrança no cartão falhou (exceção do provider)', [
+                    'tenant_id' => $this->tenant->id,
+                    'agendamento_id' => $agendamento->id,
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                ]);
+                $this->falharELiberarReserva($payment, $agendamento);
+
+                throw new PaymentDeclinedException('Não foi possível processar o pagamento no cartão agora. Tente novamente.');
+            }
+
+            if (! $resultado->success) {
+                Log::warning('Cobrança no cartão recusada pelo provider', [
+                    'tenant_id' => $this->tenant->id,
+                    'agendamento_id' => $agendamento->id,
+                    'code' => $resultado->errorCode,
+                    'message' => $resultado->errorMessage,
+                ]);
+                $this->falharELiberarReserva($payment, $agendamento);
+
+                throw new PaymentDeclinedException(
+                    'Pagamento recusado'.($resultado->errorMessage ? ': '.$resultado->errorMessage : '.').' Tente outro cartão.'
+                );
+            }
+
+            $payment->update(['provider_payment_id' => $resultado->providerPaymentId]);
+
+            // Autorizado na hora → confirma pelo mesmo caminho do webhook (o
+            // webhook posterior do mesmo pagamento vira no-op idempotente). Em
+            // análise de risco fica pendente e o webhook confirma depois.
+            if (in_array($resultado->providerStatus, ['CONFIRMED', 'RECEIVED'], true)) {
+                app(PaymentStatusSynchronizer::class)->sync($payment->id, PaymentStatus::Paid);
+            }
+
+            return $payment->fresh();
+        });
+    }
+
+    /**
+     * Estorno integral de um pagamento no cartão (cancelamento do agendamento).
+     * Só marca como estornado se o provider aceitar; o webhook PAYMENT_REFUNDED
+     * posterior é idempotente.
+     */
+    public function refundCardPayment(Payment $payment): bool
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
+            $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
+            $resultado = $this->provider($payment->provider)->refundPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
+
+            if (! $resultado->success) {
+                Log::warning('Estorno no cartão recusado pelo provider', [
+                    'tenant_id' => $this->tenant->id,
+                    'payment_id' => $payment->id,
+                    'code' => $resultado->errorCode,
+                    'message' => $resultado->errorMessage,
+                ]);
+
+                return false;
+            }
+
+            $payment->update(['status' => PaymentStatus::Refunded, 'refunded_at' => now()]);
+
+            return true;
+        });
+    }
+
+    /** Cobrança no cartão ainda em análise: cancela no provider (best effort) para não cobrar depois. */
+    public function cancelPendingCardPayment(Payment $payment): void
+    {
+        app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
+            if ($payment->provider_payment_id) {
+                $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
+                $resultado = $this->provider($payment->provider)->cancelPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
+                if (! $resultado->success) {
+                    Log::warning('Não foi possível cancelar cobrança no cartão em análise', [
+                        'tenant_id' => $this->tenant->id,
+                        'payment_id' => $payment->id,
+                        'code' => $resultado->errorCode,
+                    ]);
+                }
+            }
+            $payment->update(['status' => PaymentStatus::Cancelled, 'cancelled_at' => now()]);
         });
     }
 
@@ -310,12 +456,12 @@ class PaymentManager
         };
     }
 
-    private function request(Agendamento $agendamento, Payment $payment, int $valorCents, string $customerId): PaymentRequest
+    private function request(Agendamento $agendamento, Payment $payment, int $valorCents, string $customerId, PaymentMethod $metodo = PaymentMethod::Pix): PaymentRequest
     {
         $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
 
         return new PaymentRequest(
-            method: PaymentMethod::Pix,
+            method: $metodo,
             amountCents: $valorCents,
             description: trim("{$this->tenant->nome} — ".(string) $agendamento->servico_nome),
             dueDate: now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),

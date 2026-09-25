@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
 use App\Events\AppointmentCancelled;
 use App\Events\AppointmentConfirmed;
 use App\Events\AppointmentRescheduled;
@@ -11,6 +13,7 @@ use App\Http\Resources\AgendamentoResource;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\Payment;
 use App\Models\ScheduleException;
 use App\Models\Servico;
 use App\Models\Tenant;
@@ -18,6 +21,7 @@ use App\Models\TenantAuditLog;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
+use App\Support\Payments\PaymentManager;
 use App\Support\Tenant\AvailabilityService;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
@@ -442,12 +446,38 @@ class AgendamentoController extends Controller
     }
 
     /**
-     * Política de reembolso: horário pago que não será prestado gera crédito
-     * integral na conta do cliente (o valor é aproximado pelo serviço
-     * vinculado, quando houver).
+     * Política de reembolso de horário pago que não será prestado:
+     *  - pago no CARTÃO → estorno automático e integral no cartão (Asaas). Se o
+     *    estorno falhar, o cancelamento é recusado (nunca "cancelado sem
+     *    devolver"); roda dentro da transação do cancelamento;
+     *  - cobrança no cartão ainda em análise → cancelada no provider;
+     *  - demais (PIX/local) → crédito integral na conta do cliente (o valor é
+     *    aproximado pelo serviço vinculado, quando houver).
      */
     private function devolverCreditoSePago(Agendamento $agendamento): void
     {
+        $cartao = Payment::where('agendamento_id', $agendamento->id)
+            ->where('method', PaymentMethod::CreditCard)
+            ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Pending])
+            ->latest()
+            ->first();
+
+        if ($cartao) {
+            $pagamentos = PaymentManager::for(app(CurrentTenant::class)->getOrFail());
+            if ($cartao->status === PaymentStatus::Pending) {
+                $pagamentos->cancelPendingCardPayment($cartao);
+
+                return;
+            }
+            if (! $pagamentos->refundCardPayment($cartao)) {
+                throw ValidationException::withMessages([
+                    'pagamento' => 'Não foi possível estornar o pagamento no cartão agora. O agendamento não foi cancelado — tente novamente em instantes.',
+                ]);
+            }
+
+            return; // estorno no cartão substitui o crédito
+        }
+
         if (! $agendamento->pago || ! $agendamento->cliente_id || ! $agendamento->servico_id) {
             return;
         }

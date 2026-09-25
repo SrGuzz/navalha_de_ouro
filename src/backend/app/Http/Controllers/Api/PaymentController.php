@@ -6,11 +6,17 @@ use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Models\Agendamento;
+use App\Models\Cliente;
+use App\Models\CustomerCard;
 use App\Models\Payment;
+use App\Models\PaymentAccount;
+use App\Models\Servico;
 use App\Support\CurrentTenant;
+use App\Support\Payments\PaymentDeclinedException;
 use App\Support\Payments\PaymentManager;
 use App\Support\Payments\PaymentNeedsDocumentException;
 use App\Support\Payments\PaymentNotConfiguredException;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -42,6 +48,69 @@ class PaymentController extends Controller
         }
 
         return (new PaymentResource($payment))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Pagamento À VISTA no cartão (sem parcelamento) com um cartão da carteira
+     * do cliente — o cartão novo é cadastrado antes, em POST /cartoes, então o
+     * dado cru do cartão nunca passa por aqui. Só o próprio cliente paga.
+     */
+    public function storeCard(Request $request, Agendamento $agendamento)
+    {
+        $cliente = $request->user();
+        abort_unless($cliente instanceof Cliente && $agendamento->cliente_id === $cliente->id, 404);
+
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (! $tenant->online_payment_enabled) {
+            throw ValidationException::withMessages(['pagamento' => 'Pagamento online não está habilitado para esta barbearia.']);
+        }
+
+        $data = $request->validate(['cardId' => ['required', 'string']], ['cardId.required' => 'Escolha um cartão.']);
+        $card = CustomerCard::find($data['cardId']);
+        abort_unless($card && $card->cliente_id === $cliente->id, 404);
+
+        if ($agendamento->status !== 'agendado') {
+            throw ValidationException::withMessages(['pagamento' => 'Este agendamento não está aguardando pagamento.']);
+        }
+
+        try {
+            $payment = PaymentManager::for($tenant)->createCardPayment($agendamento, $card, (string) $request->ip());
+        } catch (PaymentDeclinedException $e) {
+            throw ValidationException::withMessages(['pagamento' => $e->getMessage()]);
+        } catch (PaymentNeedsDocumentException) {
+            throw ValidationException::withMessages(['cpf' => 'Informe seu CPF no seu perfil para pagar com cartão.']);
+        } catch (PaymentNotConfiguredException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        return (new PaymentResource($payment))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Métodos de pagamento online disponíveis nesta barbearia (público, sem
+     * segredos) — a tela de agendamento só oferece o que realmente funciona.
+     */
+    public function metodos(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $conta = $tenant->online_payment_enabled ? PaymentAccount::where('status', 'active')->first() : null;
+
+        $resposta = [
+            'pix' => (bool) $conta?->pix_enabled,
+            'cartao' => (bool) $conta?->credit_card_enabled,
+        ];
+
+        // Com ?servicoId=, informa o valor que SERÁ cobrado online (preço cheio
+        // ou só o sinal, conforme a política da barbearia) — a mesma regra da
+        // cobrança, para a tela nunca mostrar um valor diferente do debitado.
+        if ($servicoId = $request->query('servicoId')) {
+            $servico = Servico::find($servicoId);
+            $resposta['valor'] = $servico
+                ? $tenant->paymentPolicy()->chargeableCents((int) round(((float) $servico->preco) * 100)) / 100
+                : null;
+        }
+
+        return response()->json($resposta);
     }
 
     public function show(Payment $payment)

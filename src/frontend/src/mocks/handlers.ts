@@ -98,6 +98,7 @@ const paymentSettings = {
 
 const whatsappSettings = {
   mode: 'platform' as 'platform' | 'tenant',
+  configured: true,
   canUseCustom: true,
   account: { status: 'active', phoneNumber: '(11) 90000-0000', displayName: 'Barbearia' } as
     | { status: string; phoneNumber: string | null; displayName: string | null }
@@ -790,6 +791,15 @@ export const handlers = [
     if (idx === -1) return new HttpResponse(null, { status: 404 })
     agendamentos.splice(idx, 1)
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  // Modo demo não tem carteira/cobrança de cartão mockadas: o cartão fica
+  // indisponível (o PIX tem atalho de demonstração próprio na PixPage).
+  http.get('/api/pagamentos/metodos', async ({ request }) => {
+    await delay()
+    const servicoId = new URL(request.url).searchParams.get('servicoId')
+    const servico = servicos.find((s) => s.id === servicoId)
+    return HttpResponse.json({ pix: true, cartao: false, ...(servicoId ? { valor: servico?.preco ?? null } : {}) })
   }),
 
   http.get('/api/planos', async () => {

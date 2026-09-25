@@ -24,11 +24,12 @@ export function BookingSuccessPage() {
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const isPlano = formaPagamento === 'plano'
-  // "pago" é APENAS o PIX — e só se chega a esta tela depois da confirmação do
-  // backend (PixPage faz polling do status). Qualquer outra forma (local, ou
-  // indefinido por navegação direta) NÃO é pagamento: tratamos como reserva, para
-  // a UI nunca comunicar um pagamento inexistente (P0/P5).
-  const isPago = formaPagamento === 'pix'
+  // "pago" é APENAS PIX ou cartão — e só se chega a esta tela depois da
+  // confirmação do backend (PixPage faz polling; CartaoPage só navega com o
+  // pagamento `paid`). Qualquer outra forma (local, ou indefinido por navegação
+  // direta) NÃO é pagamento: tratamos como reserva, para a UI nunca comunicar um
+  // pagamento inexistente (P0/P5).
+  const isPago = formaPagamento === 'pix' || formaPagamento === 'cartao'
 
   const titulo = isPlano
     ? 'Agendamento confirmado!'
