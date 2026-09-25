@@ -97,6 +97,16 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Atrás do pooler do Neon (PgBouncer, host "-pooler"), prepared
+            // statements no servidor ficam guardados no pooler: uma migration
+            // que altera uma tabela quebra as consultas já preparadas ("cached
+            // plan must not change result type") até o pooler reciclar a conexão,
+            // e transações podem abortar em silêncio. Emulando os prepares no
+            // PDO, nada fica guardado no pooler. DB_EMULATE_PREPARES=false volta
+            // ao modo antigo (ex.: conexão direta, sem pooler).
+            'options' => [
+                PDO::ATTR_EMULATE_PREPARES => (bool) env('DB_EMULATE_PREPARES', true),
+            ],
         ],
 
         'sqlsrv' => [
