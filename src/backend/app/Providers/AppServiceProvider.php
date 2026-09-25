@@ -5,9 +5,12 @@ namespace App\Providers;
 use App\Events\AppointmentCancelled;
 use App\Events\AppointmentConfirmed;
 use App\Events\AppointmentRescheduled;
+use App\Events\MembershipPlanChanged;
+use App\Events\MembershipStarted;
 use App\Events\PaymentCreated;
 use App\Events\PaymentPaid;
 use App\Events\TenantProvisioned;
+use App\Jobs\SendMembershipEmail;
 use App\Listeners\ConfirmAppointment;
 use App\Listeners\RebuildAppointmentReminders;
 use App\Listeners\RecordTenantProvisioned;
@@ -63,6 +66,18 @@ class AppServiceProvider extends ServiceProvider
 
         // Onboarding: observabilidade/efeitos após o tenant ser provisionado.
         Event::listen(TenantProvisioned::class, RecordTenantProvisioned::class);
+
+        // Assinatura do cliente: e-mails de boas-vindas e de troca de plano
+        // (evento → Job → fila; falha de e-mail nunca afeta a contratação).
+        // Closures (e não classes em app/Listeners) de propósito: a descoberta
+        // automática de eventos registraria uma classe de novo e o e-mail sairia
+        // em dobro.
+        Event::listen(MembershipStarted::class, fn (MembershipStarted $e) => SendMembershipEmail::dispatch(
+            $e->tenantId, $e->assinaturaId, SendMembershipEmail::BOAS_VINDAS,
+        ));
+        Event::listen(MembershipPlanChanged::class, fn (MembershipPlanChanged $e) => SendMembershipEmail::dispatch(
+            $e->tenantId, $e->assinaturaId, SendMembershipEmail::TROCA_PLANO, $e->planoAnteriorNome,
+        ));
 
         $this->configurarRateLimiters();
     }

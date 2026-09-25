@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Mail\MembershipPlanChangedMail;
+use App\Mail\MembershipWelcomeMail;
 use App\Models\Assinatura;
 use App\Models\Cliente;
 use App\Models\CustomerCard;
@@ -10,6 +12,7 @@ use App\Models\Plano;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -64,9 +67,9 @@ class MembershipRecurringBillingTest extends TestCase
         ];
     }
 
-    private function fakeAsaas(bool $refuseSubscription = false): void
+    private function fakeAsaas(bool $refuseSubscription = false, bool $refusePlanUpdate = false): void
     {
-        Http::fake(function (Request $request) use ($refuseSubscription) {
+        Http::fake(function (Request $request) use ($refuseSubscription, $refusePlanUpdate) {
             if ($request->method() === 'POST' && str_ends_with($request->url(), '/customers')) {
                 return Http::response(['id' => 'cus_membership'], 200);
             }
@@ -91,6 +94,10 @@ class MembershipRecurringBillingTest extends TestCase
                 ], 200);
             }
             if ($request->method() === 'PUT' && str_ends_with($request->url(), '/subscriptions/sub_membership_1')) {
+                if ($refusePlanUpdate) {
+                    return Http::response(['errors' => [['description' => 'Assinatura bloqueada.']]], 400);
+                }
+
                 return Http::response(['id' => 'sub_membership_1', 'status' => 'ACTIVE'], 200);
             }
             if ($request->method() === 'PUT' && str_ends_with($request->url(), '/subscriptions/sub_membership_1/creditCard')) {
@@ -282,5 +289,102 @@ class MembershipRecurringBillingTest extends TestCase
 
         $this->deleteJson("/api/cartoes/{$card->id}")->assertNotFound();
         $this->getJson('/api/cartoes')->assertOk()->assertJsonCount(0);
+    }
+
+    // ----- E-mails da assinatura ---------------------------------------------
+
+    public function test_contratar_plano_envia_email_de_boas_vindas_ao_cliente(): void
+    {
+        Mail::fake();
+        $this->fakeAsaas();
+        $this->plano->itens()->create(['servico_nome' => 'Corte', 'quantidade' => 4]);
+        $this->plano->itens()->create(['servico_nome' => 'Sobrancelha', 'quantidade' => null]);
+
+        $this->postJson('/api/assinantes', $this->payload())->assertCreated();
+
+        Mail::assertSent(MembershipWelcomeMail::class, 1);
+        Mail::assertSent(MembershipWelcomeMail::class, function (MembershipWelcomeMail $mail) {
+            return $mail->hasTo('thiago@example.com')
+                && $mail->dados['plano'] === 'Plano Ouro'
+                && $mail->dados['valor'] === 'R$ 89,90'
+                && $mail->dados['periodicidade'] === 'por mês'
+                && $mail->dados['itens'] === ['4× Corte', 'Sobrancelha ilimitado']
+                && str_ends_with($mail->dados['url'], '/conta/assinaturas');
+        });
+        Mail::assertNotSent(MembershipPlanChangedMail::class);
+
+        // O template renderiza com os dados reais (sem dados de cartão).
+        $html = Mail::sent(MembershipWelcomeMail::class)->first()->render();
+        $this->assertStringContainsString('Bem-vindo ao Plano Ouro', $html);
+        $this->assertStringContainsString('R$ 89,90', $html);
+        $this->assertStringContainsString('Sobrancelha ilimitado', $html);
+        $this->assertStringNotContainsString('4444444444444444', $html);
+    }
+
+    public function test_retry_do_mesmo_plano_nao_reenvia_boas_vindas(): void
+    {
+        Mail::fake();
+        $this->fakeAsaas();
+
+        $this->postJson('/api/assinantes', $this->payload())->assertCreated();
+        $this->postJson('/api/assinantes', $this->payload())->assertCreated();
+
+        Mail::assertSent(MembershipWelcomeMail::class, 1);
+        Mail::assertNotSent(MembershipPlanChangedMail::class);
+    }
+
+    public function test_trocar_plano_ativo_envia_email_com_plano_anterior_e_novo(): void
+    {
+        Mail::fake();
+        $this->fakeAsaas();
+        $subscriptionId = $this->postJson('/api/assinantes', $this->payload())->assertCreated()->json('id');
+        $novo = Plano::create(['nome' => 'Plano Diamante', 'preco_mensal' => '129.90', 'ciclo' => 'trimestral']);
+
+        $this->postJson('/api/assinantes', [
+            'planoId' => $novo->id,
+            'cardId' => Assinatura::findOrFail($subscriptionId)->customer_card_id,
+        ])->assertCreated();
+
+        // Boas-vindas só na contratação; a troca gera o aviso próprio.
+        Mail::assertSent(MembershipWelcomeMail::class, 1);
+        Mail::assertSent(MembershipPlanChangedMail::class, 1);
+        Mail::assertSent(MembershipPlanChangedMail::class, function (MembershipPlanChangedMail $mail) {
+            return $mail->hasTo('thiago@example.com')
+                && $mail->dados['planoAnterior'] === 'Plano Ouro'
+                && $mail->dados['plano'] === 'Plano Diamante'
+                && $mail->dados['valor'] === 'R$ 129,90'
+                && $mail->dados['periodicidade'] === 'a cada 3 meses';
+        });
+
+        $html = Mail::sent(MembershipPlanChangedMail::class)->first()->render();
+        $this->assertStringContainsString('Plano Ouro', $html);
+        $this->assertStringContainsString('Plano Diamante', $html);
+        $this->assertStringContainsString('próxima cobrança', $html);
+    }
+
+    public function test_troca_de_plano_recusada_pelo_provider_nao_envia_email(): void
+    {
+        Mail::fake();
+        $this->fakeAsaas(refusePlanUpdate: true);
+        $subscriptionId = $this->postJson('/api/assinantes', $this->payload())->assertCreated()->json('id');
+        $novo = Plano::create(['nome' => 'Plano Diamante', 'preco_mensal' => '129.90', 'ciclo' => 'mensal']);
+
+        $this->postJson('/api/assinantes', [
+            'planoId' => $novo->id,
+            'cardId' => Assinatura::findOrFail($subscriptionId)->customer_card_id,
+        ])->assertUnprocessable();
+
+        $this->assertSame($this->plano->id, Assinatura::findOrFail($subscriptionId)->plano_id);
+        Mail::assertNotSent(MembershipPlanChangedMail::class);
+    }
+
+    public function test_falha_ao_contratar_nao_envia_boas_vindas(): void
+    {
+        Mail::fake();
+        $this->fakeAsaas(refuseSubscription: true);
+
+        $this->postJson('/api/assinantes', $this->payload())->assertUnprocessable();
+
+        Mail::assertNothingSent();
     }
 }

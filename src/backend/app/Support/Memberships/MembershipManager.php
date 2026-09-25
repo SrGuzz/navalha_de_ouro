@@ -2,6 +2,8 @@
 
 namespace App\Support\Memberships;
 
+use App\Events\MembershipPlanChanged;
+use App\Events\MembershipStarted;
 use App\Models\Assinatura;
 use App\Models\Cliente;
 use App\Models\CustomerCard;
@@ -106,7 +108,7 @@ class MembershipManager
                 }
                 $nextDueDate = (string) data_get($remote, 'nextDueDate', now()->toDateString());
 
-                return DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate) {
+                $subscription = DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate) {
                     $subscription = $existing ?? new Assinatura(['id' => (string) Str::ulid()]);
                     $subscription->fill([
                         'cliente_id' => $cliente->id,
@@ -128,6 +130,11 @@ class MembershipManager
 
                     return $subscription->fresh()->load('card');
                 });
+
+                // Após o commit: boas-vindas ao novo assinante.
+                $this->notificar(fn () => MembershipStarted::dispatch($this->tenant->id, $subscription->id));
+
+                return $subscription;
             });
         });
     }
@@ -150,6 +157,8 @@ class MembershipManager
             throw new MembershipBillingException('Regularize a assinatura atual antes de trocar de plano.');
         }
 
+        // Guardado antes da troca: depois dela a assinatura só aponta para o novo.
+        $planoAnteriorNome = (string) ($subscription->plano_nome ?: $subscription->plano?->nome);
         $oldCard = $subscription->card;
         $account = $oldCard?->account ?? $savedCard?->account ?? $this->activeAccount();
         $creds = $this->credentials($account);
@@ -219,7 +228,26 @@ class MembershipManager
             throw new MembershipBillingException('Não foi possível concluir a troca de plano.');
         }
 
+        // Só chega aqui com provider e banco atualizados (troca revertida não avisa).
+        $this->notificar(fn () => MembershipPlanChanged::dispatch($this->tenant->id, $subscription->id, $planoAnteriorNome));
+
         return $subscription->fresh()->load('card');
+    }
+
+    /**
+     * Dispara a notificação da assinatura sem deixar falha de fila/e-mail virar
+     * erro para o cliente — a contratação/troca já foi cobrada e gravada.
+     */
+    private function notificar(callable $disparo): void
+    {
+        try {
+            $disparo();
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enfileirar e-mail da assinatura.', [
+                'tenant_id' => $this->tenant->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function rollbackCustomerPlanChange(
