@@ -31,6 +31,7 @@ import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AgendaPage } from "@/features/agenda/AgendaPage";
 import { SitePage } from "@/features/booking/SitePage";
 import { PlanosPage } from "@/features/booking/PlanosPage";
+import { ServicosClientePage } from "@/features/booking/ServicosClientePage";
 import { BookingWizardPage } from "@/features/booking/BookingWizardPage";
 import { PixPage } from "@/features/booking/PixPage";
 import { CartaoPage } from "@/features/booking/CartaoPage";
@@ -134,6 +135,7 @@ export const router = createBrowserRouter([
       // landing da plataforma e estas rotas-filhas não são usadas.)
       { index: true, element: <SitePage /> },
       { path: "planos", element: <PlanosPage /> },
+      { path: "servicos", element: <ServicosClientePage /> },
       {
         // Conta e agendamento exigem cliente logado.
         element: <RequireCliente />,

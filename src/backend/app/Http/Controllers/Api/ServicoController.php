@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ServicoResource;
+use App\Models\Agendamento;
 use App\Models\Plano;
 use App\Models\Servico;
 use App\Support\Tenant\TenantAudit;
@@ -15,6 +16,30 @@ class ServicoController extends Controller
     public function index()
     {
         return ServicoResource::collection(Servico::orderBy('created_at')->get());
+    }
+
+    /**
+     * Serviços mais agendados nos últimos 90 dias (vitrine: destaques da home).
+     * Público, então devolve só a ORDEM dos ids — nunca as contagens, que
+     * revelariam o movimento da barbearia. Cancelados não contam; no-show conta
+     * (o horário foi reservado). Só serviços ativos e não excluídos.
+     */
+    public function maisUsados(Request $request)
+    {
+        $limite = min(max((int) $request->query('limite', 5), 1), 20);
+
+        $ids = Agendamento::query()
+            ->whereNotNull('servico_id')
+            ->where('status', '!=', 'cancelado')
+            ->whereDate('data', '>=', now(config('tenant.timezone'))->subDays(90)->toDateString())
+            ->whereIn('servico_id', Servico::query()->where('ativo', true)->select('id'))
+            ->groupBy('servico_id')
+            ->orderByRaw('count(*) desc')
+            ->orderBy('servico_id')
+            ->limit($limite)
+            ->pluck('servico_id');
+
+        return response()->json(['ids' => $ids->values()]);
     }
 
     public function store(Request $request)

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { useServicos, useBarbeiros } from '@/features/catalogo/api'
+import { useBarbeiros } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
 import { useAuthStore } from '@/store/auth-store'
@@ -9,9 +9,13 @@ import { initials } from '@/lib/format'
 import { avaliacoesSite } from './reviews'
 import { useBookingStore } from './store'
 import { PlanoCard } from './PlanoCard'
+import { ServicoItem } from './ServicoItem'
+import { useServicosDaVitrine } from './useServicosDaVitrine'
 import { usePlanosDoCliente } from './usePlanosDoCliente'
 
 const MAX_PLANOS_NA_HOME = 2
+/** Na home só os mais agendados; o catálogo completo fica em /servicos. */
+const MAX_SERVICOS_NA_HOME = 5
 
 /** "Albert Luis" → "Albert L." (sobrenome abreviado no depoimento). */
 function nomeCurto(nome: string): string {
@@ -22,7 +26,7 @@ function nomeCurto(nome: string): string {
 
 export function SitePage() {
   const navigate = useNavigate()
-  const { data: servicos = [] } = useServicos()
+  const { servicos, escolher: escolherServico } = useServicosDaVitrine()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
   const cliente = useAuthStore((s) => s.cliente)
@@ -31,6 +35,7 @@ export function SitePage() {
   const reset = useBookingStore((s) => s.reset)
 
   const endereco = barbearia?.endereco?.trim() ?? ''
+  const servicosDestaque = servicos.slice(0, MAX_SERVICOS_NA_HOME)
 
   // Na home só uma prévia (plano atual e o mais popular primeiro); a lista
   // completa fica em /planos para a página não crescer com o catálogo.
@@ -109,30 +114,18 @@ export function SitePage() {
       <div className="p-5">
         <div className="mb-3 font-display text-[17px] text-ink">Serviços</div>
         <div className="flex flex-col gap-2">
-          {servicos
-            .filter((s) => s.ativo)
-            .map((s) => (
-              <button
-                key={s.id}
-                onClick={iniciarAgendamento}
-                className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 text-left hover:border-[#3a3a3a]"
-              >
-                <div className="flex-1">
-                  <div className="text-sm font-semibold">
-                    {s.nome}{' '}
-                    {s.tipo === 'combo' && (
-                      <span className="rounded-full bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold">
-                        COMBO
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-muted-foreground">{s.duracaoMin} min</div>
-                </div>
-                <div className="text-sm font-bold text-ink-gold">R$ {s.preco}</div>
-                <div className="text-muted-2">›</div>
-              </button>
-            ))}
+          {servicosDestaque.map((s) => (
+            <ServicoItem key={s.id} servico={s} onEscolher={escolherServico} />
+          ))}
         </div>
+        {servicos.length > servicosDestaque.length && (
+          <button
+            onClick={() => navigate('/servicos')}
+            className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft"
+          >
+            Ver todos os {servicos.length} serviços
+          </button>
+        )}
       </div>
 
       <div className="px-5 pb-5">

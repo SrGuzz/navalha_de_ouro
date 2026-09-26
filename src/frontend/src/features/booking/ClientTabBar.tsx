@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 
 /** Rotas com barra inferior (as demais são fluxos: wizard, PIX, checkout). */
-export const CLIENT_TAB_PATHS = ['/', '/agendamentos', '/planos', '/conta']
+export const CLIENT_TAB_PATHS = ['/', '/agendamentos', '/planos', '/servicos', '/conta']
 
 const TABS = [
   { to: '/', label: 'Início', Icon: Home, exact: true },

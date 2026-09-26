@@ -61,6 +61,16 @@ export function useServicos() {
   return useQuery({ queryKey: ['servicos'], queryFn: () => apiGet<Servico[]>('/api/servicos') })
 }
 
+/** Ids dos serviços mais agendados (90 dias), do mais para o menos usado. */
+export function useServicosMaisUsados() {
+  return useQuery({
+    queryKey: ['servicos', 'mais-usados'],
+    queryFn: () => apiGet<{ ids: string[] }>('/api/servicos/mais-usados?limite=20'),
+    select: (r) => r.ids,
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function useCreateServico() {
   const qc = useQueryClient()
   return useMutation({

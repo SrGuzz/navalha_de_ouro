@@ -68,6 +68,7 @@ Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect']);
 Route::get('/barbearia', [BarbeariaController::class, 'show']);
 Route::get('/barbeiros', [BarbeiroController::class, 'index']);
 Route::get('/servicos', [ServicoController::class, 'index']);
+Route::get('/servicos/mais-usados', [ServicoController::class, 'maisUsados']);
 Route::get('/planos', [PlanoController::class, 'index']);
 
 // Horários disponíveis calculados no backend (fonte da verdade).

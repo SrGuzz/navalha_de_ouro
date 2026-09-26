@@ -574,6 +574,8 @@ export const handlers = [
     return HttpResponse.json(barbeiros[idx])
   }),
 
+  // Demo: sem histórico real — a home cai na ordem do catálogo.
+  http.get('/api/servicos/mais-usados', () => HttpResponse.json({ ids: [] })),
   http.get('/api/servicos', async () => {
     await delay()
     return HttpResponse.json(servicos)

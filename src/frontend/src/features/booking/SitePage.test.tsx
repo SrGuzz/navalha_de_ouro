@@ -22,7 +22,7 @@ function json(body: unknown) {
   })
 }
 
-function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[] }) {
+function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; servicos?: unknown[]; maisUsados?: string[] }) {
   const fetchMock = vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/barbearia'))
@@ -32,6 +32,8 @@ function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[] })
         endereco: '',
         horarios: [],
       })
+    if (url.includes('/api/servicos/mais-usados')) return json({ ids: responses?.maisUsados ?? [] })
+    if (url.includes('/api/servicos')) return json(responses?.servicos ?? [])
     if (url.includes('/api/planos')) return json(responses?.planos ?? [])
     if (url.includes('/api/assinantes')) return json(responses?.assinaturas ?? [])
     return json([])
@@ -167,5 +169,21 @@ describe('SitePage', () => {
     renderPage({ planos: [] })
 
     expect(screen.queryByText('Planos de assinatura')).not.toBeInTheDocument()
+  })
+
+  it('na home mostra só os 5 serviços mais agendados e leva para o catálogo completo', async () => {
+    const servicos = ['Corte', 'Barba', 'Sobrancelha', 'Pigmentação', 'Luzes', 'Hidratação', 'Relaxamento'].map((nome, i) => ({
+      id: `s${i}`, nome, duracaoMin: 30, preco: 50, comissaoPct: 40, tipo: 'servico', ativo: true, cobrePorAssinatura: false,
+    }))
+    renderPage({ servicos, maisUsados: ['s6', 's5'] })
+
+    // Os mais agendados sobem; o resto completa na ordem do catálogo.
+    expect(await screen.findByText('Relaxamento')).toBeInTheDocument()
+    expect(screen.getByText('Hidratação')).toBeInTheDocument()
+    expect(screen.getByText('Corte')).toBeInTheDocument()
+    expect(screen.getByText('Sobrancelha')).toBeInTheDocument()
+    expect(screen.queryByText('Pigmentação')).not.toBeInTheDocument()
+    expect(screen.queryByText('Luzes')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver todos os 7 serviços' })).toBeInTheDocument()
   })
 })
