@@ -112,9 +112,7 @@ class MembershipManager
                     $subscription = $existing ?? new Assinatura(['id' => (string) Str::ulid()]);
                     $subscription->fill([
                         'cliente_id' => $cliente->id,
-                        'cliente_nome' => $cliente->nome,
                         'plano_id' => $plano->id,
-                        'plano_nome' => $plano->nome,
                         'contracted_price' => $plano->preco_mensal,
                         'billing_cycle' => $plano->ciclo,
                         'status' => 'ativo',
@@ -158,7 +156,7 @@ class MembershipManager
         }
 
         // Guardado antes da troca: depois dela a assinatura só aponta para o novo.
-        $planoAnteriorNome = (string) ($subscription->plano_nome ?: $subscription->plano?->nome);
+        $planoAnteriorNome = (string) $subscription->plano?->nome;
         $oldCard = $subscription->card;
         $account = $oldCard?->account ?? $savedCard?->account ?? $this->activeAccount();
         $creds = $this->credentials($account);
@@ -202,7 +200,6 @@ class MembershipManager
             DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard) {
                 $subscription->update([
                     'plano_id' => $plano->id,
-                    'plano_nome' => $plano->nome,
                     'contracted_price' => $plano->preco_mensal,
                     'billing_cycle' => $plano->ciclo,
                     'customer_card_id' => $targetCard->id,

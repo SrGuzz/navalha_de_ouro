@@ -50,9 +50,7 @@ class MembershipPlanChangePolicyTest extends TestCase
         ]);
         $this->subscription = Assinatura::create([
             'cliente_id' => $client->id,
-            'cliente_nome' => $client->nome,
             'plano_id' => $this->plan->id,
-            'plano_nome' => $this->plan->nome,
             'contracted_price' => 50,
             'billing_cycle' => 'mensal',
             'status' => 'ativo',

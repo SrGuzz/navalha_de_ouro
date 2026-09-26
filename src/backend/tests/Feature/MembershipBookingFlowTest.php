@@ -146,8 +146,7 @@ class MembershipBookingFlowTest extends TestCase
         ]);
         Assinatura::create([
             'id' => 'as1', 'tenant_id' => 'x', 'cliente_id' => $this->cliente->id,
-            'cliente_nome' => $this->cliente->nome, 'plano_id' => $plano->id,
-            'plano_nome' => $plano->nome, 'status' => 'ativo', 'uso_ciclo_label' => '0 usos',
+            'plano_id' => $plano->id, 'status' => 'ativo', 'uso_ciclo_label' => '0 usos',
             'proxima_cobranca' => '19/10', 'contracted_price' => 129, 'billing_cycle' => 'mensal',
         ]);
         $this->cliente->update(['plano_id' => $plano->id]);

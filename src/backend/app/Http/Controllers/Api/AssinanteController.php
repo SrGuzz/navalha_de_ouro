@@ -19,7 +19,9 @@ class AssinanteController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Assinatura::query()->orderBy('cliente_nome');
+        $query = Assinatura::query()->orderBy(
+            Cliente::select('nome')->whereColumn('clientes.id', 'assinaturas.cliente_id'),
+        );
 
         // Cliente vê só a PRÓPRIA assinatura; a equipe vê todas.
         $actor = $request->user();
@@ -27,7 +29,7 @@ class AssinanteController extends Controller
             $query->where('cliente_id', $actor->id);
         }
 
-        return AssinanteResource::collection($query->with(['card', 'plano.itens'])->get());
+        return AssinanteResource::collection($query->with(['card', 'cliente', 'plano.itens'])->get());
     }
 
     public function store(Request $request, CustomerCardController $cards)

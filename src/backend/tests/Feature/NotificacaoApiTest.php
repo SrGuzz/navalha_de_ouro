@@ -44,12 +44,11 @@ class NotificacaoApiTest extends TestCase
 
     private function inadimplente(string $nome): void
     {
+        $cliente = $this->garantirCliente('c-'.Str::slug($nome), ['nome' => $nome]);
         Assinatura::create([
             'id' => (string) Str::ulid(),
-            'cliente_id' => 'c1',
-            'cliente_nome' => $nome,
+            'cliente_id' => $cliente->id,
             'plano_id' => 'plano-clube',
-            'plano_nome' => 'Plano Clube',
             'status' => 'inadimplente',
         ]);
     }
@@ -65,6 +64,8 @@ class NotificacaoApiTest extends TestCase
 
         $resp->assertJsonFragment(['tipo' => 'estoque']);
         $resp->assertJsonFragment(['tipo' => 'assinatura']);
+        // Nome do cliente e do plano vêm do cadastro (não há mais cópia na assinatura).
+        $this->assertStringContainsString('Carlos Menezes (Plano Clube)', json_encode($resp->json(), JSON_UNESCAPED_UNICODE));
         $tipos = array_column($resp->json(), 'tipo');
         $this->assertContains('agendamento', $tipos);
         // O texto do agendamento traz o nome do cliente.

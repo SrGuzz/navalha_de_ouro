@@ -47,8 +47,8 @@ class MembershipUsoCicloTest extends TestCase
         $plano->itens()->create(['servico_id' => $this->sobrancelha->id, 'servico_nome' => 'Sobrancelha', 'quantidade' => null]);
 
         $this->assinatura = Assinatura::create([
-            'cliente_id' => $this->cliente->id, 'cliente_nome' => $this->cliente->nome,
-            'plano_id' => $plano->id, 'plano_nome' => 'Plano Clube', 'status' => 'ativo',
+            'cliente_id' => $this->cliente->id,
+            'plano_id' => $plano->id, 'status' => 'ativo',
             'billing_cycle' => 'mensal', 'uso_ciclo_label' => '0/1 serviços', 'proxima_cobranca' => '01/10',
             'provider' => 'asaas', 'provider_subscription_id' => 'sub_uso_1',
         ]);

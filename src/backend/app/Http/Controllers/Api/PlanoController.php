@@ -98,9 +98,6 @@ class PlanoController extends Controller
                 }
 
                 $subscriptionUpdates = [];
-                if (array_key_exists('nome', $data)) {
-                    $subscriptionUpdates['plano_nome'] = $data['nome'];
-                }
                 if ($updateExisting) {
                     $subscriptionUpdates['contracted_price'] = $newPrice;
                     $subscriptionUpdates['billing_cycle'] = $newCycle;

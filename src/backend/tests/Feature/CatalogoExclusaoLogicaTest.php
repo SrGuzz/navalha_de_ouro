@@ -166,8 +166,8 @@ class CatalogoExclusaoLogicaTest extends TestCase
         $plano = $this->plano();
         $cliente = Cliente::factory()->create();
         Assinatura::create([
-            'id' => 'as1', 'cliente_id' => $cliente->id, 'cliente_nome' => $cliente->nome,
-            'plano_id' => $plano->id, 'plano_nome' => $plano->nome, 'status' => 'ativo',
+            'id' => 'as1', 'cliente_id' => $cliente->id,
+            'plano_id' => $plano->id, 'status' => 'ativo',
             'uso_ciclo_label' => '0 usos', 'proxima_cobranca' => '19/10',
         ]);
 

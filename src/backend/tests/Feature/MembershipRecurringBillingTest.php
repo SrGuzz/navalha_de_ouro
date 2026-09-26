@@ -246,9 +246,7 @@ class MembershipRecurringBillingTest extends TestCase
     {
         $subscription = Assinatura::create([
             'cliente_id' => $this->cliente->id,
-            'cliente_nome' => $this->cliente->nome,
             'plano_id' => $this->plano->id,
-            'plano_nome' => $this->plano->nome,
             'status' => 'ativo',
             'provider' => 'asaas',
             'provider_subscription_id' => 'sub_membership_1',

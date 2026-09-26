@@ -39,7 +39,7 @@ class MembershipEntitlementService
             'subscriptionId' => $assinatura->id,
             'subscriptionStatus' => $assinatura->status,
             'planId' => $assinatura->plano_id,
-            'planName' => $assinatura->plano_nome,
+            'planName' => $assinatura->plano?->nome,
             'serviceCovered' => false,
             'canUse' => false,
             'unlimited' => false,
@@ -66,7 +66,7 @@ class MembershipEntitlementService
 
         if (! $item) {
             return array_merge($base, [
-                'message' => "Este serviço não está incluído no {$assinatura->plano_nome}.",
+                'message' => "Este serviço não está incluído no {$assinatura->plano?->nome}.",
             ]);
         }
 

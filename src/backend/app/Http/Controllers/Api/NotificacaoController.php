@@ -63,13 +63,13 @@ class NotificacaoController extends Controller
 
         // 3) Assinaturas inadimplentes (gestão).
         if ($ehGestao) {
-            foreach (Assinatura::where('status', 'inadimplente')->latest('updated_at')->limit(8)->get() as $s) {
+            foreach (Assinatura::with(['cliente', 'plano'])->where('status', 'inadimplente')->latest('updated_at')->limit(8)->get() as $s) {
                 $notes[] = [
                     'id' => 'assinatura:'.$s->id,
                     'tipo' => 'assinatura',
                     'nivel' => 'perigo',
-                    'texto' => 'Assinatura inadimplente — '.$s->cliente_nome
-                        .($s->plano_nome ? ' ('.$s->plano_nome.')' : ''),
+                    'texto' => 'Assinatura inadimplente — '.$s->cliente?->nome
+                        .($s->plano ? ' ('.$s->plano->nome.')' : ''),
                     'quando' => $s->updated_at?->toIso8601String(),
                     'link' => '/admin/assinaturas',
                 ];

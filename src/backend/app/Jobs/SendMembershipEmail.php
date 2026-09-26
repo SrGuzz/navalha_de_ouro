@@ -79,7 +79,7 @@ class SendMembershipEmail implements ShouldQueue
         return [
             'nome' => (string) $assinatura->cliente->nome,
             'barbearia' => (string) $tenant->nome,
-            'plano' => (string) ($assinatura->plano_nome ?: $plano?->nome),
+            'plano' => (string) $plano?->nome,
             'valor' => 'R$ '.number_format($valor, 2, ',', '.'),
             'periodicidade' => match ($ciclo) {
                 'trimestral' => 'a cada 3 meses',

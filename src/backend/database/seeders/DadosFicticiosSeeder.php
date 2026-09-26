@@ -9,7 +9,6 @@ use App\Models\Tenant;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Comanda;
-use App\Models\Plano;
 use App\Models\Produto;
 use App\Models\Servico;
 use App\Support\Expediente;
@@ -96,7 +95,6 @@ class DadosFicticiosSeeder extends Seeder
     private function criarClientesEAssinaturas(): void
     {
         $cliFactory = Cliente::factory();
-        $planos = Plano::get(['id', 'nome'])->keyBy('id');
         $planoPonderado = ['p2', 'p2', 'p2', 'p1', 'p1', 'p3']; // Clube é o mais popular
         $asN = 0;
 
@@ -118,14 +116,11 @@ class DadosFicticiosSeeder extends Seeder
 
             if ($viraAssinante) {
                 $asN++;
-                $plano = $planos->get($planoId);
                 Assinatura::create([
                     'id' => "f-as-{$asN}",
                     'tenant_id' => config('tenant.default_id'),
                     'cliente_id' => $cliente->id,
-                    'cliente_nome' => $cliente->nome,
                     'plano_id' => $planoId,
-                    'plano_nome' => $plano?->nome ?? 'Plano',
                     'status' => $status,
                     'uso_ciclo_label' => $this->usoCiclo($status),
                     'proxima_cobranca' => $this->proximaCobranca($status),
