@@ -98,4 +98,33 @@ describe('CartaoPage — pagamento do serviço no cartão', () => {
     expect(screen.getByRole('button', { name: /Pagar R\$\s*15,00/ })).toBeInTheDocument()
     expect(screen.getByText(/Sinal para garantir o horário/)).toBeInTheDocument()
   })
+
+  it('ao adicionar outro cartão, mostra a pré-visualização enquanto digita e vira no CVV', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(screen.queryByTestId('cartao-visual')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Usar outro cartão/ }))
+
+    const preview = screen.getByTestId('cartao-visual')
+    expect(preview).toHaveTextContent('•••• •••• •••• ••••')
+    expect(preview).toHaveTextContent('NOME DO TITULAR')
+
+    await user.type(screen.getByLabelText('Número do cartão'), '5162306219378829')
+    await user.type(screen.getByLabelText('Nome impresso no cartão'), 'maria souza')
+    await user.type(screen.getByLabelText('Validade'), '0831')
+    expect(preview).toHaveTextContent('5162 3062 1937 8829')
+    expect(preview).toHaveTextContent('MARIA SOUZA')
+    expect(preview).toHaveTextContent('08/31')
+    expect(screen.getByTestId('cartao-visual-bandeira')).toHaveTextContent('Mastercard')
+    expect(preview).toHaveAttribute('data-lado', 'frente')
+
+    await user.type(screen.getByLabelText('CVV'), '123')
+    expect(preview).toHaveAttribute('data-lado', 'verso')
+    expect(preview).toHaveTextContent('•••')
+    expect(preview).not.toHaveTextContent('123')
+
+    await user.click(screen.getByLabelText('Número do cartão'))
+    expect(preview).toHaveAttribute('data-lado', 'frente')
+  })
 })

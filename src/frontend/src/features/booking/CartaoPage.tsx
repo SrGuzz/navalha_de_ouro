@@ -9,6 +9,7 @@ import { horaParaMinutos } from '@/features/agenda/constants'
 import { mensagemErro } from '@/lib/http'
 import { formatBRL } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { useAuthStore } from '@/store/auth-store'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
@@ -53,6 +54,7 @@ export function CartaoPage() {
   const [usarNovo, setUsarNovo] = useState(false)
   const [form, setForm] = useState(cartaoVazio)
   const [pagando, setPagando] = useState(false)
+  const [cvvEmFoco, setCvvEmFoco] = useState(false)
   const emCurso = useRef(false)
 
   if (!servicoId || !dia || !horario) return <Navigate to="/agendar" replace />
@@ -205,6 +207,14 @@ export function CartaoPage() {
 
       {mostrarFormulario && (
         <form onSubmit={salvarCartao} className="mt-3 rounded-xl border border-gold/25 bg-background/40 p-3.5">
+          <CartaoVisual
+            numero={form.number}
+            nome={form.holderName}
+            validade={form.expiry}
+            cvv={form.ccv}
+            verso={cvvEmFoco}
+            className="mb-4"
+          />
           <label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="pay-card-number">Número do cartão</label>
           <input id="pay-card-number" required value={form.number} onChange={(e) => setForm((f) => ({ ...f, number: formatNumber(e.target.value) }))} inputMode="numeric" autoComplete="cc-number" maxLength={19} placeholder="0000 0000 0000 0000" className={campo} />
           <label className="mt-2.5 mb-1 block text-[11px] text-muted-foreground" htmlFor="pay-holder">Nome impresso no cartão</label>
@@ -216,7 +226,7 @@ export function CartaoPage() {
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="pay-cvv">CVV</label>
-              <input id="pay-cvv" required value={form.ccv} onChange={(e) => setForm((f) => ({ ...f, ccv: e.target.value.replace(/\D/g, '').slice(0, 4) }))} inputMode="numeric" maxLength={4} placeholder="•••" className={campo} />
+              <input id="pay-cvv" required value={form.ccv} onChange={(e) => setForm((f) => ({ ...f, ccv: e.target.value.replace(/\D/g, '').slice(0, 4) }))} onFocus={() => setCvvEmFoco(true)} onBlur={() => setCvvEmFoco(false)} inputMode="numeric" maxLength={4} placeholder="•••" className={campo} />
             </div>
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-2.5">
