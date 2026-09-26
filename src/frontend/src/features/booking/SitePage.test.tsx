@@ -148,4 +148,24 @@ describe('SitePage', () => {
     await screen.findByText('Já é cliente?')
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/assinantes'))).toBe(false)
   })
+
+  it('na home mostra só uma prévia dos planos e leva para a lista completa', async () => {
+    const plano = (id: string, nome: string, assinantesAtivos: number) => ({
+      id, nome, precoMensal: 99, ciclo: 'mensal', assinantesAtivos,
+      servicosIncluidos: [{ servicoId: 's1', servicoNome: 'Corte', quantidade: 1 }],
+    })
+    renderPage({ planos: [plano('p1', 'Plano Barba', 0), plano('p2', 'Plano Clube', 0), plano('p3', 'Plano Premium', 4)] })
+
+    // O mais popular sobe para a prévia; o excedente fica em /planos.
+    expect(await screen.findByText('Plano Premium')).toBeInTheDocument()
+    expect(screen.getByText('Plano Barba')).toBeInTheDocument()
+    expect(screen.queryByText('Plano Clube')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver todos os 3 planos' })).toBeInTheDocument()
+  })
+
+  it('sem planos, não mostra a seção de assinatura', () => {
+    renderPage({ planos: [] })
+
+    expect(screen.queryByText('Planos de assinatura')).not.toBeInTheDocument()
+  })
 })

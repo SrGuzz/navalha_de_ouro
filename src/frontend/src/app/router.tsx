@@ -30,6 +30,7 @@ import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AgendaPage } from "@/features/agenda/AgendaPage";
 import { SitePage } from "@/features/booking/SitePage";
+import { PlanosPage } from "@/features/booking/PlanosPage";
 import { BookingWizardPage } from "@/features/booking/BookingWizardPage";
 import { PixPage } from "@/features/booking/PixPage";
 import { CartaoPage } from "@/features/booking/CartaoPage";
@@ -132,6 +133,7 @@ export const router = createBrowserRouter([
       // Vitrine pública do tenant — não exige login. (No apex, RootRoute mostra a
       // landing da plataforma e estas rotas-filhas não são usadas.)
       { index: true, element: <SitePage /> },
+      { path: "planos", element: <PlanosPage /> },
       {
         // Conta e agendamento exigem cliente logado.
         element: <RequireCliente />,

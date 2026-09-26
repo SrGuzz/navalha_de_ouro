@@ -1,14 +1,17 @@
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { useServicos, useBarbeiros, usePlanos } from '@/features/catalogo/api'
+import { useServicos, useBarbeiros } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
 import { useAuthStore } from '@/store/auth-store'
 import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
-import { useAssinantes } from '@/features/assinaturas/api'
 import { initials } from '@/lib/format'
 import { avaliacoesSite } from './reviews'
 import { useBookingStore } from './store'
+import { PlanoCard } from './PlanoCard'
+import { usePlanosDoCliente } from './usePlanosDoCliente'
+
+const MAX_PLANOS_NA_HOME = 2
 
 /** "Albert Luis" → "Albert L." (sobrenome abreviado no depoimento). */
 function nomeCurto(nome: string): string {
@@ -21,22 +24,23 @@ export function SitePage() {
   const navigate = useNavigate()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
-  const { data: planos = [] } = usePlanos()
   const { data: barbearia } = useBarbearia()
   const cliente = useAuthStore((s) => s.cliente)
-  const { data: assinaturas = [], isLoading: carregandoAssinatura } = useAssinantes({ enabled: !!cliente })
+  const { planos, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId } = usePlanosDoCliente()
   const { data: destaques = [] } = useAvaliacoesDestaque()
   const reset = useBookingStore((s) => s.reset)
 
   const endereco = barbearia?.endereco?.trim() ?? ''
-  const assinaturaAtual = assinaturas.find(
-    (assinatura) => assinatura.clienteId === cliente?.id && assinatura.status !== 'cancelado',
-  )
-  // A assinatura consultada é a fonte da verdade. O plano salvo na sessão é
-  // fallback para não exibir "Assinar" enquanto a consulta ainda carrega.
-  const planoAtualId = assinaturaAtual?.planoId ?? cliente?.planoId
-  const temAssinaturaAtual = !!assinaturaAtual || !!cliente?.planoId
-  const verificandoAssinatura = !!cliente && carregandoAssinatura && !planoAtualId
+
+  // Na home só uma prévia (plano atual e o mais popular primeiro); a lista
+  // completa fica em /planos para a página não crescer com o catálogo.
+  const destaquePlanos = [...planos]
+    .sort(
+      (a, b) =>
+        Number(b.id === planoAtualId) - Number(a.id === planoAtualId) ||
+        Number(b.id === popularId) - Number(a.id === popularId),
+    )
+    .slice(0, MAX_PLANOS_NA_HOME)
 
   // Depoimentos reais (5★ com comentário); se ainda não houver, cai nos de exemplo.
   const depoimentos =
@@ -150,66 +154,32 @@ export function SitePage() {
         </div>
       </div>
 
-      <div className="px-5 pb-5">
-        <div className="font-display text-[17px] text-ink">Planos de assinatura</div>
-        <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
-        <div className="flex flex-col gap-2.5">
-          {planos.map((p, i) => {
-            const popular = i === 1
-            const planoAtual = p.id === planoAtualId
-            return (
-              <div
+      {planos.length > 0 && (
+        <div className="px-5 pb-5">
+          <div className="font-display text-[17px] text-ink">Planos de assinatura</div>
+          <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
+          <div className="flex flex-col gap-3.5 pt-1">
+            {destaquePlanos.map((p) => (
+              <PlanoCard
                 key={p.id}
-                className={`relative rounded-xl border p-4 ${
-                  planoAtual || popular ? 'border-gold/50 bg-gold-soft' : 'border-border bg-surface-2'
-                }`}
-              >
-                {planoAtual ? (
-                  <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
-                    SEU PLANO ATUAL
-                  </div>
-                ) : (
-                  popular && (
-                    <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
-                      MAIS POPULAR
-                    </div>
-                  )
-                )}
-                <div className="flex items-baseline justify-between">
-                  <div className="text-sm font-bold text-ink-gold">{p.nome}</div>
-                  <div>
-                    <span className="text-lg font-bold text-ink">R$ {p.precoMensal}</span>
-                    <span className="text-[11.5px] text-muted-foreground">/mês</span>
-                  </div>
-                </div>
-                <div className="my-2 text-[12.5px] leading-relaxed text-foreground/80">
-                  {p.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' · ')}
-                </div>
-                <button
-                  onClick={() => (planoAtual ? navigate('/conta/assinaturas') : navigate(`/assinar/${p.id}`))}
-                  disabled={verificandoAssinatura}
-                  aria-current={planoAtual ? 'true' : undefined}
-                  className={`w-full rounded-lg py-2 text-sm font-semibold ${
-                    planoAtual
-                      ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
-                      : popular
-                        ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
-                        : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold'
-                  } disabled:cursor-wait disabled:opacity-60`}
-                >
-                  {planoAtual
-                    ? '✓ Plano atual'
-                    : verificandoAssinatura
-                      ? 'Verificando assinatura…'
-                      : temAssinaturaAtual
-                        ? 'Trocar para este plano'
-                        : 'Assinar'}
-                </button>
-              </div>
-            )
-          })}
+                plano={p}
+                atual={p.id === planoAtualId}
+                popular={p.id === popularId}
+                temAssinaturaAtual={temAssinaturaAtual}
+                verificandoAssinatura={verificandoAssinatura}
+              />
+            ))}
+          </div>
+          {planos.length > destaquePlanos.length && (
+            <button
+              onClick={() => navigate('/planos')}
+              className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft"
+            >
+              Ver todos os {planos.length} planos
+            </button>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="px-5 pb-5">
         <div className="mb-3 font-display text-[17px] text-ink">O que dizem os clientes</div>

@@ -15,7 +15,7 @@ export function ClientLayout() {
   const clearAdmin = useAuthStore((s) => s.clearAdmin)
   const [adminValido, setAdminValido] = useState(false)
   const mostrarRetornoAdmin = Boolean(clienteToken && admin && adminToken && adminValido)
-  // Barra inferior só nas telas principais (Início/Agendamentos/Perfil); nos
+  // Barra inferior só nas telas principais (Início/Agendamentos/Planos/Perfil); nos
   // fluxos (wizard, PIX, checkout) ela sai do caminho.
   const mostrarTabs = CLIENT_TAB_PATHS.includes(location.pathname)
 

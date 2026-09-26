@@ -1,0 +1,73 @@
+import { useNavigate } from 'react-router-dom'
+import { cn } from '@/lib/utils'
+import { formatBRL } from '@/lib/format'
+import type { PlanoAssinatura } from '@/types/domain'
+
+interface PlanoCardProps {
+  plano: PlanoAssinatura
+  atual: boolean
+  popular: boolean
+  temAssinaturaAtual: boolean
+  verificandoAssinatura: boolean
+}
+
+/** Card de um plano na vitrine do cliente (home e página de planos). */
+export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verificandoAssinatura }: PlanoCardProps) {
+  const navigate = useNavigate()
+
+  return (
+    <div
+      className={cn(
+        'relative rounded-xl border p-4',
+        atual || popular ? 'border-gold/50 bg-gold-soft' : 'border-border bg-surface-2',
+      )}
+    >
+      {(atual || popular) && (
+        <div className="absolute -top-2.5 right-3.5 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
+          {atual ? 'SEU PLANO ATUAL' : 'MAIS POPULAR'}
+        </div>
+      )}
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="text-sm font-bold text-ink-gold">{plano.nome}</div>
+        <div className="flex-none">
+          <span className="text-lg font-bold text-ink">{formatBRL(plano.precoMensal)}</span>
+          <span className="text-[11.5px] text-muted-foreground">/mês</span>
+        </div>
+      </div>
+      <ul className="my-2.5 space-y-0.5 text-[12.5px] leading-relaxed text-foreground/80">
+        {plano.servicosIncluidos.map((item) => (
+          <li key={item.servicoId}>
+            <span className="text-gold">✓</span> {item.quantidade === 'ilimitado' ? 'Ilimitado' : `${item.quantidade}×`}{' '}
+            {item.servicoNome}
+          </li>
+        ))}
+        {plano.beneficiosExtras && (
+          <li>
+            <span className="text-gold">✓</span> {plano.beneficiosExtras}
+          </li>
+        )}
+      </ul>
+      <button
+        onClick={() => navigate(atual ? '/conta/assinaturas' : `/assinar/${plano.id}`)}
+        disabled={verificandoAssinatura}
+        aria-current={atual ? 'true' : undefined}
+        className={cn(
+          'w-full rounded-lg py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60',
+          atual
+            ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
+            : popular
+              ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
+              : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold',
+        )}
+      >
+        {atual
+          ? '✓ Plano atual'
+          : verificandoAssinatura
+            ? 'Verificando assinatura…'
+            : temAssinaturaAtual
+              ? 'Trocar para este plano'
+              : 'Assinar'}
+      </button>
+    </div>
+  )
+}
