@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
 import { SitePage } from './SitePage'
@@ -46,7 +47,10 @@ function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; s
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <SitePage />
+        <Routes>
+          <Route path="/" element={<SitePage />} />
+          <Route path="/servicos" element={<div>página de serviços</div>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -185,5 +189,22 @@ describe('SitePage', () => {
     expect(screen.queryByText('Pigmentação')).not.toBeInTheDocument()
     expect(screen.queryByText('Luzes')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ver todos os 7 serviços' })).toBeInTheDocument()
+  })
+
+  it('com poucos serviços e planos, ainda oferece "Ver todos" para as páginas completas', async () => {
+    const user = userEvent.setup()
+    renderPage({
+      servicos: [{ id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 40, tipo: 'servico', ativo: true, cobrePorAssinatura: false }],
+      planos: [{ id: 'p1', nome: 'Clube', precoMensal: 99, ciclo: 'mensal', assinantesAtivos: 0, servicosIncluidos: [] }],
+    })
+
+    expect(await screen.findByText('Corte')).toBeInTheDocument()
+    await screen.findByText('Clube')
+    const links = screen.getAllByRole('button', { name: 'Ver todos ›' })
+    expect(links).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Ver todos os/ })).not.toBeInTheDocument()
+
+    await user.click(links[0])
+    expect(await screen.findByText('página de serviços')).toBeInTheDocument()
   })
 })

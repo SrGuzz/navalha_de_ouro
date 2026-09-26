@@ -112,7 +112,14 @@ export function SitePage() {
       </div>
 
       <div className="p-5">
-        <div className="mb-3 font-display text-[17px] text-ink">Serviços</div>
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <div className="font-display text-[17px] text-ink">Serviços</div>
+          {servicos.length > 0 && (
+            <button onClick={() => navigate('/servicos')} className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
+              Ver todos ›
+            </button>
+          )}
+        </div>
         <div className="flex flex-col gap-2">
           {servicosDestaque.map((s) => (
             <ServicoItem key={s.id} servico={s} onEscolher={escolherServico} />
@@ -149,7 +156,12 @@ export function SitePage() {
 
       {planos.length > 0 && (
         <div className="px-5 pb-5">
-          <div className="font-display text-[17px] text-ink">Planos de assinatura</div>
+          <div className="flex items-baseline justify-between gap-3">
+            <div className="font-display text-[17px] text-ink">Planos de assinatura</div>
+            <button onClick={() => navigate('/planos')} className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
+              Ver todos ›
+            </button>
+          </div>
           <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
           <div className="flex flex-col gap-3.5 pt-1">
             {destaquePlanos.map((p) => (
