@@ -76,10 +76,13 @@ class PagamentoServicoCartaoTest extends TestCase
                     ? Http::response(['errors' => [['code' => 'invalid_creditCard', 'description' => 'Transação não autorizada.']]], 400)
                     : Http::response(['id' => 'pay_card_1', 'status' => 'CONFIRMED'], 200);
             }
-            if ($r->method() === 'POST' && str_ends_with($r->url(), '/payments/pay_card_1/refund')) {
+            if ($r->method() === 'POST' && preg_match('#/payments/[^/]+/refund$#', $r->url())) {
                 return $recusarEstorno
                     ? Http::response(['errors' => [['code' => 'refund_error', 'description' => 'Não permitido.']]], 400)
-                    : Http::response(['id' => 'pay_card_1', 'status' => 'REFUNDED'], 200);
+                    : Http::response(['status' => 'REFUNDED'], 200);
+            }
+            if ($r->method() === 'DELETE' && preg_match('#/payments/[^/]+$#', $r->url())) {
+                return Http::response(['deleted' => true], 200);
             }
 
             return Http::response([], 404);
@@ -152,6 +155,80 @@ class PagamentoServicoCartaoTest extends TestCase
         // Nada muda: nunca "cancelado sem devolver o dinheiro".
         $this->assertSame('confirmado', $this->agendamento->fresh()->status);
         $this->assertSame(PaymentStatus::Paid, Payment::where('agendamento_id', $this->agendamento->id)->first()->status);
+    }
+
+    // ----- PIX: mesmo estorno automático ---------------------------------------
+
+    private function pixDoAgendamento(PaymentStatus $status): Payment
+    {
+        $this->agendamento->update($status === PaymentStatus::Paid
+            ? ['status' => 'confirmado', 'pago' => true, 'forma_pagamento' => 'pix']
+            : ['status' => 'aguardando_pagamento', 'forma_pagamento' => 'pix']);
+
+        return Payment::create([
+            'agendamento_id' => $this->agendamento->id, 'cliente_id' => $this->cliente->id,
+            'payment_account_id' => $this->card->payment_account_id, 'provider' => 'asaas',
+            'amount' => '50.00', 'platform_fee' => '0.00', 'net_amount' => '50.00',
+            'method' => PaymentMethod::Pix, 'status' => $status, 'provider_payment_id' => 'pay_pix_1',
+            'paid_at' => $status === PaymentStatus::Paid ? now() : null,
+        ]);
+    }
+
+    public function test_cancelar_agendamento_pago_no_pix_estorna_em_vez_de_gerar_credito(): void
+    {
+        $this->fakeAsaas();
+        $pix = $this->pixDoAgendamento(PaymentStatus::Paid);
+
+        $this->atuarComoDono();
+        $this->patchJson("/api/agendamentos/{$this->agendamento->id}", ['status' => 'cancelado'])->assertOk();
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/payments/pay_pix_1/refund'));
+        $this->assertSame(PaymentStatus::Refunded, $pix->fresh()->status);
+        $this->assertEquals(0, (float) $this->cliente->fresh()->creditos, 'estorno substitui o crédito');
+        $this->assertSame('cancelado', $this->agendamento->fresh()->status);
+    }
+
+    public function test_estorno_do_pix_recusado_nao_cancela_o_agendamento(): void
+    {
+        $this->fakeAsaas(recusarEstorno: true);
+        $pix = $this->pixDoAgendamento(PaymentStatus::Paid);
+
+        $this->atuarComoDono();
+        $this->patchJson("/api/agendamentos/{$this->agendamento->id}", ['status' => 'cancelado'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.pagamento.0', 'Não foi possível estornar o pagamento no PIX agora. O agendamento não foi cancelado — tente novamente em instantes.');
+
+        $this->assertSame('confirmado', $this->agendamento->fresh()->status);
+        $this->assertSame(PaymentStatus::Paid, $pix->fresh()->status);
+    }
+
+    public function test_pix_pendente_e_cancelado_no_provider_ao_cancelar(): void
+    {
+        $this->fakeAsaas();
+        $pix = $this->pixDoAgendamento(PaymentStatus::Pending);
+
+        $this->atuarComoDono();
+        $this->patchJson("/api/agendamentos/{$this->agendamento->id}", ['status' => 'cancelado'])->assertOk();
+
+        // O QR não pode mais ser pago depois do cancelamento.
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/payments/pay_pix_1'));
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/refund'));
+        $this->assertSame(PaymentStatus::Cancelled, $pix->fresh()->status);
+        $this->assertEquals(0, (float) $this->cliente->fresh()->creditos);
+    }
+
+    public function test_pago_fora_do_sistema_continua_gerando_credito(): void
+    {
+        $this->fakeAsaas();
+        // Marcado como pago no balcão: não há cobrança online para estornar.
+        $this->agendamento->update(['status' => 'confirmado', 'pago' => true, 'forma_pagamento' => 'local']);
+
+        $this->atuarComoDono();
+        $this->patchJson("/api/agendamentos/{$this->agendamento->id}", ['status' => 'cancelado'])->assertOk();
+
+        // Nada vai ao Asaas (o cancelamento só dispara a notificação de WhatsApp).
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/payments'));
+        $this->assertEquals(50, (float) $this->cliente->fresh()->creditos);
     }
 
     public function test_so_o_proprio_cliente_paga_e_com_o_proprio_cartao(): void

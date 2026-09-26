@@ -258,18 +258,18 @@ class PaymentManager
     }
 
     /**
-     * Estorno integral de um pagamento no cartão (cancelamento do agendamento).
+     * Estorno integral de um pagamento online — PIX ou cartão (cancelamento do agendamento).
      * Só marca como estornado se o provider aceitar; o webhook PAYMENT_REFUNDED
      * posterior é idempotente.
      */
-    public function refundCardPayment(Payment $payment): bool
+    public function refundPayment(Payment $payment): bool
     {
         return app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
             $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
             $resultado = $this->provider($payment->provider)->refundPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
 
             if (! $resultado->success) {
-                Log::warning('Estorno no cartão recusado pelo provider', [
+                Log::warning('Estorno recusado pelo provider', [
                     'tenant_id' => $this->tenant->id,
                     'payment_id' => $payment->id,
                     'code' => $resultado->errorCode,
@@ -285,15 +285,15 @@ class PaymentManager
         });
     }
 
-    /** Cobrança no cartão ainda em análise: cancela no provider (best effort) para não cobrar depois. */
-    public function cancelPendingCardPayment(Payment $payment): void
+    /** Cobrança online ainda pendente (PIX não pago / cartão em análise): cancela no provider (best effort) para não ser paga depois. */
+    public function cancelPendingPayment(Payment $payment): void
     {
         app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
             if ($payment->provider_payment_id) {
                 $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
                 $resultado = $this->provider($payment->provider)->cancelPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
                 if (! $resultado->success) {
-                    Log::warning('Não foi possível cancelar cobrança no cartão em análise', [
+                    Log::warning('Não foi possível cancelar cobrança pendente no provider', [
                         'tenant_id' => $this->tenant->id,
                         'payment_id' => $payment->id,
                         'code' => $resultado->errorCode,

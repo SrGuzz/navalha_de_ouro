@@ -447,35 +447,40 @@ class AgendamentoController extends Controller
 
     /**
      * Política de reembolso de horário pago que não será prestado:
-     *  - pago no CARTÃO → estorno automático e integral no cartão (Asaas). Se o
+     *  - pago ONLINE (PIX ou cartão) → estorno automático e integral pelo Asaas
+     *    (PIX volta para a conta do pagador; cartão, para a fatura). Se o
      *    estorno falhar, o cancelamento é recusado (nunca "cancelado sem
      *    devolver"); roda dentro da transação do cancelamento;
-     *  - cobrança no cartão ainda em análise → cancelada no provider;
-     *  - demais (PIX/local) → crédito integral na conta do cliente (o valor é
-     *    aproximado pelo serviço vinculado, quando houver).
+     *  - cobrança online ainda pendente (PIX não pago / cartão em análise) →
+     *    cancelada no provider, para não poder ser paga depois;
+     *  - pago fora do sistema (ex.: marcado como pago no balcão) → crédito
+     *    integral na conta do cliente (valor aproximado pelo serviço vinculado).
      */
     private function devolverCreditoSePago(Agendamento $agendamento): void
     {
-        $cartao = Payment::where('agendamento_id', $agendamento->id)
-            ->where('method', PaymentMethod::CreditCard)
+        $online = Payment::where('agendamento_id', $agendamento->id)
+            ->whereIn('method', [PaymentMethod::CreditCard, PaymentMethod::Pix])
             ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Pending])
             ->latest()
             ->first();
 
-        if ($cartao) {
+        if ($online) {
             $pagamentos = PaymentManager::for(app(CurrentTenant::class)->getOrFail());
-            if ($cartao->status === PaymentStatus::Pending) {
-                $pagamentos->cancelPendingCardPayment($cartao);
+            if ($online->status === PaymentStatus::Pending) {
+                // PIX gerado e não pago / cartão em análise: cancela no provider
+                // para o QR (ou a cobrança) não poder mais ser paga depois.
+                $pagamentos->cancelPendingPayment($online);
 
                 return;
             }
-            if (! $pagamentos->refundCardPayment($cartao)) {
+            if (! $pagamentos->refundPayment($online)) {
+                $meio = $online->method === PaymentMethod::Pix ? 'PIX' : 'cartão';
                 throw ValidationException::withMessages([
-                    'pagamento' => 'Não foi possível estornar o pagamento no cartão agora. O agendamento não foi cancelado — tente novamente em instantes.',
+                    'pagamento' => "Não foi possível estornar o pagamento no {$meio} agora. O agendamento não foi cancelado — tente novamente em instantes.",
                 ]);
             }
 
-            return; // estorno no cartão substitui o crédito
+            return; // estorno automático substitui o crédito
         }
 
         if (! $agendamento->pago || ! $agendamento->cliente_id || ! $agendamento->servico_id) {

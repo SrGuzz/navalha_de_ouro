@@ -209,6 +209,9 @@ export function PixPage() {
             Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o pagamento, a
             confirmação é automática.
           </div>
+          <div className="max-w-65 text-[11.5px] leading-relaxed text-muted-2">
+            Se o agendamento for cancelado, o valor é estornado automaticamente via PIX.
+          </div>
         </div>
       )}
 
