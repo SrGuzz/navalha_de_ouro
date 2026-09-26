@@ -86,7 +86,7 @@ class AvaliacaoApiTest extends TestCase
     {
         Avaliacao::create(['id' => 'a5', 'cliente_id' => 'c1', 'agendamento_id' => 'ag1', 'barbeiro_id' => 'b1', 'estrelas' => 5, 'comentario' => 'Top demais']);
         Avaliacao::create(['id' => 'a4', 'cliente_id' => 'c1', 'agendamento_id' => 'ag2', 'barbeiro_id' => 'b1', 'estrelas' => 4, 'comentario' => 'Ok']);
-        Avaliacao::create(['id' => 'a5sc', 'cliente_id' => 'c1', 'agendamento_id' => 'ag3', 'barbeiro_id' => 'b1', 'estrelas' => 5, 'comentario' => null]);
+        Avaliacao::create(['id' => 'a5sc', 'cliente_id' => 'c1', 'agendamento_id' => null, 'barbeiro_id' => 'b1', 'estrelas' => 5, 'comentario' => null]);
 
         $resposta = $this->getJson('/api/avaliacoes/destaques')->assertOk();
 

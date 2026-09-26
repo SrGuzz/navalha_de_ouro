@@ -91,8 +91,9 @@ class AppointmentReminderSchedulerTest extends TestCase
     public function test_dois_schedulers_concorrentes_nao_duplicam(): void
     {
         // O claim() atômico garante que só um "processo" reivindica a mesma linha.
+        $ag = $this->agendamento($this->tenant, '2030-01-01', 600);
         $reminder = app(CurrentTenant::class)->run($this->tenant, fn () => AppointmentReminder::create([
-            'agendamento_id' => 'ag-x', 'type' => ReminderType::Reminder24h->value,
+            'agendamento_id' => $ag->id, 'type' => ReminderType::Reminder24h->value,
             'scheduled_for' => now()->subHour(), 'status' => ReminderStatus::Scheduled->value,
         ]));
 

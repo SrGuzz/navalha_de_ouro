@@ -27,7 +27,7 @@ class ServicosMaisUsadosTest extends TestCase
         $data = Carbon::now(config('tenant.timezone'))->subDays($diasAtras)->toDateString();
         for ($i = 0; $i < $vezes; $i++) {
             Agendamento::create([
-                'id' => 'ag'.(++$this->seq), 'barbeiro_id' => 'b1', 'servico_id' => $servicoId,
+                'id' => 'ag'.(++$this->seq), 'barbeiro_id' => $this->barbeiroId(), 'servico_id' => $servicoId,
                 'servico_nome' => 'x', 'data' => $data, 'inicio_min' => 600 + $this->seq,
                 'duracao_min' => 30, 'status' => $status,
             ]);

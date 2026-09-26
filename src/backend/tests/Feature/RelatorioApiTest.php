@@ -21,6 +21,7 @@ class RelatorioApiTest extends TestCase
     {
         parent::setUp();
         $this->atuarComoDono();
+        $this->garantirCliente('c1');
     }
 
     private function comandaFechada(): Comanda

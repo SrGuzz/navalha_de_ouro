@@ -37,6 +37,7 @@ class MembershipUsoCicloTest extends TestCase
         parent::setUp();
         $this->travelTo(Carbon::parse('2026-09-20 12:00:00', config('tenant.timezone')));
 
+        $this->garantirBarbeiro();
         $this->cliente = Cliente::factory()->create();
         $this->corte = $this->servico('Corte', 45);
         $this->sobrancelha = $this->servico('Sobrancelha', 18);

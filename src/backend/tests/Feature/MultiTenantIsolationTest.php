@@ -44,7 +44,7 @@ class MultiTenantIsolationTest extends TestCase
     private function agendamento(Tenant $tenant, string $id): Agendamento
     {
         return app(CurrentTenant::class)->run($tenant, fn () => Agendamento::create([
-            'id' => $id, 'barbeiro_id' => 'x', 'servico_nome' => 'Corte', 'data' => '2030-01-01',
+            'id' => $id, 'barbeiro_id' => $this->barbeiroId(), 'servico_nome' => 'Corte', 'data' => '2030-01-01',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'agendado',
         ]));
     }

@@ -36,6 +36,7 @@ class PagamentoServicoCartaoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->garantirBarbeiro();
         config()->set('payments.asaas.environment', 'sandbox');
         config()->set('payments.asaas.api_key', 'sandbox-key');
         $this->tenant->update(['online_payment_enabled' => true]);

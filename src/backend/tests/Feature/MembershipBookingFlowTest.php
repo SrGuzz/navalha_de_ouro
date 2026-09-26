@@ -119,6 +119,11 @@ class MembershipBookingFlowTest extends TestCase
 
     public function test_plano_legado_que_agrupa_variantes_de_corte_cobre_o_servico(): void
     {
+        // Item legado apontando para outro serviço (s2), agrupando as variantes.
+        Servico::create([
+            'id' => 's2', 'nome' => 'Corte (Clássico ou Degradê)', 'duracao_min' => 45,
+            'preco' => 55, 'comissao_pct' => 45, 'tipo' => 'servico', 'ativo' => true,
+        ]);
         $this->assinar(4, 's2', 'Corte (Clássico ou Degradê)');
 
         $this->getJson('/api/assinatura/beneficio?servicoId=s1&data=2026-09-24')

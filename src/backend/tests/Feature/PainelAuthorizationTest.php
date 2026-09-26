@@ -111,6 +111,7 @@ class PainelAuthorizationTest extends TestCase
     {
         $eu = $this->cliente('c1', 'Eu', '(11) 90000-0001');
         $outro = $this->cliente('c2', 'Outro', '(11) 90000-0002');
+        $this->garantirBarbeiro();
         $agOutro = app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::create([
             'id' => 'ag2', 'cliente_id' => $outro->id, 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => '2030-01-01', 'inicio_min' => 600, 'duracao_min' => 30, 'status' => 'agendado',
@@ -124,6 +125,7 @@ class PainelAuthorizationTest extends TestCase
     {
         $eu = $this->cliente('c1', 'Eu', '(11) 90000-0001');
         $outro = $this->cliente('c2', 'Fulano Secreto', '(11) 90000-0002');
+        $this->garantirBarbeiro();
         app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::create([
             'id' => 'ag2', 'cliente_id' => $outro->id, 'cliente_nome' => 'Fulano Secreto', 'barbeiro_id' => 'b1',
             'servico_nome' => 'Corte', 'data' => '2030-01-01', 'inicio_min' => 600, 'duracao_min' => 30, 'status' => 'agendado',

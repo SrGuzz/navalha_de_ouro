@@ -3,10 +3,13 @@
 namespace Tests;
 
 use App\Enums\TenantStatus;
+use App\Models\Barbeiro;
+use App\Models\Cliente;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
+use Database\Factories\AgendamentoFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Laravel\Sanctum\Sanctum;
@@ -48,6 +51,34 @@ abstract class TestCase extends BaseTestCase
         // banco. Sem isto, colunas com default só existem no banco, não na
         // instância recém-criada, e leituras (ex.: "sem preferência") veem null.
         return $tenant->refresh();
+    }
+
+    /**
+     * Barbeiro com id fixo no tenant atual (idempotente) — para fixtures que
+     * gravam 'barbeiro_id' => 'b1' direto: com FK, o barbeiro precisa existir.
+     */
+    protected function garantirBarbeiro(string $id = 'b1', array $overrides = []): Barbeiro
+    {
+        return Barbeiro::query()->find($id) ?? Barbeiro::create(array_merge([
+            'id' => $id, 'nome' => "Barbeiro {$id}", 'iniciais' => 'BB', 'cor' => '#C9A227',
+            'especialidades' => 'Corte', 'horario' => 'Seg–Sáb', 'ativo' => true,
+            'dias_trabalho' => [0, 1, 2, 3, 4, 5, 6], 'inicio_min' => 480, 'fim_min' => 1200,
+        ], $overrides));
+    }
+
+    /** Id de um barbeiro que existe no tenant atual (cria um se não houver). */
+    protected function barbeiroId(): string
+    {
+        return AgendamentoFactory::barbeiroDoTenant();
+    }
+
+    /** Cliente com id fixo no tenant atual (idempotente) — fixtures com 'cliente_id' => 'c1'. */
+    protected function garantirCliente(string $id = 'c1', array $overrides = []): Cliente
+    {
+        return Cliente::query()->find($id) ?? Cliente::create(array_merge([
+            'id' => $id, 'nome' => "Cliente {$id}", 'cliente_desde' => '2024-01-01',
+            'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
+        ], $overrides));
     }
 
     /** Torna $tenant o contexto atual (para preparar dados de outro tenant). */

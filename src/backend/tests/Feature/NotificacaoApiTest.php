@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Agendamento;
 use App\Models\Assinatura;
+use App\Models\Plano;
 use App\Models\Produto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,9 @@ class NotificacaoApiTest extends TestCase
         foreach (['dono', 'gerente', 'barbeiro', 'recepcao', 'cliente'] as $r) {
             Role::findOrCreate($r, 'web');
         }
+        $this->garantirBarbeiro();
+        $this->garantirCliente('c1');
+        Plano::create(['id' => 'plano-clube', 'nome' => 'Plano Clube', 'preco_mensal' => 129, 'ciclo' => 'mensal']);
     }
 
     private function agendamento(array $o = []): Agendamento

@@ -99,7 +99,7 @@ class ComandaApiTest extends TestCase
         $c = $this->cliente();
         $ag = Agendamento::create([
             'id' => (string) Str::ulid(), 'cliente_id' => $c->id, 'cliente_nome' => $c->nome,
-            'barbeiro_id' => 'b1', 'servico_nome' => 'Corte', 'data' => now()->toDateString(),
+            'barbeiro_id' => $this->barbeiroId(), 'servico_nome' => 'Corte', 'data' => now()->toDateString(),
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'agendado',
         ]);
 

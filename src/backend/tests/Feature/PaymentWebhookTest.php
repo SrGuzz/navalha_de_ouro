@@ -103,11 +103,11 @@ class PaymentWebhookTest extends TestCase
         $tenantB = $this->criarTenant('tenant-b', 'tenant-b');
 
         $agA = app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::create([
-            'id' => 'ag-a', 'barbeiro_id' => 'x', 'servico_nome' => 'Corte', 'data' => '2030-01-01',
-            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'aguardando_pagamento', 'cliente_id' => 'c-a',
+            'id' => 'ag-a', 'barbeiro_id' => $this->barbeiroId(), 'servico_nome' => 'Corte', 'data' => '2030-01-01',
+            'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'aguardando_pagamento', 'cliente_id' => $this->garantirCliente('c-a')->id,
         ]));
         $agB = app(CurrentTenant::class)->run($tenantB, fn () => Agendamento::create([
-            'id' => 'ag-b', 'barbeiro_id' => 'x', 'servico_nome' => 'Corte', 'data' => '2030-01-01',
+            'id' => 'ag-b', 'barbeiro_id' => $this->barbeiroId(), 'servico_nome' => 'Corte', 'data' => '2030-01-01',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'agendado',
         ]));
         $this->pagamento($this->tenant, 'pay_a', 'ag-a');

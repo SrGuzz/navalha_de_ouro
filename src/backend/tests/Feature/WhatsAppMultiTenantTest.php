@@ -205,7 +205,7 @@ class WhatsAppMultiTenantTest extends TestCase
         $this->contaTenant($this->tenantB, 'PN_B', 'TOK_B');
 
         $agendamento = app(CurrentTenant::class)->run($this->tenantB, fn () => Agendamento::create([
-            'id' => 'agb', 'barbeiro_id' => 'x', 'servico_nome' => 'Corte', 'data' => '2030-01-01',
+            'id' => 'agb', 'barbeiro_id' => $this->barbeiroId(), 'servico_nome' => 'Corte', 'data' => '2030-01-01',
             'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'agendado',
         ]));
 
