@@ -91,7 +91,8 @@ class MembershipPlanChangePolicyTest extends TestCase
         $this->assertSame('75.00', $fresh->contracted_price);
         $this->assertSame('trimestral', $fresh->billing_cycle);
         Http::assertSent(fn (Request $request) =>
-            $request->method() === 'POST'
+            // Asaas: atualizar assinatura é PUT /v3/subscriptions/{id}.
+            $request->method() === 'PUT'
             && str_ends_with($request->url(), '/subscriptions/sub_customer_1')
             && $request['value'] === 75.0
             && $request['cycle'] === 'QUARTERLY'

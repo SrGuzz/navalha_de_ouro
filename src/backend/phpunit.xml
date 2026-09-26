@@ -29,6 +29,12 @@
         <env name="DB_CONNECTION" value="sqlite" force="true"/>
         <env name="DB_DATABASE" value=":memory:" force="true"/>
         <env name="DB_URL" value="" force="true"/>
+        <!-- Também forçados: valores que variam no .env de cada máquina (ex.: o
+             .env apontando para homolog) e mudariam URLs e IPs vistos nos testes. -->
+        <env name="APP_URL" value="http://localhost" force="true"/>
+        <env name="FRONTEND_URL" value="http://localhost:5173" force="true"/>
+        <env name="TENANT_LOCAL_SUBDOMAIN" value="navalhadeouro" force="true"/>
+        <env name="TRUSTED_PROXIES" value="*" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

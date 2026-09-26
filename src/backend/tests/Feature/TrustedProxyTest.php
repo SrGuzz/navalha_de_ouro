@@ -25,7 +25,7 @@ class TrustedProxyTest extends TestCase
         ]));
     }
 
-    public function test_request_ip_e_falsificavel_mas_trusted_pega_o_ultimo(): void
+    public function test_ip_do_cliente_e_o_ultimo_segmento_e_nao_e_falsificavel(): void
     {
         $this->probeRoute();
 
@@ -35,11 +35,13 @@ class TrustedProxyTest extends TestCase
             'X-Forwarded-Host' => 'imperial.hml.example.com',
         ])->assertOk();
 
-        // request()->ip() = PRIMEIRO segmento → o cliente consegue forjar.
-        $this->assertSame('9.9.9.9', $resp->json('ip'));
+        // Com TRUSTED_PROXIES=*, o Laravel confia só em quem conectou (o edge):
+        // request()->ip() é o segmento que o edge anexou (o último), e o
+        // primeiro — que o cliente pode forjar — é ignorado.
+        $this->assertSame('203.0.113.7', $resp->json('ip'));
 
-        // RequestIp::trusted() = ÚLTIMO segmento; continua seguro mesmo se uma
-        // cadeia chegar ao backend em outra topologia de proxy.
+        // RequestIp::trusted() também usa o ÚLTIMO segmento; continua seguro
+        // mesmo se uma cadeia chegar ao backend em outra topologia de proxy.
         $this->assertSame('203.0.113.7', $resp->json('trusted'));
 
         // X-Forwarded-Host forjado é ignorado; o Host real determina o tenant.
