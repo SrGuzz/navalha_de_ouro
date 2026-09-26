@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
@@ -51,5 +52,23 @@ describe('SubscriptionManagementPage', () => {
     expect(screen.getByText('Cancelar assinatura')).toBeInTheDocument()
     expect(screen.getByText('EM USO')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Adicionar/ })).toBeInTheDocument()
+  })
+
+  it('ao adicionar cartão, mostra a prévia enquanto digita e vira no CVV', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Clube Ouro')
+    expect(screen.queryByLabelText('Prévia do cartão')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Adicionar/ }))
+
+    const preview = screen.getByLabelText('Prévia do cartão')
+    await user.type(screen.getByLabelText('Número do cartão'), '4111111111111111')
+    expect(preview).toHaveTextContent('4111 1111 1111 1111')
+    expect(screen.getByTestId('cartao-visual-bandeira')).toHaveTextContent('Visa')
+
+    await user.type(screen.getByLabelText('CVV'), '987')
+    expect(preview).toHaveAttribute('data-lado', 'verso')
+    expect(preview).not.toHaveTextContent('987')
   })
 })

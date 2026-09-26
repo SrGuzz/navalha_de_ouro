@@ -108,7 +108,7 @@ describe('CartaoPage — pagamento do serviço no cartão', () => {
 
     const preview = screen.getByTestId('cartao-visual')
     expect(preview).toHaveTextContent('•••• •••• •••• ••••')
-    expect(preview).toHaveTextContent('NOME DO TITULAR')
+    expect(preview).toHaveTextContent('SEU NOME')
 
     await user.type(screen.getByLabelText('Número do cartão'), '5162306219378829')
     await user.type(screen.getByLabelText('Nome impresso no cartão'), 'maria souza')

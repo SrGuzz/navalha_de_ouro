@@ -1,3 +1,5 @@
+import { useRef, type PointerEvent } from 'react'
+import { LockKeyhole, Wifi } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** Bandeira pelo início do número (só para exibição — quem valida é o Asaas). */
@@ -31,60 +33,88 @@ interface CartaoVisualProps {
 }
 
 /**
- * Pré-visualização do cartão enquanto o cliente digita: frente com bandeira,
- * número, titular e validade; verso com o CVV (mascarado) quando `verso`.
- * Puramente visual (aria-hidden) — os dados vivem nos campos do formulário e
- * nada daqui é salvo.
+ * Prévia do cartão usada em todo formulário de cartão novo (assinatura de plano,
+ * pagamento de serviço e carteira): frente com bandeira, número, titular e
+ * validade; verso com o CVV mascarado quando `verso`. Inclina acompanhando o
+ * ponteiro. Só exibe — os dados vivem nos campos do formulário.
+ * Estilos em `.payment-card-*` (index.css).
  */
 export function CartaoVisual({ numero, nome, validade, cvv, verso = false, className }: CartaoVisualProps) {
+  const cardRef = useRef<HTMLDivElement>(null)
   const bandeira = detectarBandeira(numero)
-  const face = 'absolute inset-0 rounded-2xl p-4 text-white shadow-lg [backface-visibility:hidden]'
-  const fundo = 'bg-[linear-gradient(135deg,#17171b_0%,#242019_55%,#3a2f17_100%)] ring-1 ring-[#c9a227]/35'
+
+  function inclinar(event: PointerEvent<HTMLDivElement>) {
+    if (!cardRef.current || verso) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5
+    cardRef.current.style.setProperty('--card-rx', `${-y * 10}deg`)
+    cardRef.current.style.setProperty('--card-ry', `${x * 14}deg`)
+    cardRef.current.style.setProperty('--card-glow-x', `${(x + 0.5) * 100}%`)
+    cardRef.current.style.setProperty('--card-glow-y', `${(y + 0.5) * 100}%`)
+  }
+
+  function endireitar() {
+    cardRef.current?.style.setProperty('--card-rx', '0deg')
+    cardRef.current?.style.setProperty('--card-ry', '0deg')
+  }
 
   return (
     <div
-      aria-hidden="true"
+      className={cn('payment-card-scene mx-auto w-full max-w-[370px]', className)}
+      onPointerMove={inclinar}
+      onPointerLeave={endireitar}
+      role="img"
+      aria-label="Prévia do cartão"
       data-testid="cartao-visual"
       data-lado={verso ? 'verso' : 'frente'}
-      className={cn('mx-auto aspect-[1.586] w-full max-w-80 [perspective:1000px]', className)}
     >
-      <div
-        className={cn(
-          'relative size-full transition-transform duration-500 [transform-style:preserve-3d]',
-          verso && '[transform:rotateY(180deg)]',
-        )}
-      >
-        {/* Frente */}
-        <div className={cn(face, fundo, 'flex flex-col justify-between')}>
-          <div className="flex items-start justify-between">
-            <div className="h-7 w-9 rounded-md bg-[linear-gradient(135deg,#e8cf7a,#b8912e)] opacity-90" />
-            <div data-testid="cartao-visual-bandeira" className="text-sm font-extrabold tracking-wide text-[#e8cf7a] italic">
+      <div ref={cardRef} className={cn('payment-card-tilt', verso && 'is-flipped')}>
+        <div className="payment-card-face payment-card-front">
+          <div className="payment-card-glow" />
+          <div className="relative z-10 flex items-start justify-between">
+            <div
+              data-testid="cartao-visual-bandeira"
+              className="payment-card-brand min-h-7 font-display text-lg tracking-[0.12em] text-[#f4df97] italic"
+            >
               {bandeira ?? ''}
             </div>
+            <Wifi className="payment-card-contactless rotate-90 text-[#e9cc69]/75" size={25} strokeWidth={1.7} />
           </div>
-          <div className="font-mono text-[17px] tracking-[0.12em] tabular-nums sm:text-lg">{numeroExibido(numero)}</div>
-          <div className="flex items-end justify-between gap-3">
+          <div className="payment-card-chip relative z-10 mt-6 h-8 w-11 rounded-md border border-[#e9cc69]/40 bg-[linear-gradient(135deg,#dcb951,#7e6114_52%,#efd77e)] shadow-inner" />
+          <div className="payment-card-number relative z-10 mt-5 font-mono text-[clamp(17px,5vw,21px)] tracking-[0.12em] text-white drop-shadow-md">
+            {numeroExibido(numero)}
+          </div>
+          <div className="payment-card-details relative z-10 mt-4 flex items-end justify-between gap-6 px-0.5 pb-1">
             <div className="min-w-0">
-              <div className="text-[8.5px] tracking-widest text-white/55 uppercase">Titular</div>
-              <div className="truncate text-[12.5px] font-semibold tracking-wide uppercase">{nome.trim() || 'NOME DO TITULAR'}</div>
+              <div className="payment-card-detail-label text-[8px] font-bold tracking-[0.2em] text-white/35">
+                TITULAR DO CARTÃO
+              </div>
+              <div className="payment-card-detail-value mt-1 truncate text-[11px] font-semibold tracking-[0.1em] text-white/90 uppercase">
+                {nome.trim() || 'SEU NOME'}
+              </div>
             </div>
-            <div className="flex-none text-right">
-              <div className="text-[8.5px] tracking-widest text-white/55 uppercase">Validade</div>
-              <div className="font-mono text-[12.5px] font-semibold">{validade || 'MM/AA'}</div>
+            <div className="shrink-0 text-right">
+              <div className="payment-card-detail-label text-[8px] font-bold tracking-[0.2em] text-white/35">VALIDADE</div>
+              <div className="payment-card-detail-value mt-1 text-[11px] font-semibold tracking-[0.1em] text-white/90">
+                {validade || 'MM/AA'}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Verso */}
-        <div className={cn(face, fundo, 'flex flex-col [transform:rotateY(180deg)]')}>
-          <div className="-mx-4 mt-2 h-9 bg-black/85" />
-          <div className="mt-4 flex items-center gap-2">
-            <div className="h-7 flex-1 rounded bg-white/85" />
-            <div className="flex h-7 w-14 items-center justify-center rounded bg-white font-mono text-sm font-bold text-[#17171b]">
+        <div className="payment-card-face payment-card-back">
+          <div className="mt-6 h-11 w-full bg-black/75" />
+          <div className="mx-5 mt-5 flex h-10 items-center rounded bg-[#e9e5d8] px-3 text-right">
+            <span className="flex-1 font-mono text-[10px] tracking-widest text-black/25">AUTHORIZED SIGNATURE</span>
+            <span className="ml-3 rounded bg-white px-2 py-1 font-mono text-xs font-bold text-black">
               {cvv ? '•'.repeat(cvv.length) : 'CVV'}
-            </div>
+            </span>
           </div>
-          <div className="mt-auto text-right text-[11px] font-extrabold text-[#e8cf7a] italic">{bandeira ?? ''}</div>
+          <div className="mx-5 mt-5 flex items-center gap-2 text-[9px] leading-relaxed text-white/45">
+            <LockKeyhole size={14} className="shrink-0 text-[#e9cc69]" />
+            Seus dados são protegidos e transmitidos de forma segura.
+          </div>
         </div>
       </div>
     </div>

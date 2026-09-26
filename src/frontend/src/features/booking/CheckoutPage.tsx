@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CreditCard, LockKeyhole, Plus, Wifi } from 'lucide-react'
+import { Check, CreditCard, LockKeyhole, Plus } from 'lucide-react'
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes, useCreateMembership, useCustomerCards } from '@/features/assinaturas/api'
 import { formatBRL } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { useAuthStore } from '@/store/auth-store'
 import { toast } from 'sonner'
 import { mensagemErro } from '@/lib/http'
@@ -23,7 +24,6 @@ export function CheckoutPage() {
   )
   const trocandoPlano = !!assinaturaAtual && assinaturaAtual.planoId !== plano?.id
   const mesmoPlano = !!assinaturaAtual && assinaturaAtual.planoId === plano?.id
-  const cardRef = useRef<HTMLDivElement>(null)
   const escolhaInicializada = useRef(false)
   const [formaPagamento, setFormaPagamento] = useState<string>('novo')
   const [numero, setNumero] = useState('')
@@ -109,32 +109,6 @@ export function CheckoutPage() {
   function formatExpiry(value: string) {
     const digits = value.replace(/\D/g, '').slice(0, 4)
     return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
-  }
-
-  function cardNumberPreview() {
-    return (
-      numero
-        .replace(/\s/g, '')
-        .padEnd(16, '•')
-        .match(/.{1,4}/g)
-        ?.join(' ') ?? '•••• •••• •••• ••••'
-    )
-  }
-
-  function tiltCard(event: PointerEvent<HTMLDivElement>) {
-    if (!cardRef.current || showBack) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const x = (event.clientX - bounds.left) / bounds.width - 0.5
-    const y = (event.clientY - bounds.top) / bounds.height - 0.5
-    cardRef.current.style.setProperty('--card-rx', `${-y * 10}deg`)
-    cardRef.current.style.setProperty('--card-ry', `${x * 14}deg`)
-    cardRef.current.style.setProperty('--card-glow-x', `${(x + 0.5) * 100}%`)
-    cardRef.current.style.setProperty('--card-glow-y', `${(y + 0.5) * 100}%`)
-  }
-
-  function resetTilt() {
-    cardRef.current?.style.setProperty('--card-rx', '0deg')
-    cardRef.current?.style.setProperty('--card-ry', '0deg')
   }
 
   return (
@@ -260,71 +234,7 @@ export function CheckoutPage() {
 
           {!carregandoCartoes && formaPagamento === 'novo' && (
             <>
-              <div
-                className="payment-card-scene mx-auto my-7 w-full max-w-[370px]"
-                onPointerMove={tiltCard}
-                onPointerLeave={resetTilt}
-                aria-label="Prévia do cartão"
-              >
-                <div ref={cardRef} className={`payment-card-tilt ${showBack ? 'is-flipped' : ''}`}>
-                  <div className="payment-card-face payment-card-front">
-                    <div className="payment-card-glow" />
-                    <div className="relative z-10 flex items-start justify-between">
-                      <div>
-                        <div className="payment-card-brand font-display text-lg tracking-[0.16em] text-[#f4df97]">
-                          N'OURO
-                        </div>
-                        <div className="payment-card-membership mt-0.5 text-[9px] font-semibold tracking-[0.22em] text-white/45">
-                          MEMBERSHIP
-                        </div>
-                      </div>
-                      <Wifi
-                        className="payment-card-contactless rotate-90 text-[#e9cc69]/75"
-                        size={25}
-                        strokeWidth={1.7}
-                      />
-                    </div>
-                    <div className="payment-card-chip relative z-10 mt-8 h-8 w-11 rounded-md border border-[#e9cc69]/40 bg-[linear-gradient(135deg,#dcb951,#7e6114_52%,#efd77e)] shadow-inner" />
-                    <div className="payment-card-number relative z-10 mt-5 font-mono text-[clamp(17px,5vw,21px)] tracking-[0.12em] text-white drop-shadow-md">
-                      {cardNumberPreview()}
-                    </div>
-                    <div className="payment-card-details relative z-10 mt-4 flex items-end justify-between gap-6 px-0.5 pb-1">
-                      <div className="min-w-0">
-                        <div className="payment-card-detail-label text-[8px] font-bold tracking-[0.2em] text-white/35">
-                          TITULAR DO CARTÃO
-                        </div>
-                        <div className="payment-card-detail-value mt-1 truncate text-[11px] font-semibold tracking-[0.1em] text-white/90">
-                          {titular || 'SEU NOME'}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="payment-card-detail-label text-[8px] font-bold tracking-[0.2em] text-white/35">
-                          VALIDADE
-                        </div>
-                        <div className="payment-card-detail-value mt-1 text-[11px] font-semibold tracking-[0.1em] text-white/90">
-                          {validade || 'MM/AA'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="payment-card-face payment-card-back">
-                    <div className="mt-6 h-11 w-full bg-black/75" />
-                    <div className="mx-5 mt-5 flex h-10 items-center rounded bg-[#e9e5d8] px-3 text-right">
-                      <span className="flex-1 font-mono text-[10px] tracking-widest text-black/25">
-                        AUTHORIZED SIGNATURE
-                      </span>
-                      <span className="ml-3 rounded bg-white px-2 py-1 font-mono text-xs font-bold text-black">
-                        {cvv || '•••'}
-                      </span>
-                    </div>
-                    <div className="mx-5 mt-5 flex items-center gap-2 text-[9px] leading-relaxed text-white/45">
-                      <LockKeyhole size={14} className="shrink-0 text-[#e9cc69]" />
-                      Seus dados são protegidos e transmitidos de forma segura.
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <CartaoVisual numero={numero} nome={titular} validade={validade} cvv={cvv} verso={showBack} className="my-7" />
 
               <div className="mb-4 flex items-center justify-center gap-2 text-[11px] font-medium text-muted-foreground">
                 <LockKeyhole size={13} className="text-gold" />

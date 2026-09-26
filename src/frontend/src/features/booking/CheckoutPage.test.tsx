@@ -77,7 +77,9 @@ describe('CheckoutPage', () => {
     await user.click(cvv)
     await user.type(cvv, '123')
     expect(card).toHaveClass('is-flipped')
-    expect(screen.getByText('123')).toBeInTheDocument()
+    // O verso mostra o CVV mascarado, nunca os dígitos.
+    expect(screen.getByText('•••')).toBeInTheDocument()
+    expect(screen.queryByText('123')).not.toBeInTheDocument()
 
     await user.tab()
     expect(card).not.toHaveClass('is-flipped')
