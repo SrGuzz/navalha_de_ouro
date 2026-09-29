@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Rotas da PLATAFORMA (admin.meudominio.com.br) — SEM ResolveTenant.
+| Rotas da PLATAFORMA (app.meudominio.com.br) — SEM ResolveTenant.
 |--------------------------------------------------------------------------
 | Contexto global (CurrentTenant vazio). Login exige platform_admin; as demais
 | exigem Sanctum + EnsurePlatformAdmin. Prefixo aplicado no bootstrap: /api/platform.

@@ -8,6 +8,15 @@ return [
     'domain' => env('TENANT_DOMAIN', 'meudominio.com.br'),
 
     /*
+    | Host exclusivo do painel administrativo da plataforma. As rotas globais
+    | /api/platform não são servidas pelos subdomínios das barbearias em produção.
+    */
+    'platform_host' => env(
+        'PLATFORM_HOST',
+        'app.'.env('TENANT_DOMAIN', 'meudominio.com.br'),
+    ),
+
+    /*
     | Subdomínio usado quando o Host não tem um (localhost / 127.0.0.1 no dev).
     | É uma configuração EXPLÍCITA de ambiente — não um fallback silencioso para
     | outro tenant. Em produção, deixe vazio para exigir subdomínio real.
