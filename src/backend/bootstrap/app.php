@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Http\Middleware\EnsurePlatformHost;
 use App\Http\Middleware\EnsureTenantStaff;
 use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ResolveTenant;
@@ -35,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->group(base_path('routes/tenant.php'));
 
             // PLATAFORMA: contexto global (sem ResolveTenant).
-            Route::middleware(['api', 'throttle:api-global'])
+            Route::middleware([EnsurePlatformHost::class, 'api', 'throttle:api-global'])
                 ->prefix('api/platform')
                 ->group(base_path('routes/platform.php'));
 

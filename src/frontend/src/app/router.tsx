@@ -23,7 +23,7 @@ import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
 import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
 import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
-import { isApexDomain } from "@/lib/domain";
+import { isApexDomain, isPlatformDomain } from "@/lib/domain";
 import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
@@ -57,12 +57,13 @@ import {
 } from "@/features/legal/LegalPages";
 
 /**
- * Raiz "/": no domínio APEX (sem subdomínio) não há tenant — mostra a landing da
- * plataforma. Nos subdomínios (`<barbearia>.dominio`) mostra o site do tenant
- * (ClientLayout + rotas de conta/agendamento). Decidido pelo host (ver isApexDomain).
+ * Raiz "/": o domínio-base mostra a AW Code; app.<domínio> abre o painel da
+ * plataforma; os demais subdomínios mostram o site da respectiva barbearia.
  */
 function RootRoute() {
-  return isApexDomain() ? <LandingPage /> : <ClientLayout />;
+  if (isApexDomain()) return <LandingPage />;
+  if (isPlatformDomain()) return <Navigate to="/platform" replace />;
+  return <ClientLayout />;
 }
 
 export const router = createBrowserRouter([
@@ -80,7 +81,7 @@ export const router = createBrowserRouter([
   { path: "/politica-de-privacidade", element: <PrivacyPolicyPage /> },
   { path: "/termos-de-uso", element: <TermsOfUsePage /> },
   { path: "/exclusao-de-dados", element: <DataDeletionPage /> },
-  // Painel da PLATAFORMA (admin.dominio) — sessão de platform admin, separada.
+  // Painel da PLATAFORMA (app.dominio) — sessão de platform admin, separada.
   { path: "/platform/login", element: <PlatformLoginPage /> },
   {
     path: "/platform",

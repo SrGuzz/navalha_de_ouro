@@ -12,20 +12,16 @@ function renderLanding() {
 }
 
 describe('LandingPage (domínio raiz)', () => {
-  it('mostra a marca da plataforma e a headline', () => {
+  it('apresenta a AW Code, sem confundir a empresa com um produto', () => {
     renderLanding()
-    // Marca (aparece no nav e no rodapé).
-    expect(screen.getAllByText('NAVALHA DE OURO').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: /o mês previsível/i })).toBeInTheDocument()
+    expect(screen.getAllByText('AW CODE').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: /software que tira operações do improviso/i })).toBeInTheDocument()
+    expect(screen.getByText('Navalha de Ouro')).toBeInTheDocument()
   })
 
-  it('as CTAs "Testar 14 dias grátis" levam ao onboarding', () => {
+  it('mantém acesso separado para a plataforma', () => {
     renderLanding()
-    const ctas = screen.getAllByRole('link', { name: /Testar 14 dias grátis/i })
-    expect(ctas.length).toBeGreaterThan(0)
-    for (const cta of ctas) {
-      expect(cta).toHaveAttribute('href', '/cadastrar-barbearia')
-    }
+    expect(screen.getByRole('link', { name: 'Acessar plataforma' })).toHaveAttribute('href', '/platform/login')
   })
 
   it('o rodapé linka termos e privacidade existentes', () => {
