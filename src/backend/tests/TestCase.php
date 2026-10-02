@@ -5,6 +5,7 @@ namespace Tests;
 use App\Enums\TenantStatus;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\SaasPlan;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\CurrentTenant;
@@ -79,6 +80,21 @@ abstract class TestCase extends BaseTestCase
             'id' => $id, 'nome' => "Cliente {$id}", 'cliente_desde' => '2024-01-01',
             'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
         ], $overrides));
+    }
+
+    /**
+     * Vincula um plano SaaS ao tenant atual — recursos do plano (ex.: pagamento
+     * online) só valem com plano. Por padrão libera pagamentos online.
+     */
+    protected function planoSaas(array $overrides = []): SaasPlan
+    {
+        $plano = SaasPlan::create(array_merge([
+            'nome' => 'Plano de teste', 'preco' => 99, 'billing_interval' => 'monthly', 'trial_days' => 0,
+            'allow_online_payments' => true, 'allow_custom_whatsapp' => false, 'features' => [], 'ativo' => true,
+        ], $overrides));
+        $this->tenant->update(['saas_plan_id' => $plano->id]);
+
+        return $plano;
     }
 
     /** Torna $tenant o contexto atual (para preparar dados de outro tenant). */

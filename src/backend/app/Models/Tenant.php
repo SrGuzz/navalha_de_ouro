@@ -66,7 +66,7 @@ class Tenant extends Model
     public function paymentPolicy(): TenantPaymentPolicy
     {
         return new TenantPaymentPolicy(
-            onlinePaymentEnabled: (bool) $this->online_payment_enabled,
+            onlinePaymentEnabled: $this->pagamentoOnlineAtivo(),
             requireDeposit: (bool) $this->require_deposit,
             depositType: $this->deposit_type instanceof DepositType ? $this->deposit_type : DepositType::Fixed,
             depositValue: (string) ($this->deposit_value ?? '0'),
@@ -94,6 +94,16 @@ class Tenant extends Model
     public function currentSaasSubscription(): ?SaasSubscription
     {
         return $this->saasSubscriptions()->whereNull('ended_at')->latest('created_at')->first();
+    }
+
+    /**
+     * Pagamento online VALENDO: ligado pela barbearia E permitido pelo plano
+     * SaaS vigente. Se o plano deixar de permitir (downgrade), a cobrança online
+     * para sem precisar mexer no interruptor da barbearia.
+     */
+    public function pagamentoOnlineAtivo(): bool
+    {
+        return (bool) $this->online_payment_enabled && $this->hasFeature('online_payments');
     }
 
     /** Camada central de features — evita `if ($plan->nome === 'PRO')` espalhado. */

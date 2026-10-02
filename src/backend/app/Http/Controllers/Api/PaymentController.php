@@ -29,7 +29,7 @@ class PaymentController extends Controller
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
 
-        if (! $tenant->online_payment_enabled) {
+        if (! $tenant->pagamentoOnlineAtivo()) {
             throw ValidationException::withMessages(['pagamento' => 'Pagamento online não está habilitado para esta barbearia.']);
         }
 
@@ -61,7 +61,7 @@ class PaymentController extends Controller
         abort_unless($cliente instanceof Cliente && $agendamento->cliente_id === $cliente->id, 404);
 
         $tenant = app(CurrentTenant::class)->getOrFail();
-        if (! $tenant->online_payment_enabled) {
+        if (! $tenant->pagamentoOnlineAtivo()) {
             throw ValidationException::withMessages(['pagamento' => 'Pagamento online não está habilitado para esta barbearia.']);
         }
 
@@ -93,7 +93,7 @@ class PaymentController extends Controller
     public function metodos(Request $request)
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
-        $conta = $tenant->online_payment_enabled ? PaymentAccount::where('status', 'active')->first() : null;
+        $conta = $tenant->pagamentoOnlineAtivo() ? PaymentAccount::where('status', 'active')->first() : null;
 
         $resposta = [
             'pix' => (bool) $conta?->pix_enabled,

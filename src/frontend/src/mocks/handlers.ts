@@ -88,6 +88,7 @@ const appointmentSettings = {
 
 const paymentSettings = {
   onlinePaymentEnabled: false,
+  onlinePaymentAllowedByPlan: true,
   requireDeposit: false,
   depositType: 'fixed' as 'fixed' | 'percent',
   depositValue: '0',

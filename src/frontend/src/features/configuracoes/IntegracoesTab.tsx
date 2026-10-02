@@ -25,6 +25,8 @@ export function IntegracoesTab() {
   const { data: pagamento } = usePaymentSettings()
   const salvarPagamento = useUpdatePaymentSettings()
   const { data: whatsapp } = useWhatsAppSettings()
+  // Campo ausente (backend antigo) = sem restrição de plano.
+  const planoPermite = pagamento?.onlinePaymentAllowedByPlan !== false
   const salvarWhatsapp = useUpdateWhatsAppSettings()
 
   function togglePagamento(ligar: boolean) {
@@ -108,17 +110,23 @@ export function IntegracoesTab() {
         <div className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
           Receba sinais e pagamentos via PIX no ato do agendamento. Repasse conforme o provedor.
         </div>
-        {!pagamento?.hasActiveAccount && (
-          <div className="mb-3 text-[11.5px] text-muted-2">
-            Conecte uma conta de recebimento para habilitar o pagamento online.
+        {!planoPermite ? (
+          <div className="mb-3 rounded-lg border border-gold/30 bg-gold/8 px-3 py-2 text-[11.5px] leading-relaxed text-ink-gold">
+            Pagamentos online não estão incluídos no plano da sua barbearia. Altere o plano para habilitar.
           </div>
+        ) : (
+          !pagamento?.hasActiveAccount && (
+            <div className="mb-3 text-[11.5px] text-muted-2">
+              Conecte uma conta de recebimento para habilitar o pagamento online.
+            </div>
+          )
         )}
         <label className="flex items-center justify-between">
           <span className="text-[12.5px] text-muted-foreground">Cobrar pagamento online</span>
           <Switch
             aria-label="Habilitar pagamento online"
-            disabled={!pagamento?.hasActiveAccount || salvarPagamento.isPending}
-            checked={!!pagamento?.onlinePaymentEnabled}
+            disabled={!planoPermite || !pagamento?.hasActiveAccount || salvarPagamento.isPending}
+            checked={planoPermite && !!pagamento?.onlinePaymentEnabled}
             onCheckedChange={togglePagamento}
           />
         </label>

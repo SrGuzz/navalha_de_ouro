@@ -108,6 +108,8 @@ export interface PaymentSettings {
   depositValue: string
   autoConfirmAfterPayment: boolean
   paymentExpirationMinutes: number
+  /** O plano SaaS da barbearia inclui pagamento online? */
+  onlinePaymentAllowedByPlan?: boolean
   /** Estado da conta de recebimento — sem nenhum segredo. */
   hasActiveAccount: boolean
   membershipPlanChangePolicy: 'preserve_existing' | 'update_existing'

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -16,26 +15,13 @@ import { QueryError } from '@/components/shared/QueryError'
 interface FormState {
   nome: string; preco: string; billingInterval: string; trialDays: string
   maxUsers: string; maxBarbers: string; maxWhatsappMessages: string
-  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean; features: string[]
+  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean
 }
 
-/**
- * Recursos que um plano pode liberar (SaasPlan.features). `online_payments` e
- * `custom_whatsapp` ficam de fora: têm colunas próprias no backend e são
- * controlados pelos interruptores do formulário.
- */
-const CATALOGO_FEATURES: MultiSelectOption[] = [
-  { value: 'agenda', label: 'Agenda', description: 'Agendamentos online e grade da equipe' },
-  { value: 'clientes', label: 'Clientes', description: 'Cadastro e histórico de clientes' },
-  { value: 'advanced_reports', label: 'Relatórios avançados', description: 'Comissões, ocupação e no-show' },
-  { value: 'multiple_locations', label: 'Múltiplas unidades', description: 'Mais de uma barbearia na mesma conta' },
-  { value: 'api_access', label: 'Acesso à API', description: 'Integrações externas via API' },
-]
-const FLAGS_COM_INTERRUPTOR = ['online_payments', 'custom_whatsapp']
 
 const VAZIO: FormState = {
   nome: '', preco: '0', billingInterval: 'monthly', trialDays: '0',
-  maxUsers: '', maxBarbers: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, features: [],
+  maxUsers: '', maxBarbers: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false,
 }
 
 function toBody(f: FormState) {
@@ -44,7 +30,6 @@ function toBody(f: FormState) {
     nome: f.nome, preco: Number(f.preco), billingInterval: f.billingInterval, trialDays: Number(f.trialDays),
     maxUsers: num(f.maxUsers), maxBarbers: num(f.maxBarbers), maxWhatsappMessages: num(f.maxWhatsappMessages),
     allowCustomWhatsapp: f.allowCustomWhatsapp, allowOnlinePayments: f.allowOnlinePayments,
-    features: f.features,
   }
 }
 
@@ -73,16 +58,10 @@ export function PlansPage() {
       maxUsers: p.maxUsers?.toString() ?? '', maxBarbers: p.maxBarbers?.toString() ?? '',
       maxWhatsappMessages: p.maxWhatsappMessages?.toString() ?? '',
       allowCustomWhatsapp: p.allowCustomWhatsapp, allowOnlinePayments: p.allowOnlinePayments,
-      features: p.features.filter((f) => !FLAGS_COM_INTERRUPTOR.includes(f)),
     })
     setAberto(true)
   }
-  const set = (k: keyof FormState, v: string | boolean | string[]) => setForm((f) => ({ ...f, [k]: v }))
-  // Feature gravada que não está no catálogo continua visível (e não se perde ao salvar).
-  const opcoesFeatures = [
-    ...CATALOGO_FEATURES,
-    ...form.features.filter((f) => !CATALOGO_FEATURES.some((o) => o.value === f)).map((f) => ({ value: f, label: f })),
-  ]
+  const set = (k: keyof FormState, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }))
 
   return (
     <div>
@@ -143,17 +122,6 @@ export function PlansPage() {
             <div><Label className="mb-1 text-xs">Max usuários</Label><Input type="number" placeholder="∞" value={form.maxUsers} onChange={(e) => set('maxUsers', e.target.value)} /></div>
             <div><Label className="mb-1 text-xs">Max barbeiros</Label><Input type="number" placeholder="∞" value={form.maxBarbers} onChange={(e) => set('maxBarbers', e.target.value)} /></div>
             <div><Label className="mb-1 text-xs">Max WhatsApp/mês</Label><Input type="number" placeholder="∞" value={form.maxWhatsappMessages} onChange={(e) => set('maxWhatsappMessages', e.target.value)} /></div>
-            <div className="col-span-2">
-              <Label id="plan-features-label" className="mb-1 text-xs">Recursos do plano</Label>
-              <MultiSelect
-                aria-labelledby="plan-features-label"
-                options={opcoesFeatures}
-                value={form.features}
-                onChange={(v) => set('features', v)}
-                placeholder="Selecione os recursos"
-                searchPlaceholder="Buscar recurso…"
-              />
-            </div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowCustomWhatsapp} onCheckedChange={(v) => set('allowCustomWhatsapp', v)} /> WhatsApp próprio</label>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowOnlinePayments} onCheckedChange={(v) => set('allowOnlinePayments', v)} /> Pagamentos online</label>
           </div>

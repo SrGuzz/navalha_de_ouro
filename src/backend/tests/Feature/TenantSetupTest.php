@@ -102,6 +102,7 @@ class TenantSetupTest extends TestCase
 
     public function test_readiness_pagamento_pronto_conforme_conta(): void
     {
+        $this->planoSaas();
         // Sem pagamento online exigido → pronto.
         $this->getJson('/api/tenant/readiness')->assertJsonPath('checks.payment_ready', true);
 
@@ -189,6 +190,7 @@ class TenantSetupTest extends TestCase
 
     public function test_pagamento_online_exige_conta_ativa(): void
     {
+        $this->planoSaas();
         $this->patchJson('/api/configuracoes/pagamento', ['onlinePaymentEnabled' => true])
             ->assertStatus(422)
             ->assertJsonValidationErrorFor('onlinePaymentEnabled');
@@ -198,6 +200,7 @@ class TenantSetupTest extends TestCase
 
     public function test_pagamento_online_habilita_com_conta_ativa(): void
     {
+        $this->planoSaas();
         PaymentAccount::create(['provider' => 'asaas', 'access_token' => 'KEY', 'status' => 'active']);
 
         $this->patchJson('/api/configuracoes/pagamento', ['onlinePaymentEnabled' => true])

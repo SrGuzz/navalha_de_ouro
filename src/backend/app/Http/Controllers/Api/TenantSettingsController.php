@@ -81,6 +81,13 @@ class TenantSettingsController extends Controller
 
         $tenant = $this->tenant();
 
+        // Ligar pagamento online exige um plano SaaS que inclua o recurso.
+        if (($data['onlinePaymentEnabled'] ?? false) === true && ! $tenant->hasFeature('online_payments')) {
+            throw ValidationException::withMessages([
+                'onlinePaymentEnabled' => 'Pagamentos online não estão incluídos no plano da sua barbearia. Altere o plano para habilitar.',
+            ]);
+        }
+
         // Só é possível LIGAR pagamento online com uma conta de recebimento ativa.
         // Sem isso, o cliente veria "pague agora" sem destino do dinheiro.
         if (($data['onlinePaymentEnabled'] ?? false) === true && ! $this->temContaPagamentoAtiva()) {
@@ -188,6 +195,8 @@ class TenantSettingsController extends Controller
     {
         return [
             'onlinePaymentEnabled' => (bool) $tenant->online_payment_enabled,
+            // O plano SaaS inclui pagamento online? (sem ele, a cobrança não vale)
+            'onlinePaymentAllowedByPlan' => $tenant->hasFeature('online_payments'),
             'requireDeposit' => (bool) $tenant->require_deposit,
             'depositType' => $tenant->deposit_type?->value,
             'depositValue' => (string) ($tenant->deposit_value ?? '0'),

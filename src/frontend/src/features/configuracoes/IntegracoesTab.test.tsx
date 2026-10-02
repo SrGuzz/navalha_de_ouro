@@ -56,6 +56,26 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByText('NÃO CONFIGURADO · CENTRAL DA PLATAFORMA')).toBeInTheDocument()
   })
 
+  it('plano sem pagamento online: interruptor desligado e travado, com aviso', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: true, onlinePaymentEnabled: true, onlinePaymentAllowedByPlan: false })
+    render(<IntegracoesTab />)
+
+    const toggle = screen.getByRole('switch', { name: 'Habilitar pagamento online' })
+    expect(toggle).toBeDisabled()
+    expect(toggle).not.toBeChecked()
+    expect(screen.getByText(/não estão incluídos no plano da sua barbearia/)).toBeInTheDocument()
+  })
+
+  it('plano com pagamento online e conta ativa: interruptor liberado', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: true, onlinePaymentAllowedByPlan: true })
+    render(<IntegracoesTab />)
+
+    expect(screen.getByRole('switch', { name: 'Habilitar pagamento online' })).toBeEnabled()
+    expect(screen.queryByText(/não estão incluídos no plano/)).toBeNull()
+  })
+
   it('sem a feature de número próprio, o toggle fica desabilitado (requer upgrade)', () => {
     h.wa = wa({ canUseCustom: false })
     h.pay = pay()

@@ -83,7 +83,7 @@ class TenantReadinessService
     /** Sem pagamento online exigido → pronto; com, exige conta de recebimento ativa. */
     private function pagamentoPronto(): bool
     {
-        if (! $this->tenant->online_payment_enabled) {
+        if (! $this->tenant->pagamentoOnlineAtivo()) {
             return true;
         }
 
