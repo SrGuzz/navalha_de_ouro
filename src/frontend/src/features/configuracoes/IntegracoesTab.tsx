@@ -25,6 +25,8 @@ export function IntegracoesTab() {
   const { data: pagamento } = usePaymentSettings()
   const salvarPagamento = useUpdatePaymentSettings()
   const { data: whatsapp } = useWhatsAppSettings()
+  const limiteWhatsAppAtingido =
+    !!whatsapp && whatsapp.mode !== 'tenant' && whatsapp.usage.limit != null && whatsapp.usage.used >= whatsapp.usage.limit
   // Campo ausente (backend antigo) = sem restrição de plano.
   const planoPermite = pagamento?.onlinePaymentAllowedByPlan !== false
   const salvarWhatsapp = useUpdateWhatsAppSettings()
@@ -77,10 +79,17 @@ export function IntegracoesTab() {
         <div className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
           Confirmações, lembretes 24h antes e links de pagamento enviados automaticamente.
         </div>
+        {limiteWhatsAppAtingido && (
+          <div className="mb-3 rounded-lg border border-red/40 bg-red/5 px-3 py-2 text-[11.5px] leading-relaxed text-red-soft">
+            Limite de mensagens do plano atingido. Confirmações e lembretes não serão enviados até o próximo mês — altere o
+            plano para enviar mais.
+          </div>
+        )}
         {whatsapp && (
           <div className="mb-3 text-[11.5px] text-muted-2">
             Enviadas este mês: {whatsapp.usage.used}
-            {whatsapp.usage.limit != null ? ` / ${whatsapp.usage.limit}` : ''}
+            {/* O limite do plano vale só para a conta central. */}
+            {whatsapp.mode !== 'tenant' && whatsapp.usage.limit != null ? ` / ${whatsapp.usage.limit}` : ''}
             {whatsapp.recentErrors > 0 && (
               <span className="ml-2 text-red-soft">{whatsapp.recentErrors} falha(s) recente(s)</span>
             )}

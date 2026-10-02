@@ -12,9 +12,11 @@ use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppMessage;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
+use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\WhatsApp\Contracts\WhatsAppProvider;
 use App\Support\WhatsApp\Providers\MetaWhatsAppProvider;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Ponto ÚNICO de decisão de conta/provider. O resto do sistema faz:
@@ -129,6 +131,7 @@ class WhatsAppManager
         ?string $deduplicationKey = null,
     ): WhatsAppMessage {
         $creds = $this->credenciais();
+        $bloqueado = $creds !== null && $this->estourouLimiteDoPlano($creds, $template);
 
         $attributes = [
             'agendamento_id' => $agendamentoId,
@@ -140,6 +143,14 @@ class WhatsAppManager
             'recipient' => $to,
             'status' => WhatsAppMessageStatus::Pending,
         ];
+        if ($bloqueado) {
+            // Registrada como falha definitiva (não consome cota, não é retentada).
+            $attributes = array_merge($attributes, [
+                'status' => WhatsAppMessageStatus::Failed,
+                'error_code' => self::ERRO_LIMITE,
+                'failed_at' => now(),
+            ]);
+        }
 
         if ($deduplicationKey !== null) {
             // A fila trabalha com entrega "pelo menos uma vez": o mesmo Job pode
@@ -158,6 +169,15 @@ class WhatsAppManager
             }
         } else {
             $mensagem = WhatsAppMessage::create($attributes);
+        }
+
+        if ($bloqueado) {
+            Log::warning('WhatsApp não enviado: limite mensal do plano atingido.', [
+                'tenant_id' => $this->tenant->id,
+                'template' => $template->value,
+            ]);
+
+            return $mensagem;
         }
 
         if ($creds === null) {
@@ -185,6 +205,22 @@ class WhatsAppManager
             ]);
 
         return $mensagem;
+    }
+
+    public const ERRO_LIMITE = 'plan_limit_reached';
+
+    /**
+     * O limite mensal do plano vale para a CONTA CENTRAL (a plataforma paga a
+     * Meta); número próprio da barbearia não é limitado. O código de
+     * verificação de telefone nunca é bloqueado — travaria cadastro e login.
+     */
+    private function estourouLimiteDoPlano(WhatsAppCredentials $creds, WhatsAppTemplate $template): bool
+    {
+        if ($creds->accountType !== 'platform' || $template === WhatsAppTemplate::PhoneVerification) {
+            return false;
+        }
+
+        return ! UsageLimitManager::for($this->tenant)->canCreate('whatsapp_messages');
     }
 
     /** Resolve a conta a usar: central (platform) ou própria (tenant). */

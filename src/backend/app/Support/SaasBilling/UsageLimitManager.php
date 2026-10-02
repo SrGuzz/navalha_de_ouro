@@ -7,6 +7,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WhatsAppMessage;
 use App\Support\CurrentTenant;
+use App\Enums\WhatsAppMessageStatus;
+use Illuminate\Support\Carbon;
 
 /**
  * Camada central de LIMITES quantitativos do plano (max_barbers, max_users,
@@ -51,12 +53,24 @@ class UsageLimitManager
                 // separadamente no BarbeiroController quando estoura o limite.
                 'barbers' => Barbeiro::where('ativo', true)->count(),
                 'users' => User::count(), // escopado ao tenant (BelongsToTenant)
+                // Mensagens pela CONTA CENTRAL (quem paga a Meta é a plataforma)
+                // que saíram de fato neste mês, no fuso da barbearia. Falhas e
+                // envios bloqueados pelo limite não consomem a cota.
                 'whatsapp_messages' => WhatsAppMessage::where('direction', 'outbound')
-                    ->where('created_at', '>=', now()->startOfMonth())
+                    ->where('account_type', 'platform')
+                    ->where('status', '!=', WhatsAppMessageStatus::Failed->value)
+                    ->where('created_at', '>=', $this->inicioDoMes())
                     ->count(),
                 default => 0,
             };
         });
+    }
+
+    private function inicioDoMes(): Carbon
+    {
+        $fuso = $this->tenant->timezone ?: config('tenant.timezone');
+
+        return Carbon::now($fuso)->startOfMonth()->setTimezone(config('app.timezone'));
     }
 
     private function chaveLimite(string $recurso): string

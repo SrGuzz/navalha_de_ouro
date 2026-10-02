@@ -246,7 +246,7 @@ export interface Produto {
 
 export interface Notificacao {
   id: string
-  tipo: 'agendamento' | 'estoque' | 'assinatura'
+  tipo: 'agendamento' | 'estoque' | 'assinatura' | 'whatsapp'
   nivel: 'sucesso' | 'alerta' | 'perigo' | 'info'
   texto: string
   /** ISO 8601, ou null quando o alerta não tem um instante (ex.: estoque baixo). */

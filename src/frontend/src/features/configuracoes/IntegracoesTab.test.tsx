@@ -56,6 +56,23 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByText('NÃO CONFIGURADO · CENTRAL DA PLATAFORMA')).toBeInTheDocument()
   })
 
+  it('limite de WhatsApp do plano atingido: avisa que as mensagens pararam', () => {
+    h.wa = wa({ usage: { used: 100, limit: 100 } })
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText(/Limite de mensagens do plano atingido/)).toBeInTheDocument()
+  })
+
+  it('número próprio: não mostra limite nem aviso (o limite é da conta central)', () => {
+    h.wa = wa({ mode: 'tenant', usage: { used: 150, limit: 100 } })
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText(/Enviadas este mês: 150$/)).toBeInTheDocument()
+    expect(screen.queryByText(/Limite de mensagens do plano atingido/)).toBeNull()
+  })
+
   it('plano sem pagamento online: interruptor desligado e travado, com aviso', () => {
     h.wa = wa()
     h.pay = pay({ hasActiveAccount: true, onlinePaymentEnabled: true, onlinePaymentAllowedByPlan: false })

@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Agendamento;
 use App\Models\Assinatura;
 use App\Models\Produto;
+use App\Enums\WhatsAppMode;
+use App\Support\CurrentTenant;
+use App\Support\SaasBilling\UsageLimitManager;
 use Illuminate\Http\Request;
 
 /**
@@ -72,6 +75,22 @@ class NotificacaoController extends Controller
                         .($s->plano ? ' ('.$s->plano->nome.')' : ''),
                     'quando' => $s->updated_at?->toIso8601String(),
                     'link' => '/admin/assinaturas',
+                ];
+            }
+        }
+
+        // 4) Limite mensal de WhatsApp do plano atingido (gestão, conta central).
+        if ($ehGestao) {
+            $tenant = app(CurrentTenant::class)->getOrFail();
+            $uso = UsageLimitManager::for($tenant)->usage('whatsapp_messages');
+            if ($tenant->whatsapp_mode !== WhatsAppMode::Tenant && $uso['limit'] !== null && $uso['used'] >= $uso['limit']) {
+                $notes[] = [
+                    'id' => 'whatsapp:limite',
+                    'tipo' => 'whatsapp',
+                    'nivel' => 'perigo',
+                    'texto' => "Limite de WhatsApp do plano atingido ({$uso['used']}/{$uso['limit']}) — confirmações e lembretes não serão enviados até o próximo mês.",
+                    'quando' => null,
+                    'link' => '/admin/configuracoes',
                 ];
             }
         }
