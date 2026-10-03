@@ -126,6 +126,20 @@ test.describe('service worker e instalação', () => {
     await expect(page).toHaveTitle(await nomeDaBarbearia(page, TENANT))
   })
 
+  test('o Chromium considera a barbearia e o painel instaláveis', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'checagem via CDP do Chromium')
+    for (const origem of [TENANT, PLATFORM].filter(Boolean)) {
+      await page.goto(`${origem}/`, { waitUntil: 'networkidle' })
+      await page.evaluate(() => navigator.serviceWorker.ready)
+      const cdp = await page.context().newCDPSession(page)
+      const { installabilityErrors } = (await cdp.send('Page.getInstallabilityErrors')) as {
+        installabilityErrors: { errorId: string }[]
+      }
+      expect(installabilityErrors.map((e) => e.errorId), origem).toEqual([])
+      await cdp.detach()
+    }
+  })
+
   test('site institucional não registra service worker nem convida a instalar', async ({ page }) => {
     test.skip(!APEX, 'defina E2E_PWA_APEX_URL')
     await page.goto(`${APEX}/`, { waitUntil: 'networkidle' })
