@@ -22,6 +22,8 @@ class RelatorioApiTest extends TestCase
         parent::setUp();
         $this->atuarComoDono();
         $this->garantirCliente('c1');
+        // Produtos e no-show são relatórios avançados.
+        $this->planoSaas(['features' => ['advanced_reports']]);
     }
 
     private function comandaFechada(): Comanda

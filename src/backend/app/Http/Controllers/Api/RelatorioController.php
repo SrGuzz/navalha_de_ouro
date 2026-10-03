@@ -4,19 +4,27 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Agendamento;
+use App\Models\Assinatura;
 use App\Models\Barbeiro;
+use App\Models\Cliente;
 use App\Models\Comanda;
 use App\Models\ComandaItem;
 use App\Models\ComandaPagamento;
 use App\Models\Produto;
 use App\Models\Servico;
+use App\Support\CurrentTenant;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 /**
  * Relatórios do painel, calculados dos dados reais do tenant no período. Cada
  * relatório sai no mesmo formato que a tela consome (gráfico de barras + tabela).
- * Parte A: Faturamento e Produtos (derivados do PDV).
+ *
+ * Básicos (todo plano): faturamento, comissões e ocupação — o dia a dia da casa.
+ * Avançados (plano com `advanced_reports`): clientes (retenção), assinaturas
+ * (receita recorrente), produtos (lucro) e no-show (efeito do sinal). Sem o
+ * recurso, os avançados nem são calculados: a resposta lista quais estão
+ * bloqueados para a tela oferecer o upgrade.
  */
 class RelatorioController extends Controller
 {
@@ -30,14 +38,148 @@ class RelatorioController extends Controller
         $de = Carbon::parse($data['de'])->startOfDay();
         $ate = Carbon::parse($data['ate'])->endOfDay();
 
-        return response()->json([
+        $resposta = [
             'periodo' => ['de' => $de->toDateString(), 'ate' => $ate->toDateString()],
             'faturamento' => $this->faturamento($de, $ate),
-            'produtos' => $this->produtos($de, $ate),
             'comissoes' => $this->comissoes($de, $ate),
             'ocupacao' => $this->ocupacao($de, $ate),
+        ];
+
+        $avancado = app(CurrentTenant::class)->getOrFail()->hasFeature('advanced_reports');
+        $resposta['avancado'] = $avancado;
+        if (! $avancado) {
+            $resposta['bloqueados'] = self::AVANCADOS;
+
+            return response()->json($resposta);
+        }
+
+        return response()->json($resposta + [
+            'clientes' => $this->clientes($de, $ate),
+            'assinaturas' => $this->assinaturas($de, $ate),
+            'produtos' => $this->produtos($de, $ate),
             'noshow' => $this->noshow($de, $ate),
         ]);
+    }
+
+    /** Relatórios que exigem o recurso `advanced_reports` do plano. */
+    public const AVANCADOS = ['clientes', 'assinaturas', 'produtos', 'noshow'];
+
+    /** Sem vir há este tanto de dias (e com visita nos últimos 4 meses) = em risco. */
+    private const DIAS_EM_RISCO = 45;
+
+    private const DIAS_JANELA_RISCO = 120;
+
+    /**
+     * Retenção: quem é novo, quem voltou e quem parou de vir — com a lista de
+     * clientes a chamar de volta (os de mais visitas primeiro).
+     *
+     * @return array<string, mixed>
+     */
+    private function clientes(Carbon $de, Carbon $ate): array
+    {
+        $historico = Agendamento::where('status', 'concluido')
+            ->whereNotNull('cliente_id')
+            ->where('data', '<=', $ate->toDateString())
+            ->groupBy('cliente_id')
+            ->selectRaw('cliente_id, min(data) as primeira, max(data) as ultima, count(*) as visitas')
+            ->get();
+
+        $atendidos = Agendamento::where('status', 'concluido')->whereNotNull('cliente_id')
+            ->whereBetween('data', [$de->toDateString(), $ate->toDateString()])
+            ->distinct()->pluck('cliente_id');
+        $primeira = $historico->pluck('primeira', 'cliente_id');
+        $novos = $atendidos->filter(fn ($id) => Carbon::parse($primeira[$id])->gte($de->copy()->startOfDay()))->count();
+        $voltaram = $atendidos->count() - $novos;
+
+        // Em risco: última visita entre 45 e 120 dias antes do fim do período e
+        // nenhum horário marcado daqui pra frente.
+        $comHorarioMarcado = Agendamento::whereIn('status', ['agendado', 'confirmado'])
+            ->whereNotNull('cliente_id')->where('data', '>=', now()->toDateString())
+            ->distinct()->pluck('cliente_id')->flip();
+        $limite = $ate->copy()->startOfDay()->subDays(self::DIAS_EM_RISCO);
+        $janela = $ate->copy()->startOfDay()->subDays(self::DIAS_JANELA_RISCO);
+        $emRisco = $historico
+            ->filter(function ($h) use ($limite, $janela, $comHorarioMarcado) {
+                $ultima = Carbon::parse($h->ultima);
+
+                return $ultima->lte($limite) && $ultima->gte($janela) && ! isset($comHorarioMarcado[$h->cliente_id]);
+            })
+            ->sortBy([['visitas', 'desc'], ['ultima', 'desc']])
+            ->values();
+
+        $valores = ['Novos' => $novos, 'Voltaram' => $voltaram, 'Em risco (45+ dias sem vir)' => $emRisco->count()];
+        $max = max(1, ...array_values($valores));
+        $bars = [];
+        foreach ($valores as $label => $qt) {
+            $bars[] = ['label' => $label, 'val' => $qt.' '.($qt === 1 ? 'cliente' : 'clientes'), 'pct' => (int) round($qt / $max * 100)];
+        }
+
+        $top = $emRisco->take(6);
+        $nomes = Cliente::whereIn('id', $top->pluck('cliente_id'))->pluck('nome', 'id');
+        $rows = $top->map(fn ($h) => [
+            (string) ($nomes[$h->cliente_id] ?? '—'),
+            Carbon::parse($h->ultima)->format('d/m/Y'),
+            (string) $h->visitas,
+        ])->all();
+
+        return [
+            'chartTitle' => 'Clientes no período',
+            'bars' => $bars,
+            'tableTitle' => 'Chame de volta (sem vir há 45+ dias)',
+            'headers' => ['Cliente', 'Última visita', 'Visitas'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Receita recorrente dos planos vendidos aos clientes: quanto entra por mês
+     * em cada plano e o movimento do período (novas, canceladas, inadimplentes).
+     *
+     * @return array<string, mixed>
+     */
+    private function assinaturas(Carbon $de, Carbon $ate): array
+    {
+        $todas = Assinatura::with('plano')->get();
+        $mensal = function (Assinatura $a): float {
+            $valor = (float) ($a->contracted_price ?? $a->plano?->preco_mensal ?? 0);
+
+            return match ($a->billing_cycle ?: $a->plano?->ciclo) {
+                'trimestral' => $valor / 3,
+                'anual' => $valor / 12,
+                default => $valor,
+            };
+        };
+
+        $ativas = $todas->where('status', 'ativo');
+        $porPlano = [];
+        foreach ($ativas as $a) {
+            $nome = $a->plano?->nome ?? '—';
+            $porPlano[$nome] = ($porPlano[$nome] ?? 0) + $mensal($a);
+        }
+        arsort($porPlano);
+        $max = max(1, ...(array_values($porPlano) ?: [0]));
+        $bars = [];
+        foreach (array_slice($porPlano, 0, 6, true) as $nome => $valor) {
+            $bars[] = ['label' => $nome, 'val' => $this->brl(round($valor, 2)).'/mês', 'pct' => (int) round($valor / $max * 100)];
+        }
+
+        $soma = fn ($col) => $this->brl(round($col->sum($mensal), 2));
+        $novas = $todas->filter(fn ($a) => $a->created_at && $a->created_at->between($de, $ate));
+        $canceladas = $todas->filter(fn ($a) => $a->canceled_at && $a->canceled_at->between($de, $ate));
+        $inadimplentes = $todas->where('status', 'inadimplente');
+
+        return [
+            'chartTitle' => 'Receita recorrente por plano',
+            'bars' => $bars,
+            'tableTitle' => 'Movimento das assinaturas',
+            'headers' => ['Indicador', 'Qtd', 'Valor/mês'],
+            'rows' => [
+                ['Ativas hoje', (string) $ativas->count(), $soma($ativas)],
+                ['Novas no período', (string) $novas->count(), $soma($novas)],
+                ['Canceladas no período', (string) $canceladas->count(), $soma($canceladas)],
+                ['Inadimplentes hoje', (string) $inadimplentes->count(), $soma($inadimplentes)],
+            ],
+        ];
     }
 
     private function brl(float $v): string

@@ -15,13 +15,15 @@ import { QueryError } from '@/components/shared/QueryError'
 interface FormState {
   nome: string; preco: string; billingInterval: string; trialDays: string
   maxUsers: string; maxBarbers: string; maxWhatsappMessages: string
-  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean
+  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean; advancedReports: boolean
+  /** Recursos gravados no plano — preservados ao salvar (só alternamos os do formulário). */
+  features: string[]
 }
 
 
 const VAZIO: FormState = {
   nome: '', preco: '0', billingInterval: 'monthly', trialDays: '0',
-  maxUsers: '', maxBarbers: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false,
+  maxUsers: '', maxBarbers: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, advancedReports: false, features: [],
 }
 
 function toBody(f: FormState) {
@@ -30,6 +32,7 @@ function toBody(f: FormState) {
     nome: f.nome, preco: Number(f.preco), billingInterval: f.billingInterval, trialDays: Number(f.trialDays),
     maxUsers: num(f.maxUsers), maxBarbers: num(f.maxBarbers), maxWhatsappMessages: num(f.maxWhatsappMessages),
     allowCustomWhatsapp: f.allowCustomWhatsapp, allowOnlinePayments: f.allowOnlinePayments,
+    features: [...f.features.filter((x) => x !== 'advanced_reports'), ...(f.advancedReports ? ['advanced_reports'] : [])],
   }
 }
 
@@ -58,6 +61,7 @@ export function PlansPage() {
       maxUsers: p.maxUsers?.toString() ?? '', maxBarbers: p.maxBarbers?.toString() ?? '',
       maxWhatsappMessages: p.maxWhatsappMessages?.toString() ?? '',
       allowCustomWhatsapp: p.allowCustomWhatsapp, allowOnlinePayments: p.allowOnlinePayments,
+      advancedReports: p.features.includes('advanced_reports'), features: p.features,
     })
     setAberto(true)
   }
@@ -124,6 +128,7 @@ export function PlansPage() {
             <div><Label className="mb-1 text-xs">Max WhatsApp/mês</Label><Input type="number" placeholder="∞" value={form.maxWhatsappMessages} onChange={(e) => set('maxWhatsappMessages', e.target.value)} /></div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowCustomWhatsapp} onCheckedChange={(v) => set('allowCustomWhatsapp', v)} /> WhatsApp próprio</label>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowOnlinePayments} onCheckedChange={(v) => set('allowOnlinePayments', v)} /> Pagamentos online</label>
+            <label className="flex items-center gap-2 text-sm"><Switch checked={form.advancedReports} onCheckedChange={(v) => set('advancedReports', v)} /> Relatórios avançados</label>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAberto(false)}>Cancelar</Button>

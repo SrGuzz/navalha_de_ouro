@@ -1220,6 +1220,9 @@ export const handlers = [
       comissoes: pick('comissoes'),
       ocupacao: pick('ocupacao'),
       noshow: pick('noshow'),
+      clientes: pick('clientes'),
+      assinaturas: pick('assinaturas'),
+      avancado: true,
     })
   }),
 

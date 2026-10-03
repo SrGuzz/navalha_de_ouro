@@ -66,6 +66,41 @@ export const relatorios: RelatorioTab[] = [
     ],
   },
   {
+    id: 'clientes',
+    label: 'Clientes',
+    chartTitle: 'Clientes no período',
+    bars: [
+      { label: 'Novos', val: '38 clientes', pct: 42 },
+      { label: 'Voltaram', val: '91 clientes', pct: 100 },
+      { label: 'Em risco (45+ dias sem vir)', val: '17 clientes', pct: 19 },
+    ],
+    tableTitle: 'Chame de volta (sem vir há 45+ dias)',
+    headers: ['Cliente', 'Última visita', 'Visitas'],
+    rows: [
+      ['Marcos Vieira', '02/07/2026', '14'],
+      ['Felipe Costa', '10/07/2026', '9'],
+      ['Rodrigo Faria', '18/07/2026', '6'],
+    ],
+  },
+  {
+    id: 'assinaturas',
+    label: 'Assinaturas',
+    chartTitle: 'Receita recorrente por plano',
+    bars: [
+      { label: 'Plano Clube', val: 'R$ 4.386,00/mês', pct: 100 },
+      { label: 'Plano Premium', val: 'R$ 1.990,00/mês', pct: 45 },
+      { label: 'Plano Barba', val: 'R$ 711,00/mês', pct: 16 },
+    ],
+    tableTitle: 'Movimento das assinaturas',
+    headers: ['Indicador', 'Qtd', 'Valor/mês'],
+    rows: [
+      ['Ativas hoje', '53', 'R$ 7.087,00'],
+      ['Novas no período', '6', 'R$ 844,00'],
+      ['Canceladas no período', '2', 'R$ 258,00'],
+      ['Inadimplentes hoje', '3', 'R$ 387,00'],
+    ],
+  },
+  {
     id: 'noshow',
     label: 'No-show',
     chartTitle: 'No-show por mês',

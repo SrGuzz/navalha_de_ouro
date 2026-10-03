@@ -12,6 +12,12 @@ export interface RelatoriosResponse {
   comissoes?: RelatorioData
   ocupacao?: RelatorioData
   noshow?: RelatorioData
+  clientes?: RelatorioData
+  assinaturas?: RelatorioData
+  /** O plano inclui relatórios avançados? (ausente = backend antigo, sem restrição) */
+  avancado?: boolean
+  /** Relatórios que o plano atual não libera (vêm sem dados). */
+  bloqueados?: string[]
 }
 
 export function useRelatorios(de: string, ate: string) {

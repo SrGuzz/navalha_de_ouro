@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks())
 
 describe('PlansPage', () => {
-  it('só oferece o que o sistema aplica de fato e não apaga recursos já gravados', async () => {
+  it('não oferece recursos que o sistema não aplica e preserva os gravados', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -42,7 +42,21 @@ describe('PlansPage', () => {
     await waitFor(() => expect(h.update).toHaveBeenCalled())
     const body = h.update.mock.calls[0][1] as Record<string, unknown>
     expect(body).toMatchObject({ allowOnlinePayments: true, maxBarbers: 8 })
-    // Sem `features` no envio: o backend mantém o que já estava gravado.
-    expect(body).not.toHaveProperty('features')
+    // Recursos gravados são preservados; relatórios avançados seguem ligados.
+    expect(body.features).toEqual(['agenda', 'advanced_reports'])
+  })
+
+  it('o interruptor "Relatórios avançados" liga e desliga o recurso no plano', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Editar' }))
+    const interruptor = screen.getByRole('switch', { name: 'Relatórios avançados' })
+    expect(interruptor).toBeChecked()
+    await user.click(interruptor)
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(h.update).toHaveBeenCalled())
+    expect((h.update.mock.calls[0][1] as { features: string[] }).features).toEqual(['agenda'])
   })
 })
