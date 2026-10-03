@@ -11,9 +11,9 @@ Nenhuma regra de negócio muda — só a infraestrutura de deploy. O modelo
 
 ```
 Internet → DNS (subdomínios HML) → Northflank Edge LB (TLS) → Web Service
-                                                              ├── Worker Service (queue:work)
-                                                              └── Cron Job (schedule:run, * * * * *)
-                                                       Neon Postgres (branch hml)
+                                                              ├── Worker Service (fila Redis)
+                                                              └── Cron Job (schedule:run, 0 * * * *)
+                                                       Redis privado + Neon Postgres (branch hml)
 ```
 
 ## Arquitetura (cabe no free tier: 2 Services + 1 Job)
@@ -21,29 +21,34 @@ Internet → DNS (subdomínios HML) → Northflank Edge LB (TLS) → Web Service
 | Recurso | Tipo Northflank | Comando | Porta | RUN_MIGRATIONS |
 |--------|------------------|---------|-------|----------------|
 | **web** | Service (build+deploy) | *(CMD padrão)* `frankenphp run --config /etc/caddy/Caddyfile` | 8000 (público) | `true` |
-| **worker** | Service (deploy image) | `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120` | — | `false` |
-| **scheduler** | **Cron Job** `* * * * *` | `php artisan schedule:run` | — | `false` |
+| **worker** | Service (deploy image) | `php artisan queue:work redis --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120` | — | `false` |
+| **scheduler** | **Cron Job** `0 * * * *` | `php artisan schedule:run` | — | `false` |
 
 - Uma imagem só: o **web** faz o build (Dockerfile); **worker** e **cron**
   reaproveitam a imagem construída (Northflank registry) só trocando o comando.
-- **Scheduler = Cron Job nativo** (`* * * * *`), não `schedule:work`. O Northflank
-  aceita expressão cron de 5 campos → a cada minuto. O **heartbeat** do scheduler
-  (`routes/console.php`) segue igual e alimenta `ops:status`.
+- **Scheduler = Cron Job nativo** (`0 * * * *`), não `schedule:work`. Em HML ele
+  roda uma vez por hora para permitir que o compute gratuito do Neon suspenda.
+  A fila continua imediata no Redis; o worker desconecta o Postgres depois de
+  cada job e não mantém o Neon acordado enquanto está ocioso.
 
 ## 3. Web Service (single-service, preservado)
 Serve `/`→SPA, `/admin`→SPA, `/assets/*`→build, `/api/*`→Laravel (fallback SPA em
 `routes/web.php`). Já validado localmente. **Sem Octane** (FrankenPHP clássico).
 
 ## 4. Worker Service
-Service sem porta, mesma imagem, comando `queue:work` (tries/backoff/timeout/sleep/
-max-time já definidos). Lifecycle é do Northflank (restart automático) — **sem
-systemd**. Usa as mesmas envs/secrets do backend.
+Service sem porta, mesma imagem, comando `queue:work redis` (tries/backoff/
+timeout/sleep/max-time já definidos). Lifecycle é do Northflank (restart
+automático) — **sem systemd**. Usa as mesmas envs/secrets do backend. O worker
+fica bloqueado no Redis e a aplicação chama `DB::disconnect()` entre jobs para
+não manter uma conexão ociosa com o Neon.
 
 ## 5. Scheduler (Cron Job)
-Cron Job nativo `* * * * *` executando `php artisan schedule:run`. Se algum dia o
-free tier limitar o intervalo mínimo, o impacto é só latência dos disparos
-(reminders/reconciliações rodam menos vezes) — as regras são idempotentes e não
-quebram. Heartbeat preservado.
+Cron Job nativo `0 * * * *` executando `php artisan schedule:run`. Em HML, alinhe
+heartbeat, lembretes, reconciliações, faturas e métricas para o minuto zero de
+cada hora. O ciclo de vida SaaS continua diário. As regras são idempotentes; o
+trade-off consciente do ambiente gratuito é uma latência de até uma hora nas
+rotinas de reconciliação. O heartbeat usa TTL de 120 minutos e tolerância de 75
+minutos, coerentes com essa cadência.
 
 ## 6. Health checks
 - **Liveness**: `GET /api/health` (porta 8000) — configure no health check do Web Service.
@@ -75,13 +80,18 @@ Passos ao migrar para um plano com wildcard (painel Northflank → Domains):
 4. **Add subdomain** com valor `*` → **assign to the Web Service port (8000)**.
 
 ## 8. DNS
-Zona atual no Registro.br:
+Zona atual delegada à **Cloudflare** (`emma.ns.cloudflare.com` e
+`ivan.ns.cloudflare.com`):
 
 | Nome | Tipo | Valor |
 |------|------|-------|
 | `app` | `CNAME` | `app.albert.dev.br.srgu-td7d.dns.northflank.app` |
 | `navalha` | `CNAME` | `navalha.albert.dev.br.srgu-td7d.dns.northflank.app` |
 | *(ownership)* nome mostrado | `TXT` | conteúdo de verificação de posse |
+
+Os CNAMEs de tenants devem permanecer **DNS only**. O provisionamento automático
+cria o CNAME individual na Cloudflare e cadastra/associa o mesmo subdomínio no
+Northflank.
 
 Nada de domínio hardcoded — a app usa `TENANT_DOMAIN=albert.dev.br`.
 
@@ -173,11 +183,14 @@ DB_PORT=5432
 DB_DATABASE=neondb
 DB_USERNAME=neondb_owner
 DB_SSLMODE=require
-# CACHE / SESSION / QUEUE
-CACHE_STORE=database
-SESSION_DRIVER=database
+# CACHE / SESSION / QUEUE (não usar o Neon para estado efêmero)
+CACHE_STORE=redis
+SESSION_DRIVER=redis
 SESSION_SECURE_COOKIE=true
-QUEUE_CONNECTION=database
+QUEUE_CONNECTION=redis
+REDIS_URL=rediss://...             # addon privado/TLS do Northflank
+REDIS_QUEUE_CONNECTION=default
+REDIS_CACHE_CONNECTION=cache
 # FRONTEND / SECURITY
 FRONTEND_URL=https://app.hml.SEUDOMINIO
 CORS_ALLOWED_ORIGINS=https://app.hml.SEUDOMINIO,https://admin.hml.SEUDOMINIO
@@ -219,6 +232,14 @@ NORTHFLANK_PROJECT_ID=navalha-de-ouro-hml
 NORTHFLANK_SERVICE_ID=web
 NORTHFLANK_PORT_NAME=http
 CLOUDFLARE_ZONE_ID=...
+# BAIXO CONSUMO DO NEON FREE (HML)
+SCHEDULER_HEARTBEAT_CRON="0 * * * *"
+SCHEDULER_HEARTBEAT_TTL_MINUTES=120
+SCHEDULER_HEARTBEAT_MAX_AGE_MINUTES=75
+WHATSAPP_REMINDERS_CRON="0 * * * *"
+PAYMENT_RECONCILE_CRON="0 * * * *"
+SAAS_INVOICES_CRON="0 * * * *"
+PLATFORM_METRICS_CRON="0 * * * *"
 # Só no WEB:
 RUN_MIGRATIONS=true               # worker/cron = false
 ```
@@ -270,10 +291,10 @@ não trocar servidor por trocar de plataforma.
    - Env: `RUN_MIGRATIONS=true`; instâncias: 1.
    - Build args: conferir os quatro `VITE_FIREBASE_*` da seção 13.
 4. **Worker Service** (Deploy image = imagem buildada pelo web):
-   - Command: `php artisan queue:work --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120`.
+   - Command: `php artisan queue:work redis --queue=default --sleep=3 --tries=3 --backoff=10 --max-time=3600 --timeout=120`.
    - Sem porta; `RUN_MIGRATIONS` ausente/false; 1 instância.
 5. **Cron Job** (Deploy image = mesma imagem):
-   - Schedule `* * * * *`; Command: `php artisan schedule:run`.
+   - Schedule `0 * * * *`; Command: `php artisan schedule:run`.
 6. **Custom Domains** (§7) → wildcard redirect + wildcard DCV → DNS (§8) → assign `*` ao Web Service.
 7. Verificar TLS (§9) e health; rodar os curls de diagnóstico (§12); **remover `DIAGNOSTICS_TOKEN`**.
 
@@ -293,7 +314,7 @@ CPU/RAM por recurso do Sandbox.
 - Wildcard TLS emitido para `*.hml.SEUDOMINIO` (DCV).
 - XFF: posição do IP real e se XFF do cliente é sobrescrito (§11) → confirma/ajusta `RequestIp`.
 - XFH não forjável (isolamento) e XFP presente/`isSecure()` (§10).
-- Cron Job dispara de fato a cada minuto (heartbeat/`ops:status`).
+- Cron Job dispara no minuto zero de cada hora (heartbeat/`ops:status`).
 - Build do Dockerfile no Northflank (provável 1 iteração).
 - Isolamento entre 2 tenants, onboarding/handoff, Platform Admin, concorrência
   (Postgres real), Playwright, webhooks Meta/Asaas.

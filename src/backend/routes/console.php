@@ -9,9 +9,13 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Heartbeat do scheduler: grava um timestamp a cada minuto. `ops:status` e a
-// monitoração usam isso para detectar scheduler parado (cron quebrado).
-Schedule::call(fn () => Cache::put('scheduler:heartbeat', now()->toIso8601String(), now()->addMinutes(30)))
+// Heartbeat do scheduler: grava um timestamp na cadência configurada.
+// `ops:status` usa TTL/tolerância compatíveis para detectar cron parado.
+Schedule::call(fn () => Cache::put(
+    'scheduler:heartbeat',
+    now()->toIso8601String(),
+    now()->addMinutes(config('operations.scheduler_heartbeat_ttl_minutes')),
+))
     ->cron(config('operations.scheduler_heartbeat_cron'))
     ->name('scheduler-heartbeat')
     ->withoutOverlapping();

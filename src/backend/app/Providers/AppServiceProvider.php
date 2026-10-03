@@ -24,7 +24,12 @@ use App\Support\RequestIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -79,7 +84,23 @@ class AppServiceProvider extends ServiceProvider
             $e->tenantId, $e->assinaturaId, SendMembershipEmail::TROCA_PLANO, $e->planoAnteriorNome,
         ));
 
+        // Workers permanecem conectados ao Redis, mas não devem manter uma
+        // sessão PostgreSQL ociosa. Isso permite que o compute gratuito do Neon
+        // volte a suspender logo depois de cada job processado.
+        Queue::looping(fn (Looping $event) => $this->disconnectWorkerDatabase($event->connectionName));
+        Queue::after(fn (JobProcessed $event) => $this->disconnectWorkerDatabase($event->connectionName));
+        Queue::exceptionOccurred(fn (JobExceptionOccurred $event) => $this->disconnectWorkerDatabase($event->connectionName));
+
         $this->configurarRateLimiters();
+    }
+
+    private function disconnectWorkerDatabase(string $queueConnection): void
+    {
+        // A fila sync executa dentro da própria requisição/teste e ainda pode
+        // precisar da mesma transação logo depois do listener.
+        if ($queueConnection !== 'sync') {
+            DB::disconnect();
+        }
     }
 
     /**

@@ -66,7 +66,9 @@ class OpsStatus extends Command
             return true;
         }
 
-        return Carbon::parse($last)->lt(now()->subMinutes(10));
+        return Carbon::parse($last)->lt(now()->subMinutes(
+            config('operations.scheduler_heartbeat_max_age_minutes'),
+        ));
     }
 
     private function count(string $table): ?int
