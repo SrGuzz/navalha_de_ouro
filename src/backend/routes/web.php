@@ -32,5 +32,7 @@ Route::fallback(function () {
     // Sem build do SPA (dev/testes, onde o front roda no Vite) → 404 normal.
     abort_unless(is_file($spa), 404);
 
-    return response()->file($spa);
+    // O shell sempre revalida: depois de um deploy o navegador pega o index.html
+    // novo (que aponta para os assets novos) em vez de um HTML velho.
+    return response()->file($spa, ['Cache-Control' => 'no-cache']);
 });

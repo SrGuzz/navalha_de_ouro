@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useOnline } from '@/pwa/context'
 import { ArrowLeft, Check, CreditCard, LoaderCircle, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -35,6 +36,7 @@ function formatPostalCode(value: string) {
 
 export function SubscriptionManagementPage() {
   const navigate = useNavigate()
+  const online = useOnline()
   const { data: subscriptions = [], isLoading: loadingSubscriptions } = useAssinantes()
   const { data: cards = [], isLoading: loadingCards } = useCustomerCards()
   const addCard = useAddCustomerCard()
@@ -73,7 +75,8 @@ export function SubscriptionManagementPage() {
     })
   }
 
-  const busy = addCard.isPending || makeDefault.isPending || changeCard.isPending || removeCard.isPending || cancelMembership.isPending
+  // Sem conexão, toda ação de assinatura/cartão fica bloqueada (nada é enfileirado).
+  const busy = addCard.isPending || makeDefault.isPending || changeCard.isPending || removeCard.isPending || cancelMembership.isPending || !online
 
   return (
     <div className="min-h-screen px-5 pb-10 pt-14">
@@ -133,7 +136,7 @@ export function SubscriptionManagementPage() {
                 <div className="mt-2 flex gap-2">
                   <button onClick={() => setConfirmCancel(false)} className="flex-1 rounded-lg border border-border py-2 text-xs font-semibold">Voltar</button>
                   <button
-                    disabled={cancelMembership.isPending}
+                    disabled={cancelMembership.isPending || !online}
                     onClick={() => cancelMembership.mutate(subscription.id, {
                       onSuccess: () => { toast.success('Assinatura cancelada.'); setConfirmCancel(false) },
                       onError: (error) => toast.error(mensagemErro(error)),
@@ -182,7 +185,7 @@ export function SubscriptionManagementPage() {
               <div><label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="wallet-postal">CEP</label><input id="wallet-postal" required value={form.postalCode} onChange={(e) => setForm((f) => ({ ...f, postalCode: formatPostalCode(e.target.value) }))} inputMode="numeric" maxLength={9} placeholder="00000-000" className="w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 text-sm outline-none focus:border-gold" /></div>
               <div><label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="wallet-address-number">Número</label><input id="wallet-address-number" required value={form.addressNumber} onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value.slice(0, 20) }))} maxLength={20} className="w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 text-sm outline-none focus:border-gold" /></div>
             </div>
-            <button disabled={addCard.isPending} type="submit" className="mt-3 w-full rounded-lg bg-gold py-2.5 text-xs font-bold text-primary-foreground disabled:opacity-60">
+            <button disabled={addCard.isPending || !online} type="submit" className="mt-3 w-full rounded-lg bg-gold py-2.5 text-xs font-bold text-primary-foreground disabled:opacity-60">
               {addCard.isPending ? 'Validando cartão…' : 'Salvar cartão'}
             </button>
           </form>

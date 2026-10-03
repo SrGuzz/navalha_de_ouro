@@ -16,6 +16,13 @@ export const queryClient = new QueryClient({
       staleTime: 30_000,
       retry: 1,
       refetchOnWindowFocus: false,
+      // Ao voltar a conexão as consultas são refeitas (padrão do React Query).
+    },
+    mutations: {
+      // Offline, a mutation FALHA na hora (ver exigirConexao em lib/http) em vez
+      // de ficar pausada e ser reenviada sozinha quando a rede voltar — nada de
+      // agendamento ou pagamento "enfileirado".
+      networkMode: 'always',
     },
   },
 })

@@ -38,6 +38,8 @@ Variáveis (nada hardcoded):
   barbeiro → booking_ready → agendamento público → confirmação (item 14).
 - `payment.e2e.ts` — PIX exigido → criado → confirmado por webhook Sandbox →
   agendamento confirmado (item 15).
+- `pwa.e2e.ts` — PWA por subdomínio (manifesto, service worker, instalação,
+  offline, Cache Storage). Seguro contra HML; ver `docs/pwa.md`.
 - `reminder.e2e.ts` — ação de remarcar (base do lembrete); a parte
   scheduler/queue/Meta é coberta no backend e verificada via
   `whatsapp_messages`/`ops:status` (item 16).

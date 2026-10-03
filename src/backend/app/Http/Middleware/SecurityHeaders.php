@@ -42,6 +42,9 @@ class SecurityHeaders
                 "font-src 'self' data:",
                 "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
                 'frame-src https://www.google.com https://maps.google.com',
+                // PWA: service worker e manifesto só da própria origem.
+                "worker-src 'self'",
+                "manifest-src 'self'",
             ]));
         }
 

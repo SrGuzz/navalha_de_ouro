@@ -12,6 +12,7 @@ import { PlanoCard } from './PlanoCard'
 import { ServicoItem } from './ServicoItem'
 import { useServicosDaVitrine } from './useServicosDaVitrine'
 import { usePlanosDoCliente } from './usePlanosDoCliente'
+import { InstallBanner } from '@/pwa/InstallBanner'
 
 const MAX_PLANOS_NA_HOME = 2
 /** Na home só os mais agendados; o catálogo completo fica em /servicos. */
@@ -28,13 +29,16 @@ export function SitePage() {
   const navigate = useNavigate()
   const { servicos, escolher: escolherServico } = useServicosDaVitrine()
   const { data: barbeiros = [] } = useBarbeiros()
-  const { data: barbearia } = useBarbearia()
+  const { data: barbearia, isError: erroBarbearia } = useBarbearia()
   const cliente = useAuthStore((s) => s.cliente)
   const { planos, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId } = usePlanosDoCliente()
   const { data: destaques = [] } = useAvaliacoesDestaque()
   const reset = useBookingStore((s) => s.reset)
 
   const endereco = barbearia?.endereco?.trim() ?? ''
+  // Identidade da barbearia vem do cadastro; enquanto carrega, um placeholder neutro.
+  const nomeBarbearia = barbearia?.nome?.trim() || (erroBarbearia ? 'Barbearia' : '')
+  const inicial = (nomeBarbearia.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
   const servicosDestaque = servicos.slice(0, MAX_SERVICOS_NA_HOME)
 
   // Na home só uma prévia (plano atual e o mais popular primeiro); a lista
@@ -87,11 +91,18 @@ export function SitePage() {
         )}
         <div className="w-full bg-[linear-gradient(transparent,rgba(10,10,10,.92))] px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-2xl text-gold">
-              N
+            <div
+              aria-hidden
+              className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-2xl text-gold"
+            >
+              {inicial}
             </div>
-            <div>
-              <div className="font-display text-xl tracking-wide text-ink">NAVALHA DE OURO</div>
+            <div className="min-w-0">
+              {nomeBarbearia ? (
+                <h1 className="line-clamp-2 font-display text-xl leading-tight tracking-wide break-words text-ink uppercase">{nomeBarbearia}</h1>
+              ) : (
+                <div className="h-6 w-40 animate-pulse rounded bg-white/10" aria-label="Carregando barbearia" />
+              )}
               <div className="mt-0.5 text-xs text-foreground/80">
                 <span className="text-gold">★ 4,9</span> (312 avaliações) · Aberto até 20h
               </div>
@@ -112,6 +123,7 @@ export function SitePage() {
       </div>
 
       <div className="p-5">
+        <InstallBanner className="mb-5" />
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <div className="font-display text-[17px] text-ink">Serviços</div>
           {servicos.length > 0 && (

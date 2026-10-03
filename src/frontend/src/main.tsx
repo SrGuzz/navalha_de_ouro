@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom'
 import './index.css'
 import { router } from '@/app/router'
 import { AppProviders } from '@/app/providers'
+import { setCurrentPath } from '@/pwa/route-store'
 
 // MSW (API mockada) só roda no dev server e apenas quando NÃO há backend real.
 // Em build de produção (import.meta.env.PROD) nunca mocka — mesmo com
@@ -17,6 +18,9 @@ async function enableMocking() {
   const { worker } = await import('@/mocks/browser')
   return worker.start({ onUnhandledRequest: 'bypass' })
 }
+
+// Componentes globais da PWA (aviso de atualização) ficam fora do RouterProvider.
+router.subscribe((estado) => setCurrentPath(estado.location.pathname))
 
 enableMocking().then(() => {
   createRoot(document.getElementById('root')!).render(

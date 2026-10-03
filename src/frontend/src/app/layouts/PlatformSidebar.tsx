@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
+import { InstallAppButton } from '@/pwa/InstallAppButton'
 
 const ITEMS = [
   { to: '/platform', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -79,6 +80,7 @@ export function PlatformSidebar() {
       </nav>
 
       <div className="border-t border-border p-3">
+        <InstallAppButton variante="menu" className="mb-1" />
         <div className="mb-2 px-1.5 text-[11.5px] text-muted-2 truncate">{platform?.email}</div>
         <button
           onClick={sair}

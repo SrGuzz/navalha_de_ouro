@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOnline } from '@/pwa/context'
 import { useNavigate } from 'react-router-dom'
 import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,6 +26,7 @@ const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horári
 
 export function BookingWizardPage() {
   const navigate = useNavigate()
+  const online = useOnline()
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
@@ -275,7 +277,7 @@ export function BookingWizardPage() {
         <div className="mb-3.5 flex items-center gap-3">
           <button
             onClick={voltar}
-            disabled={processandoPagamento}
+            disabled={processandoPagamento || !online}
             className="flex size-8.5 items-center justify-center rounded-lg border border-border text-foreground/80 hover:border-gold hover:text-gold disabled:cursor-not-allowed disabled:opacity-50"
           >
             ←
@@ -461,7 +463,7 @@ export function BookingWizardPage() {
               </div>
               <button
                 onClick={confirmarReagendamento}
-                disabled={processandoPagamento}
+                disabled={processandoPagamento || !online}
                 className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
               >
                 {atualizar.isPending ? 'Reagendando…' : 'Confirmar reagendamento'}
@@ -495,7 +497,7 @@ export function BookingWizardPage() {
               </div>
               <button
                 onClick={() => criarAgendamento('plano', () => navigate('/agendar/sucesso'))}
-                disabled={processandoPagamento}
+                disabled={processandoPagamento || !online}
                 className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
               >
                 {acaoEmCurso === 'plano' ? 'Confirmando…' : 'Confirmar agendamento'}
@@ -521,7 +523,7 @@ export function BookingWizardPage() {
                     inputMode="numeric"
                     autoComplete="off"
                     value={cpf}
-                    disabled={processandoPagamento}
+                    disabled={processandoPagamento || !online}
                     onChange={(e) => setCpf(formatarCpf(e.target.value))}
                     placeholder="000.000.000-00"
                     maxLength={14}
@@ -534,7 +536,7 @@ export function BookingWizardPage() {
               <div className="flex flex-col gap-2.5">
                 <button
                   onClick={pagarPix}
-                  disabled={processandoPagamento}
+                  disabled={processandoPagamento || !online}
                   aria-busy={acaoEmCurso === 'pix'}
                   className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80 disabled:cursor-wait disabled:opacity-70"
                 >
@@ -556,8 +558,8 @@ export function BookingWizardPage() {
                     na hora de pagar — nada é gravado ao só escolher o método. */}
                 <button
                   type="button"
-                  disabled={!cartaoDisponivel || processandoPagamento}
-                  aria-disabled={!cartaoDisponivel || processandoPagamento}
+                  disabled={!cartaoDisponivel || processandoPagamento || !online}
+                  aria-disabled={!cartaoDisponivel || processandoPagamento || !online}
                   title={cartaoDisponivel ? undefined : 'Método ainda não disponível'}
                   onClick={() => {
                     if (!cartaoDisponivel) return
@@ -582,7 +584,7 @@ export function BookingWizardPage() {
                 </button>
                 <button
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
-                  disabled={processandoPagamento}
+                  disabled={processandoPagamento || !online}
                   aria-busy={acaoEmCurso === 'local'}
                   className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f] disabled:cursor-not-allowed disabled:opacity-50"
                 >

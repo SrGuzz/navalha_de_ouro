@@ -18,6 +18,8 @@ import { formatBRL, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } from '@/lib/phone'
 import { useAuthStore } from '@/store/auth-store'
+import { InstallAppButton } from '@/pwa/InstallAppButton'
+import { useOnline } from '@/pwa/context'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
 import { useBookingStore } from './store'
@@ -35,6 +37,7 @@ function rotuloData(iso: string, hojeISO: string): string {
 
 export function ContaPage() {
   const navigate = useNavigate()
+  const online = useOnline()
   const [params] = useSearchParams()
   const qc = useQueryClient()
   const clienteId = useAuthStore((s) => s.cliente?.id)
@@ -336,7 +339,7 @@ export function ContaPage() {
               <Button type="button" variant="outline" className="flex-1" onClick={() => setEditandoDados(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" className="flex-1" disabled={salvarDados.isPending}>
+              <Button type="submit" className="flex-1" disabled={salvarDados.isPending || !online}>
                 {salvarDados.isPending ? 'Salvando…' : 'Salvar'}
               </Button>
             </div>
@@ -355,6 +358,8 @@ export function ContaPage() {
         </span>
         <ChevronRight size={17} className="text-muted-2" />
       </button>
+
+      <InstallAppButton variante="linha" className="mb-3.5" />
 
       {assinatura && uso.length > 0 && (
         <div className="mb-3.5 rounded-2xl border border-border bg-surface-2 p-4">
@@ -426,7 +431,7 @@ export function ContaPage() {
           />
           <button
             onClick={enviarAvaliacao}
-            disabled={stars === 0 || criarAvaliacao.isPending}
+            disabled={stars === 0 || criarAvaliacao.isPending || !online}
             className={`mt-2.5 w-full rounded-lg py-2.5 text-sm font-bold ${stars > 0 ? 'bg-gold text-primary-foreground' : 'bg-surface-3 text-muted-2'}`}
           >
             {criarAvaliacao.isPending ? 'Enviando…' : 'Enviar avaliação'}

@@ -16,6 +16,7 @@ import type { Perfil } from '@/types/domain'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/store/ui-store'
 import { useBarbearia } from '@/features/configuracoes/api'
+import { InstallAppButton } from '@/pwa/InstallAppButton'
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
@@ -87,6 +88,10 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
           )
         })}
       </nav>
+
+      <div className="border-t border-border p-2.5">
+        <InstallAppButton variante="menu" compacto={collapsed} />
+      </div>
 
       {!collapsed && endereco && (
         <div className="truncate border-t border-border p-3.5 text-[11.5px] text-muted-2" title={endereco}>

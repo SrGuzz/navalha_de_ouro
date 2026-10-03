@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useOnline } from '@/pwa/context'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Check, CreditCard, Loader2 } from 'lucide-react'
@@ -42,6 +43,7 @@ const campo = 'w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 t
  */
 export function CartaoPage() {
   const navigate = useNavigate()
+  const online = useOnline()
   const { servicoId, barbeiroId, dia, horario, setFormaPagamento, setAgendamentoCriadoId } = useBookingStore()
   const cliente = useAuthStore((s) => s.cliente)
   const { data: servicos = [] } = useServicos()
@@ -245,7 +247,7 @@ export function CartaoPage() {
                 Cancelar
               </button>
             )}
-            <button disabled={adicionarCartao.isPending} type="submit" className="flex-1 rounded-lg border border-gold py-2.5 text-xs font-bold text-gold disabled:opacity-60">
+            <button disabled={adicionarCartao.isPending || !online} type="submit" className="flex-1 rounded-lg border border-gold py-2.5 text-xs font-bold text-gold disabled:opacity-60">
               {adicionarCartao.isPending ? 'Validando cartão…' : 'Salvar cartão'}
             </button>
           </div>
@@ -255,7 +257,7 @@ export function CartaoPage() {
       <button
         type="button"
         onClick={pagar}
-        disabled={!cartaoId || mostrarFormulario || pagando}
+        disabled={!cartaoId || mostrarFormulario || pagando || !online}
         aria-busy={pagando}
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
       >

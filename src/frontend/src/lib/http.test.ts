@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiDelete, apiGet, mensagemErro } from './http'
+import { ApiError, MENSAGEM_SEM_CONEXAO, apiDelete, apiGet, apiPatch, apiPost, mensagemErro } from './http'
 import { useAuthStore } from '@/store/auth-store'
 
 function resposta(status: number, body: unknown) {
@@ -91,5 +91,50 @@ describe('mensagemErro — indisponibilidade (5xx)', () => {
     const erro = await apiGet('/api/x').catch((e) => e)
     expect(mensagemErro(erro)).toBe('O recebimento por cartão ainda não está habilitado para esta barbearia.')
     vi.unstubAllGlobals()
+  })
+})
+
+/**
+ * PWA offline: escritas (agendar, pagar, assinar, alterar conta) nunca saem
+ * nem ficam guardadas para reenvio sem conexão — falham na hora, com mensagem
+ * clara, e a tela não pode tratar a ação como concluída.
+ */
+describe('http — escrita sem conexão', () => {
+  function definirOnline(online: boolean) {
+    Object.defineProperty(window.navigator, 'onLine', { value: online, configurable: true })
+  }
+  afterEach(() => {
+    definirOnline(true)
+    vi.unstubAllGlobals()
+  })
+
+  it('POST, PATCH e DELETE offline falham sem tocar na rede', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    definirOnline(false)
+
+    for (const chamada of [
+      () => apiPost('/api/agendamentos', { horario: '15:00' }),
+      () => apiPatch('/api/clientes/me', { nome: 'X' }),
+      () => apiDelete('/api/assinaturas/1'),
+    ]) {
+      const erro = await chamada().catch((e: unknown) => e)
+      expect(erro).toBeInstanceOf(ApiError)
+      expect((erro as ApiError).status).toBe(0)
+      expect(mensagemErro(erro)).toBe(MENSAGEM_SEM_CONEXAO)
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // A conexão voltar não reenvia nada sozinho.
+    definirOnline(true)
+    window.dispatchEvent(new Event('online'))
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('leituras (GET) seguem para a rede normalmente', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(resposta(200, { ok: true }))
+    vi.stubGlobal('fetch', fetchSpy)
+    await expect(apiGet('/api/barbearia')).resolves.toEqual({ ok: true })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 })

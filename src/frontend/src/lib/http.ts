@@ -124,7 +124,22 @@ export function apiGet<T>(path: string): Promise<T> {
   return fetch(url(path), { headers: comAuth() }).then((r) => handle<T>(r))
 }
 
+export const MENSAGEM_SEM_CONEXAO =
+  'Sem conexão com a internet. A ação não foi enviada — tente de novo quando a conexão voltar.'
+
+/**
+ * Escritas (agendar, pagar, assinar, alterar conta…) exigem rede. Offline,
+ * falham na hora com status 0 — nunca ficam guardadas para reenvio, e a tela
+ * não pode tratar a ação como concluída.
+ */
+function semConexao(): ApiError | null {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return new ApiError(0, MENSAGEM_SEM_CONEXAO)
+  return null
+}
+
 export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  const offline = semConexao()
+  if (offline) return Promise.reject(offline)
   return fetch(url(path), {
     method: 'POST',
     headers: comAuth({ 'Content-Type': 'application/json' }),
@@ -133,6 +148,8 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const offline = semConexao()
+  if (offline) return Promise.reject(offline)
   return fetch(url(path), {
     method: 'PATCH',
     headers: comAuth({ 'Content-Type': 'application/json' }),
@@ -141,6 +158,8 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
 }
 
 export async function apiDelete(path: string): Promise<void> {
+  const offline = semConexao()
+  if (offline) throw offline
   const res = await fetch(url(path), { method: 'DELETE', headers: comAuth() })
   if (!res.ok) {
     if (res.status === 401) limparSessaoPorContexto()

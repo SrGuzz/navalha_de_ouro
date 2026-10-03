@@ -2,9 +2,8 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\TenantStatus;
-use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Tenant\TenantHostResolver;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,12 +17,15 @@ use Symfony\Component\HttpFoundation\Response;
  * plataforma e webhooks/callbacks ficam em grupos próprios, SEM este middleware
  * — não há allowlist de exceções aqui.
  *
- * Sem subdomínio válido / tenant inexistente → 404; tenant inativo → 403.
- * NUNCA há fallback silencioso. Se o contexto já estiver definido (testes,
- * Jobs), respeita e não sobrescreve.
+ * As regras Host → tenant ficam em TenantHostResolver (fonte única, também
+ * usada pelo manifesto da PWA). Sem subdomínio válido / tenant inexistente →
+ * 404; tenant inativo → 403. NUNCA há fallback silencioso. Se o contexto já
+ * estiver definido (testes, Jobs), respeita e não sobrescreve.
  */
 class ResolveTenant
 {
+    public function __construct(private readonly TenantHostResolver $hosts) {}
+
     public function handle(Request $request, Closure $next): Response
     {
         $current = app(CurrentTenant::class);
@@ -32,49 +34,14 @@ class ResolveTenant
             return $next($request);
         }
 
-        $subdomain = $this->extrairSubdomain($request->getHost());
+        $resolution = $this->hosts->resolve($request->getHost());
 
-        if ($subdomain === null) {
-            abort(404, 'Tenant não identificado no endereço.');
+        if (! $resolution->ok()) {
+            abort($resolution->status, $resolution->message);
         }
 
-        $tenant = Tenant::where('subdomain', $subdomain)->first();
-
-        if ($tenant === null) {
-            abort(404, 'Barbearia não encontrada.');
-        }
-
-        if (! $tenant->status->podeOperar()) {
-            abort(403, 'Esta barbearia está indisponível no momento.');
-        }
-
-        $current->set($tenant);
+        $current->set($resolution->tenant);
 
         return $next($request);
-    }
-
-    /**
-     * Subdomínio relativo ao domínio-base (config('tenant.domain')). Em ambientes
-     * NÃO-produção, o Host sem subdomínio (localhost/IP) cai no subdomínio de
-     * desenvolvimento explícito. Em produção NÃO há esse fallback: falha.
-     */
-    private function extrairSubdomain(string $host): ?string
-    {
-        $host = strtolower($host);
-        $base = strtolower((string) config('tenant.domain'));
-
-        if ($base !== '' && str_ends_with($host, '.'.$base)) {
-            $label = explode('.', substr($host, 0, -(strlen($base) + 1)))[0];
-
-            return $label !== '' ? $label : null;
-        }
-
-        if (! app()->environment('production')) {
-            $local = trim((string) config('tenant.local_subdomain'));
-
-            return $local !== '' ? $local : null;
-        }
-
-        return null;
     }
 }

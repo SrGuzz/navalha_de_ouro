@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOnline } from '@/pwa/context'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Loader2, TriangleAlert } from 'lucide-react'
@@ -24,6 +25,7 @@ const CODIGO_DEMO = '00020126580014br.gov.bcb.pix0136a1f4-navalha520400005303986
  */
 export function PixPage() {
   const navigate = useNavigate()
+  const online = useOnline()
   const { data: servicos = [] } = useServicos()
   const { servicoId, dia, horario, agendamentoCriadoId } = useBookingStore()
   const servico = servicos.find((s) => s.id === servicoId)
@@ -165,7 +167,7 @@ export function PixPage() {
           <div className="mt-1 flex flex-col gap-2">
             <button
               onClick={gerarCobranca}
-              disabled={criar.isPending}
+              disabled={criar.isPending || !online}
               className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-60"
             >
               Gerar nova cobrança

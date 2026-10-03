@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Pwa\WebManifestController;
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePlatformHost;
@@ -55,6 +56,13 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware('api')
                 ->prefix('api')
                 ->group(base_path('routes/health.php'));
+
+            // PWA: manifesto por Host. Fora do grupo web (sem sessão/cookies) e
+            // sem ResolveTenant — o controller classifica o Host pelo mesmo
+            // TenantHostResolver e decide entre barbearia, plataforma e apex.
+            Route::middleware('throttle:60,1')
+                ->get('/manifest.webmanifest', WebManifestController::class)
+                ->name('pwa.manifest');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

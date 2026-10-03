@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOnline } from '@/pwa/context'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Check, CreditCard, LockKeyhole, Plus } from 'lucide-react'
 import { usePlanos } from '@/features/catalogo/api'
@@ -13,6 +14,7 @@ import { mensagemErro } from '@/lib/http'
 export function CheckoutPage() {
   const { planoId } = useParams()
   const navigate = useNavigate()
+  const online = useOnline()
   const { data: planos = [] } = usePlanos()
   const criarAssinatura = useCreateMembership()
   const cliente = useAuthStore((s) => s.cliente)
@@ -350,7 +352,7 @@ export function CheckoutPage() {
 
           <button
             onClick={assinar}
-            disabled={criarAssinatura.isPending || carregandoCartoes}
+            disabled={criarAssinatura.isPending || carregandoCartoes || !online}
             className="mt-4.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground transition hover:-translate-y-0.5 hover:bg-gold-hover hover:shadow-[0_10px_30px_rgba(201,162,39,0.2)] disabled:pointer-events-none disabled:opacity-60"
           >
             {criarAssinatura.isPending ? (

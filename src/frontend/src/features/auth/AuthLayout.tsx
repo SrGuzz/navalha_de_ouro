@@ -14,9 +14,11 @@ import { useBarbearia } from '@/features/configuracoes/api'
  * barbearia (evita um 404 no host da plataforma).
  */
 export function AuthLayout({ marca, arteSubtitulo, children }: { marca?: string; arteSubtitulo: string; children: ReactNode }) {
-  const { data: barbearia } = useBarbearia(!marca)
-  const nome = (marca ?? barbearia?.nome ?? 'Navalha de Ouro').trim() || 'Navalha de Ouro'
-  const inicial = (nome.match(/[\p{L}\p{N}]/u)?.[0] ?? 'N').toUpperCase()
+  const { data: barbearia, isError } = useBarbearia(!marca)
+  // Enquanto o nome da barbearia carrega, um placeholder neutro (nunca o nome
+  // de outra marca).
+  const nome = (marca ?? barbearia?.nome ?? (isError ? 'Barbearia' : '')).trim()
+  const inicial = (nome.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
 
   return (
     <div className="flex min-h-screen flex-col bg-[#101010] md:flex-row">
@@ -31,7 +33,11 @@ export function AuthLayout({ marca, arteSubtitulo, children }: { marca?: string;
           <div className="mx-auto mb-4 flex size-19 items-center justify-center rounded-full border-[1.5px] border-gold font-display text-3xl text-gold">
             {inicial}
           </div>
-          <div className="mx-auto max-w-[420px] font-display text-[28px] tracking-[0.14em] text-ink uppercase sm:text-[34px]">{nome}</div>
+          {nome ? (
+            <div className="mx-auto max-w-[420px] font-display text-[28px] tracking-[0.14em] text-ink uppercase sm:text-[34px]">{nome}</div>
+          ) : (
+            <div className="mx-auto h-9 w-56 animate-pulse rounded bg-white/10" aria-label="Carregando" />
+          )}
           <div className="mt-2 text-[11px] tracking-[0.3em] text-[#8d8676] uppercase sm:text-xs">{arteSubtitulo}</div>
         </motion.div>
       </div>
