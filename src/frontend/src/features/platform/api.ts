@@ -127,7 +127,9 @@ export interface PlanRow {
   id: string
   nome: string
   slug: string | null
+  /** Valor de cobrança. Em plano sob consulta não aparece no site nem no cadastro. */
   preco: string
+  priceOnRequest: boolean
   billingInterval: string
   trialDays: number
   maxBarbers: number | null

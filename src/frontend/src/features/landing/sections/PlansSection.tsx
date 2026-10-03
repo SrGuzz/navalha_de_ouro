@@ -77,8 +77,10 @@ export function PlansSection({ startUrl }: { startUrl: string }) {
 }
 
 function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: string }) {
+  // Sob consulta: o valor é combinado com cada empresa (a API nem envia o preço).
+  const sobConsulta = plano.priceOnRequest || plano.preco === null
   const preco = Number(plano.preco)
-  const gratis = !Number.isFinite(preco) || preco <= 0
+  const gratis = !sobConsulta && (!Number.isFinite(preco) || preco <= 0)
   const itens = [
     plano.maxBarbers === null ? 'Profissionais ilimitados' : `Até ${plano.maxBarbers} profissionais`,
     plano.maxUsers === null ? 'Acessos ao painel ilimitados' : `Até ${plano.maxUsers} acessos ao painel`,
@@ -89,11 +91,17 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
     <article className="flex h-full flex-col rounded-3xl border border-white/[0.08] bg-[linear-gradient(180deg,#121317,#0d0e11)] p-6 transition-colors duration-300 hover:border-gold/40 sm:p-7">
       <h3 className="text-[18px] font-semibold text-[#f1eee6]">{plano.nome}</h3>
       <div className="mt-4 flex items-baseline gap-1">
-        <span className="font-display text-[2.4rem] leading-none text-[#f5f1e6]">{gratis ? 'Grátis' : formatBRL(preco)}</span>
-        {!gratis && <span className="text-[14px] text-[#8b8e96]">{PERIODO[plano.billingInterval] ?? ''}</span>}
+        <span className="font-display text-[2.4rem] leading-none text-[#f5f1e6]">
+          {sobConsulta ? 'Sob consulta' : gratis ? 'Grátis' : formatBRL(preco)}
+        </span>
+        {!gratis && !sobConsulta && <span className="text-[14px] text-[#8b8e96]">{PERIODO[plano.billingInterval] ?? ''}</span>}
       </div>
       <p className="mt-2 min-h-[1.5em] text-[13px] text-[#e3c25a]">
-        {plano.trialDays > 0 ? `${plano.trialDays} dias de teste grátis` : ''}
+        {sobConsulta
+          ? 'Valor combinado com a sua empresa'
+          : plano.trialDays > 0
+            ? `${plano.trialDays} dias de teste grátis`
+            : ''}
       </p>
       <ul className="mt-5 flex-1 space-y-2.5 border-t border-white/[0.06] pt-5">
         {itens.map((item) => (
@@ -103,9 +111,15 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
           </li>
         ))}
       </ul>
-      <CtaLink href={startUrl} variante="secundario" className="mt-7 w-full">
-        Começar com o {plano.nome}
-      </CtaLink>
+      {sobConsulta ? (
+        <CtaLink href={CONTATO_HREF} variante="secundario" className="mt-7 w-full">
+          Falar com a AW Code
+        </CtaLink>
+      ) : (
+        <CtaLink href={startUrl} variante="secundario" className="mt-7 w-full">
+          Começar com o {plano.nome}
+        </CtaLink>
+      )}
     </article>
   )
 }

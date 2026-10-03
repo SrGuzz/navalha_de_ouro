@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { CONTATO_HREF } from "@/features/landing/content";
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneValido } from "@/lib/phone";
 import {
   criarPhoneVerifier,
@@ -364,7 +365,24 @@ export function OnboardingPage() {
 
           {passo === 2 && (
             <div className="space-y-2.5">
-              {(planos ?? []).map((p: OnboardingPlan) => (
+              {(planos ?? []).map((p: OnboardingPlan) =>
+                p.priceOnRequest ? (
+                  // Sob consulta: não é contratável no autocadastro.
+                  <div
+                    key={p.id}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-dashed border-border p-3"
+                  >
+                    <div>
+                      <div className="font-medium text-ink">{p.nome}</div>
+                      <div className="text-[12.5px] text-muted-foreground">
+                        Sob consulta · valor combinado com a sua empresa
+                      </div>
+                    </div>
+                    <a href={CONTATO_HREF} className="shrink-0 text-[12.5px] font-medium text-gold hover:underline">
+                      Falar com a gente
+                    </a>
+                  </div>
+                ) : (
                 <button
                   key={p.id}
                   onClick={() => set(() => setPlanoId(p.id))}
@@ -384,7 +402,8 @@ export function OnboardingPage() {
                   </div>
                   {planoId === p.id && <Check className="size-4 text-gold" />}
                 </button>
-              ))}
+                ),
+              )}
             </div>
           )}
 

@@ -16,7 +16,7 @@ class SaasPlanController extends Controller
 {
     public function index()
     {
-        return response()->json(SaasPlan::orderBy('preco')->get()->map(fn (SaasPlan $p) => $this->payload($p)));
+        return response()->json(SaasPlan::orderBy('price_on_request')->orderBy('preco')->get()->map(fn (SaasPlan $p) => $this->payload($p)));
     }
 
     public function show(SaasPlan $saasPlan)
@@ -62,6 +62,7 @@ class SaasPlanController extends Controller
             'nome' => ['required', 'string', 'max:80'],
             'slug' => ['nullable', 'string', 'max:80', Rule::unique('saas_plans', 'slug')->ignore($plan?->id)],
             'preco' => ['required', 'numeric', 'min:0'],
+            'priceOnRequest' => ['boolean'],
             'billingInterval' => ['required', Rule::in(['monthly', 'yearly'])],
             'trialDays' => ['required', 'integer', 'min:0', 'max:365'],
             'maxBarbers' => ['nullable', 'integer', 'min:0'],
@@ -85,6 +86,7 @@ class SaasPlanController extends Controller
             'nome' => $data['nome'] ?? null,
             'slug' => $data['slug'] ?? null,
             'preco' => $data['preco'] ?? null,
+            'price_on_request' => $data['priceOnRequest'] ?? null,
             'billing_interval' => $data['billingInterval'] ?? null,
             'trial_days' => $data['trialDays'] ?? null,
             'max_barbers' => $data['maxBarbers'] ?? null,
@@ -107,6 +109,7 @@ class SaasPlanController extends Controller
             'nome' => $p->nome,
             'slug' => $p->slug,
             'preco' => $p->preco,
+            'priceOnRequest' => (bool) $p->price_on_request,
             'billingInterval' => $p->billingInterval()->value,
             'trialDays' => $p->trial_days,
             'maxBarbers' => $p->max_barbers,

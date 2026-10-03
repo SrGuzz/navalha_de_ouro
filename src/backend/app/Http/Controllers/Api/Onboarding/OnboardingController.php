@@ -38,14 +38,18 @@ class OnboardingController extends Controller
         private readonly PhoneVerificationDiagnostics $diagnostics,
     ) {}
 
-    /** Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco). */
+    /**
+     * Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco).
+     * Plano sob consulta não expõe o valor — ele é combinado com cada empresa.
+     */
     public function plans()
     {
         return response()->json(
-            SaasPlan::where('ativo', true)->orderBy('preco')->get()->map(fn (SaasPlan $p) => [
+            SaasPlan::where('ativo', true)->orderBy('price_on_request')->orderBy('preco')->get()->map(fn (SaasPlan $p) => [
                 'id' => $p->id,
                 'nome' => $p->nome,
-                'preco' => $p->preco,
+                'preco' => $p->price_on_request ? null : $p->preco,
+                'priceOnRequest' => (bool) $p->price_on_request,
                 'billingInterval' => $p->billingInterval()->value,
                 'trialDays' => $p->trial_days,
                 'maxBarbers' => $p->max_barbers,
@@ -165,6 +169,10 @@ class OnboardingController extends Controller
         $plan = SaasPlan::where('id', $data['saasPlanId'])->where('ativo', true)->first();
         if (! $plan) {
             throw ValidationException::withMessages(['saasPlanId' => 'Plano indisponível.']);
+        }
+        // Sob consulta: o valor é negociado; a equipe coloca a empresa no plano.
+        if ($plan->price_on_request) {
+            throw ValidationException::withMessages(['saasPlanId' => 'Este plano é sob consulta. Fale com a equipe para contratar.']);
         }
 
         // Versões de termos precisam bater com as vigentes.

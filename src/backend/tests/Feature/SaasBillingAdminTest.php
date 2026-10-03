@@ -84,6 +84,18 @@ class SaasBillingAdminTest extends TestCase
             ->assertOk()->assertJsonPath('status', SaasSubscriptionStatus::Active->value);
     }
 
+    public function test_super_admin_marca_plano_como_sob_consulta(): void
+    {
+        Sanctum::actingAs($this->platformAdmin());
+        $plano = $this->plano();
+
+        $this->patchJson("/api/platform/saas-plans/{$plano->id}", [
+            'nome' => 'Rede', 'preco' => 899, 'priceOnRequest' => true, 'billingInterval' => 'monthly', 'trialDays' => 0,
+        ])->assertOk()->assertJsonPath('priceOnRequest', true)->assertJsonPath('preco', '899.00');
+
+        $this->assertTrue($plano->fresh()->price_on_request);
+    }
+
     public function test_billing_global_exige_autorizacao(): void
     {
         // Sem autenticação.

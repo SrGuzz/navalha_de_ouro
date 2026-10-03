@@ -9,9 +9,10 @@ import { LandingPage } from './LandingPage'
 vi.mock('@/features/onboarding/api', () => ({ fetchPlans: vi.fn() }))
 
 const PLANOS: OnboardingPlan[] = [
-  { id: 'saas-start', nome: 'Start', preco: '0.00', billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, features: ['agenda'] },
-  { id: 'saas-pro', nome: 'Pro', preco: '129.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, features: ['online_payments', 'recurso_desconhecido'] },
-  { id: 'saas-premium', nome: 'Premium', preco: '299.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, features: [] },
+  { id: 'saas-start', nome: 'Start', priceOnRequest: false, preco: '0.00', billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, features: ['agenda'] },
+  { id: 'saas-pro', nome: 'Pro', priceOnRequest: false, preco: '129.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, features: ['online_payments', 'recurso_desconhecido'] },
+  { id: 'saas-premium', nome: 'Premium', priceOnRequest: false, preco: '299.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, features: [] },
+  { id: 'saas-rede', nome: 'Rede', priceOnRequest: true, preco: null, billingInterval: 'monthly', trialDays: 0, maxBarbers: 20, maxUsers: 40, features: [] },
 ]
 
 /** Folga para o Suspense das seções lazy quando a suíte roda em paralelo. */
@@ -76,6 +77,15 @@ describe('LandingPage (domínio raiz)', () => {
     expect(screen.getByText('Profissionais ilimitados')).toBeInTheDocument()
     expect(screen.queryByText('recurso_desconhecido')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Começar com o Pro' })).toHaveAttribute('href', '/cadastrar-barbearia')
+  })
+
+  it('plano sob consulta mostra "Sob consulta" e leva ao contato, não ao cadastro', async () => {
+    renderLanding()
+    const rede = (await screen.findByRole('heading', { name: 'Rede' }, ESPERA)).closest('article') as HTMLElement
+    expect(within(rede).getByText('Sob consulta')).toBeInTheDocument()
+    expect(within(rede).getByText('Valor combinado com a sua empresa')).toBeInTheDocument()
+    expect(within(rede).getByRole('link', { name: 'Falar com a AW Code' })).toHaveAttribute('href', 'mailto:contato@awcode.com.br')
+    expect(within(rede).queryByRole('link', { name: /começar com/i })).not.toBeInTheDocument()
   })
 
   it('sem resposta da API, convida a conhecer os planos no cadastro', async () => {

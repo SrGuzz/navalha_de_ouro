@@ -5,7 +5,9 @@ import type { AdminUser } from '@/store/auth-store'
 export interface OnboardingPlan {
   id: string
   nome: string
-  preco: string
+  /** null quando o plano é sob consulta (valor combinado com cada empresa). */
+  preco: string | null
+  priceOnRequest: boolean
   billingInterval: string
   trialDays: number
   maxBarbers: number | null

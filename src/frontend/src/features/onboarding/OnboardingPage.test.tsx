@@ -6,7 +6,7 @@ import { OnboardingPage } from './OnboardingPage'
 
 const api = vi.hoisted(() => ({
   fetchPlans: vi.fn(async () => [
-    { id: 'p1', nome: 'Start', preco: '99.90', billingInterval: 'monthly', trialDays: 7, maxBarbers: 3, maxUsers: 2, features: [] },
+    { id: 'p1', nome: 'Start', preco: '99.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 7, maxBarbers: 3, maxUsers: 2, features: [] },
   ]),
   fetchTerms: vi.fn(async () => ({ termsVersion: '1', privacyVersion: '1' })),
   checkSubdomain: vi.fn(async () => ({ subdomain: 'navalha', available: true, reason: null })),

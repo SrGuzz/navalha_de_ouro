@@ -15,13 +15,14 @@ class SaasPlan extends Model
     protected $table = 'saas_plans';
 
     protected $fillable = [
-        'id', 'nome', 'slug', 'preco', 'billing_interval', 'trial_days',
+        'id', 'nome', 'slug', 'preco', 'price_on_request', 'billing_interval', 'trial_days',
         'max_barbers', 'max_users', 'max_whatsapp_messages',
         'allow_custom_whatsapp', 'allow_online_payments', 'features', 'ativo',
     ];
 
     protected $casts = [
         'preco' => 'decimal:2',
+        'price_on_request' => 'boolean',
         'billing_interval' => BillingInterval::class,
         'trial_days' => 'integer',
         'max_barbers' => 'integer',

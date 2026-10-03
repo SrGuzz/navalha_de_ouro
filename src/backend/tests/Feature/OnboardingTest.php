@@ -113,6 +113,22 @@ class OnboardingTest extends TestCase
         $this->cadastrar($plano)->assertStatus(422)->assertJsonValidationErrorFor('saasPlanId');
     }
 
+    public function test_plano_sob_consulta_nao_expoe_preco(): void
+    {
+        $this->plano(['nome' => 'Rede', 'preco' => '899.00', 'price_on_request' => true]);
+
+        $rede = collect($this->getJson('/api/onboarding/plans')->assertOk()->json())->firstWhere('nome', 'Rede');
+        $this->assertTrue($rede['priceOnRequest']);
+        $this->assertNull($rede['preco']);
+    }
+
+    public function test_plano_sob_consulta_nao_aceita_autocadastro(): void
+    {
+        $plano = $this->plano(['price_on_request' => true]);
+        $this->cadastrar($plano)->assertStatus(422)->assertJsonValidationErrorFor('saasPlanId');
+        $this->assertDatabaseMissing('tenants', ['subdomain' => 'novabarbearia']);
+    }
+
     // --- Subdomínio ---
 
     public function test_subdominio_valido_disponivel(): void

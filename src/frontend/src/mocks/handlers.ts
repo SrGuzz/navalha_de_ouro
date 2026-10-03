@@ -291,9 +291,9 @@ export const handlers = [
   http.get('/api/onboarding/plans', async () => {
     await delay()
     return HttpResponse.json([
-      { id: 'saas-start', nome: 'Start', preco: '0.00', billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, features: ['agenda', 'clientes'] },
-      { id: 'saas-pro', nome: 'Pro', preco: '129.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
-      { id: 'saas-premium', nome: 'Premium', preco: '299.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, features: ['agenda', 'clientes', 'online_payments', 'custom_whatsapp', 'advanced_reports', 'multiple_locations', 'api_access'] },
+      { id: 'saas-start', nome: 'Start', preco: '0.00', priceOnRequest: false, billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, features: ['agenda', 'clientes'] },
+      { id: 'saas-pro', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
+      { id: 'saas-premium', nome: 'Premium', preco: '299.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, features: ['agenda', 'clientes', 'online_payments', 'custom_whatsapp', 'advanced_reports', 'multiple_locations', 'api_access'] },
     ])
   }),
 
