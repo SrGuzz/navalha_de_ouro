@@ -11,10 +11,13 @@ import {
   ShieldCheck,
   ScrollText,
   LogOut,
+  Menu,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
+import { useUIStore } from '@/store/ui-store'
+import { MobileNavSheet } from './MobileNavSheet'
 
 const ITEMS = [
   { to: '/platform', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -28,13 +31,15 @@ const ITEMS = [
   { to: '/platform/auditoria', label: 'Auditoria', icon: ScrollText },
 ]
 
-export function PlatformSidebar() {
+/** Conteúdo do menu da plataforma: usado no menu lateral e na gaveta do celular. */
+function PlatformNav({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
   const platform = useAuthStore((s) => s.platform)
   const clearPlatform = useAuthStore((s) => s.clearPlatform)
   const qc = useQueryClient()
 
   function sair() {
+    onNavigate?.()
     clearPlatform()
     // Limpa o cache do React Query (keys não são tenant-scoped) — isolamento.
     qc.clear()
@@ -42,7 +47,7 @@ export function PlatformSidebar() {
   }
 
   return (
-    <aside className="sticky top-0 flex h-screen w-60 flex-none flex-col border-r border-border bg-surface-1">
+    <>
       <div className="flex items-center gap-2.5 border-b border-border px-4.5 py-4">
         <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold">
           N
@@ -53,7 +58,7 @@ export function PlatformSidebar() {
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
+      <nav aria-label="Menu da plataforma" className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
         {ITEMS.map((item) => {
           const Icon = item.icon
           return (
@@ -61,6 +66,7 @@ export function PlatformSidebar() {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] transition-colors hover:bg-white/5',
@@ -89,6 +95,42 @@ export function PlatformSidebar() {
           <LogOut className="size-4" strokeWidth={1.7} /> Sair
         </button>
       </div>
+    </>
+  )
+}
+
+/** Menu lateral fixo (a partir de 768px). */
+export function PlatformSidebar() {
+  return (
+    <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-border bg-surface-1 md:flex">
+      <PlatformNav />
     </aside>
+  )
+}
+
+/** Celular: barra superior com o botão de menu e a gaveta de navegação. */
+export function PlatformMobileBar() {
+  const aberto = useUIStore((s) => s.mobileNavOpen)
+  const setAberto = useUIStore((s) => s.setMobileNavOpen)
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-surface-1 px-3 md:hidden">
+        <button
+          type="button"
+          onClick={() => setAberto(true)}
+          aria-label="Abrir menu"
+          className="flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/5 hover:text-foreground"
+        >
+          <Menu className="size-5" strokeWidth={1.8} />
+        </button>
+        <div className="font-display text-sm tracking-wide text-ink">PLATAFORMA</div>
+      </header>
+      <MobileNavSheet open={aberto} onOpenChange={setAberto} titulo="Menu da plataforma">
+        <div className="flex h-full flex-col">
+          <PlatformNav onNavigate={() => setAberto(false)} />
+        </div>
+      </MobileNavSheet>
+    </>
   )
 }

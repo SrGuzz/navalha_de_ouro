@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet } from 'react-router-dom'
-import { AdminSidebar } from './AdminSidebar'
+import { AdminMobileNav, AdminSidebar } from './AdminSidebar'
 import { AdminTopbar } from './AdminTopbar'
 import { useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
@@ -31,9 +31,10 @@ export function AdminLayout() {
   return (
     <div className="flex min-h-screen">
       <AdminSidebar perfil={perfil} />
+      <AdminMobileNav perfil={perfil} />
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminTopbar />
-        <main className="min-w-0 flex-1 p-6.5">
+        <main className="min-w-0 flex-1 p-4 sm:p-5 lg:p-6.5">
           <Outlet />
         </main>
       </div>

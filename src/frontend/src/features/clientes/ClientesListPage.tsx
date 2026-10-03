@@ -63,7 +63,7 @@ export function ClientesListPage() {
           </div>
         ),
       }),
-      columnHelper.accessor('telefone', { header: 'WhatsApp', cell: (i) => <span className="text-muted-foreground">{i.getValue()}</span> }),
+      columnHelper.accessor('telefone', { header: 'WhatsApp', cell: (i) => <span className="whitespace-nowrap text-muted-foreground">{i.getValue()}</span> }),
       columnHelper.display({
         id: 'ultimo',
         header: 'Último atendimento',
@@ -107,8 +107,8 @@ export function ClientesListPage() {
         actions={<Button onClick={() => setNovoOpen(true)}>+ Novo cliente</Button>}
       />
 
-      <div className="mb-3.5 flex gap-2.5">
-        <div className="flex max-w-80 flex-1 items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2">
+      <div className="mb-3.5 flex flex-wrap gap-2.5">
+        <div className="flex basis-full items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2 sm:max-w-80 sm:flex-1 sm:basis-auto">
           <Search className="size-3.5 text-muted-2" strokeWidth={2} />
           <input
             value={busca}

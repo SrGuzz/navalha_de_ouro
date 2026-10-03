@@ -41,12 +41,12 @@ export function ClientePerfilPage() {
         ← Voltar para clientes
       </button>
 
-      <div className="mb-4.5 flex items-center gap-4">
+      <div className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex size-14.5 items-center justify-center rounded-full border-2 border-gold bg-surface-3 text-lg font-bold text-gold">
           {initials(cliente.nome)}
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-display text-[22px] text-ink">{cliente.nome}</span>
             {plano && (
               <span className="rounded-full border border-gold/40 bg-gold-soft px-2.5 py-1 text-[11px] font-bold text-gold">

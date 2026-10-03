@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, Search, PanelLeft, ChevronDown, Check } from 'lucide-react'
+import { Bell, Search, PanelLeft, ChevronDown, Check, Menu, Store } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import {
@@ -18,6 +18,7 @@ import { useAuthStore } from '@/store/auth-store'
 import { useNotificacoes } from '@/features/notificacoes/api'
 import { logoutAdmin } from '@/features/auth/api'
 import { initials } from '@/lib/format'
+import { useIsMobile } from '@/lib/use-media-query'
 import type { Notificacao, Perfil } from '@/types/domain'
 
 const NIVEL_DOT: Record<Notificacao['nivel'], string> = {
@@ -50,6 +51,8 @@ export function AdminTopbar() {
   const perfil = useSessionStore((s) => s.perfil)
   const setPerfil = useSessionStore((s) => s.setPerfil)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
+  const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen)
+  const celular = useIsMobile()
   const admin = useAuthStore((s) => s.admin)
   const limparAdmin = useAuthStore((s) => s.clearAdmin)
   const qc = useQueryClient()
@@ -97,16 +100,17 @@ export function AdminTopbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 flex h-[58px] flex-none items-center gap-3.5 border-b border-border bg-surface-1 px-5">
+    <header className="sticky top-0 z-40 flex h-[58px] flex-none items-center gap-2 border-b border-border bg-surface-1 px-3 sm:gap-3.5 sm:px-5">
+      {/* Celular: abre a gaveta de navegação. Tablet/desktop: recolhe o menu lateral. */}
       <button
-        onClick={toggleSidebar}
-        className="flex size-8 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-white/5 hover:text-foreground"
-        aria-label="Alternar menu lateral"
+        onClick={() => (celular ? setMobileNavOpen(true) : toggleSidebar())}
+        className="flex size-9 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-white/5 hover:text-foreground md:size-8"
+        aria-label={celular ? 'Abrir menu' : 'Alternar menu lateral'}
       >
-        <PanelLeft className="size-4" strokeWidth={1.8} />
+        {celular ? <Menu className="size-5" strokeWidth={1.8} /> : <PanelLeft className="size-4" strokeWidth={1.8} />}
       </button>
 
-      <div className="flex max-w-[380px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2 text-muted-foreground">
+      <div className="hidden max-w-[380px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2 text-muted-foreground md:flex">
         <Search className="size-3.5" strokeWidth={2} />
         <span className="text-[13px]">Buscar cliente, agendamento, comanda…</span>
       </div>
@@ -115,9 +119,11 @@ export function AdminTopbar() {
 
       <button
         onClick={() => navigate('/')}
-        className="rounded-lg border border-border px-3 py-1.5 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold"
+        aria-label="Ver como cliente"
+        className="flex h-9 items-center gap-1.5 rounded-lg border border-border px-2.5 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold sm:h-auto sm:px-3 sm:py-1.5"
       >
-        Ver como cliente
+        <Store className="size-4 sm:hidden" strokeWidth={1.8} aria-hidden />
+        <span className="hidden sm:inline">Ver como cliente</span>
       </button>
 
       <DropdownMenu>
@@ -132,7 +138,7 @@ export function AdminTopbar() {
             )}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-[70vh] w-80 overflow-y-auto">
+        <DropdownMenuContent align="end" className="max-h-[70vh] w-[min(20rem,calc(100vw-24px))] overflow-y-auto">
           <div className="flex items-center justify-between gap-2 px-2 py-1.5">
             <DropdownMenuLabel className="p-0">Notificações</DropdownMenuLabel>
             {naoLidas > 0 && (
@@ -175,15 +181,18 @@ export function AdminTopbar() {
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex items-center gap-2.5 rounded-lg border border-border py-1.5 pr-2.5 pl-1.5 hover:border-gold">
+          <button
+            aria-label={`${admin?.nome ?? role.nome} — ${role.label}`}
+            className="flex items-center gap-2.5 rounded-lg border border-border py-1 pr-1 pl-1 hover:border-gold sm:py-1.5 sm:pr-2.5 sm:pl-1.5"
+          >
             <span className="flex size-7 items-center justify-center rounded-full bg-gold text-xs font-bold text-primary-foreground">
               {initials(admin?.nome ?? role.nome)}
             </span>
-            <span className="text-left">
+            <span className="hidden text-left sm:block">
               <div className="text-[12.5px] font-semibold">{admin?.nome ?? role.nome}</div>
               <div className="text-[10.5px] text-gold-text">{role.label}</div>
             </span>
-            <ChevronDown className="size-2.5 text-muted-2" strokeWidth={2.4} />
+            <ChevronDown className="hidden size-2.5 text-muted-2 sm:block" strokeWidth={2.4} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">

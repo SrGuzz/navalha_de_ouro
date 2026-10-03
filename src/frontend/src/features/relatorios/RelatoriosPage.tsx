@@ -94,13 +94,13 @@ export function RelatoriosPage() {
         }
       />
 
-      <div className="mb-4 flex w-fit gap-1.5 rounded-lg border border-border bg-surface-1 p-1">
+      <div className="mb-4 flex w-fit max-w-full flex-wrap gap-1.5 rounded-lg border border-border bg-surface-1 p-1">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTabId(t.id)}
             className={cn(
-              'flex items-center gap-1.5 rounded-md px-4 py-1.5 text-[12.5px] font-semibold',
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap sm:px-4',
               t.id === tabId ? 'bg-gold text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >

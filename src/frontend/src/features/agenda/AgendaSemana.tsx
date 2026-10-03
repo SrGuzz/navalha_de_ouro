@@ -30,9 +30,11 @@ export function AgendaSemana({
   const nowMin = agora.getHours() * 60 + agora.getMinutes()
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface-1">
+    // No celular os 7 dias não espremem: a grade rola na horizontal.
+    <div className="overflow-x-auto overflow-y-hidden rounded-2xl border border-border bg-surface-1">
+      <div className="min-w-[686px]">
       <div className="flex border-b border-border bg-surface-2">
-        <div className="w-14 flex-none" />
+        <div className="sticky left-0 z-[6] w-14 flex-none bg-surface-2" />
         {dias.map((d, i) => {
           const ehHoje = isSameDay(d, agora)
           const n = agendamentosPorDia[i].filter((a) => contaComoAtendimento(a.status)).length
@@ -53,8 +55,8 @@ export function AgendaSemana({
         })}
       </div>
 
-      <div className="relative flex overflow-hidden" style={{ height: gridHeight() }}>
-        <div className="relative w-14 flex-none">
+      <div className="relative flex overflow-clip" style={{ height: gridHeight() }}>
+        <div className="sticky left-0 z-[6] w-14 flex-none bg-surface-1">
           {horas.map((h) => (
             <div
               key={h.label}
@@ -113,6 +115,7 @@ export function AgendaSemana({
             </div>
           )
         })}
+      </div>
       </div>
     </div>
   )

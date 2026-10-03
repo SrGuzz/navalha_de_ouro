@@ -32,6 +32,10 @@ function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** Largura da coluna de horários e mínima de cada profissional (px). */
+const LARGURA_HORAS = 56
+const LARGURA_MIN_COLUNA = 150
+
 export function AgendaPage() {
   const perfil = useSessionStore((s) => s.perfil)
   const [modo, setModo] = useState<Modo>('dia')
@@ -224,9 +228,12 @@ export function AgendaPage() {
           action={<Button onClick={() => setNovoOpen(true)}>+ Novo agendamento</Button>}
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface-1">
+        // No celular as colunas dos barbeiros não espremem: a grade rola na
+        // horizontal (coluna de horários fixa à esquerda).
+        <div className="overflow-x-auto overflow-y-hidden rounded-2xl border border-border bg-surface-1">
+          <div style={{ minWidth: LARGURA_HORAS + barbeiros.length * LARGURA_MIN_COLUNA }}>
           <div className="flex border-b border-border bg-surface-2">
-            <div className="w-14 flex-none" />
+            <div className="sticky left-0 z-[6] w-14 flex-none bg-surface-2" />
             {barbeiros.map((b) => {
               const n = agendamentos.filter((a) => a.barbeiroId === b.id && contaComoAtendimento(a.status)).length
               return (
@@ -248,8 +255,8 @@ export function AgendaPage() {
             })}
           </div>
 
-          <div className="relative flex overflow-hidden" style={{ height: gridHeight() }}>
-            <div className="relative w-14 flex-none">
+          <div className="relative flex overflow-clip" style={{ height: gridHeight() }}>
+            <div className="sticky left-0 z-[6] w-14 flex-none bg-surface-1">
               {horas.map((h) => (
                 <div
                   key={h.label}
@@ -312,6 +319,7 @@ export function AgendaPage() {
                 )}
               </div>
             ))}
+          </div>
           </div>
         </div>
       )}

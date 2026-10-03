@@ -86,9 +86,9 @@ export function EquipePage() {
       )}
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-4 py-3">
           <div className="text-[13.5px] font-semibold">Comissões — julho (parcial)</div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground/80">01/07 — 03/07 ▾</div>
             {!isBarbeiro && (
               <Button size="sm" onClick={() => toast.success('Período fechado — comissões marcadas a pagar')}>

@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/store/ui-store'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
+import { MobileNavSheet } from './MobileNavSheet'
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
@@ -31,9 +32,12 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   config: Settings,
 }
 
-export function AdminSidebar({ perfil }: { perfil: Perfil }) {
+/**
+ * Conteúdo do menu do painel (marca da barbearia, navegação, instalar app,
+ * endereço). Usado no menu lateral (tablet/desktop) e na gaveta do celular.
+ */
+function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed: boolean; onNavigate?: () => void }) {
   const navItems = getNavItems(perfil)
-  const collapsed = useUIStore((s) => s.sidebarCollapsed)
   const { data: barbearia } = useBarbearia()
 
   // Nome/inicial/endereço vêm da barbearia configurada (não mais hardcoded).
@@ -42,18 +46,13 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
   const endereco = barbearia?.endereco?.trim()
 
   return (
-    <aside
-      className={cn(
-        'sticky top-0 flex h-screen flex-none flex-col border-r border-border bg-surface-1 transition-[width] duration-200',
-        collapsed ? 'w-[68px]' : 'w-56',
-      )}
-    >
+    <>
       <div className="flex items-center gap-2.5 border-b border-border px-4.5 py-4">
         <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold uppercase">
           {inicial}
         </div>
         {!collapsed && (
-          <div className="min-w-0">
+          <div className="min-w-0 pr-8 md:pr-0">
             <div className="truncate font-display text-sm tracking-wide text-ink uppercase" title={nome}>
               {nome}
             </div>
@@ -62,7 +61,7 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
         )}
       </div>
 
-      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
+      <nav aria-label="Menu do painel" className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
         {navItems.map((item) => {
           const Icon = ICONS[item.id]
           return (
@@ -70,6 +69,7 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
               key={item.id}
               to={item.path}
               end={item.id === 'dashboard'}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] transition-colors hover:bg-white/5',
@@ -77,6 +77,7 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
                 )
               }
               title={collapsed ? item.label : undefined}
+              aria-label={collapsed ? item.label : undefined}
             >
               {({ isActive }) => (
                 <>
@@ -89,7 +90,7 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
         })}
       </nav>
 
-      <div className="border-t border-border p-2.5">
+      <div className="border-t border-border p-2.5 empty:hidden">
         <InstallAppButton variante="menu" compacto={collapsed} />
       </div>
 
@@ -98,6 +99,36 @@ export function AdminSidebar({ perfil }: { perfil: Perfil }) {
           {endereco}
         </div>
       )}
+    </>
+  )
+}
+
+/** Menu lateral fixo (a partir de 768px; recolhido em ícones até 1024px). */
+export function AdminSidebar({ perfil }: { perfil: Perfil }) {
+  const collapsed = useUIStore((s) => s.sidebarCollapsed)
+
+  return (
+    <aside
+      className={cn(
+        'sticky top-0 hidden h-screen flex-none flex-col border-r border-border bg-surface-1 transition-[width] duration-200 md:flex',
+        collapsed ? 'w-[68px]' : 'w-56',
+      )}
+    >
+      <AdminNav perfil={perfil} collapsed={collapsed} />
     </aside>
+  )
+}
+
+/** Gaveta com o mesmo menu, no celular. Fecha ao escolher uma tela. */
+export function AdminMobileNav({ perfil }: { perfil: Perfil }) {
+  const aberto = useUIStore((s) => s.mobileNavOpen)
+  const setAberto = useUIStore((s) => s.setMobileNavOpen)
+
+  return (
+    <MobileNavSheet open={aberto} onOpenChange={setAberto} titulo="Menu do painel">
+      <div className="flex h-full flex-col">
+        <AdminNav perfil={perfil} collapsed={false} onNavigate={() => setAberto(false)} />
+      </div>
+    </MobileNavSheet>
   )
 }
