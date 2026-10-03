@@ -71,6 +71,16 @@ export interface TenantRow {
   whatsappMode: string
   saasPlanId: string | null
   criadoEm: string | null
+  domainProvisioning: {
+    status: string
+    statusLabel: string
+    attempts: number
+    lastError: string | null
+    startedAt: string | null
+    completedAt: string | null
+    failedAt: string | null
+    notificationSentAt: string | null
+  } | null
 }
 export interface TenantDetail extends TenantRow {
   onlinePaymentEnabled: boolean
@@ -98,6 +108,9 @@ export function suspendTenant(id: string) {
 }
 export function activateTenant(id: string) {
   return apiPost<TenantRow>(`/api/platform/tenants/${id}/activate`, {})
+}
+export function retryTenantProvisioning(id: string) {
+  return apiPost<TenantRow>(`/api/platform/tenants/${id}/provisioning/retry`, {})
 }
 export function changeTenantPlan(id: string, saasPlanId: string) {
   return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId })

@@ -1,0 +1,164 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DomainProvisioningStatus;
+use App\Enums\TenantStatus;
+use App\Jobs\ProvisionTenantDomain;
+use App\Jobs\SendTenantReadyEmail;
+use App\Mail\TenantReadyMail;
+use App\Models\TenantDomainProvisioning;
+use App\Support\DomainProvisioning\CloudflareDnsClient;
+use App\Support\DomainProvisioning\NorthflankClient;
+use App\Support\Platform\TenantProvisioningService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class TenantDomainProvisioningTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('domain_provisioning.enabled', true);
+        config()->set('domain_provisioning.northflank', [
+            'api_url' => 'https://api.northflank.test/v1',
+            'token' => 'nf-secret',
+            'team_id' => 'team-1',
+            'domain' => 'awcode.test',
+            'project_id' => 'project-1',
+            'service_id' => 'web',
+            'port_name' => 'http',
+        ]);
+        config()->set('domain_provisioning.cloudflare', [
+            'api_url' => 'https://api.cloudflare.test/client/v4',
+            'token' => 'cf-secret',
+            'zone_id' => 'zone-1',
+        ]);
+        config()->set('tenant.domain', 'awcode.test');
+        config()->set('tenant.local_subdomain', null);
+        config()->set('tenant.https', true);
+    }
+
+    public function test_criacao_entra_na_fila_e_fica_inativa(): void
+    {
+        Queue::fake();
+        $result = $this->provisionar();
+
+        $this->assertSame(TenantStatus::Inactive, $result->tenant->status);
+        $this->assertNotNull($result->provisioningToken);
+        $this->assertDatabaseHas('tenant_domain_provisionings', [
+            'tenant_id' => $result->tenant->id,
+            'status' => DomainProvisioningStatus::Queued->value,
+        ]);
+        Queue::assertPushed(ProvisionTenantDomain::class, fn ($job) => $job->tenantId === $result->tenant->id);
+
+        $this->getJson('/api/onboarding/provisioning/'.$result->provisioningToken)
+            ->assertOk()
+            ->assertJsonPath('ready', false)
+            ->assertJsonPath('status', 'queued');
+    }
+
+    public function test_job_configura_provedores_valida_https_ativa_e_enfileira_email(): void
+    {
+        Queue::fake();
+        $result = $this->provisionar();
+        $subdomainGets = 0;
+
+        Http::fake(function (Request $request) use (&$subdomainGets) {
+            $url = $request->url();
+
+            if ($request->method() === 'GET' && str_contains($url, 'northflank.test') && str_ends_with($url, '/subdomains/nova')) {
+                $subdomainGets++;
+                if ($subdomainGets === 1) {
+                    return Http::response([], 404);
+                }
+
+                return Http::response(['data' => [
+                    'content' => 'nova.awcode.test.target.dns.northflank.app',
+                    'verified' => $subdomainGets >= 3,
+                ]]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($url, '/subdomains')) {
+                return Http::response(['data' => [
+                    'content' => 'nova.awcode.test.target.dns.northflank.app',
+                    'verified' => false,
+                ]]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($url, '/verify')) {
+                return Http::response(['data' => []]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($url, '/assign')) {
+                return Http::response(['data' => []]);
+            }
+            if ($request->method() === 'GET' && str_contains($url, 'cloudflare.test')) {
+                return Http::response(['success' => true, 'result' => []]);
+            }
+            if ($request->method() === 'POST' && str_contains($url, 'cloudflare.test')) {
+                return Http::response(['success' => true, 'result' => ['id' => 'dns-1']]);
+            }
+            if ($request->method() === 'GET' && $url === 'https://nova.awcode.test/api/health') {
+                return Http::response(['status' => 'ok']);
+            }
+
+            return Http::response(['message' => 'unexpected '.$request->method().' '.$url], 500);
+        });
+
+        (new ProvisionTenantDomain($result->tenant->id))->handle(
+            app(NorthflankClient::class),
+            app(CloudflareDnsClient::class),
+        );
+
+        $this->assertSame(TenantStatus::Active, $result->tenant->refresh()->status);
+        $provisioning = TenantDomainProvisioning::where('tenant_id', $result->tenant->id)->firstOrFail();
+        $this->assertSame(DomainProvisioningStatus::Active, $provisioning->status);
+        $this->assertSame('dns-1', $provisioning->cloudflare_record_id);
+        $this->assertNotNull($provisioning->completed_at);
+        Queue::assertPushed(SendTenantReadyEmail::class, fn ($job) => $job->tenantId === $result->tenant->id);
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), 'cloudflare.test')
+            && $request->method() === 'POST'
+            && $request['type'] === 'CNAME'
+            && $request['proxied'] === false);
+    }
+
+    public function test_email_de_acesso_e_enviado_uma_unica_vez(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        $result = $this->provisionar();
+        $provisioning = TenantDomainProvisioning::where('tenant_id', $result->tenant->id)->firstOrFail();
+        $provisioning->forceFill(['status' => DomainProvisioningStatus::Active, 'completed_at' => now()])->save();
+
+        $job = new SendTenantReadyEmail($result->tenant->id);
+        $job->handle();
+        $job->handle();
+
+        Mail::assertSent(TenantReadyMail::class, 1);
+        Mail::assertSent(TenantReadyMail::class, fn (TenantReadyMail $mail) => $mail->hasTo('dona@nova.test')
+            && $mail->dados['loginUrl'] === 'https://nova.awcode.test/admin/login');
+        $this->assertNotNull($provisioning->refresh()->notification_sent_at);
+    }
+
+    private function provisionar()
+    {
+        return app(TenantProvisioningService::class)->provision([
+            'id' => 'nova',
+            'nome' => 'Nova Barbearia',
+            'subdomain' => 'nova',
+            'owner' => [
+                'nome' => 'Dona',
+                'email' => 'dona@nova.test',
+                'telefone' => '5511999990000',
+                'password' => 'segredo123',
+                'telefoneVerificadoEm' => now(),
+            ],
+        ]);
+    }
+}

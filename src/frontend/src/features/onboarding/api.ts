@@ -65,12 +65,27 @@ export interface RegisterPayload {
   privacyVersion: string
 }
 export interface RegisterResponse {
+  mode: 'handoff' | 'provisioning'
   tenant: { id: string; nome: string; subdomain: string }
-  handoffToken: string
-  redirectUrl: string
+  handoffToken?: string
+  redirectUrl?: string
+  provisioningToken?: string
 }
 export function registerTenant(payload: RegisterPayload) {
   return apiPost<RegisterResponse>('/api/onboarding/register', payload)
+}
+
+export interface ProvisioningStatus {
+  status: string
+  statusLabel: string
+  ready: boolean
+  failed: boolean
+  tenant: { nome: string; subdomain: string }
+  loginUrl: string | null
+  updatedAt: string | null
+}
+export function fetchProvisioningStatus(token: string) {
+  return apiGet<ProvisioningStatus>(`/api/onboarding/provisioning/${encodeURIComponent(token)}`)
 }
 
 /** Troca o código de handoff pela sessão do owner (executado no destino). */

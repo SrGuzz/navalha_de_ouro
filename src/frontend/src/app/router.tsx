@@ -19,6 +19,7 @@ import { AdminsPage } from "@/features/platform/AdminsPage";
 import { AuditPage } from "@/features/platform/AuditPage";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { ProvisioningPage } from "@/features/onboarding/ProvisioningPage";
 import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
 import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
 import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
@@ -77,6 +78,7 @@ export const router = createBrowserRouter([
   { path: "/admin/login", element: <AdminLoginPage /> },
   // Onboarding público de novas barbearias (fora do contexto de tenant).
   { path: "/cadastrar-barbearia", element: <OnboardingPage /> },
+  { path: "/cadastro/processando", element: <ProvisioningPage /> },
   { path: "/politica-de-privacidade", element: <PrivacyPolicyPage /> },
   { path: "/termos-de-uso", element: <TermsOfUsePage /> },
   { path: "/exclusao-de-dados", element: <DataDeletionPage /> },

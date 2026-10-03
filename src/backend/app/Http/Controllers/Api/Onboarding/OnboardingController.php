@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers\Api\Onboarding;
 
+use App\Enums\DomainProvisioningStatus;
 use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
 use App\Models\Scopes\TenantScope;
+use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Rules\Subdomain;
-use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
+use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\SystemTenant;
 use App\Support\Platform\TenantProvisioningService;
@@ -200,16 +202,47 @@ class OnboardingController extends Controller
             throw ValidationException::withMessages(['barbearia.subdomain' => 'Este subdomínio acabou de ser registrado. Tente outro.']);
         }
 
+        if ($resultado->provisioningToken !== null) {
+            return response()->json([
+                'mode' => 'provisioning',
+                'tenant' => ['id' => $resultado->tenant->id, 'nome' => $resultado->tenant->nome, 'subdomain' => $resultado->tenant->subdomain],
+                'provisioningToken' => $resultado->provisioningToken,
+            ], 202);
+        }
+
         // Handoff seguro: código de uso único (curta duração) trocado por token no
         // subdomínio — o token real NUNCA vai na URL.
         $code = Str::random(64);
         Cache::put("onboarding:handoff:{$code}", ['userId' => $resultado->owner->id], (int) config('onboarding.handoff_ttl_seconds', 300));
 
         return response()->json([
+            'mode' => 'handoff',
             'tenant' => ['id' => $resultado->tenant->id, 'nome' => $resultado->tenant->nome, 'subdomain' => $resultado->tenant->subdomain],
             'handoffToken' => $code,
             'redirectUrl' => app(TenantUrlGenerator::class)->frontend($resultado->tenant, '/admin/primeiros-passos'),
         ], 201);
+    }
+
+    /** Consulta pública, por token opaco, sem expor erro técnico ou credenciais. */
+    public function provisioningStatus(string $token)
+    {
+        abort_unless(strlen($token) === 64, 404);
+
+        $provisioning = TenantDomainProvisioning::with('tenant')
+            ->where('public_token_hash', hash('sha256', $token))
+            ->firstOrFail();
+        $tenant = $provisioning->tenant;
+        $ready = $provisioning->status === DomainProvisioningStatus::Active;
+
+        return response()->json([
+            'status' => $provisioning->status->value,
+            'statusLabel' => $provisioning->status->label(),
+            'ready' => $ready,
+            'failed' => $provisioning->status === DomainProvisioningStatus::Failed,
+            'tenant' => ['nome' => $tenant->nome, 'subdomain' => $tenant->subdomain],
+            'loginUrl' => $ready ? app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login') : null,
+            'updatedAt' => $provisioning->updated_at?->toIso8601String(),
+        ]);
     }
 
     /** Troca o código de handoff (uso único) por um token de sessão do owner. */

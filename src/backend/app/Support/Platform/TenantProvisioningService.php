@@ -5,13 +5,16 @@ namespace App\Support\Platform;
 use App\Enums\TenantStatus;
 use App\Enums\WhatsAppMode;
 use App\Events\TenantProvisioned;
+use App\Jobs\ProvisionTenantDomain;
 use App\Models\SaasPlan;
 use App\Models\Tenant;
+use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\SaasBilling\SaasBillingManager;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -31,13 +34,16 @@ class TenantProvisioningService
     public function provision(array $data): ProvisionResult
     {
         $result = DB::transaction(function () use ($data) {
+            $provisionDomain = (bool) config('domain_provisioning.enabled');
             $tenant = Tenant::create([
                 'id' => $data['id'],
                 'nome' => $data['nome'],
                 'subdomain' => $data['subdomain'],
                 'slug' => $data['slug'] ?? $data['subdomain'],
                 'timezone' => $data['timezone'] ?? config('tenant.timezone'),
-                'status' => TenantStatus::Active,          // item 24: ativo (billing separado)
+                // Sem domínio válido o tenant ainda não pode operar. O Job só
+                // ativa depois de DNS, TLS e health check concluírem.
+                'status' => $provisionDomain ? TenantStatus::Inactive : TenantStatus::Active,
                 'whatsapp_mode' => WhatsAppMode::Platform,  // item 27: conta central por padrão
                 'online_payment_enabled' => false,          // item 28: pagamentos off no início
                 'saas_plan_id' => $data['saasPlanId'] ?? null,
@@ -55,11 +61,23 @@ class TenantProvisioningService
                 $this->billing->startInitialSubscription($tenant, $plan);
             }
 
-            return new ProvisionResult($tenant->fresh(), $owner);
+            $publicToken = null;
+            if ($provisionDomain) {
+                $publicToken = Str::random(64);
+                TenantDomainProvisioning::create([
+                    'tenant_id' => $tenant->id,
+                    'public_token_hash' => hash('sha256', $publicToken),
+                ]);
+            }
+
+            return new ProvisionResult($tenant->fresh(), $owner, $publicToken);
         });
 
         // Fora da transação (pós-commit): dispara efeitos colaterais.
         TenantProvisioned::dispatch($result->tenant->id);
+        if ($result->provisioningToken !== null) {
+            ProvisionTenantDomain::dispatch($result->tenant->id);
+        }
 
         return $result;
     }

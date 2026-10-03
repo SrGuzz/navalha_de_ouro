@@ -17,6 +17,7 @@ function detail(id: string): TenantDetail {
     whatsappMode: 'platform',
     saasPlanId: null,
     criadoEm: null,
+    domainProvisioning: null,
     onlinePaymentEnabled: false,
     subscription: null,
     usage: {

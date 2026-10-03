@@ -36,6 +36,7 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::patch('/tenants/{tenant}', [TenantController::class, 'update']);
     Route::post('/tenants/{tenant}/activate', [TenantController::class, 'activate']);
     Route::post('/tenants/{tenant}/suspend', [TenantController::class, 'suspend']);
+    Route::post('/tenants/{tenant}/provisioning/retry', [TenantController::class, 'retryProvisioning']);
 
     // Billing SaaS por tenant (usa o SaasBillingManager — regra + Asaas + auditoria).
     Route::get('/tenants/{tenant}/billing', [SaasSubscriptionController::class, 'tenant']);

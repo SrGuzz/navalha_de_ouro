@@ -27,12 +27,20 @@ const TONE: Record<string, string> = {
   paid: 'bg-emerald-500/15 text-emerald-400',
   pending: 'bg-amber-500/15 text-amber-400',
   failed: 'bg-red-500/15 text-red-400',
+  queued: 'bg-amber-500/15 text-amber-400',
+  creating_subdomain: 'bg-sky-500/15 text-sky-400',
+  configuring_dns: 'bg-sky-500/15 text-sky-400',
+  verifying_dns: 'bg-sky-500/15 text-sky-400',
+  assigning_service: 'bg-sky-500/15 text-sky-400',
+  waiting_tls: 'bg-violet-500/15 text-violet-400',
 }
 
 const ROTULO: Record<string, string> = {
   active: 'Ativo', trialing: 'Trial', past_due: 'Vencido', suspended: 'Suspenso',
   canceled: 'Cancelado', cancelled: 'Cancelado', expired: 'Expirado', inactive: 'Inativo',
   paid: 'Paga', pending: 'Pendente', failed: 'Falhou',
+  queued: 'Na fila', creating_subdomain: 'Criando subdomínio', configuring_dns: 'Configurando DNS',
+  verifying_dns: 'Verificando DNS', assigning_service: 'Vinculando aplicação', waiting_tls: 'Aguardando HTTPS',
 }
 
 export function StatusBadge({ status }: { status: string }) {

@@ -85,6 +85,11 @@ class Tenant extends Model
         return $this->hasOne(SaasSubscription::class);
     }
 
+    public function domainProvisioning(): HasOne
+    {
+        return $this->hasOne(TenantDomainProvisioning::class);
+    }
+
     public function saasSubscriptions(): HasMany
     {
         return $this->hasMany(SaasSubscription::class);

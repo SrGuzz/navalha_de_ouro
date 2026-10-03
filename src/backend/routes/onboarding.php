@@ -23,5 +23,7 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::post('/onboarding/phone/verify', [OnboardingController::class, 'phoneVerify'])->middleware('throttle:15,1');
 
     Route::post('/onboarding/register', [OnboardingController::class, 'register'])->middleware('throttle:10,1');
+    Route::get('/onboarding/provisioning/{token}', [OnboardingController::class, 'provisioningStatus'])
+        ->where('token', '[A-Za-z0-9]{64}');
     Route::post('/onboarding/handoff', [OnboardingController::class, 'handoff'])->middleware('throttle:15,1');
 });

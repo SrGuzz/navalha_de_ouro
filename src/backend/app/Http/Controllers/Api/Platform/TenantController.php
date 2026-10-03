@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers\Api\Platform;
 
+use App\Enums\DomainProvisioningStatus;
 use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
-use App\Models\SaasPlan;
+use App\Jobs\ProvisionTenantDomain;
 use App\Models\Tenant;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\TenantProvisioningService;
@@ -25,6 +26,7 @@ class TenantController extends Controller
         // Filtros no servidor. O filtro por status de assinatura usa join com a
         // vigente (whereHas evita carregar coleção). Tenants de sistema ficam ocultos.
         $query = Tenant::query()
+            ->with('domainProvisioning')
             ->where('is_system', false)
             ->when($request->filled('busca'), function ($q) use ($request) {
                 $termo = '%'.$request->string('busca').'%';
@@ -45,6 +47,7 @@ class TenantController extends Controller
 
     public function show(Tenant $tenant)
     {
+        $tenant->loadMissing('domainProvisioning');
         $sub = $tenant->currentSaasSubscription();
 
         return response()->json([
@@ -111,10 +114,36 @@ class TenantController extends Controller
 
     public function activate(Request $request, Tenant $tenant)
     {
+        if ($tenant->domainProvisioning !== null
+            && $tenant->domainProvisioning->status !== DomainProvisioningStatus::Active) {
+            return response()->json(['message' => 'O domínio precisa ser provisionado antes de ativar a barbearia.'], 422);
+        }
+
         $tenant->update(['status' => TenantStatus::Active]);
         PlatformAudit::log($request->user()->id, 'tenant_activated', 'tenant', $tenant->id);
 
         return response()->json($this->resumo($tenant->fresh()));
+    }
+
+    public function retryProvisioning(Request $request, Tenant $tenant)
+    {
+        abort_unless(config('domain_provisioning.enabled'), 409, 'Provisionamento automático não está habilitado.');
+
+        $provisioning = $tenant->domainProvisioning;
+        abort_if($provisioning === null, 404, 'Esta barbearia não possui provisionamento de domínio.');
+        abort_if($provisioning->status === DomainProvisioningStatus::Active, 409, 'O domínio já está ativo.');
+
+        $provisioning->forceFill([
+            'status' => DomainProvisioningStatus::Queued,
+            'last_error' => null,
+            'failed_at' => null,
+        ])->save();
+        $tenant->update(['status' => TenantStatus::Inactive]);
+
+        ProvisionTenantDomain::dispatch($tenant->id);
+        PlatformAudit::log($request->user()->id, 'tenant_domain_retried', 'tenant', $tenant->id);
+
+        return response()->json($this->resumo($tenant->fresh()->load('domainProvisioning')), 202);
     }
 
     public function suspend(Request $request, Tenant $tenant)
@@ -130,6 +159,9 @@ class TenantController extends Controller
      */
     private function resumo(Tenant $tenant): array
     {
+        $tenant->loadMissing('domainProvisioning');
+        $provisioning = $tenant->domainProvisioning;
+
         return [
             'id' => $tenant->id,
             'nome' => $tenant->nome,
@@ -140,6 +172,16 @@ class TenantController extends Controller
             'whatsappMode' => $tenant->whatsapp_mode->value,
             'saasPlanId' => $tenant->saas_plan_id,
             'criadoEm' => $tenant->created_at?->toIso8601String(),
+            'domainProvisioning' => $provisioning ? [
+                'status' => $provisioning->status->value,
+                'statusLabel' => $provisioning->status->label(),
+                'attempts' => $provisioning->attempts,
+                'lastError' => $provisioning->last_error,
+                'startedAt' => $provisioning->started_at?->toIso8601String(),
+                'completedAt' => $provisioning->completed_at?->toIso8601String(),
+                'failedAt' => $provisioning->failed_at?->toIso8601String(),
+                'notificationSentAt' => $provisioning->notification_sent_at?->toIso8601String(),
+            ] : null,
         ];
     }
 }

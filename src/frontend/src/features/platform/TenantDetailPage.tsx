@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, subscribeTenantPlan, suspendTenant, type UsagePair,
+  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, retryTenantProvisioning, subscribeTenantPlan, suspendTenant, type UsagePair,
 } from './api'
 import { PageHeader, StatusBadge, Money } from './components'
 import { QueryError } from '@/components/shared/QueryError'
@@ -30,7 +30,14 @@ function UsageBar({ label, usage }: { label: string; usage: UsagePair }) {
 export function TenantDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
-  const { data: tenant, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'tenant', id], queryFn: () => getTenant(id) })
+  const { data: tenant, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['platform', 'tenant', id],
+    queryFn: () => getTenant(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.domainProvisioning?.status
+      return status && status !== 'active' && status !== 'failed' ? 5000 : false
+    },
+  })
   const { data: plans } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
 
   const [planoSel, setPlanoSel] = useState('')
@@ -48,6 +55,11 @@ export function TenantDetailPage() {
     onError: onErr,
   })
   const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
+  const reprovisionar = useMutation({
+    mutationFn: () => retryTenantProvisioning(id),
+    onSuccess: () => { toast.success('Provisionamento reenviado para a fila.'); invalidate() },
+    onError: onErr,
+  })
 
   if (isError) return <QueryError error={error} onRetry={() => refetch()} />
   if (isLoading || !tenant) return <div className="text-sm text-muted-foreground">Carregando…</div>
@@ -72,6 +84,13 @@ export function TenantDetailPage() {
             </div>
             <div className="flex justify-between"><span className="text-muted-foreground">Pagamentos online</span><span className="text-ink">{tenant.onlinePaymentEnabled ? 'Ativo' : 'Inativo'}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">WhatsApp</span><span className="text-ink">{tenant.whatsappMode}</span></div>
+            {tenant.domainProvisioning && (
+              <>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Domínio</span><StatusBadge status={tenant.domainProvisioning.status} /></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Tentativas</span><span className="text-ink">{tenant.domainProvisioning.attempts}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">E-mail de acesso</span><span className="text-ink">{tenant.domainProvisioning.notificationSentAt ? 'Enviado' : 'Pendente'}</span></div>
+              </>
+            )}
             {tenant.subscription?.trialEndsAt && (
               <div className="flex justify-between"><span className="text-muted-foreground">Trial até</span><span className="text-ink">{formatDateShort(new Date(tenant.subscription.trialEndsAt))}</span></div>
             )}
@@ -95,6 +114,18 @@ export function TenantDetailPage() {
         <div className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Ações administrativas</div>
           <div className="space-y-3">
+            {tenant.domainProvisioning && tenant.domainProvisioning.status !== 'active' && (
+              <div className="rounded-lg border border-border bg-surface-1 p-3">
+                <div className="text-xs text-muted-foreground">Provisionamento</div>
+                <div className="mt-1 text-sm text-ink">{tenant.domainProvisioning.statusLabel}</div>
+                {tenant.domainProvisioning.lastError && <div className="mt-2 break-words text-xs text-red-400">{tenant.domainProvisioning.lastError}</div>}
+                {tenant.domainProvisioning.status === 'failed' && (
+                  <Button className="mt-3 w-full" size="sm" variant="outline" disabled={reprovisionar.isPending} onClick={() => reprovisionar.mutate()}>
+                    {reprovisionar.isPending ? 'Enviando…' : 'Tentar ativação novamente'}
+                  </Button>
+                )}
+              </div>
+            )}
             {tenant.status === 'suspended' ? (
               <Button className="w-full" variant="outline" onClick={() => ativar.mutate()} disabled={ativar.isPending}>Reativar tenant</Button>
             ) : (

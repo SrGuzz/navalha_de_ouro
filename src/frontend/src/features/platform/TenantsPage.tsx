@@ -63,6 +63,7 @@ export function TenantsPage() {
                   <TableHead>Nome</TableHead>
                   <TableHead>Subdomínio</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Domínio</TableHead>
                   <TableHead>WhatsApp</TableHead>
                   <TableHead>Criado em</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
@@ -74,6 +75,7 @@ export function TenantsPage() {
                     <TableCell className="font-medium text-ink">{t.nome}</TableCell>
                     <TableCell className="text-muted-foreground">{t.subdomain}</TableCell>
                     <TableCell><StatusBadge status={t.status} /></TableCell>
+                    <TableCell>{t.domainProvisioning ? <StatusBadge status={t.domainProvisioning.status} /> : <span className="text-muted-2">Manual</span>}</TableCell>
                     <TableCell className="text-muted-foreground">{t.whatsappMode}</TableCell>
                     <TableCell className="text-muted-foreground">{t.criadoEm ? formatDateShort(new Date(t.criadoEm)) : '—'}</TableCell>
                     <TableCell className="text-right">

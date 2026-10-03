@@ -189,8 +189,13 @@ export function OnboardingPage() {
         termsVersion: terms.termsVersion,
         privacyVersion: terms.privacyVersion,
       });
+      if (r.mode === 'provisioning' && r.provisioningToken) {
+        window.location.href = `/cadastro/processando?token=${encodeURIComponent(r.provisioningToken)}`;
+        return;
+      }
       // Redireciona ao ambiente do tenant com o código de handoff (token real
       // nunca vai na URL — é trocado no destino).
+      if (!r.redirectUrl || !r.handoffToken) throw new Error('Resposta de cadastro inválida.');
       const sep = r.redirectUrl.includes("?") ? "&" : "?";
       window.location.href = `${r.redirectUrl}${sep}onboarding_handoff=${r.handoffToken}`;
     } catch (e) {
