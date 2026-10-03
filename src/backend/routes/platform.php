@@ -27,6 +27,7 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
 
     Route::get('/dashboard', [DashboardController::class, 'index']);
+    Route::get('/dashboard/series', [DashboardController::class, 'series']);
 
     // Gestão de tenants (sem DELETE — ciclo de vida por status).
     Route::get('/tenants', [TenantController::class, 'index']);

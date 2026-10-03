@@ -28,8 +28,36 @@ export interface DashboardData {
   saasPlans: number
   mrr: string
 }
-export function getDashboard() {
-  return apiGet<DashboardData>('/api/platform/dashboard')
+export type Granularidade = 'dia' | 'mes'
+
+/** Séries do painel: eventos (histórico completo) e estado (fotos diárias; `null` = sem foto). */
+export interface DashboardSeries {
+  granularidade: Granularidade
+  buckets: { chave: string; label: string }[]
+  series: {
+    tenantsNovos: number[]
+    tenantsTotal: number[]
+    trialsIniciados: number[]
+    cancelamentos: number[]
+    faturasEmitidas: number[]
+    faturasPagas: number[]
+    mrr: (number | null)[]
+    assinaturasAtivas: (number | null)[]
+    trials: (number | null)[]
+    pastDue: (number | null)[]
+    suspensas: (number | null)[]
+    tenantsAtivos: (number | null)[]
+    tenantsInativos: (number | null)[]
+    tenantsSuspensos: (number | null)[]
+    tenantsCancelados: (number | null)[]
+  }
+  /** Primeira foto diária registrada (antes disso, os gráficos de estado não têm dado). */
+  historicoDesde: string | null
+  atual: DashboardData
+  porPlano: { plano: string; assinaturas: number }[]
+}
+export function getDashboardSeries(granularidade: Granularidade) {
+  return apiGet<DashboardSeries>(`/api/platform/dashboard/series?granularidade=${granularidade}`)
 }
 
 // --- Tenants ---

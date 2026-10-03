@@ -15,16 +15,6 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   )
 }
 
-export function StatCard({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface-2 p-4">
-      <div className="text-[11.5px] tracking-wide text-muted-2 uppercase">{label}</div>
-      <div className="mt-1.5 font-display text-2xl text-ink">{value}</div>
-      {hint && <div className="mt-0.5 text-[11.5px] text-muted-2">{hint}</div>}
-    </div>
-  )
-}
-
 const TONE: Record<string, string> = {
   active: 'bg-emerald-500/15 text-emerald-400',
   trialing: 'bg-sky-500/15 text-sky-400',

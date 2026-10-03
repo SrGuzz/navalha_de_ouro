@@ -34,6 +34,12 @@ Schedule::command('saas:process-subscription-lifecycle')
     ->cron(config('operations.saas_lifecycle_cron'))
     ->withoutOverlapping();
 
+// Painel da plataforma: foto dos indicadores de estado (MRR, status). De hora
+// em hora a linha do dia é atualizada — o histórico dos gráficos vem daqui.
+Schedule::command('platform:metrics-snapshot')
+    ->hourly()
+    ->withoutOverlapping();
+
 // Billing SaaS: reconciliação ativa das faturas pendentes.
 Schedule::command('saas:reconcile-invoices')
     ->cron(config('operations.saas_invoices_cron'))
