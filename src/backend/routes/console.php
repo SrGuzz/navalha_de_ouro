@@ -34,10 +34,12 @@ Schedule::command('saas:process-subscription-lifecycle')
     ->cron(config('operations.saas_lifecycle_cron'))
     ->withoutOverlapping();
 
-// Painel da plataforma: foto dos indicadores de estado (MRR, status). De hora
-// em hora a linha do dia é atualizada — o histórico dos gráficos vem daqui.
+// Painel da plataforma: foto dos indicadores de estado (MRR, status). A linha
+// do dia é atualizada a cada execução — o histórico dos gráficos vem daqui.
+// Frequências configuráveis por env: em homolog (Neon gratuito) alinhar as
+// tarefas no mesmo minuto deixa o banco dormir entre as execuções.
 Schedule::command('platform:metrics-snapshot')
-    ->hourly()
+    ->cron(config('operations.platform_metrics_cron'))
     ->withoutOverlapping();
 
 // Billing SaaS: reconciliação ativa das faturas pendentes.
