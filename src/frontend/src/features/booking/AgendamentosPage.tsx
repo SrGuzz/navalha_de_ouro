@@ -159,7 +159,7 @@ export function AgendamentosPage() {
   }
 
   return (
-    <div className="px-5 pt-14 pb-6">
+    <div className="px-5 pt-14 pb-6 md:px-6 md:pt-8">
       <div className="mb-4 text-[22px] font-bold text-ink">Agendamentos</div>
 
       <div className="mb-4 flex border-b border-border">
@@ -193,7 +193,7 @@ export function AgendamentosPage() {
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start">
           {lista.map((a) => (
             <Card key={a.id} a={a} />
           ))}

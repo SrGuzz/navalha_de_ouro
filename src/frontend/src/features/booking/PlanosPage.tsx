@@ -19,7 +19,7 @@ export function PlanosPage() {
   const ordenados = [...planos].sort((a, b) => Number(b.id === planoAtualId) - Number(a.id === planoAtualId))
 
   return (
-    <div className={cn('p-5 pb-10', cliente && 'pb-24')}>
+    <div className={cn('p-5 pb-10 md:px-6 md:pt-8 md:pb-12', cliente && 'pb-24')}>
       <div className="mb-5 flex items-center gap-3">
         <button
           onClick={() => navigate('/')}
@@ -43,7 +43,7 @@ export function PlanosPage() {
       ) : ordenados.length === 0 ? (
         <EmptyState icon={Crown} title="Nenhum plano disponível" description="Esta barbearia ainda não oferece planos de assinatura." />
       ) : (
-        <div className="flex flex-col gap-4 pt-1">
+        <div className="flex flex-col gap-4 pt-1 md:grid md:grid-cols-2 md:items-start lg:grid-cols-3">
           {ordenados.map((p) => (
             <PlanoCard
               key={p.id}

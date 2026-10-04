@@ -30,7 +30,7 @@ export function ServicosClientePage() {
   const filtrados = termo ? servicos.filter((s) => normalizar(s.nome).includes(termo)) : servicos
 
   return (
-    <div className={cn('p-5 pb-10', cliente && 'pb-24')}>
+    <div className={cn('p-5 pb-10 md:px-6 md:pt-8 md:pb-12', cliente && 'pb-24')}>
       <div className="mb-5 flex items-center gap-3">
         <button
           onClick={() => navigate('/')}
@@ -70,7 +70,7 @@ export function ServicosClientePage() {
       ) : filtrados.length === 0 ? (
         <div className="py-10 text-center text-[12.5px] text-muted-foreground">Nenhum serviço encontrado para “{busca.trim()}”.</div>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 md:grid md:grid-cols-2 xl:grid-cols-3">
           {filtrados.map((s) => (
             <ServicoItem key={s.id} servico={s} onEscolher={escolher} />
           ))}

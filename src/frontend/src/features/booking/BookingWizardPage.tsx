@@ -292,7 +292,7 @@ export function BookingWizardPage() {
             </div>
             <div className="text-[11.5px] text-muted-foreground">Passo {step} de 4</div>
           </div>
-          <div className="font-display text-[13px] tracking-wide text-gold">N·OURO</div>
+          <div className="max-w-[120px] truncate font-display text-[13px] tracking-wide text-gold uppercase">{barbearia?.nome?.trim() ?? ''}</div>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-surface-3">
           <div className="h-full rounded-full bg-gold transition-[width] duration-300" style={{ width: `${step * 25}%` }} />
@@ -606,7 +606,7 @@ export function BookingWizardPage() {
       )}
 
       {step < 4 && (
-        <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
+        <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-(--client-col) -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
           <button
             disabled={!canNext}
             onClick={() => canNext && setStep((step + 1) as 2 | 3 | 4)}

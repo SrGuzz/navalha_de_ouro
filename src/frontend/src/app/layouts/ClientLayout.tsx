@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LayoutDashboard } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CLIENT_TAB_PATHS, ClientTabBar } from '@/features/booking/ClientTabBar'
+import { ClientTopNav } from '@/features/booking/ClientTopNav'
 import { useAuthStore } from '@/store/auth-store'
 import { meAdminComToken } from '@/features/auth/api'
 
@@ -18,6 +19,12 @@ export function ClientLayout() {
   // Barra inferior só nas telas principais (Início/Agendamentos/Planos/Perfil); nos
   // fluxos (wizard, PIX, checkout) ela sai do caminho.
   const mostrarTabs = CLIENT_TAB_PATHS.includes(location.pathname)
+  // Desktop (>= 768px): a vitrine usa a largura toda, as demais telas de
+  // navegação um container largo, e os fluxos (agendar, PIX, cartão,
+  // checkout, assinaturas) uma coluna central. --client-col alinha as barras
+  // fixas de ação dos fluxos à coluna.
+  const largura =
+    location.pathname === '/' ? 'total' : CLIENT_TAB_PATHS.includes(location.pathname) ? 'larga' : 'coluna'
 
   // Não divulga a rota administrativa na navegação pública. O retorno ao
   // painel só aparece quando há, ao mesmo tempo, uma sessão de cliente e uma
@@ -45,17 +52,27 @@ export function ClientLayout() {
   }, [admin, adminToken, clienteToken, clearAdmin])
 
   return (
-    <div className="flex min-h-screen justify-center bg-[#0b0b0b]">
+    <div className="min-h-screen bg-[#0b0b0b]">
+      <ClientTopNav />
       {mostrarRetornoAdmin && (
         <button
           onClick={() => navigate('/admin')}
-          className="fixed top-3.5 left-3.5 z-[150] flex items-center gap-1.5 rounded-full border border-border bg-surface-3 px-3 py-1.5 text-xs text-foreground/80 hover:border-gold hover:text-gold"
+          className="fixed top-3.5 left-3.5 z-[150] flex items-center md:top-auto md:bottom-4 gap-1.5 rounded-full border border-border bg-surface-3 px-3 py-1.5 text-xs text-foreground/80 hover:border-gold hover:text-gold"
         >
           <LayoutDashboard className="size-3.5" />
           Painel admin
         </button>
       )}
-      <div className={cn('relative min-h-screen w-full max-w-[430px] border-r border-l border-[#222] bg-[#121212]', mostrarTabs && 'pb-20')}>
+      <div
+        className={cn(
+          'relative mx-auto min-h-screen w-full max-w-[430px] border-r border-l border-[#222] bg-[#121212] [--client-col:430px]',
+          largura === 'total' && 'md:max-w-none md:border-x-0 md:[--client-col:100%]',
+          largura === 'larga' && 'md:max-w-[1180px] md:border-x-0 md:bg-transparent md:[--client-col:1180px]',
+          largura === 'coluna' && 'md:max-w-[640px] md:[--client-col:640px]',
+          'md:min-h-[calc(100vh-64px)]',
+          mostrarTabs && 'pb-20 md:pb-0',
+        )}
+      >
         <Outlet />
         {mostrarTabs && <ClientTabBar />}
       </div>

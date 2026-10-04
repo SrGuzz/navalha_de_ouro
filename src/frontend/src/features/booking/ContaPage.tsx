@@ -186,7 +186,7 @@ export function ContaPage() {
   if (!cliente) return <div className="p-5 text-muted-foreground">Carregando…</div>
 
   return (
-    <div className="px-5 pt-14 pb-6">
+    <div className="px-5 pt-14 pb-6 md:px-6 md:pt-8 md:pb-12">
       <div className="mb-5 flex items-center gap-3">
         <div className="flex size-11 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-3 font-bold text-gold">
           {initials(cliente.nome)}
@@ -203,6 +203,8 @@ export function ContaPage() {
         </button>
       </div>
 
+      {/* Desktop: cartões em duas colunas (fluxo de alvenaria). */}
+      <div className="md:columns-2 md:gap-4 md:[&>*]:break-inside-avoid">
       {telefonePendente && (
         <div className="mb-3.5 rounded-2xl border border-[#3a2626] bg-red/8 p-4">
           <div className="text-[13.5px] font-bold text-red-soft">
@@ -438,6 +440,8 @@ export function ContaPage() {
           </button>
         </div>
       )}
+
+      </div>
 
       <button
         onClick={() => {
