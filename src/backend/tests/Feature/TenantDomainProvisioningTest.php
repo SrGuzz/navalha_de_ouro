@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\DomainProvisioningStatus;
 use App\Enums\TenantStatus;
+use App\Enums\UserType;
 use App\Jobs\ProvisionTenantDomain;
 use App\Jobs\SendTenantReadyEmail;
 use App\Mail\TenantReadyMail;
 use App\Models\TenantDomainProvisioning;
+use App\Models\User;
 use App\Support\DomainProvisioning\CloudflareDnsClient;
 use App\Support\DomainProvisioning\NorthflankClient;
 use App\Support\Platform\TenantProvisioningService;
@@ -16,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TenantDomainProvisioningTest extends TestCase
@@ -144,6 +147,48 @@ class TenantDomainProvisioningTest extends TestCase
         Mail::assertSent(TenantReadyMail::class, fn (TenantReadyMail $mail) => $mail->hasTo('dona@nova.test')
             && $mail->dados['loginUrl'] === 'https://nova.awcode.test/admin/login');
         $this->assertNotNull($provisioning->refresh()->notification_sent_at);
+    }
+
+    public function test_barbearia_criada_sem_automacao_pode_ter_o_dominio_provisionado_depois(): void
+    {
+        Queue::fake();
+        config()->set('domain_provisioning.enabled', false);
+        $resultado = $this->provisionar(); // automação desligada: ativa e sem registro
+        $this->assertSame(TenantStatus::Active, $resultado->tenant->status);
+        $this->assertNull($resultado->tenant->domainProvisioning);
+
+        config()->set('domain_provisioning.enabled', true);
+        $this->comoAdminDaPlataforma();
+        $this->postJson('/api/platform/tenants/nova/provisioning/retry')->assertStatus(202);
+
+        $registro = TenantDomainProvisioning::where('tenant_id', 'nova')->first();
+        $this->assertNotNull($registro);
+        $this->assertSame(DomainProvisioningStatus::Queued, $registro->status);
+        // Não tira a barbearia do ar enquanto o domínio é configurado.
+        $this->assertSame(TenantStatus::Active, $resultado->tenant->fresh()->status);
+        Queue::assertPushed(ProvisionTenantDomain::class, fn ($job) => $job->tenantId === 'nova');
+    }
+
+    public function test_provisionar_depois_exige_automacao_ligada(): void
+    {
+        Queue::fake();
+        config()->set('domain_provisioning.enabled', false);
+        $this->provisionar();
+
+        $this->comoAdminDaPlataforma();
+        $this->postJson('/api/platform/tenants/nova/provisioning/retry')->assertStatus(409);
+        $this->assertSame(0, TenantDomainProvisioning::count());
+    }
+
+    private function comoAdminDaPlataforma(): void
+    {
+        $admin = new User;
+        $admin->forceFill([
+            'name' => 'Super Admin', 'email' => 'admin@plataforma.com',
+            'password' => 'senha1234', 'user_type' => UserType::PlatformAdmin, 'tenant_id' => null,
+        ]);
+        $admin->saveQuietly();
+        Sanctum::actingAs($admin);
     }
 
     private function provisionar()

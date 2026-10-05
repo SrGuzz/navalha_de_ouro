@@ -7,10 +7,12 @@ use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Jobs\ProvisionTenantDomain;
 use App\Models\Tenant;
+use App\Models\TenantDomainProvisioning;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\SaasBilling\UsageLimitManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -130,7 +132,21 @@ class TenantController extends Controller
         abort_unless(config('domain_provisioning.enabled'), 409, 'Provisionamento automático não está habilitado.');
 
         $provisioning = $tenant->domainProvisioning;
-        abort_if($provisioning === null, 404, 'Esta barbearia não possui provisionamento de domínio.');
+
+        // Barbearia criada com a automação desligada (sem registro): abre o
+        // provisionamento agora. Não tira a barbearia do ar — o job é
+        // idempotente e só confirma o que já existir no Northflank/Cloudflare.
+        if ($provisioning === null) {
+            TenantDomainProvisioning::create([
+                'tenant_id' => $tenant->id,
+                'public_token_hash' => hash('sha256', Str::random(64)),
+            ]);
+            ProvisionTenantDomain::dispatch($tenant->id);
+            PlatformAudit::log($request->user()->id, 'tenant_domain_started', 'tenant', $tenant->id);
+
+            return response()->json($this->resumo($tenant->fresh()->load('domainProvisioning')), 202);
+        }
+
         abort_if($provisioning->status === DomainProvisioningStatus::Active, 409, 'O domínio já está ativo.');
 
         $provisioning->forceFill([

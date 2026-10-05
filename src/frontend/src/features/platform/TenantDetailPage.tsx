@@ -57,7 +57,7 @@ export function TenantDetailPage() {
   const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
   const reprovisionar = useMutation({
     mutationFn: () => retryTenantProvisioning(id),
-    onSuccess: () => { toast.success('Provisionamento reenviado para a fila.'); invalidate() },
+    onSuccess: () => { toast.success(tenant?.domainProvisioning ? 'Provisionamento reenviado para a fila.' : 'Provisionamento do domínio iniciado.'); invalidate() },
     onError: onErr,
   })
 
@@ -124,6 +124,18 @@ export function TenantDetailPage() {
                     {reprovisionar.isPending ? 'Enviando…' : 'Tentar ativação novamente'}
                   </Button>
                 )}
+              </div>
+            )}
+            {!tenant.domainProvisioning && (
+              <div className="rounded-lg border border-border bg-surface-1 p-3">
+                <div className="text-xs text-muted-foreground">Domínio</div>
+                <div className="mt-1 text-sm text-ink">Sem provisionamento automático</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Criada com a automação desligada. Provisionar cria o subdomínio no Northflank e o DNS na Cloudflare (o que já existir é mantido).
+                </div>
+                <Button className="mt-3 w-full" size="sm" variant="outline" disabled={reprovisionar.isPending} onClick={() => reprovisionar.mutate()}>
+                  {reprovisionar.isPending ? 'Enviando…' : 'Provisionar domínio'}
+                </Button>
               </div>
             )}
             {tenant.status === 'suspended' ? (
