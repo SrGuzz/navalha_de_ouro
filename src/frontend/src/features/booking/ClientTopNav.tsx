@@ -1,4 +1,5 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
@@ -12,6 +13,19 @@ const LINKS = [
   { to: '/agendamentos', label: 'Agendamentos', exato: false, logado: true },
 ]
 
+/** A página já rolou além de `limite` px? (atualiza só quando cruza o limite) */
+function useRolouAlem(limite: number, ativo: boolean) {
+  const [passou, setPassou] = useState(false)
+  useEffect(() => {
+    if (!ativo) return
+    const medir = () => setPassou(window.scrollY > limite)
+    medir()
+    window.addEventListener('scroll', medir, { passive: true })
+    return () => window.removeEventListener('scroll', medir)
+  }, [limite, ativo])
+  return ativo ? passou : true
+}
+
 /**
  * Navegação da área do cliente no tablet/desktop (a partir de 768px). No
  * celular quem navega é a barra inferior (ClientTabBar).
@@ -24,6 +38,10 @@ export function ClientTopNav() {
   const { nomeApp } = usePwa()
   const nome = nomeApp?.trim() ?? ''
   const inicial = (nome.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
+  // Na página inicial o banner já apresenta a barbearia: o nome no topo só
+  // aparece depois que o banner sai da tela (evita a marca repetida).
+  const naHome = useLocation().pathname === '/'
+  const mostrarNome = useRolouAlem(260, naHome)
 
   function agendar() {
     reset()
@@ -41,7 +59,15 @@ export function ClientTopNav() {
             {inicial}
           </span>
           {nome ? (
-            <span className="hidden max-w-[300px] truncate font-display text-[15px] tracking-wide text-ink uppercase lg:block">{nome}</span>
+            <span
+              aria-hidden={!mostrarNome}
+              className={cn(
+                'hidden max-w-[300px] truncate font-display text-[15px] tracking-wide text-ink uppercase transition-all duration-300 lg:block',
+                mostrarNome ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0',
+              )}
+            >
+              {nome}
+            </span>
           ) : (
             <span className="hidden h-4 w-36 animate-pulse rounded bg-white/10 lg:block" aria-hidden />
           )}

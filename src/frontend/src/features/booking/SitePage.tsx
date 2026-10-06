@@ -1,4 +1,6 @@
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { ArrowRight, MapPin, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useBarbeiros } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
@@ -7,6 +9,7 @@ import { useAuthStore } from '@/store/auth-store'
 import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
 import { initials } from '@/lib/format'
 import { avaliacoesSite } from './reviews'
+import { notaGeral, resumoHorarios, statusFuncionamento } from './funcionamento'
 import { useBookingStore } from './store'
 import { PlanoCard } from './PlanoCard'
 import { ServicoItem } from './ServicoItem'
@@ -40,6 +43,10 @@ export function SitePage() {
   const nomeBarbearia = barbearia?.nome?.trim() || (erroBarbearia ? 'Barbearia' : '')
   const inicial = (nomeBarbearia.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
   const servicosDestaque = servicos.slice(0, MAX_SERVICOS_NA_HOME)
+  // Status, quadro de horários e nota vêm do cadastro (nada fixo no código).
+  const status = statusFuncionamento(barbearia?.horarios)
+  const horarios = resumoHorarios(barbearia?.horarios)
+  const nota = notaGeral(barbeiros)
 
   // Na home só uma prévia (plano atual e o mais popular primeiro); a lista
   // completa fica em /planos para a página não crescer com o catálogo.
@@ -70,7 +77,23 @@ export function SitePage() {
     // Cliente logado tem o menu inferior fixo (ClientLayout) — reserva espaço
     // extra para o CTA "Agendar horário" não colar nele.
     <div className={cn('pb-24 md:pb-12', cliente && 'pb-36')}>
-      <div className="relative flex h-57.5 items-end bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)] md:h-72">
+      <section
+        aria-label={nomeBarbearia || 'Barbearia'}
+        className="relative flex h-57.5 items-end overflow-hidden bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)] md:h-auto md:items-center"
+      >
+        {/* Brilho dourado e monograma gigante de fundo (só decoração, no desktop). */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(55%_90%_at_85%_40%,rgba(201,162,39,0.16),transparent_70%)] md:block" />
+        <motion.div
+          aria-hidden
+          initial={{ opacity: 0, scale: 0.92 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.9, ease: 'easeOut' }}
+          className="pointer-events-none absolute top-1/2 right-[max(24px,calc((100%-1180px)/2+24px))] hidden size-80 -translate-y-1/2 items-center justify-center rounded-full border border-gold/20 md:flex lg:size-96"
+        >
+          <span className="absolute inset-6 rounded-full border border-gold/10" />
+          <span className="font-display text-[180px] leading-none text-gold/15 lg:text-[220px]">{inicial}</span>
+        </motion.div>
+
         {cliente ? (
           <button
             onClick={() => navigate('/conta')}
@@ -89,8 +112,10 @@ export function SitePage() {
             Entrar
           </button>
         )}
-        <div className="w-full bg-[linear-gradient(transparent,rgba(10,10,10,.92))] px-5 py-4 md:py-6">
-          <div className="flex items-center gap-3 md:mx-auto md:max-w-[1132px] md:gap-4">
+
+        {/* Celular: monograma + nome (aqui não há barra superior). */}
+        <div className="w-full bg-[linear-gradient(transparent,rgba(10,10,10,.92))] px-5 py-4 md:hidden">
+          <div className="flex items-center gap-3">
             <div
               aria-hidden
               className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-2xl text-gold"
@@ -103,14 +128,77 @@ export function SitePage() {
               ) : (
                 <div className="h-6 w-40 animate-pulse rounded bg-white/10" aria-label="Carregando barbearia" />
               )}
-              <div className="mt-0.5 text-xs text-foreground/80">
-                <span className="text-gold">★ 4,9</span> (312 avaliações) · Aberto até 20h
-              </div>
+              <ResumoDaCasa status={status} nota={nota} className="mt-0.5 text-xs" />
             </div>
           </div>
         </div>
-      </div>
-      <div className="border-b border-[#222] px-5 py-3.5 text-[12.5px] text-muted-foreground md:px-[max(20px,calc((100%-1132px)/2))]">
+
+        {/* Desktop: abertura com nome em destaque, status, endereço e chamadas. */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+          className="relative mx-auto hidden w-full max-w-[1180px] px-6 py-16 md:block lg:py-20"
+        >
+          <div className="max-w-[620px]">
+            {status && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[12px] font-medium',
+                  status.aberto ? 'border-green/40 bg-green/10 text-green' : 'border-border bg-black/30 text-muted-foreground',
+                )}
+              >
+                <span className="relative flex size-2">
+                  {status.aberto && <span className="absolute inline-flex size-full animate-ping rounded-full bg-green opacity-60 motion-reduce:hidden" />}
+                  <span className={cn('relative inline-flex size-2 rounded-full', status.aberto ? 'bg-green' : 'bg-muted-2')} />
+                </span>
+                {status.texto}
+              </span>
+            )}
+            {nomeBarbearia ? (
+              <h1 className="mt-4 font-display text-[44px] leading-[1.05] tracking-wide text-ink uppercase lg:text-[54px]">
+                {nomeBarbearia}
+              </h1>
+            ) : (
+              <div className="mt-4 h-12 w-96 animate-pulse rounded bg-white/10" aria-label="Carregando barbearia" />
+            )}
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px] text-foreground/80">
+              {nota && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Star className="size-4 fill-gold text-gold" />
+                  <b className="font-semibold text-ink">{nota.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</b>
+                  <span className="text-muted-foreground">({nota.total} avaliações)</span>
+                </span>
+              )}
+              {endereco && (
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <MapPin className="size-4 flex-none text-gold" />
+                  <span className="truncate">{endereco}</span>
+                  <a href={mapsDirectionsUrl(endereco)} target="_blank" rel="noopener noreferrer" className="flex-none font-semibold text-gold hover:underline">
+                    Como chegar
+                  </a>
+                </span>
+              )}
+            </div>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button
+                onClick={iniciarAgendamento}
+                className="group inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 text-[14.5px] font-bold text-primary-foreground shadow-[0_10px_30px_-10px_rgba(201,162,39,.6)] transition hover:bg-gold-hover"
+              >
+                Agendar horário
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+              </button>
+              <button
+                onClick={() => navigate('/servicos')}
+                className="rounded-xl border border-border bg-black/30 px-6 py-3 text-[14.5px] font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-gold hover:text-gold"
+              >
+                Ver serviços
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      </section>
+      <div className="border-b border-[#222] px-5 py-3.5 text-[12.5px] text-muted-foreground md:hidden">
         {endereco || 'Endereço não informado'}
         {endereco && (
           <>
@@ -219,16 +307,6 @@ export function SitePage() {
       </div>
 
       <aside className="px-5 pb-7.5 md:sticky md:top-24 md:rounded-2xl md:border md:border-border md:bg-surface-2 md:p-5">
-        <div className="mb-5 hidden md:block">
-          <div className="font-display text-[19px] text-ink">Reserve seu horário</div>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">Escolha serviço, profissional e horário em poucos passos.</p>
-          <button
-            onClick={iniciarAgendamento}
-            className="mt-3.5 w-full rounded-xl bg-gold py-3 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
-          >
-            Agendar horário
-          </button>
-        </div>
         <div className="mb-3 font-display text-[17px] text-ink">Localização e horários</div>
         <MapaLocalizacao endereco={endereco} className="mb-2" />
         {endereco && (
@@ -244,20 +322,16 @@ export function SitePage() {
             </a>
           </div>
         )}
-        <div className="flex flex-col gap-1.5 text-[12.5px]">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Ter – Sex</span>
-            <span>8h — 20h</span>
+        {horarios.length > 0 && (
+          <div className="flex flex-col gap-1.5 text-[12.5px]">
+            {horarios.map((linha) => (
+              <div key={linha.dias} className="flex justify-between gap-3">
+                <span className="text-muted-foreground">{linha.dias}</span>
+                {linha.horario ? <span>{linha.horario}</span> : <span className="text-red-soft">Fechado</span>}
+              </div>
+            ))}
           </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Sábado</span>
-            <span>8h — 18h</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Dom / Seg</span>
-            <span className="text-red-soft">Fechado</span>
-          </div>
-        </div>
+        )}
         {!cliente && (
           <button
             onClick={() => navigate('/login')}
@@ -282,6 +356,30 @@ export function SitePage() {
           Agendar horário
         </button>
       </div>
+    </div>
+  )
+}
+
+/** "★ 4,9 (312 avaliações) · Aberto agora · fecha às 20h" — só com o que existir. */
+function ResumoDaCasa({
+  status,
+  nota,
+  className,
+}: {
+  status: ReturnType<typeof statusFuncionamento>
+  nota: ReturnType<typeof notaGeral>
+  className?: string
+}) {
+  if (!status && !nota) return null
+  return (
+    <div className={cn('text-foreground/80', className)}>
+      {nota && (
+        <>
+          <span className="text-gold">★ {nota.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span> ({nota.total} avaliações)
+        </>
+      )}
+      {nota && status && ' · '}
+      {status && <span className={status.aberto ? 'text-green' : undefined}>{status.texto}</span>}
     </div>
   )
 }
