@@ -40,9 +40,13 @@ export function TenantDetailPage() {
   })
   const { data: plans } = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans })
 
-  const [planoSel, setPlanoSel] = useState('')
+  const [planoEscolhido, setPlanoSel] = useState('')
   const [trialDias, setTrialDias] = useState('14')
   const temAssinatura = Boolean(tenant?.subscription)
+  // Sem escolha manual, o seletor reflete o plano atual do tenant.
+  const planoAtual = tenant?.subscription?.saasPlanId ?? tenant?.saasPlanId ?? ''
+  const planoSel = planoEscolhido || planoAtual
+  const nomePlanoAtual = plans?.find((p) => p.id === planoAtual)?.nome
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', id] })
   const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro na operação.')
@@ -82,6 +86,7 @@ export function TenantDetailPage() {
               <span className="text-muted-foreground">Assinatura</span>
               {tenant.subscription ? <StatusBadge status={tenant.subscription.status} /> : <span className="text-muted-2">—</span>}
             </div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Plano</span><span className="text-ink">{nomePlanoAtual ?? '—'}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Pagamentos online</span><span className="text-ink">{tenant.onlinePaymentEnabled ? 'Ativo' : 'Inativo'}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">WhatsApp</span><span className="text-ink">{tenant.whatsappMode}</span></div>
             {tenant.domainProvisioning && (
@@ -157,7 +162,7 @@ export function TenantDetailPage() {
                 </SelectContent>
               </Select>
               <div className="mt-2 flex gap-2">
-                <Button size="sm" className="flex-1" disabled={!planoSel || alterarAssinatura.isPending} onClick={() => alterarAssinatura.mutate()}>
+                <Button size="sm" className="flex-1" disabled={!planoSel || (temAssinatura && planoSel === planoAtual) || alterarAssinatura.isPending} onClick={() => alterarAssinatura.mutate()}>
                   {tenant.subscription ? 'Trocar plano' : 'Contratar plano'}
                 </Button>
               </div>
