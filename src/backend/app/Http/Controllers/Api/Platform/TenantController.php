@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProvisionTenantDomain;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
+use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\SaasBilling\UsageLimitManager;
@@ -137,11 +138,13 @@ class TenantController extends Controller
         // provisionamento agora. Não tira a barbearia do ar — o job é
         // idempotente e só confirma o que já existir no Northflank/Cloudflare.
         if ($provisioning === null) {
+            $token = Str::random(64);
             TenantDomainProvisioning::create([
                 'tenant_id' => $tenant->id,
-                'public_token_hash' => hash('sha256', Str::random(64)),
+                'public_token_hash' => hash('sha256', $token),
             ]);
             ProvisionTenantDomain::dispatch($tenant->id);
+            app(ProvisioningTracking::class)->enviarParaDono($tenant, $token);
             PlatformAudit::log($request->user()->id, 'tenant_domain_started', 'tenant', $tenant->id);
 
             return response()->json($this->resumo($tenant->fresh()->load('domainProvisioning')), 202);
@@ -151,6 +154,7 @@ class TenantController extends Controller
 
         $provisioning->forceFill([
             'status' => DomainProvisioningStatus::Queued,
+            'failed_stage' => null,
             'last_error' => null,
             'failed_at' => null,
         ])->save();

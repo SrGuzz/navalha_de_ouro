@@ -21,6 +21,17 @@ class TenantUrlGenerator
         return $query !== [] ? $url.'?'.http_build_query($query) : $url;
     }
 
+    /** URL do site institucional (domínio-base), onde fica o cadastro público. */
+    public function corporate(string $path = '', array $query = []): string
+    {
+        $base = ! app()->environment('production') && filled(config('tenant.local_subdomain'))
+            ? (string) config('app.frontend_url')
+            : (config('tenant.https', true) ? 'https' : 'http').'://'.config('tenant.domain');
+        $url = rtrim($base, '/').$path;
+
+        return $query !== [] ? $url.'?'.http_build_query($query) : $url;
+    }
+
     private function frontendBase(Tenant $tenant): string
     {
         // Dev: SPA único (resolvido pelo local_subdomain do ResolveTenant).

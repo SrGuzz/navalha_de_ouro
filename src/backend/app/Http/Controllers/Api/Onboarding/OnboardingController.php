@@ -10,6 +10,7 @@ use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Rules\Subdomain;
+use App\Support\DomainProvisioning\ProvisioningTimeline;
 use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\Platform\SubdomainValidator;
@@ -241,14 +242,23 @@ class OnboardingController extends Controller
             ->firstOrFail();
         $tenant = $provisioning->tenant;
         $ready = $provisioning->status === DomainProvisioningStatus::Active;
+        $dominio = $tenant->subdomain.'.'.config('tenant.domain');
+        $urls = app(TenantUrlGenerator::class);
 
         return response()->json([
             'status' => $provisioning->status->value,
             'statusLabel' => $provisioning->status->label(),
             'ready' => $ready,
             'failed' => $provisioning->status === DomainProvisioningStatus::Failed,
+            // Tentativa anterior não passou e o job vai tentar de novo sozinho.
+            'retrying' => ! $provisioning->status->terminal() && filled($provisioning->last_error),
             'tenant' => ['nome' => $tenant->nome, 'subdomain' => $tenant->subdomain],
-            'loginUrl' => $ready ? app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login') : null,
+            'domain' => $dominio,
+            'steps' => ProvisioningTimeline::steps($provisioning, $dominio),
+            'loginUrl' => $ready ? $urls->frontend($tenant, '/admin/login') : null,
+            'siteUrl' => $ready ? $urls->frontend($tenant, '/') : null,
+            'startedAt' => $provisioning->created_at?->toIso8601String(),
+            'completedAt' => $provisioning->completed_at?->toIso8601String(),
             'updatedAt' => $provisioning->updated_at?->toIso8601String(),
         ]);
     }

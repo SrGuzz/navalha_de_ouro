@@ -77,13 +77,29 @@ export function registerTenant(payload: RegisterPayload) {
   return apiPost<RegisterResponse>('/api/onboarding/register', payload)
 }
 
+export type ProvisioningStepState = 'done' | 'current' | 'pending' | 'failed'
+export interface ProvisioningStep {
+  key: string
+  label: string
+  description: string
+  state: ProvisioningStepState
+  /** Subetapa em andamento (só na etapa atual). */
+  detail: string | null
+}
 export interface ProvisioningStatus {
   status: string
   statusLabel: string
   ready: boolean
   failed: boolean
+  /** A última tentativa não passou e o sistema vai tentar de novo sozinho. */
+  retrying: boolean
   tenant: { nome: string; subdomain: string }
+  domain: string
+  steps: ProvisioningStep[]
   loginUrl: string | null
+  siteUrl: string | null
+  startedAt: string | null
+  completedAt: string | null
   updatedAt: string | null
 }
 export function fetchProvisioningStatus(token: string) {

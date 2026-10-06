@@ -7,6 +7,7 @@ use App\Enums\TenantStatus;
 use App\Enums\UserType;
 use App\Jobs\ProvisionTenantDomain;
 use App\Jobs\SendTenantReadyEmail;
+use App\Mail\TenantProvisioningStartedMail;
 use App\Mail\TenantReadyMail;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
@@ -15,6 +16,7 @@ use App\Support\DomainProvisioning\NorthflankClient;
 use App\Support\Platform\TenantProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -167,6 +169,96 @@ class TenantDomainProvisioningTest extends TestCase
         // Não tira a barbearia do ar enquanto o domínio é configurado.
         $this->assertSame(TenantStatus::Active, $resultado->tenant->fresh()->status);
         Queue::assertPushed(ProvisionTenantDomain::class, fn ($job) => $job->tenantId === 'nova');
+        // O dono recebe um link novo para acompanhar.
+        Queue::assertPushed(SendQueuedMailable::class, fn ($job) => $job->mailable instanceof TenantProvisioningStartedMail);
+    }
+
+    public function test_cadastro_envia_ao_dono_o_link_de_acompanhamento(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        $result = $this->provisionar();
+
+        Mail::assertQueued(TenantProvisioningStartedMail::class, function (TenantProvisioningStartedMail $mail) use ($result) {
+            return $mail->hasTo('dona@nova.test')
+                && $mail->dados['dominio'] === 'nova.awcode.test'
+                && $mail->dados['acompanhamentoUrl'] === 'https://awcode.test/cadastro/processando?token='.$result->provisioningToken;
+        });
+    }
+
+    public function test_cadastro_sem_dono_nao_envia_link(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        app(TenantProvisioningService::class)->provision(['id' => 'nova', 'nome' => 'Nova Barbearia', 'subdomain' => 'nova']);
+
+        Mail::assertNothingQueued();
+    }
+
+    public function test_acompanhamento_mostra_etapas_concluidas_atual_e_proximas(): void
+    {
+        Queue::fake();
+        $result = $this->provisionar();
+        TenantDomainProvisioning::where('tenant_id', 'nova')->firstOrFail()->forceFill([
+            'status' => DomainProvisioningStatus::VerifyingDns,
+            'last_error' => 'O DNS ainda não foi reconhecido pelo Northflank.',
+        ])->save();
+
+        $resposta = $this->getJson('/api/onboarding/provisioning/'.$result->provisioningToken)
+            ->assertOk()
+            ->assertJsonPath('domain', 'nova.awcode.test')
+            ->assertJsonPath('retrying', true)
+            ->assertJsonPath('siteUrl', null)
+            ->assertJsonMissing(['last_error' => 'O DNS ainda não foi reconhecido pelo Northflank.']);
+
+        $this->assertSame(
+            ['cadastro' => 'done', 'endereco' => 'done', 'dns' => 'current', 'sistema' => 'pending', 'https' => 'pending', 'pronto' => 'pending'],
+            collect($resposta->json('steps'))->pluck('state', 'key')->all(),
+        );
+        $this->assertSame('Aguardando o DNS se propagar', $resposta->json('steps.2.detail'));
+        $this->assertStringNotContainsString('Northflank', $resposta->getContent());
+    }
+
+    public function test_falha_marca_a_etapa_onde_parou(): void
+    {
+        Queue::fake();
+        $result = $this->provisionar();
+        TenantDomainProvisioning::where('tenant_id', 'nova')->firstOrFail()
+            ->forceFill(['status' => DomainProvisioningStatus::AssigningService])->save();
+
+        (new ProvisionTenantDomain('nova'))->failed(new \RuntimeException('HTTP 403'));
+
+        $this->assertSame('assigning_service', TenantDomainProvisioning::where('tenant_id', 'nova')->value('failed_stage'));
+        $resposta = $this->getJson('/api/onboarding/provisioning/'.$result->provisioningToken)
+            ->assertOk()
+            ->assertJsonPath('failed', true)
+            ->assertJsonPath('retrying', false);
+        $this->assertSame(
+            ['cadastro' => 'done', 'endereco' => 'done', 'dns' => 'done', 'sistema' => 'failed', 'https' => 'pending', 'pronto' => 'pending'],
+            collect($resposta->json('steps'))->pluck('state', 'key')->all(),
+        );
+
+        // Nova tentativa pelo painel limpa a etapa da falha.
+        $this->comoAdminDaPlataforma();
+        $this->postJson('/api/platform/tenants/nova/provisioning/retry')->assertStatus(202);
+        $this->assertNull(TenantDomainProvisioning::where('tenant_id', 'nova')->value('failed_stage'));
+    }
+
+    public function test_acompanhamento_concluido_mostra_todas_as_etapas_e_os_links(): void
+    {
+        Queue::fake();
+        $result = $this->provisionar();
+        TenantDomainProvisioning::where('tenant_id', 'nova')->firstOrFail()
+            ->forceFill(['status' => DomainProvisioningStatus::Active, 'completed_at' => now()])->save();
+
+        $resposta = $this->getJson('/api/onboarding/provisioning/'.$result->provisioningToken)
+            ->assertOk()
+            ->assertJsonPath('ready', true)
+            ->assertJsonPath('loginUrl', 'https://nova.awcode.test/admin/login')
+            ->assertJsonPath('siteUrl', 'https://nova.awcode.test/');
+
+        $this->assertSame(['done'], collect($resposta->json('steps'))->pluck('state')->unique()->values()->all());
+        $this->assertNotNull($resposta->json('completedAt'));
     }
 
     public function test_provisionar_depois_exige_automacao_ligada(): void

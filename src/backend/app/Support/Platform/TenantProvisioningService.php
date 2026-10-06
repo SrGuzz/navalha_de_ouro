@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Support\CurrentTenant;
+use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Expediente;
 use App\Support\SaasBilling\SaasBillingManager;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +78,8 @@ class TenantProvisioningService
         TenantProvisioned::dispatch($result->tenant->id);
         if ($result->provisioningToken !== null) {
             ProvisionTenantDomain::dispatch($result->tenant->id);
+            // Único momento em que o token existe em claro: manda o link ao dono.
+            app(ProvisioningTracking::class)->enviarParaDono($result->tenant, $result->provisioningToken);
         }
 
         return $result;

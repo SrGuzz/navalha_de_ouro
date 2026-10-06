@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class TenantDomainProvisioning extends Model
 {
     protected $fillable = [
-        'tenant_id', 'public_token_hash', 'status', 'attempts',
+        'tenant_id', 'public_token_hash', 'status', 'failed_stage', 'attempts',
         'northflank_cname_target', 'cloudflare_record_id', 'last_error',
         'started_at', 'completed_at', 'failed_at', 'notification_sent_at',
     ];

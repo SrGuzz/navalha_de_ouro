@@ -286,7 +286,72 @@ function resolverBarbeiroQualquer(data: string, inicio: number, duracao: number)
   return null
 }
 
+// --- Acompanhamento da ativação (espelha ProvisioningTimeline) ---
+// Avança um estado a cada 5 s desde a primeira consulta. Token começando com
+// "f" para em "assigning_service" com falha (para ver a tela de problema).
+const ETAPAS_ATIVACAO = [
+  { key: 'cadastro', label: 'Cadastro confirmado', description: 'Recebemos seus dados e criamos a sua conta de dono.', statuses: [] as string[] },
+  { key: 'endereco', label: 'Reservando seu endereço', description: 'Criando {d} na nossa infraestrutura.', statuses: ['queued', 'creating_subdomain'] },
+  { key: 'dns', label: 'Configurando o DNS', description: 'Apontando o endereço para os nossos servidores, para que ele seja encontrado na internet.', statuses: ['configuring_dns', 'verifying_dns'] },
+  { key: 'sistema', label: 'Conectando ao sistema', description: 'Ligando o endereço ao painel, à agenda e à vitrine da sua barbearia.', statuses: ['assigning_service'] },
+  { key: 'https', label: 'Ativando a conexão segura', description: 'Emitindo o certificado HTTPS (o cadeado do navegador). Pode levar alguns minutos.', statuses: ['waiting_tls'] },
+  { key: 'pronto', label: 'Barbearia no ar', description: 'Tudo pronto para você entrar no painel e receber clientes.', statuses: ['active'] },
+]
+const DETALHE_ATIVACAO: Record<string, string> = {
+  queued: 'Na fila — começa em instantes',
+  creating_subdomain: 'Registrando o endereço',
+  configuring_dns: 'Criando o registro de DNS',
+  verifying_dns: 'Aguardando o DNS se propagar',
+  assigning_service: 'Vinculando ao servidor',
+  waiting_tls: 'Aguardando o certificado ficar válido',
+}
+const SEQUENCIA_ATIVACAO = ['queued', 'creating_subdomain', 'configuring_dns', 'verifying_dns', 'assigning_service', 'waiting_tls', 'waiting_tls', 'active']
+const inicioAtivacao = new Map<string, number>()
+
+function statusAtivacaoMock(token: string) {
+  const inicio = inicioAtivacao.get(token) ?? Date.now()
+  inicioAtivacao.set(token, inicio)
+  const passo = Math.min(Math.floor((Date.now() - inicio) / 5000), SEQUENCIA_ATIVACAO.length - 1)
+  const falha = token.startsWith('f') && passo >= 4
+  const status = falha ? 'failed' : SEQUENCIA_ATIVACAO[passo]
+  const referencia = falha ? 'assigning_service' : status
+  const atual = status === 'active' ? ETAPAS_ATIVACAO.length : ETAPAS_ATIVACAO.findIndex((e) => e.statuses.includes(referencia))
+  const dominio = 'navalhadeouro.awcode.com.br'
+  const pronto = status === 'active'
+  return {
+    status,
+    statusLabel: status,
+    ready: pronto,
+    failed: falha,
+    retrying: SEQUENCIA_ATIVACAO[passo] === 'waiting_tls' && passo === 6,
+    tenant: { nome: 'Navalha de Ouro', subdomain: 'navalhadeouro' },
+    domain: dominio,
+    steps: ETAPAS_ATIVACAO.map((e, i) => {
+      const state = i < atual ? 'done' : i > atual ? 'pending' : falha ? 'failed' : 'current'
+      return {
+        key: e.key,
+        label: e.label,
+        description: e.description.replace('{d}', dominio),
+        state,
+        detail: state === 'current' ? (DETALHE_ATIVACAO[status] ?? null) : null,
+      }
+    }),
+    loginUrl: pronto ? '/admin/login' : null,
+    siteUrl: pronto ? '/' : null,
+    startedAt: new Date(inicio).toISOString(),
+    completedAt: pronto ? new Date(inicio + 35_000).toISOString() : null,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
 export const handlers = [
+  http.get('/api/onboarding/provisioning/:token', async ({ params }) => {
+    await delay()
+    const token = String(params.token)
+    if (token.length !== 64) return HttpResponse.json({ message: 'Não encontrado.' }, { status: 404 })
+    return HttpResponse.json(statusAtivacaoMock(token))
+  }),
+
   // --- Planos SaaS públicos (landing e cadastro) — espelha o SaasPlanSeeder ---
   http.get('/api/onboarding/plans', async () => {
     await delay()

@@ -120,6 +120,10 @@ class ProvisionTenantDomain implements ShouldQueue
         }
 
         $provisioning->forceFill([
+            // Guarda onde parou: o acompanhamento público mostra a etapa com problema.
+            'failed_stage' => $provisioning->status === DomainProvisioningStatus::Failed
+                ? $provisioning->failed_stage
+                : $provisioning->status->value,
             'status' => DomainProvisioningStatus::Failed,
             'failed_at' => now(),
             'last_error' => mb_substr($e->getMessage(), 0, 2000),
