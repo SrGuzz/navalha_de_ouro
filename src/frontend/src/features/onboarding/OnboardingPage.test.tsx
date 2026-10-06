@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { stubBrowserApis } from '@/features/landing/test-utils'
+import { ApiError } from '@/lib/http'
 import { OnboardingPage } from './OnboardingPage'
+import { sugestaoEmail, validarEmail, validarTelefone, forcaSenha, subdominioDoNome } from './cadastro/validacao'
 
+stubBrowserApis({ reducedMotion: true })
+
+const subdominioLivre = async (sub: string) => ({ subdomain: sub, available: true, reason: null as string | null })
 const api = vi.hoisted(() => ({
   fetchPlans: vi.fn(async () => [
     { id: 'p1', nome: 'Start', preco: '99.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 7, maxBarbers: 3, maxUsers: 2, features: [] },
   ]),
   fetchTerms: vi.fn(async () => ({ termsVersion: '1', privacyVersion: '1' })),
-  checkSubdomain: vi.fn(async () => ({ subdomain: 'navalha', available: true, reason: null })),
+  checkSubdomain: vi.fn(async (sub: string) => ({ subdomain: sub, available: true, reason: null as string | null })),
   fetchPhoneConfig: vi.fn(async () => ({ provider: 'whatsapp', channel: 'whatsapp' })),
   sendPhoneCode: vi.fn(async () => ({ message: 'ok' })),
   reportPhoneDiagnostic: vi.fn(async () => ({ ok: true })),
@@ -27,22 +33,32 @@ function renderOnboarding() {
   )
 }
 
-function senhas(): HTMLInputElement[] {
-  return Array.from(document.querySelectorAll('input[type="password"]')) as HTMLInputElement[]
+type User = ReturnType<typeof userEvent.setup>
+const continuar = () => screen.getByRole('button', { name: /^Continuar/ })
+
+async function preencherProprietario(user: User) {
+  await user.type(screen.getByLabelText('Seu nome'), 'João Silva')
+  await user.type(screen.getByLabelText('E-mail'), 'joao@x.com')
+  await user.type(screen.getByLabelText('Telefone (WhatsApp)'), '11999998888')
+  await user.type(screen.getByLabelText('Senha'), 'abcd1234')
+  await user.type(screen.getByLabelText('Confirmar senha'), 'abcd1234')
 }
 
-async function preencherProprietario(user: ReturnType<typeof userEvent.setup>) {
-  const textos = screen.getAllByRole('textbox') // [nome, email]
-  await user.type(textos[0], 'João Silva')
-  await user.type(textos[1], 'joao@x.com')
-  await user.type(screen.getByPlaceholderText('(11) 99999-9999'), '11999998888')
-  const [pwd, confirm] = senhas()
-  await user.type(pwd, 'abcd1234')
-  await user.type(confirm, 'abcd1234')
+async function irAteTelefone(user: User) {
+  await preencherProprietario(user)
+  await user.click(continuar())
+  await user.type(await screen.findByLabelText('Nome da barbearia'), 'Barbearia do João')
+  await waitFor(() => expect(screen.getByText('Disponível')).toBeInTheDocument())
+  await user.click(continuar())
+  await user.click(await screen.findByRole('radio', { name: /Start/ }))
+  await user.click(continuar())
 }
 
 describe('OnboardingPage', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.checkSubdomain.mockImplementation(subdominioLivre)
+  })
   afterEach(() => vi.clearAllMocks())
 
   it('campos do proprietário têm label associada (a11y — getByLabelText)', () => {
@@ -54,52 +70,152 @@ describe('OnboardingPage', () => {
     expect(screen.getByLabelText('Confirmar senha')).toBeInTheDocument()
   })
 
-  it('valida os dados do proprietário (obrigatórios, senha fraca, confirmação)', async () => {
+  it('mostra cada erro no próprio campo ao tentar avançar', async () => {
     const user = userEvent.setup()
     renderOnboarding()
 
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
-    expect(screen.getByText('Preencha seus dados corretamente e informe um telefone válido.')).toBeInTheDocument()
+    await user.click(continuar())
 
-    const textos = screen.getAllByRole('textbox')
-    await user.type(textos[0], 'João Silva')
-    await user.type(textos[1], 'joao@x.com')
-    await user.type(screen.getByPlaceholderText('(11) 99999-9999'), '11999998888')
-    await user.type(senhas()[0], 'abc') // fraca
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
-    expect(screen.getByText('A senha deve ter ao menos 8 caracteres.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Seu nome')).toHaveAccessibleDescription('Informe seu nome.')
+    expect(screen.getByLabelText('E-mail')).toHaveAccessibleDescription('Informe seu e-mail.')
+    expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription('Informe seu WhatsApp com DDD.')
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Crie uma senha.')).toBeInTheDocument()
+    expect(screen.getByText('Repita a senha.')).toBeInTheDocument()
+    // Continua no primeiro passo.
+    expect(screen.getByText('Passo 1 de 5')).toBeInTheDocument()
+  })
 
-    await user.clear(senhas()[0])
-    await user.type(senhas()[0], 'abcd1234')
-    await user.type(senhas()[1], 'diferente9')
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+  it('valida senha fraca e confirmação diferente', async () => {
+    const user = userEvent.setup()
+    renderOnboarding()
+
+    await user.type(screen.getByLabelText('Senha'), 'abc')
+    await user.tab()
+    expect(screen.getByText('A senha precisa ter ao menos 8 caracteres.')).toBeInTheDocument()
+    expect(screen.getByText('Fraca')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Senha'))
+    await user.type(screen.getByLabelText('Senha'), 'abcd1234')
+    await user.type(screen.getByLabelText('Confirmar senha'), 'diferente9')
+    await user.tab()
     expect(screen.getByText('As senhas não conferem.')).toBeInTheDocument()
+  })
+
+  it('valida o e-mail e sugere a correção de domínio digitado errado', async () => {
+    const user = userEvent.setup()
+    renderOnboarding()
+    const email = screen.getByLabelText('E-mail')
+
+    await user.type(email, 'joao')
+    await user.tab()
+    expect(email).toHaveAccessibleDescription('Falta o "@" no e-mail.')
+
+    await user.clear(email)
+    await user.type(email, 'joao@gmial.com')
+    await user.click(screen.getByRole('button', { name: /Você quis dizer joao@gmail.com/ }))
+    expect(email).toHaveValue('joao@gmail.com')
+    expect(email).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('sugere o endereço pelo nome e oferece alternativas quando já está em uso', async () => {
+    const user = userEvent.setup()
+    api.checkSubdomain.mockImplementation(async (sub: string) => ({
+      subdomain: sub,
+      available: sub !== 'barbearia-do-joao',
+      reason: sub === 'barbearia-do-joao' ? 'taken' : null,
+    }))
+    renderOnboarding()
+    await preencherProprietario(user)
+    await user.click(continuar())
+
+    await user.type(await screen.findByLabelText('Nome da barbearia'), 'Barbearia do João')
+    const endereco = screen.getByLabelText('Endereço da barbearia')
+    expect(endereco).toHaveValue('barbearia-do-joao')
+    expect(await screen.findByText('Este endereço já está em uso por outra barbearia.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'barbearia-do-joao-oficial' }))
+    expect(endereco).toHaveValue('barbearia-do-joao-oficial')
+    expect(await screen.findByText('Disponível')).toBeInTheDocument()
+  })
+
+  it('bloqueia o botão e mostra carregando enquanto envia o código', async () => {
+    const user = userEvent.setup()
+    let liberar!: () => void
+    api.sendPhoneCode.mockImplementationOnce(() => new Promise((r) => (liberar = () => r({ message: 'ok' }))))
+    renderOnboarding()
+    await irAteTelefone(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar código por WhatsApp' }))
+    const enviando = screen.getByRole('button', { name: 'Enviando código…' })
+    expect(enviando).toBeDisabled()
+    await user.click(enviando)
+    expect(api.sendPhoneCode).toHaveBeenCalledTimes(1)
+
+    liberar()
+    expect(await screen.findByRole('group', { name: 'Código de verificação' })).toBeInTheDocument()
+    expect(screen.getByText(/Reenviar em 0:/)).toBeInTheDocument()
   })
 
   it('mostra erro quando o código OTP está incorreto (não falha em silêncio)', async () => {
     const user = userEvent.setup()
     renderOnboarding()
+    await irAteTelefone(user)
 
-    // Passo 0 — proprietário
-    await preencherProprietario(user)
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(await screen.findByRole('button', { name: 'Enviar código por WhatsApp' }))
+    const grupo = await screen.findByRole('group', { name: 'Código de verificação' })
+    await user.type(within(grupo).getByLabelText('Dígito 1 de 6'), '000000')
 
-    // Passo 1 — barbearia + subdomínio disponível (debounce)
-    await user.type(screen.getAllByRole('textbox')[0], 'Barbearia do João')
-    await user.type(screen.getByPlaceholderText('navalha'), 'navalha')
-    await waitFor(() => expect(screen.getByText('✓ disponível')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
-
-    // Passo 2 — plano
-    await user.click(await screen.findByText('Start'))
-    await user.click(screen.getByRole('button', { name: 'Continuar' }))
-
-    // Passo 3 — telefone/OTP
-    await user.click(screen.getByRole('button', { name: 'Enviar código por WhatsApp' }))
-    await user.type(await screen.findByPlaceholderText('000000'), '000000')
-    await user.click(screen.getByRole('button', { name: 'Verificar' }))
-
-    expect(await screen.findByText('Código inválido. Verifique e tente novamente.')).toBeInTheDocument()
+    expect(await screen.findByText('Código incorreto. Confira e digite novamente.')).toBeInTheDocument()
     expect(api.verifyPhone).toHaveBeenCalledWith('(11) 99999-8888', { code: '000000' })
+  })
+
+  it('leva ao campo com erro quando o servidor recusa o cadastro', async () => {
+    const user = userEvent.setup()
+    api.verifyPhone.mockResolvedValueOnce({ verified: true, verificationToken: 'tok' })
+    api.registerTenant.mockRejectedValueOnce(
+      new ApiError(422, 'O e-mail informado é inválido.', { 'owner.email': ['O e-mail informado é inválido.'] }),
+    )
+    renderOnboarding()
+    await irAteTelefone(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar código por WhatsApp' }))
+    await user.type(within(await screen.findByRole('group', { name: 'Código de verificação' })).getByLabelText('Dígito 1 de 6'), '123456')
+    expect(await screen.findByText('Telefone verificado')).toBeInTheDocument()
+    await user.click(continuar())
+
+    await user.click(await screen.findByRole('button', { name: 'Criar barbearia' }))
+    expect(await screen.findByText(/Aceite os Termos de Uso/)).toBeInTheDocument()
+    expect(api.registerTenant).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Criar barbearia' }))
+
+    expect(await screen.findByText('Passo 1 de 5')).toBeInTheDocument()
+    expect(await screen.findByLabelText('E-mail')).toHaveAccessibleDescription('O e-mail informado é inválido.')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('joao@x.com')
+  })
+})
+
+describe('validações do cadastro', () => {
+  it('e-mail: formato e sugestão', () => {
+    expect(validarEmail('joao@gmail.com')).toBeNull()
+    expect(validarEmail('joao@gmail')).toBe('Falta o final do domínio (ex.: .com).')
+    expect(validarEmail('jo ao@gmail.com')).toBe('O e-mail não pode ter espaços.')
+    expect(sugestaoEmail('ana@hotmial.com')).toBe('ana@hotmail.com')
+    expect(sugestaoEmail('maria@hotmail')).toBe('maria@hotmail.com')
+    expect(sugestaoEmail('ana@empresa.com.br')).toBeNull()
+  })
+
+  it('telefone: mensagens específicas', () => {
+    expect(validarTelefone('(11) 9999')).toBe('Número incompleto: informe DDD + número.')
+    expect(validarTelefone('(11) 89999-8888')).toBe('Celular precisa começar com 9 depois do DDD.')
+    expect(validarTelefone('(11) 99999-8888')).toBeNull()
+  })
+
+  it('força da senha e endereço sugerido', () => {
+    expect(forcaSenha('abc').nivel).toBe(1)
+    expect(forcaSenha('Senha-Forte-2026').nivel).toBe(4)
+    expect(subdominioDoNome('Barbearia São José!')).toBe('barbearia-sao-jose')
   })
 })
