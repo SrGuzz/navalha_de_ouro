@@ -43,7 +43,7 @@ export function PlanosPage() {
       ) : ordenados.length === 0 ? (
         <EmptyState icon={Crown} title="Nenhum plano disponível" description="Esta barbearia ainda não oferece planos de assinatura." />
       ) : (
-        <div className="flex flex-col gap-4 pt-1 md:grid md:grid-cols-2 md:items-start lg:grid-cols-3">
+        <div className="flex flex-col gap-4 pt-1 md:grid md:auto-rows-fr md:grid-cols-2 lg:grid-cols-3">
           {ordenados.map((p) => (
             <PlanoCard
               key={p.id}

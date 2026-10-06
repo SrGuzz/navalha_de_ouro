@@ -266,7 +266,7 @@ export function SitePage() {
             </button>
           </div>
           <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
-          <div className="flex flex-col gap-3.5 pt-1 lg:grid lg:grid-cols-2">
+          <div className="flex flex-col gap-3.5 pt-1 lg:grid lg:auto-rows-fr lg:grid-cols-2">
             {destaquePlanos.map((p) => (
               <PlanoCard
                 key={p.id}

@@ -18,7 +18,7 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
   return (
     <div
       className={cn(
-        'relative rounded-xl border p-4',
+        'relative flex h-full flex-col rounded-xl border p-4',
         atual || popular ? 'border-gold/50 bg-gold-soft' : 'border-border bg-surface-2',
       )}
     >
@@ -34,7 +34,7 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
           <span className="text-[11.5px] text-muted-foreground">/mês</span>
         </div>
       </div>
-      <ul className="my-2.5 space-y-0.5 text-[12.5px] leading-relaxed text-foreground/80">
+      <ul className="mt-2.5 mb-3 flex-1 space-y-0.5 text-[12.5px] leading-relaxed text-foreground/80">
         {plano.servicosIncluidos.map((item) => (
           <li key={item.servicoId}>
             <span className="text-gold">✓</span> {item.quantidade === 'ilimitado' ? 'Ilimitado' : `${item.quantidade}×`}{' '}
@@ -52,7 +52,7 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
         disabled={verificandoAssinatura}
         aria-current={atual ? 'true' : undefined}
         className={cn(
-          'w-full rounded-lg py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60',
+          'mt-auto w-full rounded-lg py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60',
           atual
             ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
             : popular
