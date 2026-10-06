@@ -103,6 +103,9 @@ class TenantProvisioningService
             if (! empty($owner['telefoneVerificadoEm'])) {
                 $user->forceFill(['telefone_verificado_em' => $owner['telefoneVerificadoEm']])->saveQuietly();
             }
+            if (! empty($owner['emailVerificadoEm'])) {
+                $user->forceFill(['email_verified_at' => $owner['emailVerificadoEm']])->saveQuietly();
+            }
 
             $user->syncRoles(['dono']);
 

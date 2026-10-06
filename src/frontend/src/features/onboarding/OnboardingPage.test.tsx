@@ -21,6 +21,9 @@ const api = vi.hoisted(() => ({
   reportPhoneDiagnostic: vi.fn(async () => ({ ok: true })),
   verifyPhone: vi.fn(async () => ({ verified: false, verificationToken: '' })),
   registerTenant: vi.fn(),
+  checkEmail: vi.fn(async () => ({ valid: true })),
+  sendEmailCode: vi.fn(async () => ({ message: 'ok', resendAfter: 60 })),
+  verifyEmailCode: vi.fn(async () => ({ verified: true, verificationToken: 'email-tok' })),
 }))
 vi.mock('./api', () => api)
 
@@ -44,9 +47,14 @@ async function preencherProprietario(user: User) {
   await user.type(screen.getByLabelText('Confirmar senha'), 'abcd1234')
 }
 
-async function irAteTelefone(user: User) {
+async function avancarProprietario(user: User) {
   await preencherProprietario(user)
+  await waitFor(() => expect(continuar()).toBeEnabled()) // espera a checagem do e-mail no servidor
   await user.click(continuar())
+}
+
+async function irAteEmail(user: User) {
+  await avancarProprietario(user)
   await user.type(await screen.findByLabelText('Nome da barbearia'), 'Barbearia do João')
   await waitFor(() => expect(screen.getByText('Disponível')).toBeInTheDocument())
   await user.click(continuar())
@@ -54,9 +62,18 @@ async function irAteTelefone(user: User) {
   await user.click(continuar())
 }
 
+async function irAteTelefone(user: User) {
+  await irAteEmail(user)
+  await user.click(await screen.findByRole('button', { name: 'Enviar código por e-mail' }))
+  await user.type(within(await screen.findByRole('group', { name: 'Código de verificação' })).getByLabelText('Dígito 1 de 6'), '654321')
+  expect(await screen.findByText('E-mail confirmado')).toBeInTheDocument()
+  await user.click(continuar())
+}
+
 describe('OnboardingPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    // reset (e não só clear): implementações "Once" não consumidas não vazam para o próximo teste
+    vi.resetAllMocks()
     api.checkSubdomain.mockImplementation(subdominioLivre)
   })
   afterEach(() => vi.clearAllMocks())
@@ -83,7 +100,7 @@ describe('OnboardingPage', () => {
     expect(screen.getByText('Crie uma senha.')).toBeInTheDocument()
     expect(screen.getByText('Repita a senha.')).toBeInTheDocument()
     // Continua no primeiro passo.
-    expect(screen.getByText('Passo 1 de 5')).toBeInTheDocument()
+    expect(screen.getByText('Passo 1 de 6')).toBeInTheDocument()
   })
 
   it('valida senha fraca e confirmação diferente', async () => {
@@ -126,8 +143,7 @@ describe('OnboardingPage', () => {
       reason: sub === 'barbearia-do-joao' ? 'taken' : null,
     }))
     renderOnboarding()
-    await preencherProprietario(user)
-    await user.click(continuar())
+    await avancarProprietario(user)
 
     await user.type(await screen.findByLabelText('Nome da barbearia'), 'Barbearia do João')
     const endereco = screen.getByLabelText('Endereço da barbearia')
@@ -137,6 +153,45 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'barbearia-do-joao-oficial' }))
     expect(endereco).toHaveValue('barbearia-do-joao-oficial')
     expect(await screen.findByText('Disponível')).toBeInTheDocument()
+  })
+
+  it('confere o e-mail no servidor (RFC + DNS) e mostra o erro no campo', async () => {
+    const user = userEvent.setup()
+    api.checkEmail.mockRejectedValueOnce(
+      new ApiError(422, 'x', { email: ['O domínio deste e-mail não recebe mensagens. Confira se digitou certo.'] }),
+    )
+    renderOnboarding()
+
+    await user.type(screen.getByLabelText('E-mail'), 'joao@dominio-falso.com')
+    expect(await screen.findByText('O domínio deste e-mail não recebe mensagens. Confira se digitou certo.')).toBeInTheDocument()
+    expect(api.checkEmail).toHaveBeenCalledWith('joao@dominio-falso.com')
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('confirma o e-mail por código antes do telefone', async () => {
+    const user = userEvent.setup()
+    api.verifyEmailCode.mockRejectedValueOnce(
+      new ApiError(422, 'x', { code: ['Código incorreto. Confira e digite novamente.'] }),
+    )
+    renderOnboarding()
+    await irAteEmail(user)
+
+    expect(screen.getByText('Passo 4 de 6')).toBeInTheDocument()
+    expect(await screen.findByText('joao@x.com')).toBeInTheDocument()
+    await user.click(continuar())
+    expect(await screen.findByText('Confirme seu e-mail para continuar.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Enviar código por e-mail' }))
+    expect(api.sendEmailCode).toHaveBeenCalledWith('joao@x.com')
+    const grupo = await screen.findByRole('group', { name: 'Código de verificação' })
+    await user.type(within(grupo).getByLabelText('Dígito 1 de 6'), '111111')
+    expect(await screen.findByText('Código incorreto. Confira e digite novamente.')).toBeInTheDocument()
+
+    await user.type(within(grupo).getByLabelText('Dígito 1 de 6'), '654321')
+    expect(await screen.findByText('E-mail confirmado')).toBeInTheDocument()
+    expect(api.verifyEmailCode).toHaveBeenLastCalledWith('joao@x.com', '654321')
+    await user.click(continuar())
+    expect(await screen.findByRole('button', { name: 'Enviar código por WhatsApp' })).toBeInTheDocument()
   })
 
   it('bloqueia o botão e mostra carregando enquanto envia o código', async () => {
@@ -191,8 +246,9 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Criar barbearia' }))
 
-    expect(await screen.findByText('Passo 1 de 5')).toBeInTheDocument()
+    expect(await screen.findByText('Passo 1 de 6')).toBeInTheDocument()
     expect(await screen.findByLabelText('E-mail')).toHaveAccessibleDescription('O e-mail informado é inválido.')
+    expect(api.registerTenant).toHaveBeenCalledWith(expect.objectContaining({ emailVerificationToken: 'email-tok', verificationToken: 'tok' }))
     expect(screen.getByLabelText('E-mail')).toHaveValue('joao@x.com')
   })
 })

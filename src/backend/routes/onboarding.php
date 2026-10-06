@@ -22,6 +22,11 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::post('/onboarding/phone/send', [OnboardingController::class, 'phoneSend'])->middleware('throttle:8,1');
     Route::post('/onboarding/phone/verify', [OnboardingController::class, 'phoneVerify'])->middleware('throttle:15,1');
 
+    // Confirmação do e-mail do dono: checagem RFC/DNS, envio e conferência do código.
+    Route::post('/onboarding/email/check', [OnboardingController::class, 'emailCheck'])->middleware('throttle:20,1');
+    Route::post('/onboarding/email/send', [OnboardingController::class, 'emailSend'])->middleware('throttle:6,1');
+    Route::post('/onboarding/email/verify', [OnboardingController::class, 'emailVerify'])->middleware('throttle:15,1');
+
     Route::post('/onboarding/register', [OnboardingController::class, 'register'])->middleware('throttle:10,1');
     Route::get('/onboarding/provisioning/{token}', [OnboardingController::class, 'provisioningStatus'])
         ->where('token', '[A-Za-z0-9]{64}');

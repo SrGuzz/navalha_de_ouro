@@ -38,7 +38,7 @@ export function Stepper({ passos, atual, liberado, onIr, bloqueado }: StepperPro
                 onClick={() => clicavel && onIr(i)}
                 disabled={!clicavel}
                 aria-current={ativo ? 'step' : undefined}
-                aria-label={`${passo.titulo}${feito ? ' (concluído)' : ativo ? ' (atual)' : ''}`}
+                aria-label={`Etapa ${i + 1}: ${passo.titulo}${feito ? ' (concluído)' : ativo ? ' (atual)' : ''}`}
                 className={cn(
                   'flex size-9 items-center justify-center rounded-full border-2 transition-colors duration-300',
                   feito && 'border-gold bg-gold text-surface-1',

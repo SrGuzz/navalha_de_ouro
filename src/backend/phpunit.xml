@@ -36,6 +36,8 @@
         <env name="TENANT_LOCAL_SUBDOMAIN" value="navalhadeouro" force="true"/>
         <env name="TRUSTED_PROXIES" value="*" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- Sem rede nos testes: a checagem DNS do e-mail fica desligada (há teste próprio que a liga). -->
+        <env name="ONBOARDING_EMAIL_DNS_CHECK" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

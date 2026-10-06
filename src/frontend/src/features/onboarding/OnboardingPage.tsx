@@ -10,6 +10,7 @@ import {
   CreditCard,
   Globe,
   Loader2,
+  Mail,
   Pencil,
   Phone,
   Sparkles,
@@ -19,12 +20,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { ApiError } from "@/lib/http";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/features/landing/components/BrandMark";
 import { CONTATO_HREF } from "@/features/landing/content";
 import { formatarTelefone, PHONE_MAX_LENGTH } from "@/lib/phone";
 import { criarPhoneVerifier, mascararTelefone, rotuloCanal, type PhoneCarrier } from "@/lib/phoneVerification";
 import {
+  checkEmail,
   checkSubdomain,
   fetchPhoneConfig,
   fetchPlans,
@@ -36,6 +39,7 @@ import {
   type OnboardingPlan,
 } from "./api";
 import { Campo } from "./cadastro/Campo";
+import { EtapaEmail } from "./cadastro/EtapaEmail";
 import { EtapaTelefone, RECAPTCHA_CONTAINER_ID } from "./cadastro/EtapaTelefone";
 import { ForcaSenha } from "./cadastro/ForcaSenha";
 import { useTremor } from "./cadastro/hooks";
@@ -62,6 +66,7 @@ const PASSOS = [
   { titulo: "Proprietário", icone: UserRound },
   { titulo: "Barbearia", icone: Store },
   { titulo: "Plano", icone: CreditCard },
+  { titulo: "E-mail", icone: Mail },
   { titulo: "Telefone", icone: Phone },
   { titulo: "Confirmação", icone: ClipboardCheck },
 ];
@@ -72,6 +77,7 @@ const CAMPOS_DO_PASSO: CampoCadastro[][] = [
   ["nome", "email", "telefone", "password", "confirm"],
   ["barbeariaNome", "subdomain"],
   ["plano"],
+  ["codigoEmail"],
   ["codigo"],
   ["aceite"],
 ];
@@ -84,6 +90,7 @@ const ID_DO_CAMPO: Record<CampoCadastro, string> = {
   barbeariaNome: "ob-barbearia",
   subdomain: "ob-subdominio",
   plano: "ob-plano",
+  codigoEmail: "ob-codigo-email",
   codigo: "ob-codigo",
   aceite: "ob-aceite",
 };
@@ -94,6 +101,10 @@ type Disponibilidade =
   | { valor: string; status: "disponivel" }
   | { valor: string; status: "indisponivel"; reason: string | null }
   | { valor: string; status: "falhou" };
+
+type ChecagemEmail =
+  | { valor: string; status: "verificando" | "ok" | "falhou" }
+  | { valor: string; status: "invalido"; mensagem: string };
 
 type ErrosPorCampo = Partial<Record<CampoCadastro, string>>;
 const semCampo = (campo: CampoCadastro) => (erros: ErrosPorCampo) => {
@@ -129,6 +140,9 @@ export function OnboardingPage() {
   const [operadora, setOperadora] = useState<PhoneCarrier>("nao_informada");
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
   const [codigoEnviado, setCodigoEnviado] = useState<{ telefone: string; em: number } | null>(null);
+  const [emailToken, setEmailToken] = useState<string | null>(null);
+  const [codigoEmailEnviado, setCodigoEmailEnviado] = useState<{ email: string; em: number } | null>(null);
+  const [checagemEmail, setChecagemEmail] = useState<ChecagemEmail | null>(null);
 
   const [tocados, setTocados] = useState<Set<CampoCadastro>>(() => new Set());
   const [tentou, setTentou] = useState<Set<number>>(() => new Set());
@@ -186,9 +200,38 @@ export function OnboardingPage() {
 
   const disp = disponibilidade?.valor === form.subdomain ? disponibilidade : null;
 
+  // E-mail: depois do formato ok no navegador, o servidor confere RFC + DNS do domínio.
+  useEffect(() => {
+    const valor = form.email.trim();
+    if (validarEmail(valor)) {
+      setChecagemEmail(null);
+      return;
+    }
+    setChecagemEmail({ valor, status: "verificando" });
+    let cancelado = false;
+    const id = setTimeout(() => {
+      checkEmail(valor)
+        .then(() => {
+          if (!cancelado) setChecagemEmail({ valor, status: "ok" });
+        })
+        .catch((e) => {
+          if (cancelado) return;
+          const mensagem = e instanceof ApiError && e.status === 422 ? e.errors?.email?.[0] : undefined;
+          // Falha de rede/limite não bloqueia: o cadastro revalida no servidor.
+          setChecagemEmail(mensagem ? { valor, status: "invalido", mensagem } : { valor, status: "falhou" });
+        });
+    }, 600);
+    return () => {
+      cancelado = true;
+      clearTimeout(id);
+    };
+  }, [form.email]);
+
+  const chkEmail = checagemEmail?.valor === form.email.trim() ? checagemEmail : null;
+
   const errosLocais: Record<CampoCadastro, string | null> = {
     nome: validarNome(form.nome),
-    email: validarEmail(form.email),
+    email: validarEmail(form.email) ?? (chkEmail?.status === "invalido" ? chkEmail.mensagem : null),
     telefone: validarTelefone(form.telefone),
     password: validarSenha(form.password),
     confirm: validarConfirmacao(form.password, form.confirm),
@@ -203,6 +246,7 @@ export function OnboardingPage() {
             ? null
             : "Aguarde a verificação do endereço."),
     plano: planoId ? null : "Escolha um plano para continuar.",
+    codigoEmail: emailToken ? null : "Confirme seu e-mail para continuar.",
     codigo: verificationToken ? null : "Verifique seu telefone para continuar.",
     aceite: aceite ? null : "Aceite os Termos de Uso e a Política de Privacidade para criar a barbearia.",
   };
@@ -216,6 +260,7 @@ export function OnboardingPage() {
     // Endereço ocupado/reservado aparece na hora, sem esperar sair do campo.
     if (campo === "subdomain" && disp?.status === "indisponivel") return local;
     if (campo === "subdomain" && disp?.status === "verificando") return null;
+    if (campo === "email" && chkEmail?.status === "invalido") return local;
     return tocados.has(campo) || tentou.has(passoDoCampo(campo)) ? local : null;
   }
   const valido = (campo: CampoCadastro) => !errosServidor[campo] && !errosLocais[campo];
@@ -245,7 +290,7 @@ export function OnboardingPage() {
       primeiraRenderizacao.current = false;
       return;
     }
-    if (passo === 3) return;
+    if (passo === 3 || passo === 4) return;
     const id = window.setTimeout(() => {
       const corpo = corpoRef.current;
       if (!corpo || corpo.contains(document.activeElement)) return;
@@ -263,6 +308,7 @@ export function OnboardingPage() {
   function avancar() {
     if (enviando || telefoneOcupado) return;
     if (passo === 1 && disp?.status === "verificando") return;
+    if (passo === 0 && chkEmail?.status === "verificando") return;
     setTentou((t) => new Set(t).add(passo));
     const invalidos = CAMPOS_DO_PASSO[passo].filter((c) => errosServidor[c] || errosLocais[c]);
     if (invalidos.length) {
@@ -275,7 +321,7 @@ export function OnboardingPage() {
   }
 
   async function finalizar() {
-    if (!verificationToken || !terms) {
+    if (!verificationToken || !emailToken || !terms) {
       setErroGeral("Complete as etapas anteriores.");
       return;
     }
@@ -293,6 +339,7 @@ export function OnboardingPage() {
         barbearia: { nome: form.barbeariaNome.trim(), subdomain: form.subdomain },
         saasPlanId: planoId,
         verificationToken,
+        emailVerificationToken: emailToken,
         acceptedTerms: aceite,
         termsVersion: terms.termsVersion,
         privacyVersion: terms.privacyVersion,
@@ -312,6 +359,7 @@ export function OnboardingPage() {
       if (campos.length) {
         // Leva a pessoa direto ao campo com problema, com a mensagem no próprio input.
         if (porCampo.codigo) setVerificationToken(null);
+        if (porCampo.codigoEmail) setEmailToken(null);
         setErrosServidor(porCampo);
         const destino = passoDoCampo(campos[0]);
         setTentou((t) => new Set(t).add(destino));
@@ -328,6 +376,7 @@ export function OnboardingPage() {
   const sugestao = sugestaoEmail(form.email);
   const alternativas = disp?.status === "indisponivel" ? alternativasSubdominio(form.subdomain) : [];
   const verificandoSub = passo === 1 && disp?.status === "verificando";
+  const verificandoEmail = passo === 0 && chkEmail?.status === "verificando";
   const planoEscolhido = planos?.find((p) => p.id === planoId);
   const ocupado = enviando || telefoneOcupado;
 
@@ -421,7 +470,8 @@ export function OnboardingPage() {
                         id="ob-email"
                         label="E-mail"
                         erro={erroDe("email")}
-                        valido={valido("email")}
+                        valido={valido("email") && chkEmail?.status === "ok"}
+                        carregando={chkEmail?.status === "verificando"}
                         tremor={tremor}
                         dica="Você vai usar este e-mail para entrar no painel."
                         extra={
@@ -432,7 +482,10 @@ export function OnboardingPage() {
                                 initial={{ opacity: 0, y: -4 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -4 }}
-                                onClick={() => alterar("email", sugestao)}
+                                onClick={() => {
+                                  setEmailToken(null);
+                                  alterar("email", sugestao);
+                                }}
                                 className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-[12px] text-gold hover:bg-gold/20"
                               >
                                 <Sparkles className="size-3.5" />
@@ -454,7 +507,12 @@ export function OnboardingPage() {
                             spellCheck={false}
                             placeholder="voce@exemplo.com"
                             value={form.email}
-                            onChange={(e) => alterar("email", e.target.value.replace(/\s/g, ""))}
+                            onChange={(e) => {
+                              const novo = e.target.value.replace(/\s/g, "");
+                              // Outro e-mail exige nova confirmação.
+                              if (novo.trim().toLowerCase() !== form.email.trim().toLowerCase()) setEmailToken(null);
+                              alterar("email", novo);
+                            }}
                             onBlur={() => tocar("email")}
                           />
                         )}
@@ -648,6 +706,26 @@ export function OnboardingPage() {
                   )}
 
                   {passo === 3 && (
+                    <EtapaEmail
+                      email={form.email.trim()}
+                      verificado={!!emailToken}
+                      onVerificado={(token) => {
+                        setEmailToken(token);
+                        setErrosServidor(semCampo("codigoEmail"));
+                      }}
+                      onAlterarEmail={() => {
+                        ir(0);
+                        window.setTimeout(() => document.getElementById("ob-email")?.focus(), 300);
+                      }}
+                      erroExterno={erroDe("codigoEmail")}
+                      tremor={tremor}
+                      onOcupado={setTelefoneOcupado}
+                      enviadoEm={codigoEmailEnviado?.email === form.email.trim() ? codigoEmailEnviado.em : null}
+                      onEnviado={(em) => setCodigoEmailEnviado({ email: form.email.trim(), em })}
+                    />
+                  )}
+
+                  {passo === 4 && (
                     <EtapaTelefone
                       telefone={form.telefone}
                       config={phoneConfig}
@@ -672,14 +750,19 @@ export function OnboardingPage() {
                     />
                   )}
 
-                  {passo === 4 && (
+                  {passo === 5 && (
                     <div className="space-y-3">
                       <Resumo
                         titulo="Proprietário"
                         onEditar={() => ir(0)}
                         linhas={[
                           form.nome.trim(),
-                          form.email.trim(),
+                          <span key="email" className="inline-flex max-w-full items-center gap-1.5">
+                            <span className="truncate">{form.email.trim()}</span>
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-green/10 px-1.5 py-px text-[10.5px] text-green">
+                              <Check className="size-3" strokeWidth={3} /> confirmado
+                            </span>
+                          </span>,
                           <span key="tel" className="inline-flex items-center gap-1.5">
                             {mascararTelefone(form.telefone)}
                             <span className="inline-flex items-center gap-0.5 rounded-full bg-green/10 px-1.5 py-px text-[10.5px] text-green">
@@ -732,8 +815,8 @@ export function OnboardingPage() {
                 )}
                 <Button
                   type="submit"
-                  disabled={ocupado || verificandoSub}
-                  aria-busy={enviando || verificandoSub || undefined}
+                  disabled={ocupado || verificandoSub || verificandoEmail}
+                  aria-busy={enviando || verificandoSub || verificandoEmail || undefined}
                   className="h-10 flex-1 bg-gold text-primary-foreground hover:bg-gold-hover"
                 >
                   {enviando ? (
@@ -741,10 +824,10 @@ export function OnboardingPage() {
                       <Loader2 className="size-4 animate-spin" />
                       Criando sua barbearia…
                     </>
-                  ) : verificandoSub ? (
+                  ) : verificandoSub || verificandoEmail ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
-                      Verificando endereço…
+                      {verificandoSub ? "Verificando endereço…" : "Verificando e-mail…"}
                     </>
                   ) : passo < PASSOS.length - 1 ? (
                     <>

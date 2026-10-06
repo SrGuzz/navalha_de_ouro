@@ -9,8 +9,10 @@ use App\Models\Scopes\TenantScope;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
+use App\Rules\EmailReal;
 use App\Rules\Subdomain;
 use App\Support\DomainProvisioning\ProvisioningTimeline;
+use App\Support\Onboarding\EmailVerification;
 use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\Platform\SubdomainValidator;
@@ -37,7 +39,62 @@ class OnboardingController extends Controller
     public function __construct(
         private readonly PhoneVerificationProvider $phoneVerification,
         private readonly PhoneVerificationDiagnostics $diagnostics,
+        private readonly EmailVerification $emailVerification,
     ) {}
+
+    /** Checagem do e-mail enquanto a pessoa digita: formato RFC + DNS do domínio. */
+    public function emailCheck(Request $request)
+    {
+        $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]]);
+
+        return response()->json(['valid' => true]);
+    }
+
+    /** Envia o código de confirmação para o e-mail informado. */
+    public function emailSend(Request $request)
+    {
+        $email = $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]])['email'];
+
+        try {
+            $espera = $this->emailVerification->enviar($email);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.'], 503);
+        }
+
+        if ($espera > 0) {
+            return response()->json([
+                'message' => "Aguarde {$espera} segundos para pedir outro código.",
+                'retryAfter' => $espera,
+            ], 429);
+        }
+
+        return response()->json([
+            'message' => 'Enviamos um código para o seu e-mail.',
+            'resendAfter' => EmailVerification::ESPERA_REENVIO,
+        ]);
+    }
+
+    /** Confere o código e devolve o token que o cadastro exige. */
+    public function emailVerify(Request $request)
+    {
+        $data = $request->validate([
+            'email' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:12'],
+        ]);
+
+        $resultado = $this->emailVerification->confirmar($data['email'], $data['code']);
+        if ($resultado['token'] === null) {
+            throw ValidationException::withMessages(['code' => match ($resultado['erro']) {
+                'expirado' => 'O código expirou. Peça um novo código.',
+                'tentativas' => 'Muitas tentativas erradas. Peça um novo código.',
+                default => 'Código incorreto. Confira e digite novamente.',
+            }]);
+        }
+
+        return response()->json(['verified' => true, 'verificationToken' => $resultado['token']]);
+    }
 
     /**
      * Planos públicos ativos (sem dados sensíveis; preço/trial vêm do banco).
@@ -140,19 +197,21 @@ class OnboardingController extends Controller
 
         $data = $request->validate([
             'owner.nome' => ['required', 'string', 'min:3', 'max:120'],
-            'owner.email' => ['required', 'email', 'max:120'],
+            'owner.email' => ['required', 'string', 'max:120', new EmailReal],
             'owner.telefone' => ['required', 'string', 'max:20', new BrazilianPhone],
             'owner.password' => ['required', 'string', 'min:8', 'confirmed'],
             'barbearia.nome' => ['required', 'string', 'min:3', 'max:120'],
             'barbearia.subdomain' => ['required', 'string', new Subdomain],
             'saasPlanId' => ['required', 'string'],
             'verificationToken' => ['required', 'string'],
+            'emailVerificationToken' => ['required', 'string'],
             'acceptedTerms' => ['accepted'], // aceite explícito do usuário (item 19)
             'termsVersion' => ['required', 'string'],
             'privacyVersion' => ['required', 'string'],
         ], [
             'owner.password.confirmed' => 'A confirmação de senha não confere.',
             'acceptedTerms.accepted' => 'É necessário aceitar os Termos de Uso e a Política de Privacidade.',
+            'emailVerificationToken.required' => 'Confirme seu e-mail com o código enviado.',
         ]);
 
         $sub = SubdomainValidator::normalize($data['barbearia']['subdomain']);
@@ -182,6 +241,12 @@ class OnboardingController extends Controller
             throw ValidationException::withMessages(['acceptedTerms' => 'Versão dos termos desatualizada. Recarregue a página.']);
         }
 
+        // E-mail confirmado por código: o token precisa ser deste e-mail (só é
+        // consumido no fim, para não se perder se outra checagem falhar).
+        if (! $this->emailVerification->confere($data['owner']['email'], $data['emailVerificationToken'])) {
+            throw ValidationException::withMessages(['emailVerificationToken' => 'Confirmação de e-mail inválida, expirada ou de outro e-mail.']);
+        }
+
         // Telefone verificado por OTP: o token é de uso único e amarrado a ESTE telefone.
         if (! $this->phoneVerification->consumir(SystemTenant::get(), $data['owner']['telefone'], $data['verificationToken'])) {
             throw ValidationException::withMessages(['verificationToken' => 'Verificação de telefone inválida, expirada ou de outro número.']);
@@ -199,6 +264,7 @@ class OnboardingController extends Controller
                     'telefone' => $data['owner']['telefone'],
                     'password' => $data['owner']['password'],
                     'telefoneVerificadoEm' => now(),
+                    'emailVerificadoEm' => now(),
                 ],
                 'terms' => [
                     'acceptedAt' => now(),
@@ -210,6 +276,8 @@ class OnboardingController extends Controller
             // Corrida/double-submit: subdomínio ou e-mail já usados nesse instante.
             throw ValidationException::withMessages(['barbearia.subdomain' => 'Este subdomínio acabou de ser registrado. Tente outro.']);
         }
+
+        $this->emailVerification->consumir($data['emailVerificationToken']);
 
         if ($resultado->provisioningToken !== null) {
             return response()->json([

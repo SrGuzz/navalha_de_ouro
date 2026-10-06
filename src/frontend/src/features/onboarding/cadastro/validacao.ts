@@ -16,6 +16,7 @@ export type CampoCadastro =
   | 'barbeariaNome'
   | 'subdomain'
   | 'plano'
+  | 'codigoEmail'
   | 'codigo'
   | 'aceite'
 
@@ -210,6 +211,7 @@ const CAMPO_DO_SERVIDOR: Record<string, CampoCadastro> = {
   'barbearia.subdomain': 'subdomain',
   saasPlanId: 'plano',
   verificationToken: 'codigo',
+  emailVerificationToken: 'codigoEmail',
   acceptedTerms: 'aceite',
   termsVersion: 'aceite',
   privacyVersion: 'aceite',
@@ -230,7 +232,10 @@ export function errosDoServidor(erro: unknown): Partial<Record<CampoCadastro, st
 export function mensagemGeral(erro: unknown, padrao: string): string {
   if (erro instanceof ApiError) {
     const primeira = erro.errors ? Object.values(erro.errors)[0]?.[0] : undefined
-    return primeira ?? mensagemErro(erro)
+    if (primeira) return primeira
+    // 429 do próprio backend traz o tempo de espera; o do rate limit genérico, não.
+    if (erro.status === 429 && erro.message && !/too many|^Erro \d+$/i.test(erro.message)) return erro.message
+    return mensagemErro(erro)
   }
   return erro instanceof Error && erro.message ? erro.message : padrao
 }

@@ -37,4 +37,10 @@ return [
     | de cadastro para o subdomínio do tenant.
     */
     'handoff_ttl_seconds' => (int) env('ONBOARDING_HANDOFF_TTL', 300),
+
+    /*
+    | Valida se o domínio do e-mail do dono tem registro DNS para receber
+    | mensagens (regra `email:dns`). Desligado só nos testes, que não têm rede.
+    */
+    'email_dns_check' => (bool) env('ONBOARDING_EMAIL_DNS_CHECK', true),
 ];

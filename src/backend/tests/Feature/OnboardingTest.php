@@ -6,6 +6,7 @@ use App\Enums\SaasSubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Enums\UserType;
 use App\Enums\WhatsAppMode;
+use App\Mail\OnboardingEmailCodeMail;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
 use App\Models\Scopes\TenantScope;
@@ -16,6 +17,7 @@ use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -70,13 +72,41 @@ class OnboardingTest extends TestCase
             ->assertOk()->json('verificationToken');
     }
 
+    /** Executa send+verify do e-mail pelo endpoint e devolve o token de confirmação. */
+    private function verificarEmail(string $email): string
+    {
+        Mail::fake();
+        $this->postJson('/api/onboarding/email/send', ['email' => $email])->assertOk();
+        $codigo = null;
+        Mail::assertSent(OnboardingEmailCodeMail::class, function (OnboardingEmailCodeMail $mail) use (&$codigo, $email) {
+            $codigo = $mail->codigo;
+
+            return $mail->hasTo($email);
+        });
+
+        return $this->postJson('/api/onboarding/email/verify', ['email' => $email, 'code' => $codigo])
+            ->assertOk()->json('verificationToken');
+    }
+
+    /** Payload do cadastro; sem 'emailVerificationToken' explícito, confirma o e-mail do dono antes. */
     private function payload(array $o = []): array
+    {
+        $payload = $this->payloadBase($o);
+        if (! array_key_exists('emailVerificationToken', $o)) {
+            $payload['emailVerificationToken'] = $this->verificarEmail($payload['owner']['email']);
+        }
+
+        return $payload;
+    }
+
+    private function payloadBase(array $o = []): array
     {
         return array_replace_recursive([
             'owner' => ['nome' => 'Dona da Barbearia', 'email' => 'dona@nova.com', 'telefone' => '11999990000', 'password' => 'segredo123', 'password_confirmation' => 'segredo123'],
             'barbearia' => ['nome' => 'Nova Barbearia', 'subdomain' => 'novabarbearia'],
             'saasPlanId' => '',
             'verificationToken' => '',
+            'emailVerificationToken' => '',
             'acceptedTerms' => true,
             'termsVersion' => config('onboarding.terms_version'),
             'privacyVersion' => config('onboarding.privacy_version'),
@@ -196,6 +226,58 @@ class OnboardingTest extends TestCase
             'saasPlanId' => $plano->id, 'verificationToken' => $token,
             'owner' => ['telefone' => '11977776666'],
         ]))->assertStatus(422)->assertJsonValidationErrorFor('verificationToken');
+    }
+
+    // --- Confirmação do e-mail ---
+
+    public function test_cadastro_exige_email_confirmado(): void
+    {
+        $plano = $this->plano();
+        $token = $this->verificarTelefone('11999990000');
+
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $token, 'emailVerificationToken' => '',
+        ]))->assertStatus(422)->assertJsonPath('errors.emailVerificationToken.0', 'Confirme seu e-mail com o código enviado.');
+        $this->assertNull(Tenant::find('novabarbearia'));
+    }
+
+    public function test_confirmacao_de_outro_email_nao_vale(): void
+    {
+        $plano = $this->plano();
+        $tokenEmail = $this->verificarEmail('outra@nova.com');
+        $tokenTelefone = $this->verificarTelefone('11999990000');
+
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $tokenTelefone, 'emailVerificationToken' => $tokenEmail,
+        ]))->assertStatus(422)->assertJsonValidationErrorFor('emailVerificationToken');
+
+        // O telefone não foi consumido: dá para corrigir só o e-mail e concluir.
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $tokenTelefone,
+        ]))->assertCreated();
+    }
+
+    public function test_confirmacao_de_email_e_de_uso_unico(): void
+    {
+        $plano = $this->plano();
+        $tokenEmail = $this->verificarEmail('dona@nova.com');
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11999990000'), 'emailVerificationToken' => $tokenEmail,
+        ]))->assertCreated();
+
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11988887777'), 'emailVerificationToken' => $tokenEmail,
+            'owner' => ['telefone' => '11988887777'], 'barbearia' => ['subdomain' => 'outra-barbearia'],
+        ]))->assertStatus(422)->assertJsonValidationErrorFor('emailVerificationToken');
+    }
+
+    public function test_cadastro_rejeita_email_com_formato_invalido(): void
+    {
+        $plano = $this->plano();
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => 'x', 'emailVerificationToken' => 'x',
+            'owner' => ['email' => 'dona@@nova.com'],
+        ]))->assertStatus(422)->assertJsonValidationErrors(['owner.email' => 'Formato de e-mail inválido. Confira se digitou certo.']);
     }
 
     // --- Segurança: frontend não define campos privilegiados ---
@@ -364,6 +446,9 @@ class OnboardingTest extends TestCase
 
         $this->assertNotEmpty($sessao->json('token'));
         $this->assertDatabaseHas('tenants', ['subdomain' => 'barbearia-e2e', 'status' => 'active']);
+        $dono = User::withoutGlobalScope(TenantScope::class)->where('email', 'e2e@nova.com')->firstOrFail();
+        $this->assertNotNull($dono->email_verified_at);
+        $this->assertNotNull($dono->telefone_verificado_em);
         $this->assertDatabaseHas('saas_subscriptions', ['tenant_id' => 'barbearia-e2e', 'status' => 'trialing']);
         $this->assertDatabaseHas('platform_audit_logs', ['action' => 'tenant_provisioned', 'target_id' => 'barbearia-e2e']);
     }

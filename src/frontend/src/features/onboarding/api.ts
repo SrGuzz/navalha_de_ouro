@@ -32,6 +32,21 @@ export function checkSubdomain(subdomain: string) {
   return apiPost<SubdomainCheck>('/api/onboarding/subdomain/check', { subdomain })
 }
 
+/** Checa o e-mail no servidor (formato RFC + DNS do domínio). 422 quando inválido. */
+export function checkEmail(email: string) {
+  return apiPost<{ valid: boolean }>('/api/onboarding/email/check', { email })
+}
+
+/** Envia o código de confirmação para o e-mail. 429 com `retryAfter` se ainda não pode reenviar. */
+export function sendEmailCode(email: string) {
+  return apiPost<{ message: string; resendAfter: number }>('/api/onboarding/email/send', { email })
+}
+
+/** Confere o código do e-mail; devolve o token que o cadastro exige. */
+export function verifyEmailCode(email: string, code: string) {
+  return apiPost<{ verified: boolean; verificationToken: string }>('/api/onboarding/email/verify', { email, code })
+}
+
 /** Provider ativo de verificação (fonte única no backend). */
 export function fetchPhoneConfig() {
   return apiGet<PhoneVerificationConfig>('/api/onboarding/phone/config')
@@ -62,6 +77,7 @@ export interface RegisterPayload {
   barbearia: { nome: string; subdomain: string }
   saasPlanId: string
   verificationToken: string
+  emailVerificationToken: string
   acceptedTerms: boolean
   termsVersion: string
   privacyVersion: string
