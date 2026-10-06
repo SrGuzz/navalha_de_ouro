@@ -135,6 +135,24 @@ class PlatformTest extends TestCase
         $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbeiros')->assertForbidden();
     }
 
+    public function test_suspensao_registra_o_motivo_na_auditoria(): void
+    {
+        Sanctum::actingAs($this->platformAdmin());
+
+        $this->postJson('/api/platform/tenants/'.$this->tenant->id.'/suspend', ['motivo' => 'Inadimplência'])
+            ->assertOk()->assertJsonFragment(['status' => 'suspended']);
+
+        $log = \App\Models\PlatformAuditLog::where('action', 'tenant_suspended')->where('target_id', $this->tenant->id)->firstOrFail();
+        $this->assertSame('Inadimplência', $log->metadata['motivo'] ?? null);
+
+        // Vitrine e API da barbearia bloqueadas; reativar devolve o acesso.
+        app(CurrentTenant::class)->forget();
+        $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbearia')->assertForbidden();
+        $this->postJson('/api/platform/tenants/'.$this->tenant->id.'/activate')->assertOk()->assertJsonFragment(['status' => 'active']);
+        app(CurrentTenant::class)->forget();
+        $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbearia')->assertOk();
+    }
+
     // --- OAuth multi-tenant (state assinado) ---
 
     public function test_oauth_state_resolve_o_tenant_correto(): void

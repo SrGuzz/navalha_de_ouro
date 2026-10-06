@@ -103,8 +103,8 @@ export function listTenants(params: Record<string, string | number>) {
 export function getTenant(id: string) {
   return apiGet<TenantDetail>(`/api/platform/tenants/${id}`)
 }
-export function suspendTenant(id: string) {
-  return apiPost<TenantRow>(`/api/platform/tenants/${id}/suspend`, {})
+export function suspendTenant(id: string, motivo?: string) {
+  return apiPost<TenantRow>(`/api/platform/tenants/${id}/suspend`, motivo ? { motivo } : {})
 }
 export function activateTenant(id: string) {
   return apiPost<TenantRow>(`/api/platform/tenants/${id}/activate`, {})

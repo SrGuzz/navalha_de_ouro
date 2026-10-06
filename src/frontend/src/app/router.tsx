@@ -51,6 +51,7 @@ import { CaixaPage } from "@/features/caixa/CaixaPage";
 import { EstoquePage } from "@/features/estoque/EstoquePage";
 import { RelatoriosPage } from "@/features/relatorios/RelatoriosPage";
 import { ConfiguracoesPage } from "@/features/configuracoes/ConfiguracoesPage";
+import { GuardaBarbearia } from "./GuardaBarbearia";
 import {
   DataDeletionPage,
   PrivacyPolicyPage,
@@ -64,7 +65,11 @@ import {
 function RootRoute() {
   if (isApexDomain()) return <LandingPage />;
   if (isPlatformDomain()) return <Navigate to="/platform" replace />;
-  return <ClientLayout />;
+  return (
+    <GuardaBarbearia>
+      <ClientLayout />
+    </GuardaBarbearia>
+  );
 }
 
 export const router = createBrowserRouter([

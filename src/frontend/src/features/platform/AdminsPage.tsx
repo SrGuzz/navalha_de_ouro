@@ -8,6 +8,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { createAdmin, listAdmins, toggleAdmin } from './api'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader, StatusBadge, EmptyState } from './components'
 import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
@@ -17,6 +18,7 @@ export function AdminsPage() {
   const { data: admins, isLoading, isError, error, refetch } = useQuery({ queryKey: ['platform', 'admins'], queryFn: listAdmins })
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState({ nome: '', email: '', password: '' })
+  const [alvo, setAlvo] = useState<{ id: string; nome: string; ativo: boolean } | null>(null)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] })
   const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro.')
@@ -26,7 +28,7 @@ export function AdminsPage() {
     onSuccess: () => { toast.success('Platform admin criado.'); invalidate(); setAberto(false); setForm({ nome: '', email: '', password: '' }) },
     onError: onErr,
   })
-  const toggle = useMutation({ mutationFn: (id: string) => toggleAdmin(id), onSuccess: () => { toast.success('Atualizado.'); invalidate() }, onError: onErr })
+  const toggle = useMutation({ mutationFn: (id: string) => toggleAdmin(id), onSuccess: () => { toast.success('Atualizado.'); setAlvo(null); invalidate() }, onError: onErr })
 
   return (
     <div>
@@ -52,7 +54,7 @@ export function AdminsPage() {
                   <TableCell><StatusBadge status={a.ativo ? 'active' : 'inactive'} /></TableCell>
                   <TableCell className="text-muted-foreground">{a.criadoEm ? formatDateShort(new Date(a.criadoEm)) : '—'}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="sm" onClick={() => { if (confirm(`${a.ativo ? 'Desabilitar' : 'Habilitar'} ${a.nome}?`)) toggle.mutate(a.id) }}>
+                    <Button variant="outline" size="sm" onClick={() => setAlvo({ id: a.id, nome: a.nome, ativo: a.ativo })}>
                       {a.ativo ? 'Desabilitar' : 'Habilitar'}
                     </Button>
                   </TableCell>
@@ -77,6 +79,20 @@ export function AdminsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!alvo}
+        onOpenChange={(aberto) => !aberto && setAlvo(null)}
+        title={`${alvo?.ativo ? 'Desabilitar' : 'Habilitar'} ${alvo?.nome ?? ''}?`}
+        description={alvo?.ativo
+          ? 'O acesso desta pessoa ao painel da plataforma é bloqueado até ser habilitada de novo.'
+          : 'A pessoa volta a acessar o painel da plataforma com o login atual.'}
+        confirmLabel={alvo?.ativo ? 'Desabilitar' : 'Habilitar'}
+        destructive={!!alvo?.ativo}
+        onConfirm={() => alvo && toggle.mutate(alvo.id)}
+        pending={toggle.isPending}
+        closeOnConfirm={false}
+      />
     </div>
   )
 }

@@ -168,8 +168,10 @@ class TenantController extends Controller
 
     public function suspend(Request $request, Tenant $tenant)
     {
+        $motivo = $request->validate(['motivo' => ['nullable', 'string', 'max:500']])['motivo'] ?? null;
+
         $tenant->update(['status' => TenantStatus::Suspended]);
-        PlatformAudit::log($request->user()->id, 'tenant_suspended', 'tenant', $tenant->id);
+        PlatformAudit::log($request->user()->id, 'tenant_suspended', 'tenant', $tenant->id, array_filter(['motivo' => $motivo]));
 
         return response()->json($this->resumo($tenant->fresh()));
     }

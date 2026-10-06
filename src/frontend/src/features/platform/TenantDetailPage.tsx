@@ -2,8 +2,11 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { Ban, PlayCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, retryTenantProvisioning, subscribeTenantPlan, suspendTenant, type UsagePair,
@@ -42,6 +45,8 @@ export function TenantDetailPage() {
 
   const [planoEscolhido, setPlanoSel] = useState('')
   const [trialDias, setTrialDias] = useState('14')
+  const [modal, setModal] = useState<'suspender' | 'reativar' | null>(null)
+  const [motivo, setMotivo] = useState('')
   const temAssinatura = Boolean(tenant?.subscription)
   // Sem escolha manual, o seletor reflete o plano atual do tenant.
   const planoAtual = tenant?.subscription?.saasPlanId ?? tenant?.saasPlanId ?? ''
@@ -51,8 +56,17 @@ export function TenantDetailPage() {
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', id] })
   const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro na operação.')
 
-  const suspender = useMutation({ mutationFn: () => suspendTenant(id), onSuccess: () => { toast.success('Tenant suspenso.'); invalidate() }, onError: onErr })
-  const ativar = useMutation({ mutationFn: () => activateTenant(id), onSuccess: () => { toast.success('Tenant ativado.'); invalidate() }, onError: onErr })
+  // Os modais só fecham quando o servidor confirma; em erro ficam abertos com o aviso.
+  const suspender = useMutation({
+    mutationFn: () => suspendTenant(id, motivo.trim() || undefined),
+    onSuccess: () => { toast.success('Barbearia suspensa. O acesso foi bloqueado.'); setModal(null); setMotivo(''); invalidate() },
+    onError: onErr,
+  })
+  const ativar = useMutation({
+    mutationFn: () => activateTenant(id),
+    onSuccess: () => { toast.success('Barbearia reativada.'); setModal(null); invalidate() },
+    onError: onErr,
+  })
   const alterarAssinatura = useMutation({
     mutationFn: () => temAssinatura ? changeTenantPlan(id, planoSel) : subscribeTenantPlan(id, planoSel),
     onSuccess: () => { toast.success(temAssinatura ? 'Plano alterado.' : 'Plano contratado.'); invalidate() },
@@ -75,6 +89,16 @@ export function TenantDetailPage() {
         subtitle={`${tenant.subdomain} · ${tenant.timezone}`}
         action={<Button asChild variant="outline" size="sm"><Link to="/platform/tenants">← Voltar</Link></Button>}
       />
+
+      {tenant.status === 'suspended' && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red/40 bg-red/10 p-3.5 text-[13px] text-red-soft">
+          <Ban className="size-4.5 shrink-0" />
+          <span className="flex-1">
+            <b className="font-semibold">Barbearia suspensa.</b> Vitrine, painel, logins e agendamentos estão bloqueados. Dados e assinatura foram mantidos.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setModal('reativar')}>Reativar</Button>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         {/* Situação */}
@@ -144,9 +168,18 @@ export function TenantDetailPage() {
               </div>
             )}
             {tenant.status === 'suspended' ? (
-              <Button className="w-full" variant="outline" onClick={() => ativar.mutate()} disabled={ativar.isPending}>Reativar tenant</Button>
+              <Button className="w-full" variant="outline" onClick={() => setModal('reativar')} disabled={ativar.isPending}>
+                <PlayCircle className="size-4" />
+                Reativar tenant
+              </Button>
             ) : (
-              <Button className="w-full" variant="outline" onClick={() => { if (confirm('Suspender este tenant? O acesso normal será bloqueado.')) suspender.mutate() }} disabled={suspender.isPending}>
+              <Button
+                className="w-full border-red/40 text-red-soft hover:bg-red/10 hover:text-red-soft"
+                variant="outline"
+                onClick={() => setModal('suspender')}
+                disabled={suspender.isPending}
+              >
+                <Ban className="size-4" />
                 Suspender tenant
               </Button>
             )}
@@ -177,6 +210,43 @@ export function TenantDetailPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={modal === 'suspender'}
+        onOpenChange={(aberto) => !aberto && setModal(null)}
+        title={`Suspender ${tenant.nome}?`}
+        description="A vitrine, o painel da equipe, o login dos clientes e os agendamentos online ficam bloqueados na hora. Dados, histórico e assinatura são mantidos e você pode reativar quando quiser."
+        confirmLabel={suspender.isPending ? 'Suspendendo…' : 'Suspender barbearia'}
+        onConfirm={() => suspender.mutate()}
+        pending={suspender.isPending}
+        closeOnConfirm={false}
+      >
+        <div>
+          <label htmlFor="motivo-suspensao" className="mb-1.5 block text-[12.5px] text-muted-foreground">
+            Motivo (opcional, fica na auditoria)
+          </label>
+          <Textarea
+            id="motivo-suspensao"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value.slice(0, 500))}
+            placeholder="Ex.: inadimplência, pedido do dono, uso indevido…"
+            rows={3}
+            disabled={suspender.isPending}
+          />
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={modal === 'reativar'}
+        onOpenChange={(aberto) => !aberto && setModal(null)}
+        title={`Reativar ${tenant.nome}?`}
+        description="A vitrine, o painel e os agendamentos voltam a funcionar imediatamente para clientes e equipe."
+        confirmLabel={ativar.isPending ? 'Reativando…' : 'Reativar barbearia'}
+        onConfirm={() => ativar.mutate()}
+        pending={ativar.isPending}
+        closeOnConfirm={false}
+        destructive={false}
+      />
     </div>
   )
 }

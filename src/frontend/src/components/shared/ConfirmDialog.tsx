@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { TriangleAlert } from 'lucide-react'
+import { Loader2, TriangleAlert } from 'lucide-react'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -20,6 +20,10 @@ interface ConfirmDialogProps {
   onConfirm: () => void
   destructive?: boolean
   children?: ReactNode
+  /** Ação em andamento: trava os botões e mostra o spinner no de confirmar. */
+  pending?: boolean
+  /** false = quem chama fecha (ex.: só depois que o servidor confirmar). */
+  closeOnConfirm?: boolean
 }
 
 export function ConfirmDialog({
@@ -32,9 +36,11 @@ export function ConfirmDialog({
   onConfirm,
   destructive = true,
   children,
+  pending = false,
+  closeOnConfirm = true,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(aberto) => !pending && onOpenChange(aberto)}>
       <DialogContent>
         <DialogHeader>
           {destructive && (
@@ -47,16 +53,19 @@ export function ConfirmDialog({
         </DialogHeader>
         {children}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             {cancelLabel}
           </Button>
           <Button
             className={destructive ? 'bg-red text-white hover:bg-red/90' : undefined}
+            disabled={pending}
+            aria-busy={pending || undefined}
             onClick={() => {
               onConfirm()
-              onOpenChange(false)
+              if (closeOnConfirm) onOpenChange(false)
             }}
           >
+            {pending && <Loader2 className="size-4 animate-spin" />}
             {confirmLabel}
           </Button>
         </DialogFooter>
