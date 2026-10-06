@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { fetchPlans, type OnboardingPlan } from '@/features/onboarding/api'
 import { formatBRL } from '@/lib/format'
-import { CONTATO_HREF, RECURSOS_DO_PLANO } from '../content'
+import { CONTATO_HREF, franquiaWhatsapp, RECURSOS_DO_PLANO } from '../content'
 import { CtaLink } from '../components/CtaLink'
 import { Reveal, Stagger, StaggerItem } from '../Reveal'
 import { SectionHeading } from './SectionHeading'
@@ -84,8 +84,9 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
   const itens = [
     plano.maxBarbers === null ? 'Profissionais ilimitados' : `Até ${plano.maxBarbers} profissionais`,
     plano.maxUsers === null ? 'Acessos ao painel ilimitados' : `Até ${plano.maxUsers} acessos ao painel`,
-    ...plano.features.map((f) => RECURSOS_DO_PLANO[f]).filter((f): f is string => !!f),
-  ]
+    franquiaWhatsapp(plano.maxWhatsappMessages),
+    ...plano.features.map((f) => RECURSOS_DO_PLANO[f]),
+  ].filter((f): f is string => !!f)
 
   return (
     <article className="flex h-full flex-col rounded-3xl border border-white/[0.08] bg-[linear-gradient(180deg,#121317,#0d0e11)] p-6 transition-colors duration-300 hover:border-gold/40 sm:p-7">

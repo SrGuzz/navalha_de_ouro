@@ -268,6 +268,13 @@ export const AUTOMACAO_ATIVACAO: string[] = [
 ]
 
 /** Rótulos dos recursos de plano (SaasPlan.features) exibidos na seção de planos. */
+/** "Até 2.000 mensagens de WhatsApp/mês" — null quando o plano não inclui envios. */
+export function franquiaWhatsapp(max: number | null | undefined): string | null {
+  if (max === undefined || max === 0) return null
+  if (max === null) return 'Mensagens de WhatsApp ilimitadas'
+  return `Até ${max.toLocaleString('pt-BR')} mensagens de WhatsApp/mês`
+}
+
 export const RECURSOS_DO_PLANO: Record<string, string> = {
   agenda: 'Agenda e agendamento online',
   clientes: 'Cadastro e histórico de clientes',

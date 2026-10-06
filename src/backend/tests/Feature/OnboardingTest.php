@@ -152,6 +152,16 @@ class OnboardingTest extends TestCase
         $this->assertNull($rede['preco']);
     }
 
+    public function test_plano_publico_informa_a_franquia_de_whatsapp(): void
+    {
+        $this->plano(['nome' => 'Pro', 'max_whatsapp_messages' => 2000]);
+        $this->plano(['nome' => 'Premium', 'max_whatsapp_messages' => null]);
+
+        $planos = collect($this->getJson('/api/onboarding/plans')->assertOk()->json())->keyBy('nome');
+        $this->assertSame(2000, $planos['Pro']['maxWhatsappMessages']);
+        $this->assertNull($planos['Premium']['maxWhatsappMessages']);
+    }
+
     public function test_plano_sob_consulta_nao_aceita_autocadastro(): void
     {
         $plano = $this->plano(['price_on_request' => true]);

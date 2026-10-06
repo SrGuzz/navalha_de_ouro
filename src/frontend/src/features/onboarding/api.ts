@@ -12,6 +12,8 @@ export interface OnboardingPlan {
   trialDays: number
   maxBarbers: number | null
   maxUsers: number | null
+  /** Mensagens de WhatsApp/mês pela conta da plataforma; null = ilimitado, 0 = não inclui. */
+  maxWhatsappMessages?: number | null
   features: string[]
 }
 

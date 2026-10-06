@@ -88,6 +88,8 @@ class OnboardingController extends Controller
                 'trialDays' => $p->trial_days,
                 'maxBarbers' => $p->max_barbers,
                 'maxUsers' => $p->max_users,
+                // Mensagens/mês pela conta de WhatsApp da plataforma (null = ilimitado).
+                'maxWhatsappMessages' => $p->max_whatsapp_messages,
                 'features' => $p->features ?? [],
             ])
         );

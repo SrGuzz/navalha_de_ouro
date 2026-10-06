@@ -23,7 +23,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { ApiError } from "@/lib/http";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/features/landing/components/BrandMark";
-import { CONTATO_HREF } from "@/features/landing/content";
+import { CONTATO_HREF, franquiaWhatsapp } from "@/features/landing/content";
 import { formatarTelefone, PHONE_MAX_LENGTH } from "@/lib/phone";
 import { criarPhoneVerifier, mascararTelefone, rotuloCanal, type PhoneCarrier } from "@/lib/phoneVerification";
 import {
@@ -980,6 +980,9 @@ function EscolhaPlano({
                   {p.maxBarbers ? `Até ${p.maxBarbers} barbeiro${p.maxBarbers > 1 ? "s" : ""}` : "Barbeiros ilimitados"}
                   {" · "}
                   {p.maxUsers ? `${p.maxUsers} usuário${p.maxUsers > 1 ? "s" : ""}` : "usuários ilimitados"}
+                  {franquiaWhatsapp(p.maxWhatsappMessages) && (
+                    <span className="mt-0.5 block">{franquiaWhatsapp(p.maxWhatsappMessages)}</span>
+                  )}
                 </span>
               </span>
               <span className="shrink-0 text-right text-[13px] font-semibold text-ink">{precoDoPlano(p)}</span>
