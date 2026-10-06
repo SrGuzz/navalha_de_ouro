@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Onboarding;
 
 use App\Enums\DomainProvisioningStatus;
+use App\Http\Controllers\Concerns\RespondeVerificacaoEmail;
 use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
 use App\Models\Scopes\TenantScope;
@@ -36,6 +37,8 @@ use Illuminate\Validation\ValidationException;
  */
 class OnboardingController extends Controller
 {
+    use RespondeVerificacaoEmail;
+
     public function __construct(
         private readonly PhoneVerificationProvider $phoneVerification,
         private readonly PhoneVerificationDiagnostics $diagnostics,
@@ -55,25 +58,7 @@ class OnboardingController extends Controller
     {
         $email = $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]])['email'];
 
-        try {
-            $espera = $this->emailVerification->enviar($email);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return response()->json(['message' => 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.'], 503);
-        }
-
-        if ($espera > 0) {
-            return response()->json([
-                'message' => "Aguarde {$espera} segundos para pedir outro código.",
-                'retryAfter' => $espera,
-            ], 429);
-        }
-
-        return response()->json([
-            'message' => 'Enviamos um código para o seu e-mail.',
-            'resendAfter' => EmailVerification::ESPERA_REENVIO,
-        ]);
+        return $this->responderEnvioCodigo($this->emailVerification, $email);
     }
 
     /** Confere o código e devolve o token que o cadastro exige. */
@@ -84,16 +69,7 @@ class OnboardingController extends Controller
             'code' => ['required', 'string', 'max:12'],
         ]);
 
-        $resultado = $this->emailVerification->confirmar($data['email'], $data['code']);
-        if ($resultado['token'] === null) {
-            throw ValidationException::withMessages(['code' => match ($resultado['erro']) {
-                'expirado' => 'O código expirou. Peça um novo código.',
-                'tentativas' => 'Muitas tentativas erradas. Peça um novo código.',
-                default => 'Código incorreto. Confira e digite novamente.',
-            }]);
-        }
-
-        return response()->json(['verified' => true, 'verificationToken' => $resultado['token']]);
+        return $this->responderConfirmacaoCodigo($this->emailVerification, $data['email'], $data['code']);
     }
 
     /**

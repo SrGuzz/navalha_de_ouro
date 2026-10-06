@@ -95,7 +95,7 @@ describe('OnboardingPage', () => {
 
     expect(screen.getByLabelText('Seu nome')).toHaveAccessibleDescription('Informe seu nome.')
     expect(screen.getByLabelText('E-mail')).toHaveAccessibleDescription('Informe seu e-mail.')
-    expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription('Informe seu WhatsApp com DDD.')
+    expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription('Informe seu telefone com DDD.')
     expect(screen.getByLabelText('Senha')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText('Crie uma senha.')).toBeInTheDocument()
     expect(screen.getByText('Repita a senha.')).toBeInTheDocument()
@@ -209,7 +209,7 @@ describe('OnboardingPage', () => {
 
     liberar()
     expect(await screen.findByRole('group', { name: 'Código de verificação' })).toBeInTheDocument()
-    expect(screen.getByText(/Reenviar em 0:/)).toBeInTheDocument()
+    expect(screen.getByText(/Reenviar em \d:\d\d/)).toBeInTheDocument()
   })
 
   it('mostra erro quando o código OTP está incorreto (não falha em silêncio)', async () => {

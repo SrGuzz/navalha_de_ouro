@@ -22,6 +22,7 @@ export interface CadastroClientePayload {
   cpf: string
   password: string
   verificationToken: string
+  emailVerificationToken: string
 }
 
 /** Login do painel (equipe) — e-mail + senha. */
@@ -45,6 +46,21 @@ export async function meAdminComToken(token: string): Promise<AdminUser> {
 /** Login da área do cliente — e-mail OU telefone + senha. */
 export function loginCliente(identificador: string, senha: string) {
   return apiPost<ClienteLoginResposta>('/api/auth/cliente/login', { identificador, password: senha })
+}
+
+/** Checa o e-mail do cadastro (formato RFC, DNS e se já há conta nesta barbearia). 422 quando inválido. */
+export function checkEmailCliente(email: string) {
+  return apiPost<{ valid: boolean }>('/api/auth/cliente/email/check', { email })
+}
+
+/** Envia o código de confirmação para o e-mail do cadastro. */
+export function sendEmailCodeCliente(email: string) {
+  return apiPost<{ message: string; resendAfter: number }>('/api/auth/cliente/email/send', { email })
+}
+
+/** Confere o código do e-mail; devolve o token que o cadastro exige. */
+export function verifyEmailCodeCliente(email: string, code: string) {
+  return apiPost<{ verified: boolean; verificationToken: string }>('/api/auth/cliente/email/verify', { email, code })
 }
 
 /** Auto-cadastro do cliente — cria a conta e já devolve o token. */

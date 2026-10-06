@@ -104,7 +104,7 @@ export function sugestaoEmail(valor: string): string | null {
 
 export function validarTelefone(valor: string): string | null {
   const digitos = telefoneDigitos(valor)
-  if (!digitos) return 'Informe seu WhatsApp com DDD.'
+  if (!digitos) return 'Informe seu telefone com DDD.'
   if (digitos.length < 10) return 'Número incompleto: informe DDD + número.'
   if (telefoneValido(valor)) return null
   if (/^(\d)\1+$/.test(digitos)) return 'Número inválido.'

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\ClienteAuthController;
+use App\Http\Controllers\Api\ClienteEmailVerificationController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\CustomerCardController;
@@ -51,6 +52,10 @@ Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->m
 // Login e auto-cadastro da área do cliente (e-mail ou telefone + senha).
 Route::post('/auth/cliente/login', [ClienteAuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/cliente/registrar', [ClienteAuthController::class, 'registrar'])->middleware('throttle:login');
+// Confirmação do e-mail no cadastro (RFC + DNS + já cadastrado; código de 6 dígitos).
+Route::post('/auth/cliente/email/check', [ClienteEmailVerificationController::class, 'check'])->middleware('throttle:20,1');
+Route::post('/auth/cliente/email/send', [ClienteEmailVerificationController::class, 'send'])->middleware('throttle:6,1');
+Route::post('/auth/cliente/email/verify', [ClienteEmailVerificationController::class, 'verify'])->middleware('throttle:15,1');
 Route::post('/auth/cliente/password/forgot', [ClienteAuthController::class, 'forgotPassword'])->middleware('throttle:login');
 Route::post('/auth/cliente/password/reset', [ClienteAuthController::class, 'resetPassword'])->middleware('throttle:login');
 

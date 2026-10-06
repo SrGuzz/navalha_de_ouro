@@ -22,7 +22,7 @@ class Cliente extends Authenticatable
     use HasStringId;
 
     protected $fillable = [
-        'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'cpf', 'password', 'cliente_desde',
+        'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'email_verificado_em', 'cpf', 'password', 'cliente_desde',
         'visitas', 'faltas', 'observacoes', 'preferencias', 'plano_id',
         'fidelidade_selos', 'creditos',
     ];
@@ -32,6 +32,7 @@ class Cliente extends Authenticatable
     protected $casts = [
         'cliente_desde' => 'date:Y-m-d',
         'telefone_verificado_em' => 'datetime',
+        'email_verificado_em' => 'datetime',
         'visitas' => 'integer',
         'faltas' => 'integer',
         'preferencias' => 'array',

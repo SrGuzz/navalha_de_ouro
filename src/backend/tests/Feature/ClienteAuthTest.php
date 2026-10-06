@@ -6,10 +6,12 @@ use App\Models\Cliente;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Feature\Concerns\ConfirmaEmailCliente;
 use Tests\TestCase;
 
 class ClienteAuthTest extends TestCase
 {
+    use ConfirmaEmailCliente;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -116,7 +118,7 @@ class ClienteAuthTest extends TestCase
 
     private function payloadCadastro(array $overrides = []): array
     {
-        return array_merge([
+        $payload = array_merge([
             'nome' => 'Novo Cliente',
             'email' => 'novo@exemplo.com',
             'telefone' => '(11) 90000-1234',
@@ -124,6 +126,9 @@ class ClienteAuthTest extends TestCase
             'password' => 'segredo123',
             'verificationToken' => 'verification-token',
         ], $overrides);
+        $payload['emailVerificationToken'] ??= $this->tokenEmailCliente($payload['email']);
+
+        return $payload;
     }
 
     public function test_registrar_cria_conta_e_ja_loga(): void

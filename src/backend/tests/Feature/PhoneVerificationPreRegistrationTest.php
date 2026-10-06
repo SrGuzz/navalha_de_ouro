@@ -8,6 +8,7 @@ use App\Support\CurrentTenant;
 use App\Support\WhatsApp\OtpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Tests\Feature\Concerns\ConfirmaEmailCliente;
 use Tests\TestCase;
 
 /**
@@ -17,6 +18,7 @@ use Tests\TestCase;
  */
 class PhoneVerificationPreRegistrationTest extends TestCase
 {
+    use ConfirmaEmailCliente;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -53,13 +55,16 @@ class PhoneVerificationPreRegistrationTest extends TestCase
 
     private function payloadCadastro(array $overrides = []): array
     {
-        return array_merge([
+        $payload = array_merge([
             'nome' => 'Novo Cliente',
             'email' => 'novo@exemplo.com',
             'telefone' => '(11) 98888-7777',
             'cpf' => '111.444.777-35', // CPF válido
             'password' => 'segredo123',
         ], $overrides);
+        $payload['emailVerificationToken'] ??= $this->tokenEmailCliente($payload['email']);
+
+        return $payload;
     }
 
     public function test_pre_cadastro_verifica_e_conclui(): void

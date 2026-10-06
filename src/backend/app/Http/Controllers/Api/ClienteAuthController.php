@@ -7,9 +7,11 @@ use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
 use App\Rules\Cpf;
+use App\Rules\EmailReal;
 use App\Support\Auth\PasswordResetService;
 use App\Support\Auth\PasswordVerifier;
 use App\Support\CurrentTenant;
+use App\Support\Onboarding\EmailVerification;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
@@ -33,13 +35,14 @@ class ClienteAuthController extends Controller
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'min:3', 'max:120'],
-            'email' => ['required', 'email', 'max:120', $unicoNaUnidade('email')],
+            'email' => ['required', 'string', 'max:120', new EmailReal, $unicoNaUnidade('email')],
             'telefone' => ['required', 'string', 'max:20', new BrazilianPhone, $unicoNaUnidade('telefone')],
             // CPF obrigatório: o Asaas exige CPF/CNPJ do pagador para cobrança PIX.
             'cpf' => ['required', 'string', new Cpf],
             'password' => ['required', 'string', 'min:8'],
-            // A conta só nasce depois de comprovar a posse do telefone.
+            // A conta só nasce depois de comprovar a posse do telefone e do e-mail.
             'verificationToken' => ['required', 'string'],
+            'emailVerificationToken' => ['required', 'string'],
         ], [
             'nome.required' => 'Informe seu nome.',
             'nome.min' => 'O nome deve ter ao menos 3 caracteres.',
@@ -49,6 +52,7 @@ class ClienteAuthController extends Controller
             'telefone.required' => 'Informe seu telefone.',
             'telefone.unique' => 'Já existe uma conta com esse telefone.',
             'verificationToken.required' => 'Confirme seu telefone antes de criar a conta.',
+            'emailVerificationToken.required' => 'Confirme seu e-mail antes de criar a conta.',
             'cpf.required' => 'Informe seu CPF.',
             'password.required' => 'Defina uma senha.',
             'password.min' => 'A senha deve ter ao menos 8 caracteres.',
@@ -57,6 +61,13 @@ class ClienteAuthController extends Controller
         // O token PRECISA ser válido para exatamente este telefone (nunca
         // confiamos num "verified=true" do frontend). O consumo e a criação
         // ficam na mesma transação: se algo falhar, a verificação não é gasta.
+        $verificacaoEmail = EmailVerification::paraClientes(app(CurrentTenant::class)->getOrFail());
+        if (! $verificacaoEmail->confere($data['email'], $data['emailVerificationToken'])) {
+            throw ValidationException::withMessages([
+                'emailVerificationToken' => 'Confirmação de e-mail inválida, expirada ou de outro e-mail.',
+            ]);
+        }
+
         $cliente = DB::transaction(function () use ($data) {
             $ok = app(PhoneVerificationProvider::class)->consumir(
                 app(CurrentTenant::class)->getOrFail(),
@@ -76,6 +87,7 @@ class ClienteAuthController extends Controller
                 'telefone' => $data['telefone'],
                 'cpf' => Cpf::digits($data['cpf']),
                 'telefone_verificado_em' => now(),
+                'email_verificado_em' => now(),
                 'password' => $data['password'], // cast 'hashed' faz o hash
                 'cliente_desde' => now()->toDateString(),
                 'visitas' => 0,
@@ -85,6 +97,7 @@ class ClienteAuthController extends Controller
             ]);
         });
 
+        $verificacaoEmail->consumir($data['emailVerificationToken']);
         $token = $cliente->createToken('cliente-spa')->plainTextToken;
 
         return response()->json([
@@ -227,6 +240,10 @@ class ClienteAuthController extends Controller
         // A verificação pertence ao número, não à conta em abstrato.
         if ($telefoneMudou) {
             $update['telefone_verificado_em'] = null;
+        }
+        // O mesmo vale para o e-mail confirmado no cadastro.
+        if ($update['email'] !== mb_strtolower(trim((string) $cliente->email))) {
+            $update['email_verificado_em'] = null;
         }
 
         // Só toca no CPF quando enviado (evita apagar um CPF já salvo numa edição

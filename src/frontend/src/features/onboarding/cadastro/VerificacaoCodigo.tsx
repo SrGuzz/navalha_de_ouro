@@ -207,7 +207,9 @@ export function VerificacaoCodigo({
               <div className="text-center text-[12.5px] text-muted-foreground">
                 Não recebeu?{' '}
                 {restante > 0 ? (
-                  <span className="tabular-nums">Reenviar em 0:{String(restante).padStart(2, '0')}</span>
+                  <span className="tabular-nums">
+                    Reenviar em {Math.floor(restante / 60)}:{String(restante % 60).padStart(2, '0')}
+                  </span>
                 ) : (
                   <button
                     type="button"

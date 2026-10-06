@@ -6,7 +6,7 @@ use App\Enums\SaasSubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Enums\UserType;
 use App\Enums\WhatsAppMode;
-use App\Mail\OnboardingEmailCodeMail;
+use App\Mail\EmailVerificationCodeMail;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
 use App\Models\Scopes\TenantScope;
@@ -78,7 +78,7 @@ class OnboardingTest extends TestCase
         Mail::fake();
         $this->postJson('/api/onboarding/email/send', ['email' => $email])->assertOk();
         $codigo = null;
-        Mail::assertSent(OnboardingEmailCodeMail::class, function (OnboardingEmailCodeMail $mail) use (&$codigo, $email) {
+        Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$codigo, $email) {
             $codigo = $mail->codigo;
 
             return $mail->hasTo($email);

@@ -10,6 +10,7 @@ use App\Support\PhoneVerification\WhatsAppPhoneVerification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use OpenSSLAsymmetricKey;
+use Tests\Feature\Concerns\ConfirmaEmailCliente;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
  */
 class PhoneVerificationProviderTest extends TestCase
 {
+    use ConfirmaEmailCliente;
     use RefreshDatabase;
 
     private const KID = 'test-key-1';
@@ -78,6 +80,7 @@ class PhoneVerificationProviderTest extends TestCase
             'cpf' => '111.444.777-35',
             'password' => 'segredo123',
             'verificationToken' => $token,
+            'emailVerificationToken' => $this->tokenEmailCliente('novo@exemplo.com'),
         ])->assertCreated();
 
         $cliente = Cliente::withoutGlobalScopes()->where('email', 'novo@exemplo.com')->first();

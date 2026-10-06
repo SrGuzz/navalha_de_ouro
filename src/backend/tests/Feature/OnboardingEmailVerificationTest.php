@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Mail\OnboardingEmailCodeMail;
+use App\Mail\EmailVerificationCodeMail;
 use App\Support\Onboarding\EmailVerification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -24,7 +24,7 @@ class OnboardingEmailVerificationTest extends TestCase
     private function codigoEnviado(string $email): string
     {
         $codigo = null;
-        Mail::assertSent(OnboardingEmailCodeMail::class, function (OnboardingEmailCodeMail $mail) use (&$codigo, $email) {
+        Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$codigo, $email) {
             if ($mail->hasTo($email)) {
                 $codigo = $mail->codigo;
             }
@@ -69,7 +69,7 @@ class OnboardingEmailVerificationTest extends TestCase
 
         $this->travel(61)->seconds();
         $this->postJson('/api/onboarding/email/send', ['email' => 'dona@nova.com'])->assertOk();
-        Mail::assertSent(OnboardingEmailCodeMail::class, 2);
+        Mail::assertSent(EmailVerificationCodeMail::class, 2);
     }
 
     public function test_limita_envios_por_hora_para_o_mesmo_email(): void
@@ -80,7 +80,7 @@ class OnboardingEmailVerificationTest extends TestCase
         }
 
         $this->postJson('/api/onboarding/email/send', ['email' => 'alvo@nova.com'])->assertStatus(429);
-        Mail::assertSent(OnboardingEmailCodeMail::class, EmailVerification::MAX_ENVIOS_POR_HORA);
+        Mail::assertSent(EmailVerificationCodeMail::class, EmailVerification::MAX_ENVIOS_POR_HORA);
     }
 
     public function test_codigo_errado_e_limite_de_tentativas(): void

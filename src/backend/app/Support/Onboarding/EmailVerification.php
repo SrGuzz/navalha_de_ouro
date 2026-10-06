@@ -2,15 +2,17 @@
 
 namespace App\Support\Onboarding;
 
-use App\Mail\OnboardingEmailCodeMail;
+use App\Mail\EmailVerificationCodeMail;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
- * Confirmação do e-mail do dono no cadastro público: código numérico enviado
- * por e-mail → token de uso único exigido no registro. Tudo fica no cache
- * compartilhado (o tenant ainda não existe); o código é guardado só como hash.
+ * Confirmação de e-mail por código: código numérico enviado por e-mail → token
+ * de uso único exigido no cadastro. Tudo fica no cache compartilhado; o código é
+ * guardado só como hash. Cada contexto (cadastro de barbearia, clientes de cada
+ * barbearia) tem chaves próprias: um token de uma barbearia não vale em outra.
  */
 class EmailVerification
 {
@@ -26,6 +28,18 @@ class EmailVerification
 
     public const VALIDADE_TOKEN = 1800;      // 30 min para concluir o cadastro
 
+    public function __construct(
+        private readonly string $prefixo = 'onboarding',
+        private readonly string $motivo = 'continuar o cadastro da sua barbearia',
+        private readonly string $assinatura = 'Equipe AW Code',
+    ) {}
+
+    /** Contexto do cadastro de clientes de UMA barbearia. */
+    public static function paraClientes(Tenant $tenant): self
+    {
+        return new self("cliente:{$tenant->id}", "criar sua conta na {$tenant->nome}", (string) $tenant->nome);
+    }
+
     /**
      * Envia um novo código. Retorna os segundos de espera quando ainda não pode
      * reenviar (0 = enviado).
@@ -40,7 +54,7 @@ class EmailVerification
             return $espera;
         }
 
-        $chaveEnvios = 'onboarding:email-envios:'.hash('sha256', $email);
+        $chaveEnvios = "{$this->prefixo}:email-envios:".hash('sha256', $email);
         if ((int) Cache::get($chaveEnvios, 0) >= self::MAX_ENVIOS_POR_HORA) {
             return self::ESPERA_REENVIO * 10;
         }
@@ -48,7 +62,7 @@ class EmailVerification
         $codigo = str_pad((string) random_int(0, 10 ** self::TAMANHO_CODIGO - 1), self::TAMANHO_CODIGO, '0', STR_PAD_LEFT);
 
         // Envia primeiro: se o provedor de e-mail falhar, nada fica registrado.
-        Mail::to($email)->send(new OnboardingEmailCodeMail($codigo, (int) (self::VALIDADE_CODIGO / 60)));
+        Mail::to($email)->send(new EmailVerificationCodeMail($codigo, (int) (self::VALIDADE_CODIGO / 60), $this->motivo, $this->assinatura));
 
         Cache::put($chave, [
             'hash' => hash('sha256', $codigo),
@@ -114,11 +128,11 @@ class EmailVerification
 
     private function chaveCodigo(string $email): string
     {
-        return 'onboarding:email-codigo:'.hash('sha256', $email);
+        return "{$this->prefixo}:email-codigo:".hash('sha256', $email);
     }
 
     private function chaveToken(string $token): string
     {
-        return 'onboarding:email-ok:'.hash('sha256', $token);
+        return "{$this->prefixo}:email-ok:".hash('sha256', $token);
     }
 }
