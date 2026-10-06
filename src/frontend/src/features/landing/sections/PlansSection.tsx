@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, Sparkles } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { fetchPlans, type OnboardingPlan } from '@/features/onboarding/api'
 import { formatBRL } from '@/lib/format'
 import { CONTATO_HREF, franquiaWhatsapp, RECURSOS_DO_PLANO } from '../content'
@@ -81,15 +82,37 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
   const sobConsulta = plano.priceOnRequest || plano.preco === null
   const preco = Number(plano.preco)
   const gratis = !sobConsulta && (!Number.isFinite(preco) || preco <= 0)
+  const destaque = !!plano.popular
   const itens = [
-    plano.maxBarbers === null ? 'Profissionais ilimitados' : `Até ${plano.maxBarbers} profissionais`,
-    plano.maxUsers === null ? 'Acessos ao painel ilimitados' : `Até ${plano.maxUsers} acessos ao painel`,
+    plano.maxBarbers === null
+      ? 'Profissionais ilimitados'
+      : plano.maxBarbers === 1
+        ? '1 profissional'
+        : `Até ${plano.maxBarbers} profissionais`,
+    plano.maxUsers === null
+      ? 'Acessos ao painel ilimitados'
+      : plano.maxUsers === 1
+        ? '1 acesso ao painel'
+        : `Até ${plano.maxUsers} acessos ao painel`,
     franquiaWhatsapp(plano.maxWhatsappMessages),
     ...plano.features.map((f) => RECURSOS_DO_PLANO[f]),
   ].filter((f): f is string => !!f)
 
   return (
-    <article className="flex h-full flex-col rounded-3xl border border-white/[0.08] bg-[linear-gradient(180deg,#121317,#0d0e11)] p-6 transition-colors duration-300 hover:border-gold/40 sm:p-7">
+    <article
+      className={cn(
+        'relative flex h-full flex-col rounded-3xl border p-6 transition-colors duration-300 sm:p-7',
+        destaque
+          ? 'border-gold/60 bg-[radial-gradient(120%_70%_at_50%_0%,rgba(201,162,39,0.16),transparent_60%),linear-gradient(180deg,#16150f,#0e0e0c)] shadow-[0_0_0_1px_rgba(201,162,39,0.15),0_30px_80px_-30px_rgba(201,162,39,0.45)] lg:-translate-y-3'
+          : 'border-white/[0.08] bg-[linear-gradient(180deg,#121317,#0d0e11)] hover:border-gold/40',
+      )}
+    >
+      {destaque && (
+        <span className="absolute -top-3.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-gold px-3.5 py-1 text-[11.5px] font-bold tracking-wide whitespace-nowrap text-[#1a1406] uppercase shadow-[0_8px_20px_-6px_rgba(201,162,39,0.7)]">
+          <Sparkles className="size-3.5" aria-hidden />
+          Mais popular
+        </span>
+      )}
       <h3 className="text-[18px] font-semibold text-[#f1eee6]">{plano.nome}</h3>
       <div className="mt-4 flex items-baseline gap-1">
         <span className="font-display text-[2.4rem] leading-none text-[#f5f1e6]">
@@ -117,7 +140,7 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
           Falar com a AW Code
         </CtaLink>
       ) : (
-        <CtaLink href={startUrl} variante="secundario" className="mt-7 w-full">
+        <CtaLink href={startUrl} variante={destaque ? 'primario' : 'secundario'} seta={destaque} className="mt-7 w-full">
           Começar com o {plano.nome}
         </CtaLink>
       )}

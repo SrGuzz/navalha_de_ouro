@@ -970,6 +970,9 @@ function EscolhaPlano({
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium text-ink">{p.nome}</span>
+                  {p.popular && (
+                    <span className="rounded-full bg-gold px-2 py-px text-[10.5px] font-bold text-primary-foreground">Mais popular</span>
+                  )}
                   {p.trialDays > 0 && (
                     <span className="rounded-full bg-green/10 px-2 py-px text-[10.5px] font-medium text-green">
                       {p.trialDays} dias grátis

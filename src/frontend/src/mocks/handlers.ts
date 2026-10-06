@@ -357,7 +357,7 @@ export const handlers = [
     await delay()
     return HttpResponse.json([
       { id: 'saas-start', nome: 'Start', preco: '0.00', priceOnRequest: false, billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, maxWhatsappMessages: 0, features: ['agenda', 'clientes'] },
-      { id: 'saas-pro', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxWhatsappMessages: 2000, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
+      { id: 'saas-pro', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxWhatsappMessages: 2000, popular: true, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
       { id: 'saas-premium', nome: 'Premium', preco: '299.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, maxWhatsappMessages: null, features: ['agenda', 'clientes', 'online_payments', 'custom_whatsapp', 'advanced_reports', 'multiple_locations', 'api_access'] },
     ])
   }),

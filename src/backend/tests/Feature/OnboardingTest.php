@@ -152,6 +152,36 @@ class OnboardingTest extends TestCase
         $this->assertNull($rede['preco']);
     }
 
+    public function test_plano_com_mais_assinaturas_vem_marcado_como_popular(): void
+    {
+        $start = $this->plano(['nome' => 'Start']);
+        $pro = $this->plano(['nome' => 'Pro']);
+        $assinar = function (SaasPlan $plano, string $status, string $tenant) {
+            $this->criarTenant($tenant, $tenant);
+            SaasSubscription::withoutGlobalScopes()->create([
+                'tenant_id' => $tenant, 'saas_plan_id' => $plano->id, 'status' => $status,
+            ]);
+        };
+
+        // Sem assinaturas: ninguém é "popular".
+        $this->assertSame([], collect($this->getJson('/api/onboarding/plans')->json())->where('popular', true)->all());
+
+        $assinar($pro, 'active', 't1');
+        $assinar($pro, 'trialing', 't2');
+        $assinar($start, 'active', 't3');
+        $assinar($start, 'canceled', 't4'); // canceladas não contam
+        $assinar($start, 'canceled', 't5');
+
+        $planos = collect($this->getJson('/api/onboarding/plans')->assertOk()->json())->keyBy('nome');
+        $this->assertTrue($planos['Pro']['popular']);
+        $this->assertFalse($planos['Start']['popular']);
+        $this->assertArrayNotHasKey('assinantes', $planos['Pro']); // a contagem não vaza
+
+        // Empate: nenhum destaque.
+        $assinar($start, 'active', 't6');
+        $this->assertSame([], collect($this->getJson('/api/onboarding/plans')->json())->where('popular', true)->all());
+    }
+
     public function test_plano_publico_informa_a_franquia_de_whatsapp(): void
     {
         $this->plano(['nome' => 'Pro', 'max_whatsapp_messages' => 2000]);

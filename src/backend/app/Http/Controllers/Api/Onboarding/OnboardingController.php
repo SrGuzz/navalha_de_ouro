@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\Onboarding;
 
 use App\Enums\DomainProvisioningStatus;
+use App\Enums\SaasSubscriptionStatus;
 use App\Http\Controllers\Concerns\RespondeVerificacaoEmail;
 use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
+use App\Models\SaasSubscription;
 use App\Models\Scopes\TenantScope;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
@@ -78,6 +80,8 @@ class OnboardingController extends Controller
      */
     public function plans()
     {
+        $popular = $this->planoMaisAssinado();
+
         return response()->json(
             SaasPlan::where('ativo', true)->orderBy('price_on_request')->orderBy('preco')->get()->map(fn (SaasPlan $p) => [
                 'id' => $p->id,
@@ -91,8 +95,32 @@ class OnboardingController extends Controller
                 // Mensagens/mês pela conta de WhatsApp da plataforma (null = ilimitado).
                 'maxWhatsappMessages' => $p->max_whatsapp_messages,
                 'features' => $p->features ?? [],
+                // Só o selo: a quantidade de assinantes não é exposta.
+                'popular' => $p->id === $popular,
             ])
         );
+    }
+
+    /**
+     * Plano com mais assinaturas em uso (trial ou ativas). Empate ou nenhuma
+     * assinatura = nenhum destaque, para não eleger um "popular" arbitrário.
+     */
+    private function planoMaisAssinado(): ?string
+    {
+        $totais = SaasSubscription::withoutGlobalScopes()
+            ->whereIn('status', [SaasSubscriptionStatus::Trialing->value, SaasSubscriptionStatus::Active->value])
+            ->selectRaw('saas_plan_id, count(*) as total')
+            ->groupBy('saas_plan_id')
+            ->orderByDesc('total')
+            ->limit(2)
+            ->get();
+
+        $primeiro = $totais->get(0);
+        if ($primeiro === null || (int) $primeiro->total === (int) ($totais->get(1)?->total ?? -1)) {
+            return null;
+        }
+
+        return (string) $primeiro->saas_plan_id;
     }
 
     /** Versões vigentes de Termos/Privacidade (o cadastro deve enviá-las de volta). */

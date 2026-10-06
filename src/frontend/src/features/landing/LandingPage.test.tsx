@@ -10,7 +10,7 @@ vi.mock('@/features/onboarding/api', () => ({ fetchPlans: vi.fn() }))
 
 const PLANOS: OnboardingPlan[] = [
   { id: 'saas-start', nome: 'Start', priceOnRequest: false, preco: '0.00', billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, features: ['agenda'] },
-  { id: 'saas-pro', nome: 'Pro', priceOnRequest: false, preco: '129.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxWhatsappMessages: 2000, features: ['online_payments', 'recurso_desconhecido'] },
+  { id: 'saas-pro', nome: 'Pro', priceOnRequest: false, preco: '129.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxWhatsappMessages: 2000, popular: true, features: ['online_payments', 'recurso_desconhecido'] },
   { id: 'saas-premium', nome: 'Premium', priceOnRequest: false, preco: '299.90', billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, maxWhatsappMessages: null, features: [] },
   { id: 'saas-rede', nome: 'Rede', priceOnRequest: true, preco: null, billingInterval: 'monthly', trialDays: 0, maxBarbers: 20, maxUsers: 40, features: [] },
 ]
@@ -78,6 +78,9 @@ describe('LandingPage (domínio raiz)', () => {
     // Franquia de WhatsApp do plano: número formatado, ilimitado, e nada quando não inclui.
     expect(screen.getByText('Até 2.000 mensagens de WhatsApp/mês')).toBeInTheDocument()
     expect(screen.getByText('Mensagens de WhatsApp ilimitadas')).toBeInTheDocument()
+    // O plano mais assinado ganha o selo (um só).
+    expect(screen.getAllByText('Mais popular')).toHaveLength(1)
+    expect(screen.getByText('Mais popular').closest('article')).toHaveTextContent('Pro')
     expect(screen.queryByText('recurso_desconhecido')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Começar com o Pro' })).toHaveAttribute('href', '/cadastrar-barbearia')
   })
