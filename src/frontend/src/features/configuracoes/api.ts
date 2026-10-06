@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiPost } from '@/lib/http'
-import type { Barbearia, Usuario } from '@/types/domain'
+import type { Barbearia, Usuario, FidelidadeConfig } from '@/types/domain'
 
 export function useBarbearia(enabled = true) {
   return useQuery({ queryKey: ['barbearia'], queryFn: () => apiGet<Barbearia>('/api/barbearia'), enabled })
@@ -84,6 +84,24 @@ export function useAppointmentSettings() {
   return useQuery({
     queryKey: ['config-agendamento'],
     queryFn: () => apiGet<AppointmentSettings>('/api/configuracoes/agendamento'),
+  })
+}
+
+export function useFidelidadeSettings() {
+  return useQuery({
+    queryKey: ['config-fidelidade'],
+    queryFn: () => apiGet<FidelidadeConfig>('/api/configuracoes/fidelidade'),
+  })
+}
+
+export function useUpdateFidelidadeSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<FidelidadeConfig>) => apiPatch<FidelidadeConfig>('/api/configuracoes/fidelidade', patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['config-fidelidade'] })
+      qc.invalidateQueries({ queryKey: ['barbearia'] })
+    },
   })
 }
 

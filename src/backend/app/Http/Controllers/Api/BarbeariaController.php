@@ -86,6 +86,8 @@ class BarbeariaController extends Controller
             'cnpj' => $barbearia->cnpj,
             'whatsapp' => $barbearia->whatsapp,
             'endereco' => $barbearia->endereco,
+            // Público: a área do cliente mostra (ou esconde) o cartão de selos.
+            'fidelidade' => $barbearia->fidelidade(),
             'horarios' => array_map(
                 fn (int $dia) => $barbearia->horarioDoDia($dia),
                 range(0, 6),

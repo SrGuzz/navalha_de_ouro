@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Configurações do tenant que NÃO são o perfil/horário da barbearia (esses ficam
- * em BarbeariaController): regras de agendamento, pagamento online e WhatsApp.
+ * em BarbeariaController): regras de agendamento, fidelidade, pagamento online e
+ * WhatsApp.
  * O backend é a autoridade — o frontend nunca liga pagamento sem conta válida
  * nem troca o modo de WhatsApp sem feature + conta ativa.
  */
@@ -58,6 +59,39 @@ class TenantSettingsController extends Controller
         TenantAudit::log('appointment_settings_changed', 'tenant', $tenant->id, array_keys($data));
 
         return response()->json($this->payloadAgendamento($tenant->fresh()));
+    }
+
+    // -- Fidelidade ----------------------------------------------------------
+
+    public function fidelidade()
+    {
+        return response()->json($this->payloadFidelidade($this->tenant()));
+    }
+
+    /**
+     * Liga/desliga o cartão de selos e define quantos selos completam o cartão.
+     * Desligar não apaga os selos acumulados: se o programa voltar, cada
+     * cliente continua de onde parou.
+     */
+    public function atualizarFidelidade(Request $request)
+    {
+        $data = $request->validate([
+            'ativa' => ['sometimes', 'boolean'],
+            'meta' => ['sometimes', 'integer', 'min:3', 'max:30'],
+        ], [
+            'meta.min' => 'O cartão precisa de pelo menos 3 selos.',
+            'meta.max' => 'O cartão pode ter no máximo 30 selos.',
+        ]);
+
+        $tenant = $this->tenant();
+        $tenant->update(array_filter([
+            'fidelidade_ativa' => array_key_exists('ativa', $data) ? $data['ativa'] : null,
+            'fidelidade_meta' => $data['meta'] ?? null,
+        ], fn ($v) => $v !== null));
+
+        TenantAudit::log('loyalty_settings_changed', 'tenant', $tenant->id, $data);
+
+        return response()->json($this->payloadFidelidade($tenant->fresh()));
     }
 
     // -- Pagamento -----------------------------------------------------------
@@ -186,6 +220,14 @@ class TenantSettingsController extends Controller
             'allowNoPreference' => (bool) $tenant->allow_no_preference,
             'requireVerifiedPhone' => (bool) $tenant->require_verified_phone,
         ];
+    }
+
+    /**
+     * @return array{ativa: bool, meta: int}
+     */
+    private function payloadFidelidade(Tenant $tenant): array
+    {
+        return $tenant->fidelidade();
     }
 
     /**

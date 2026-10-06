@@ -18,7 +18,7 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 }
 
-function stub() {
+function stub(barbearia: unknown = []) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
@@ -28,6 +28,7 @@ function stub() {
       if (url.includes('/api/assinantes')) return json([])
       if (url.includes('/api/avaliacoes')) return json([])
       if (url.includes('/api/barbeiros')) return json([])
+      if (url.includes('/api/barbearia')) return json(barbearia)
       return json([])
     }),
   )
@@ -66,5 +67,22 @@ describe('ContaPage (perfil)', () => {
     expect(screen.queryByText('Meus agendamentos')).toBeNull()
     // Sem cards de agendamento → nenhum botão "Cancelar" (o do form só surge ao editar).
     expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull()
+  })
+
+  it('cartão fidelidade usa a meta configurada pela barbearia', async () => {
+    stub({ id: 'x', nome: 'B', horarios: [], fidelidade: { ativa: true, meta: 5 } })
+    renderConta()
+
+    expect(await screen.findByText('Meus dados')).toBeInTheDocument()
+    expect(await screen.findByText('2 / 5')).toBeInTheDocument()
+  })
+
+  it('sem programa de fidelidade, o cartão não aparece', async () => {
+    stub({ id: 'x', nome: 'B', horarios: [], fidelidade: { ativa: false, meta: 10 } })
+    renderConta()
+
+    expect(await screen.findByText('Meus dados')).toBeInTheDocument()
+    await screen.findByText('Créditos')
+    expect(screen.queryByText('Fidelidade')).toBeNull()
   })
 })

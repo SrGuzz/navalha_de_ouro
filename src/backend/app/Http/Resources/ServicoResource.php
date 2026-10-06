@@ -19,6 +19,8 @@ class ServicoResource extends JsonResource
             'tipo' => $this->tipo,
             'ativo' => $this->ativo,
             'cobrePorAssinatura' => $this->cobre_por_assinatura,
+            // Concluir este serviço credita selo de fidelidade (padrão: sim).
+            'contaFidelidade' => (bool) ($this->conta_fidelidade ?? true),
         ];
     }
 }

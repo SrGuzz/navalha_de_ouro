@@ -54,6 +54,7 @@ class ServicoController extends Controller
             'tipo' => $data['tipo'],
             'ativo' => $data['ativo'] ?? true,
             'cobre_por_assinatura' => $data['cobrePorAssinatura'] ?? false,
+            'conta_fidelidade' => $data['contaFidelidade'] ?? true,
         ]);
 
         return (new ServicoResource($servico))->response()->setStatusCode(201);
@@ -82,6 +83,7 @@ class ServicoController extends Controller
             'tipo' => $data['tipo'] ?? null,
             'ativo' => array_key_exists('ativo', $data) ? $data['ativo'] : null,
             'cobre_por_assinatura' => array_key_exists('cobrePorAssinatura', $data) ? $data['cobrePorAssinatura'] : null,
+            'conta_fidelidade' => array_key_exists('contaFidelidade', $data) ? $data['contaFidelidade'] : null,
         ], fn ($v) => $v !== null));
 
         return new ServicoResource($servico->fresh());
@@ -130,6 +132,7 @@ class ServicoController extends Controller
             'tipo' => [$obrigatorio, 'in:servico,combo'],
             'ativo' => ['sometimes', 'boolean'],
             'cobrePorAssinatura' => ['sometimes', 'boolean'],
+            'contaFidelidade' => ['sometimes', 'boolean'],
         ];
     }
 

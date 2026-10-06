@@ -29,6 +29,13 @@ export interface HorarioFuncionamento {
   fimMin: number
 }
 
+/** Programa de fidelidade da barbearia (cartão de selos). */
+export interface FidelidadeConfig {
+  ativa: boolean
+  /** Selos que completam o cartão. */
+  meta: number
+}
+
 export interface Barbearia {
   id: string
   nome: string
@@ -36,6 +43,7 @@ export interface Barbearia {
   whatsapp?: string | null
   endereco?: string | null
   horarios: HorarioFuncionamento[]
+  fidelidade?: FidelidadeConfig
 }
 
 export interface Barbeiro {
@@ -64,6 +72,8 @@ export interface Servico {
   tipo: 'servico' | 'combo'
   ativo: boolean
   cobrePorAssinatura: boolean
+  /** Concluir este serviço credita selo de fidelidade (ausente = sim). */
+  contaFidelidade?: boolean
 }
 
 export type Combo = Servico & { tipo: 'combo' }

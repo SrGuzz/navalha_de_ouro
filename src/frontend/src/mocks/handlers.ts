@@ -465,6 +465,17 @@ export const handlers = [
   }),
 
   // Regras de agendamento.
+  // Fidelidade — liga/desliga o cartão e define a meta (espelha o backend).
+  http.get('/api/configuracoes/fidelidade', async () => {
+    await delay()
+    return HttpResponse.json(barbearia.fidelidade)
+  }),
+  http.patch('/api/configuracoes/fidelidade', async ({ request }) => {
+    await delay()
+    barbearia.fidelidade = { ...barbearia.fidelidade!, ...((await request.json()) as Partial<NonNullable<typeof barbearia.fidelidade>>) }
+    return HttpResponse.json(barbearia.fidelidade)
+  }),
+
   http.get('/api/configuracoes/agendamento', async () => {
     await delay()
     return HttpResponse.json(appointmentSettings)

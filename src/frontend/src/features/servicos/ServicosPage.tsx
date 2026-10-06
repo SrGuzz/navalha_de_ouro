@@ -78,6 +78,7 @@ export function ServicosPage() {
               {s.duracaoMin} min · comissão {s.comissaoPct}%
             </div>
             {s.cobrePorAssinatura && <div className="mt-1 text-[11px] text-gold">⭐ Incluído nos planos</div>}
+            {s.contaFidelidade === false && <div className="mt-1 text-[11px] text-muted-foreground">Não conta selo de fidelidade</div>}
 
             {/* Botão dedicado em vez de card clicável: o card já contém o
                 switch, e um botão dentro de outro é HTML inválido. */}

@@ -140,4 +140,22 @@ describe('ServicoDialog', () => {
     expect(escritas[0].method).toBe('POST')
     expect(escritas[0].body).toMatchObject({ nome: 'Corte Rápido', ativo: true, tipo: 'servico' })
   })
+
+  it('marca se o serviço conta selo de fidelidade (padrão: conta)', async () => {
+    const user = userEvent.setup()
+    renderDialog({ ...servicoExistente, contaFidelidade: true })
+
+    const interruptor = screen.getByRole('switch', { name: 'Conta selo de fidelidade' })
+    expect(interruptor).toBeChecked()
+    await user.click(interruptor)
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ contaFidelidade: false })
+  })
+
+  it('serviço que não conta selo abre com a opção desligada', () => {
+    renderDialog({ ...servicoExistente, contaFidelidade: false })
+    expect(screen.getByRole('switch', { name: 'Conta selo de fidelidade' })).not.toBeChecked()
+  })
 })

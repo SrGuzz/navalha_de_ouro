@@ -20,13 +20,14 @@ class Servico extends Model
 
     protected $fillable = [
         'id', 'tenant_id', 'nome', 'duracao_min', 'preco', 'comissao_pct',
-        'tipo', 'ativo', 'cobre_por_assinatura',
+        'tipo', 'ativo', 'cobre_por_assinatura', 'conta_fidelidade',
     ];
 
     protected $casts = [
         'duracao_min' => 'integer',
         'preco' => 'float',
         'comissao_pct' => 'integer',
+        'conta_fidelidade' => 'boolean',
         'ativo' => 'boolean',
         'cobre_por_assinatura' => 'boolean',
     ];

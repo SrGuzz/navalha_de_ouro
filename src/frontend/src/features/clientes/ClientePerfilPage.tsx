@@ -1,4 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente } from './api'
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
@@ -14,6 +16,9 @@ export function ClientePerfilPage() {
   const { data: assinantes = [] } = useAssinantes()
   const hoje = new Date().toISOString().slice(0, 10)
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
+  const { data: barbearia } = useBarbearia()
+  const configFidelidade = fidelidadeDa(barbearia)
+  const comCartao = mostrarCartao(barbearia)
 
   if (isLoading) return <div className="p-6 text-muted-foreground">Carregando…</div>
   if (!cliente) return <EmptyState title="Cliente não encontrado" />
@@ -30,7 +35,8 @@ export function ClientePerfilPage() {
       tag: a.status === 'cancelado' ? 'Cancelado' : a.assinante ? 'Plano' : a.pago ? 'PIX' : 'Pendente',
     }))
 
-  const fidelidade = Array.from({ length: 10 }, (_, i) => i < cliente.fidelidadeSelos)
+  const selos = selosNoCartao(cliente.fidelidadeSelos, configFidelidade.meta)
+  const fidelidade = Array.from({ length: configFidelidade.meta }, (_, i) => i < selos)
 
   return (
     <div>
@@ -88,10 +94,11 @@ export function ClientePerfilPage() {
           </div>
         </div>
 
+        {comCartao && (
         <div className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 flex justify-between">
             <span className="text-[13px] font-semibold">Cartão fidelidade</span>
-            <span className="text-xs font-bold text-gold">{cliente.fidelidadeSelos} / 10</span>
+            <span className="text-xs font-bold text-gold">{selos} / {configFidelidade.meta}</span>
           </div>
           <div className="grid grid-cols-5 gap-2">
             {fidelidade.map((on, i) => (
@@ -106,10 +113,16 @@ export function ClientePerfilPage() {
             ))}
           </div>
           <div className="mt-3 text-[11.5px] text-muted-foreground">
-            Faltam <b className="text-foreground/90">{Math.max(0, 10 - cliente.fidelidadeSelos)} cortes</b> para 1 corte
-            grátis.
+            {selos >= configFidelidade.meta ? (
+              <>Cartão completo: <b className="text-foreground/90">1 corte grátis</b> disponível.</>
+            ) : (
+              <>
+                Faltam <b className="text-foreground/90">{configFidelidade.meta - selos} selos</b> para 1 corte grátis.
+              </>
+            )}
           </div>
         </div>
+        )}
 
         <div className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 text-[13px] font-semibold">Assinatura e créditos</div>

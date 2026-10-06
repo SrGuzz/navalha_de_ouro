@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { fidelidadeDa } from '@/lib/fidelidade'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -19,6 +21,7 @@ const schema = z.object({
   comissaoPct: z.coerce.number().int('Use um percentual inteiro').min(0, 'Mínimo 0%').max(100, 'Máximo 100%'),
   tipo: z.enum(['servico', 'combo']),
   cobrePorAssinatura: z.boolean(),
+  contaFidelidade: z.boolean(),
 })
 
 type FormInput = z.input<typeof schema>
@@ -31,6 +34,7 @@ const PADRAO: FormInput = {
   comissaoPct: 40,
   tipo: 'servico',
   cobrePorAssinatura: false,
+  contaFidelidade: true,
 }
 
 export function ServicoDialog({
@@ -44,6 +48,7 @@ export function ServicoDialog({
   servico: Servico | null
 }) {
   const editando = !!servico
+  const fidelidade = fidelidadeDa(useBarbearia().data)
   const criar = useCreateServico()
   const atualizar = useUpdateServico()
 
@@ -67,6 +72,7 @@ export function ServicoDialog({
             comissaoPct: servico.comissaoPct,
             tipo: servico.tipo,
             cobrePorAssinatura: servico.cobrePorAssinatura,
+            contaFidelidade: servico.contaFidelidade ?? true,
           }
         : PADRAO,
     )
@@ -165,6 +171,24 @@ export function ServicoDialog({
                   checked={field.value}
                   onCheckedChange={field.onChange}
                 />
+              )}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border bg-surface-3 p-3">
+            <div>
+              <div className="text-[13px] font-semibold">Conta selo de fidelidade</div>
+              <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                {fidelidade.ativa
+                  ? 'Concluir este serviço credita 1 selo no cartão do cliente.'
+                  : 'O cartão fidelidade está desligado em Configurações → Fidelidade.'}
+              </div>
+            </div>
+            <Controller
+              control={control}
+              name="contaFidelidade"
+              render={({ field }) => (
+                <Switch aria-label="Conta selo de fidelidade" checked={field.value} onCheckedChange={field.onChange} />
               )}
             />
           </div>

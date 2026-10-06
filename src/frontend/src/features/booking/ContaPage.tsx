@@ -18,6 +18,8 @@ import { formatBRL, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } from '@/lib/phone'
 import { useAuthStore } from '@/store/auth-store'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
 import { useOnline } from '@/pwa/context'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
@@ -37,6 +39,9 @@ function rotuloData(iso: string, hojeISO: string): string {
 
 export function ContaPage() {
   const navigate = useNavigate()
+  const { data: barbearia } = useBarbearia()
+  const fidelidade = fidelidadeDa(barbearia)
+  const comCartao = mostrarCartao(barbearia)
   const online = useOnline()
   const [params] = useSearchParams()
   const qc = useQueryClient()
@@ -184,6 +189,7 @@ export function ContaPage() {
   }
 
   if (!cliente) return <div className="p-5 text-muted-foreground">Carregando…</div>
+  const selos = selosNoCartao(cliente.fidelidadeSelos, fidelidade.meta)
 
   return (
     <div className="px-5 pt-14 pb-6 md:px-6 md:pt-8 md:pb-12">
@@ -393,18 +399,20 @@ export function ContaPage() {
         </div>
       )}
 
-      <div className="mb-3.5 grid grid-cols-2 gap-2.5">
-        <div className="rounded-2xl border border-border bg-surface-2 p-3.5">
-          <div className="mb-2 text-xs text-muted-foreground">Fidelidade</div>
-          <div className="mb-2 flex gap-1">
-            {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className={`size-3.5 rounded-full ${i < cliente.fidelidadeSelos ? 'bg-gold' : 'border border-border bg-surface-3'}`} />
-            ))}
+      <div className={`mb-3.5 grid gap-2.5 ${comCartao ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {comCartao && (
+          <div className="rounded-2xl border border-border bg-surface-2 p-3.5">
+            <div className="mb-2 text-xs text-muted-foreground">Fidelidade</div>
+            <div className="mb-2 flex flex-wrap gap-1">
+              {Array.from({ length: fidelidade.meta }, (_, i) => (
+                <div key={i} className={`size-3.5 rounded-full ${i < selos ? 'bg-gold' : 'border border-border bg-surface-3'}`} />
+              ))}
+            </div>
+            <div className="text-sm font-extrabold text-ink-gold">
+              {selos} / {fidelidade.meta} <span className="text-[10.5px] font-normal text-muted-foreground">→ corte grátis</span>
+            </div>
           </div>
-          <div className="text-sm font-extrabold text-ink-gold">
-            {cliente.fidelidadeSelos} / 10 <span className="text-[10.5px] font-normal text-muted-foreground">→ corte grátis</span>
-          </div>
-        </div>
+        )}
         <div className="rounded-2xl border border-border bg-surface-2 p-3.5">
           <div className="mb-2 text-xs text-muted-foreground">Créditos</div>
           <div className="text-xl font-extrabold text-green-soft">{formatBRL(cliente.creditos)}</div>

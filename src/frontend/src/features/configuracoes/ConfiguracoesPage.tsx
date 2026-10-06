@@ -13,6 +13,7 @@ import { useBarbearia, useUpdateBarbearia, useUsuarios } from './api'
 import { UsuarioDialog } from './UsuarioDialog'
 import { RegrasAgendamentoTab } from './RegrasAgendamentoTab'
 import { IntegracoesTab } from './IntegracoesTab'
+import { FidelidadeTab } from './FidelidadeTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'dados', label: 'Dados da barbearia' },
   { id: 'horarios', label: 'Horários' },
   { id: 'regras', label: 'Regras de agendamento' },
+  { id: 'fidelidade', label: 'Fidelidade' },
   { id: 'integracoes', label: 'Integrações' },
   { id: 'usuarios', label: 'Usuários e permissões' },
 ]
@@ -259,6 +261,8 @@ export function ConfiguracoesPage() {
       )}
 
       {tab === 'regras' && <RegrasAgendamentoTab />}
+
+      {tab === 'fidelidade' && <FidelidadeTab />}
 
       {tab === 'integracoes' && <IntegracoesTab />}
 

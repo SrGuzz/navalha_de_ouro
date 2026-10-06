@@ -36,6 +36,7 @@ class Tenant extends Model
         'is_system', 'accepted_terms_at', 'terms_version', 'privacy_version', 'onboarding_completed_at',
         'min_advance_minutes', 'max_advance_days', 'slot_minutes', 'allow_cancellation',
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
+        'fidelidade_ativa', 'fidelidade_meta',
     ];
 
     protected $casts = [
@@ -60,7 +61,22 @@ class Tenant extends Model
         'allow_reschedule' => 'boolean',
         'allow_no_preference' => 'boolean',
         'require_verified_phone' => 'boolean',
+        'fidelidade_ativa' => 'boolean',
+        'fidelidade_meta' => 'integer',
     ];
+
+    /**
+     * Programa de fidelidade: ligado ou não e quantos selos completam o cartão.
+     *
+     * @return array{ativa: bool, meta: int}
+     */
+    public function fidelidade(): array
+    {
+        return [
+            'ativa' => (bool) ($this->fidelidade_ativa ?? true),
+            'meta' => max(3, (int) ($this->fidelidade_meta ?: 10)),
+        ];
+    }
 
     /** Política de pagamento do tenant (regras de sinal, auto-confirmação, etc.). */
     public function paymentPolicy(): TenantPaymentPolicy

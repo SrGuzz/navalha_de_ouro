@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { fidelidadeDa } from '@/lib/fidelidade'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -6,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/shared/StatusPill'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useCliente } from '@/features/clientes/api'
-import { useBarbeiros } from '@/features/catalogo/api'
+import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { formatMinutesToTime, initials } from '@/lib/format'
 import { useAppointmentRescheduleHistory, useUpdateAgendamento } from './api'
 import type { Agendamento } from '@/types/domain'
@@ -23,6 +25,11 @@ export function AppointmentSidePanel({
   const navigate = useNavigate()
   const { data: cliente } = useCliente(agendamento?.clienteId)
   const { data: barbeiros = [] } = useBarbeiros()
+  const { data: servicos = [] } = useServicos()
+  const configFidelidade = fidelidadeDa(useBarbearia().data)
+  // Selo só com o programa ligado e se o serviço conta selo.
+  const creditaSelo =
+    configFidelidade.ativa && (servicos.find((s) => s.id === agendamento?.servicoId)?.contaFidelidade ?? true)
   const atualizar = useUpdateAgendamento()
   const { data: historicoReagendamentos = [] } = useAppointmentRescheduleHistory(agendamento?.id)
 
@@ -252,7 +259,8 @@ export function AppointmentSidePanel({
         onConfirm={finalizar}
       >
         <div className="rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-[12.5px] leading-relaxed text-muted-foreground">
-          Ao finalizar, a visita é contabilizada no histórico do cliente e um selo de fidelidade é creditado.
+          Ao finalizar, a visita é contabilizada no histórico do cliente
+          {creditaSelo ? ' e um selo de fidelidade é creditado.' : '.'}
         </div>
       </ConfirmDialog>
 

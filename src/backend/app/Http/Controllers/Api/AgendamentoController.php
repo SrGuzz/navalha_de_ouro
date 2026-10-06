@@ -358,15 +358,22 @@ class AgendamentoController extends Controller
                 'observacoes' => $data['observacoes'] ?? null,
             ], fn ($v) => $v !== null));
 
-            // Ao concluir, credita selo de fidelidade e conta a visita. O teto do
-            // selo é aplicado em PHP porque LEAST() não existe no SQLite — driver
-            // padrão do .env.example e da suíte de testes.
+            // Ao concluir, conta a visita e — se a barbearia tem o programa de
+            // fidelidade ligado e o serviço conta selo — credita 1 selo até a meta
+            // do cartão. O teto é aplicado em PHP porque LEAST() não existe no
+            // SQLite — driver padrão do .env.example e da suíte de testes.
             if ($mudouStatus && $novoStatus === 'concluido' && $agendamento->cliente_id) {
                 $cliente = Cliente::find($agendamento->cliente_id);
                 if ($cliente) {
+                    $fidelidade = app(CurrentTenant::class)->getOrFail()->fidelidade();
+                    $contaSelo = $fidelidade['ativa'] && ($agendamento->servico?->conta_fidelidade ?? true);
+
                     $cliente->update([
                         'visitas' => $cliente->visitas + 1,
-                        'fidelidade_selos' => min($cliente->fidelidade_selos + 1, 10),
+                        'fidelidade_selos' => $contaSelo
+                            // Meta reduzida depois não tira selos já ganhos.
+                            ? min($cliente->fidelidade_selos + 1, max($fidelidade['meta'], $cliente->fidelidade_selos))
+                            : $cliente->fidelidade_selos,
                     ]);
                 }
             }
