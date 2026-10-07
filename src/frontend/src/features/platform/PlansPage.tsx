@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 interface FormState {
   nome: string; preco: string; priceOnRequest: boolean; billingInterval: string; trialDays: string
-  maxUsers: string; maxBarbers: string; maxWhatsappMessages: string
+  maxUsers: string; maxBarbers: string; maxClients: string; maxWhatsappMessages: string
   allowCustomWhatsapp: boolean; allowOnlinePayments: boolean; advancedReports: boolean
   /** Recursos gravados no plano — preservados ao salvar (só alternamos os do formulário). */
   features: string[]
@@ -24,14 +24,14 @@ interface FormState {
 
 const VAZIO: FormState = {
   nome: '', preco: '0', priceOnRequest: false, billingInterval: 'monthly', trialDays: '0',
-  maxUsers: '', maxBarbers: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, advancedReports: false, features: [],
+  maxUsers: '', maxBarbers: '', maxClients: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, advancedReports: false, features: [],
 }
 
 function toBody(f: FormState) {
   const num = (v: string) => (v === '' ? null : Number(v))
   return {
     nome: f.nome, preco: Number(f.preco), priceOnRequest: f.priceOnRequest, billingInterval: f.billingInterval, trialDays: Number(f.trialDays),
-    maxUsers: num(f.maxUsers), maxBarbers: num(f.maxBarbers), maxWhatsappMessages: num(f.maxWhatsappMessages),
+    maxUsers: num(f.maxUsers), maxBarbers: num(f.maxBarbers), maxClients: num(f.maxClients), maxWhatsappMessages: num(f.maxWhatsappMessages),
     allowCustomWhatsapp: f.allowCustomWhatsapp, allowOnlinePayments: f.allowOnlinePayments,
     features: [...f.features.filter((x) => x !== 'advanced_reports'), ...(f.advancedReports ? ['advanced_reports'] : [])],
   }
@@ -59,7 +59,7 @@ export function PlansPage() {
     setEditId(p.id)
     setForm({
       nome: p.nome, preco: String(p.preco), priceOnRequest: p.priceOnRequest, billingInterval: p.billingInterval, trialDays: String(p.trialDays),
-      maxUsers: p.maxUsers?.toString() ?? '', maxBarbers: p.maxBarbers?.toString() ?? '',
+      maxUsers: p.maxUsers?.toString() ?? '', maxBarbers: p.maxBarbers?.toString() ?? '', maxClients: p.maxClients?.toString() ?? '',
       maxWhatsappMessages: p.maxWhatsappMessages?.toString() ?? '',
       allowCustomWhatsapp: p.allowCustomWhatsapp, allowOnlinePayments: p.allowOnlinePayments,
       advancedReports: p.features.includes('advanced_reports'), features: p.features,
@@ -115,6 +115,11 @@ export function PlansPage() {
             <div><Label className="mb-1 text-xs">Trial (dias)</Label><Input type="number" value={form.trialDays} onChange={(e) => set('trialDays', e.target.value)} /></div>
             <div><Label className="mb-1 text-xs">Max usuários</Label><Input type="number" placeholder="∞" value={form.maxUsers} onChange={(e) => set('maxUsers', e.target.value)} /></div>
             <div><Label className="mb-1 text-xs">Max barbeiros</Label><Input type="number" placeholder="∞" value={form.maxBarbers} onChange={(e) => set('maxBarbers', e.target.value)} /></div>
+            <div>
+              <Label className="mb-1 text-xs">Max clientes</Label>
+              <Input type="number" placeholder="∞" value={form.maxClients} onChange={(e) => set('maxClients', e.target.value)} />
+              <p className="mt-1 text-[11px] text-muted-foreground">Ao atingir, a barbearia não cadastra mais clientes até trocar de plano.</p>
+            </div>
             <div><Label className="mb-1 text-xs">Max WhatsApp/mês</Label><Input type="number" placeholder="∞" value={form.maxWhatsappMessages} onChange={(e) => set('maxWhatsappMessages', e.target.value)} /></div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowCustomWhatsapp} onCheckedChange={(v) => set('allowCustomWhatsapp', v)} /> WhatsApp próprio</label>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowOnlinePayments} onCheckedChange={(v) => set('allowOnlinePayments', v)} /> Pagamentos online</label>
@@ -144,6 +149,7 @@ function CardPlano({ plano: p, onEditar, onAlternar }: { plano: PlanRow; onEdita
   const limites = [
     { label: 'Usuários', valor: p.maxUsers },
     { label: 'Barbeiros', valor: p.maxBarbers },
+    { label: 'Clientes', valor: p.maxClients },
     { label: 'WhatsApp/mês', valor: p.maxWhatsappMessages },
   ]
 

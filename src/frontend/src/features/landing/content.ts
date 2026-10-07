@@ -268,6 +268,13 @@ export const AUTOMACAO_ATIVACAO: string[] = [
 ]
 
 /** Rótulos dos recursos de plano (SaasPlan.features) exibidos na seção de planos. */
+/** "Até 500 clientes" / "Clientes ilimitados" — null quando o plano não informa. */
+export function limiteClientes(max: number | null | undefined): string | null {
+  if (max === undefined) return null
+  if (max === null) return 'Clientes ilimitados'
+  return max === 1 ? '1 cliente' : `Até ${max.toLocaleString('pt-BR')} clientes`
+}
+
 /** "Até 2.000 mensagens de WhatsApp/mês" — null quando o plano não inclui envios. */
 export function franquiaWhatsapp(max: number | null | undefined): string | null {
   if (max === undefined || max === 0) return null

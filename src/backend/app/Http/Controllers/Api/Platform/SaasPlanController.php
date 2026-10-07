@@ -67,6 +67,7 @@ class SaasPlanController extends Controller
             'trialDays' => ['required', 'integer', 'min:0', 'max:365'],
             'maxBarbers' => ['nullable', 'integer', 'min:0'],
             'maxUsers' => ['nullable', 'integer', 'min:0'],
+            'maxClients' => ['nullable', 'integer', 'min:0'],
             'maxWhatsappMessages' => ['nullable', 'integer', 'min:0'],
             'allowCustomWhatsapp' => ['boolean'],
             'allowOnlinePayments' => ['boolean'],
@@ -82,16 +83,22 @@ class SaasPlanController extends Controller
      */
     private function fromInput(array $data): array
     {
-        return array_filter([
+        // Limites aceitam null de propósito (= ilimitado): quando enviados, valem
+        // mesmo vazios; os demais campos só entram quando vierem preenchidos.
+        $limites = [];
+        foreach (['maxBarbers' => 'max_barbers', 'maxUsers' => 'max_users', 'maxClients' => 'max_clients', 'maxWhatsappMessages' => 'max_whatsapp_messages'] as $campo => $coluna) {
+            if (array_key_exists($campo, $data)) {
+                $limites[$coluna] = $data[$campo];
+            }
+        }
+
+        return $limites + array_filter([
             'nome' => $data['nome'] ?? null,
             'slug' => $data['slug'] ?? null,
             'preco' => $data['preco'] ?? null,
             'price_on_request' => $data['priceOnRequest'] ?? null,
             'billing_interval' => $data['billingInterval'] ?? null,
             'trial_days' => $data['trialDays'] ?? null,
-            'max_barbers' => $data['maxBarbers'] ?? null,
-            'max_users' => $data['maxUsers'] ?? null,
-            'max_whatsapp_messages' => $data['maxWhatsappMessages'] ?? null,
             'allow_custom_whatsapp' => $data['allowCustomWhatsapp'] ?? null,
             'allow_online_payments' => $data['allowOnlinePayments'] ?? null,
             'features' => $data['features'] ?? null,
@@ -114,6 +121,7 @@ class SaasPlanController extends Controller
             'trialDays' => $p->trial_days,
             'maxBarbers' => $p->max_barbers,
             'maxUsers' => $p->max_users,
+            'maxClients' => $p->max_clients,
             'maxWhatsappMessages' => $p->max_whatsapp_messages,
             'allowCustomWhatsapp' => (bool) $p->allow_custom_whatsapp,
             'allowOnlinePayments' => (bool) $p->allow_online_payments,

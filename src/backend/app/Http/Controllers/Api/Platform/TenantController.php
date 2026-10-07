@@ -70,6 +70,7 @@ class TenantController extends Controller
             'usage' => [
                 'users' => UsageLimitManager::for($tenant)->usage('users'),
                 'barbers' => UsageLimitManager::for($tenant)->usage('barbers'),
+                'clients' => UsageLimitManager::for($tenant)->usage('clients'),
                 'whatsapp_messages' => UsageLimitManager::for($tenant)->usage('whatsapp_messages'),
             ],
         ]);

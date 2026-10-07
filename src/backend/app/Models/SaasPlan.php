@@ -16,7 +16,7 @@ class SaasPlan extends Model
 
     protected $fillable = [
         'id', 'nome', 'slug', 'preco', 'price_on_request', 'billing_interval', 'trial_days',
-        'max_barbers', 'max_users', 'max_whatsapp_messages',
+        'max_barbers', 'max_users', 'max_clients', 'max_whatsapp_messages',
         'allow_custom_whatsapp', 'allow_online_payments', 'features', 'ativo',
     ];
 
@@ -27,6 +27,7 @@ class SaasPlan extends Model
         'trial_days' => 'integer',
         'max_barbers' => 'integer',
         'max_users' => 'integer',
+        'max_clients' => 'integer',
         'max_whatsapp_messages' => 'integer',
         'allow_custom_whatsapp' => 'boolean',
         'allow_online_payments' => 'boolean',
@@ -56,6 +57,7 @@ class SaasPlan extends Model
         return match ($chave) {
             'max_barbers' => $this->max_barbers,
             'max_users' => $this->max_users,
+            'max_clients' => $this->max_clients,
             'max_whatsapp_messages' => $this->max_whatsapp_messages,
             default => null,
         };

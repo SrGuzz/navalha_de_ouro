@@ -3,7 +3,7 @@ import { Check, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fetchPlans, type OnboardingPlan } from '@/features/onboarding/api'
 import { formatBRL } from '@/lib/format'
-import { CONTATO_HREF, franquiaWhatsapp, RECURSOS_DO_PLANO } from '../content'
+import { CONTATO_HREF, franquiaWhatsapp, limiteClientes, RECURSOS_DO_PLANO } from '../content'
 import { CtaLink } from '../components/CtaLink'
 import { Reveal, Stagger, StaggerItem } from '../Reveal'
 import { SectionHeading } from './SectionHeading'
@@ -94,6 +94,7 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
       : plano.maxUsers === 1
         ? '1 acesso ao painel'
         : `Até ${plano.maxUsers} acessos ao painel`,
+    limiteClientes(plano.maxClients),
     franquiaWhatsapp(plano.maxWhatsappMessages),
     ...plano.features.map((f) => RECURSOS_DO_PLANO[f]),
   ].filter((f): f is string => !!f)

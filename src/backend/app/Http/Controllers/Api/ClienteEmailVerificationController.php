@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Rules\EmailReal;
 use App\Support\CurrentTenant;
 use App\Support\Onboarding\EmailVerification;
+use App\Support\SaasBilling\UsageLimitManager;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Confirmação do e-mail no auto-cadastro do cliente: checagem (RFC + DNS + já
@@ -46,9 +48,13 @@ class ClienteEmailVerificationController extends Controller
         return EmailVerification::paraClientes(app(CurrentTenant::class)->getOrFail());
     }
 
-    /** E-mail real e ainda sem conta nesta barbearia. */
+    /** E-mail real e ainda sem conta nesta barbearia (e com vaga no plano). */
     private function validarEmailNovo(Request $request): string
     {
+        if (! UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->canCreate('clients')) {
+            throw ValidationException::withMessages(['email' => 'Esta barbearia não está aceitando novos cadastros pelo app no momento. Fale diretamente com ela.']);
+        }
+
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
 
         return $request->validate([

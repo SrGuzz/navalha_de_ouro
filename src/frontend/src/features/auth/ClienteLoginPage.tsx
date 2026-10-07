@@ -13,6 +13,7 @@ import { AuthLayout } from './AuthLayout'
 const ERROS_GOOGLE: Record<string, string> = {
   google: 'Não foi possível entrar com o Google. Tente novamente.',
   google_indisponivel: 'Login com Google ainda não está configurado.',
+  limite_clientes: 'Esta barbearia não está aceitando novos cadastros pelo app no momento. Fale diretamente com ela.',
 }
 
 export function ClienteLoginPage() {

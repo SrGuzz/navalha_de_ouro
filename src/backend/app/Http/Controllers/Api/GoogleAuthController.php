@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -96,6 +97,10 @@ class GoogleAuthController extends Controller
         $cliente = Cliente::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $cliente) {
+            // Plano da barbearia sem vaga para novos clientes.
+            if (! UsageLimitManager::for($tenant)->canCreate('clients')) {
+                return redirect($urls->frontend($tenant, '/login', ['erro' => 'limite_clientes']));
+            }
             $cliente = Cliente::create([
                 'nome' => $perfil->json('name') ?: 'Cliente Google',
                 'email' => $email,

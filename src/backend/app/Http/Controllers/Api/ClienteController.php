@@ -7,6 +7,7 @@ use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
+use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,12 @@ class ClienteController extends Controller
         }
     }
 
+    /** Clientes cadastrados x limite do plano (para o aviso na lista). */
+    public function limite()
+    {
+        return response()->json(UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->usage('clients'));
+    }
+
     public function store(Request $request)
     {
         $this->normalizarTelefone($request);
@@ -60,6 +67,11 @@ class ClienteController extends Controller
             'telefone.unique' => 'Já existe um cliente com esse telefone.',
             'email.email' => 'E-mail inválido.',
         ]);
+
+        // Limite de clientes do plano SaaS — checagem central.
+        if (! UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->canCreate('clients')) {
+            throw ValidationException::withMessages(['plano' => 'Limite de clientes do seu plano atingido. Troque de plano para cadastrar mais clientes.']);
+        }
 
         $cliente = Cliente::create([
             'nome' => $data['nome'],

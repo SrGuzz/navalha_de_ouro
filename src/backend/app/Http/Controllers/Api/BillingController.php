@@ -45,6 +45,7 @@ class BillingController extends Controller
             'usage' => [
                 'barbers' => UsageLimitManager::for($tenant)->usage('barbers'),
                 'users' => UsageLimitManager::for($tenant)->usage('users'),
+                'clients' => UsageLimitManager::for($tenant)->usage('clients'),
                 'whatsapp_messages' => UsageLimitManager::for($tenant)->usage('whatsapp_messages'),
             ],
             'invoices' => $invoices->map(fn (SaasInvoice $i) => [

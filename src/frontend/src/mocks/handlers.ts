@@ -345,6 +345,9 @@ function statusAtivacaoMock(token: string) {
 }
 
 export const handlers = [
+  // Limite de clientes do plano (dev: sem limite).
+  http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),
+
   http.get('/api/onboarding/provisioning/:token', async ({ params }) => {
     await delay()
     const token = String(params.token)
@@ -356,9 +359,9 @@ export const handlers = [
   http.get('/api/onboarding/plans', async () => {
     await delay()
     return HttpResponse.json([
-      { id: 'saas-start', nome: 'Start', preco: '0.00', priceOnRequest: false, billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, maxWhatsappMessages: 0, features: ['agenda', 'clientes'] },
-      { id: 'saas-pro', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxWhatsappMessages: 2000, popular: true, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
-      { id: 'saas-premium', nome: 'Premium', preco: '299.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, maxWhatsappMessages: null, features: ['agenda', 'clientes', 'online_payments', 'custom_whatsapp', 'advanced_reports', 'multiple_locations', 'api_access'] },
+      { id: 'saas-start', nome: 'Start', preco: '0.00', priceOnRequest: false, billingInterval: 'monthly', trialDays: 0, maxBarbers: 2, maxUsers: 3, maxClients: 300, maxWhatsappMessages: 0, features: ['agenda', 'clientes'] },
+      { id: 'saas-pro', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: 8, maxUsers: 15, maxClients: 2000, maxWhatsappMessages: 2000, popular: true, features: ['agenda', 'clientes', 'online_payments', 'advanced_reports'] },
+      { id: 'saas-premium', nome: 'Premium', preco: '299.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14, maxBarbers: null, maxUsers: null, maxClients: null, maxWhatsappMessages: null, features: ['agenda', 'clientes', 'online_payments', 'custom_whatsapp', 'advanced_reports', 'multiple_locations', 'api_access'] },
     ])
   }),
 

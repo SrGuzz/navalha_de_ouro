@@ -13,6 +13,7 @@ use App\Support\Auth\PasswordVerifier;
 use App\Support\CurrentTenant;
 use App\Support\Onboarding\EmailVerification;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
+use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +62,11 @@ class ClienteAuthController extends Controller
         // O token PRECISA ser válido para exatamente este telefone (nunca
         // confiamos num "verified=true" do frontend). O consumo e a criação
         // ficam na mesma transação: se algo falhar, a verificação não é gasta.
+        // Limite de clientes do plano da barbearia: sem vaga, sem novos cadastros.
+        if (! UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->canCreate('clients')) {
+            throw ValidationException::withMessages(['cadastro' => 'Esta barbearia não está aceitando novos cadastros pelo app no momento. Fale diretamente com ela.']);
+        }
+
         $verificacaoEmail = EmailVerification::paraClientes(app(CurrentTenant::class)->getOrFail());
         if (! $verificacaoEmail->confere($data['email'], $data['emailVerificationToken'])) {
             throw ValidationException::withMessages([

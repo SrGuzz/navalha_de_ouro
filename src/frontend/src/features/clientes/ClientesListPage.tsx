@@ -7,7 +7,8 @@ import { contaComoAtendimento } from '@/components/shared/StatusPill'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatDateShort, initials } from '@/lib/format'
-import { useClientes } from './api'
+import { useClientes, useLimiteClientes } from './api'
+import { AvisoLimiteClientes } from './AvisoLimiteClientes'
 import { useAgendamentos } from '@/features/agenda/api'
 import { usePlanos } from '@/features/catalogo/api'
 import { NewClienteDialog } from './NewClienteDialog'
@@ -18,6 +19,8 @@ const columnHelper = createColumnHelper<Cliente>()
 export function ClientesListPage() {
   const navigate = useNavigate()
   const { data: clientes = [] } = useClientes()
+  const { data: limite } = useLimiteClientes()
+  const lotado = !!limite && limite.limit !== null && limite.used >= limite.limit
   const { data: planos = [] } = usePlanos()
   const hoje = new Date().toISOString().slice(0, 10)
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
@@ -104,8 +107,9 @@ export function ClientesListPage() {
       <PageHeader
         title="Clientes"
         subtitle={`${clientes.length} clientes cadastrados · ${clientes.filter((c) => c.planoId).length} assinantes`}
-        actions={<Button onClick={() => setNovoOpen(true)}>+ Novo cliente</Button>}
+        actions={<Button onClick={() => setNovoOpen(true)} disabled={lotado}>+ Novo cliente</Button>}
       />
+      <AvisoLimiteClientes uso={limite} />
 
       <div className="mb-3.5 flex flex-wrap gap-2.5">
         <div className="flex basis-full items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2 sm:max-w-80 sm:flex-1 sm:basis-auto">

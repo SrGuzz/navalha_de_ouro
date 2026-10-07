@@ -10,12 +10,12 @@ vi.mock('./api', () => ({
   listPlans: async () => [
     {
       id: 'pro', nome: 'Pro', slug: 'pro', preco: '149.90', priceOnRequest: false, billingInterval: 'monthly', trialDays: 14,
-      maxBarbers: 8, maxUsers: 10, maxWhatsappMessages: 2000, allowCustomWhatsapp: false, allowOnlinePayments: true,
+      maxBarbers: 8, maxUsers: 10, maxClients: 500, maxWhatsappMessages: 2000, allowCustomWhatsapp: false, allowOnlinePayments: true,
       features: ['agenda', 'advanced_reports'], ativo: true,
     },
     {
       id: 'rede', nome: 'Rede', slug: 'rede', preco: '899.00', priceOnRequest: true, billingInterval: 'monthly', trialDays: 0,
-      maxBarbers: null, maxUsers: null, maxWhatsappMessages: null, allowCustomWhatsapp: true, allowOnlinePayments: true,
+      maxBarbers: null, maxUsers: null, maxClients: null, maxWhatsappMessages: null, allowCustomWhatsapp: true, allowOnlinePayments: true,
       features: [], ativo: true,
     },
   ],
@@ -72,7 +72,7 @@ describe('PlansPage', () => {
 
     const rede = (await screen.findByRole('heading', { name: 'Rede' })).closest('article') as HTMLElement
     expect(within(rede).getByText('Sob consulta')).toBeInTheDocument()
-    expect(within(rede).getAllByText('Ilimitado')).toHaveLength(3)
+    expect(within(rede).getAllByText('Ilimitado')).toHaveLength(4) // usuários, barbeiros, clientes, WhatsApp
 
     const pro = screen.getByRole('heading', { name: 'Pro' }).closest('article') as HTMLElement
     expect(within(pro).queryByText('Sob consulta')).not.toBeInTheDocument()

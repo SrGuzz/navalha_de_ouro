@@ -93,7 +93,7 @@ export interface TenantDetail extends TenantRow {
     gracePeriodEndsAt: string | null
     cancelledAt: string | null
   } | null
-  usage: { users: UsagePair; barbers: UsagePair; whatsapp_messages: UsagePair }
+  usage: { users: UsagePair; barbers: UsagePair; clients?: UsagePair; whatsapp_messages: UsagePair }
 }
 
 export function listTenants(params: Record<string, string | number>) {
@@ -134,6 +134,8 @@ export interface PlanRow {
   trialDays: number
   maxBarbers: number | null
   maxUsers: number | null
+  /** Clientes que a barbearia pode ter no plano (null = ilimitado). */
+  maxClients: number | null
   maxWhatsappMessages: number | null
   allowCustomWhatsapp: boolean
   allowOnlinePayments: boolean

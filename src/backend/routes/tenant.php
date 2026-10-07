@@ -9,8 +9,8 @@ use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\ClienteAuthController;
-use App\Http\Controllers\Api\ClienteEmailVerificationController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\ClienteEmailVerificationController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
@@ -135,6 +135,7 @@ Route::middleware('auth:sanctum')->group(function () {
 */
 Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
     Route::get('/clientes', [ClienteController::class, 'index']);
+    Route::get('/clientes-limite', [ClienteController::class, 'limite']);
     Route::post('/clientes', [ClienteController::class, 'store']);
 
     // Exceções de agenda (folga/férias/feriado/bloqueio/ausência).

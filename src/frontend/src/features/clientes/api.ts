@@ -6,6 +6,14 @@ export function useClientes() {
   return useQuery({ queryKey: ['clientes'], queryFn: () => apiGet<Cliente[]>('/api/clientes') })
 }
 
+/** Clientes cadastrados x limite do plano (null = ilimitado). */
+export function useLimiteClientes() {
+  return useQuery({
+    queryKey: ['clientes', 'limite'],
+    queryFn: () => apiGet<{ used: number; limit: number | null }>('/api/clientes-limite'),
+  })
+}
+
 export function useCreateCliente() {
   const qc = useQueryClient()
   return useMutation({

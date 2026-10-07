@@ -135,6 +135,7 @@ export function TenantDetailPage() {
           <div className="space-y-3">
             <UsageBar label="Usuários" usage={tenant.usage.users} />
             <UsageBar label="Barbeiros" usage={tenant.usage.barbers} />
+            {tenant.usage.clients && <UsageBar label="Clientes" usage={tenant.usage.clients} />}
             <UsageBar label="WhatsApp (mês)" usage={tenant.usage.whatsapp_messages} />
           </div>
         </div>
