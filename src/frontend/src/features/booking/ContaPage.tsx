@@ -463,19 +463,22 @@ export function ContaPage() {
 
       </div>
 
-      <button
-        onClick={() => {
-          if (telefonePendente) {
-            abrirEdicao()
-            return
-          }
-          resetBooking()
-          navigate('/agendar')
-        }}
-        className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover"
-      >
-        {telefonePendente ? 'Confirme seu telefone para agendar' : 'Agendar novo horário'}
-      </button>
+      {/* Nas colunas do desktop a margem do último cartão some: o espaço vem daqui. */}
+      <div className="md:mt-5 md:flex md:justify-end">
+        <button
+          onClick={() => {
+            if (telefonePendente) {
+              abrirEdicao()
+              return
+            }
+            resetBooking()
+            navigate('/agendar')
+          }}
+          className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground shadow-[0_8px_30px_rgba(201,162,39,.25)] hover:bg-gold-hover md:w-auto md:px-10"
+        >
+          {telefonePendente ? 'Confirme seu telefone para agendar' : 'Agendar novo horário'}
+        </button>
+      </div>
     </div>
   )
 }
