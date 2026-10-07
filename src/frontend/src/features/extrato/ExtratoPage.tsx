@@ -133,7 +133,7 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            <dl className="mb-3 ml-12 rounded-xl border border-border bg-surface-2 p-3 text-[12.5px]">
+            <dl className="mb-3 rounded-xl border border-border bg-surface-2 p-3 text-[12.5px]">
               <div className="flex justify-between gap-3 py-1">
                 <dt className="text-muted-foreground">Tipo</dt>
                 <dd className="text-right text-ink">{TIPO_ROTULO[l.tipo]}</dd>
