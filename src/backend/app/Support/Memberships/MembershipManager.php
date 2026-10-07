@@ -510,6 +510,32 @@ class MembershipManager
         ])->provider_customer_id;
     }
 
+    /**
+     * Recupera do Asaas as cobranças de uma assinatura e registra o histórico
+     * (backfill do extrato). Só leitura no provider; não muda a assinatura.
+     * Retorna quantas cobranças foram lidas.
+     */
+    public function sincronizarCobrancas(Assinatura $subscription): int
+    {
+        if (! $subscription->provider_subscription_id) {
+            return 0;
+        }
+
+        $account = PaymentAccount::where('status', 'active')->first();
+        if (! $account) {
+            throw new PaymentNotConfiguredException('A barbearia não tem conta de recebimento ativa.');
+        }
+
+        $recorder = app(MembershipChargeRecorder::class);
+        $cobrancas = app(AsaasMembershipProvider::class)
+            ->listSubscriptionPayments($this->credentials($account), $subscription->provider_subscription_id);
+        foreach ($cobrancas as $pagamento) {
+            $recorder->registrar($subscription, (array) $pagamento, MembershipChargeRecorder::statusCru(data_get($pagamento, 'status')));
+        }
+
+        return count($cobrancas);
+    }
+
     private function activeAccount(): PaymentAccount
     {
         $account = PaymentAccount::where('status', 'active')->first();

@@ -42,6 +42,7 @@ import { CheckoutSuccessPage } from "@/features/booking/CheckoutSuccessPage";
 import { ContaPage } from "@/features/booking/ContaPage";
 import { SubscriptionManagementPage } from "@/features/booking/SubscriptionManagementPage";
 import { AgendamentosPage } from "@/features/booking/AgendamentosPage";
+import { ExtratoPage } from "@/features/extrato/ExtratoPage";
 import { ClientesListPage } from "@/features/clientes/ClientesListPage";
 import { ClientePerfilPage } from "@/features/clientes/ClientePerfilPage";
 import { AssinaturasPage } from "@/features/assinaturas/AssinaturasPage";
@@ -154,6 +155,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "conta", element: <ContaPage /> },
           { path: "conta/assinaturas", element: <SubscriptionManagementPage /> },
+          { path: "conta/extrato", element: <ExtratoPage /> },
           { path: "agendamentos", element: <AgendamentosPage /> },
           { path: "assinar/:planoId", element: <CheckoutPage /> },
           { path: "assinar/sucesso", element: <CheckoutSuccessPage /> },

@@ -128,6 +128,30 @@ PAYMENT_RECONCILIATION_WINDOW_HOURS=24   # janela da reconciliação ativa de PI
 Nenhuma credencial é commitada. Em produção, configure o webhook do Asaas
 apontando para `POST /api/webhooks/payments/asaas` com o mesmo token.
 
+## Extrato do cliente (`GET /api/cliente/extrato`)
+
+Área do cliente → Conta → **Extrato de pagamentos** (`/conta/extrato`). Só o
+próprio cliente (token de `Cliente`; equipe recebe 403), no tenant atual. Reúne,
+em ordem cronológica e paginado (20 por página, filtro `tipo=todos|servicos|
+assinatura|presencial|estornos`):
+
+- **serviços pagos pelo app** — `payments` do cliente (PIX/cartão), inclusive
+  pendentes/expirados para referência;
+- **mensalidades da assinatura** — `assinatura_cobrancas`, gravadas pelo webhook
+  (`PAYMENT_CREATED/UPDATED/CONFIRMED/RECEIVED/OVERDUE/DELETED/REFUNDED`, recusa de
+  cartão) via `MembershipChargeRecorder` (idempotente por `provider_payment_id`,
+  sem regredir paga → vencida; estorno definitivo; snapshot do nome do plano);
+- **atendimentos pagos no balcão** — comandas fechadas com pagamento (formas
+  divididas em `partes`);
+- **estornos** — lançamento de entrada na data do estorno.
+
+Resumo dos últimos 12 meses: pago, estornado, líquido e em aberto (só pagos entram
+nos totais). Nunca expõe ids do provider, QR/copia e cola ou tokens.
+
+**Backfill (uma vez por ambiente):** `php artisan memberships:sync-charges
+[--tenant=]` lê do Asaas (só GET) as cobranças das assinaturas já existentes e
+registra o histórico; idempotente. Não é agendado — o webhook mantém daí em diante.
+
 ## Não implementado nesta fase (por decisão)
 
 - **Cartão/boleto**: a abstração suporta (`PaymentMethod`), mas só PIX foi feito.

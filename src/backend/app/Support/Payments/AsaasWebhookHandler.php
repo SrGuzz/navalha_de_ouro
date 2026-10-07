@@ -6,6 +6,7 @@ use App\Models\Assinatura;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Scopes\TenantScope;
+use App\Support\Memberships\MembershipChargeRecorder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -16,7 +17,10 @@ use Illuminate\Support\Carbon;
  */
 class AsaasWebhookHandler
 {
-    public function __construct(private readonly PaymentStatusSynchronizer $synchronizer) {}
+    public function __construct(
+        private readonly PaymentStatusSynchronizer $synchronizer,
+        private readonly MembershipChargeRecorder $cobrancas,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $payload
@@ -30,9 +34,12 @@ class AsaasWebhookHandler
         $providerEventId = data_get($payload, 'id'); // pode não existir
 
         $novoStatus = AsaasStatusMapper::fromEvent($evento);
+        // Cobranças de assinatura: além do status da assinatura, o histórico da
+        // cobrança (extrato do cliente) acompanha criação, atualização e estorno.
         $isMembershipEvent = $providerSubscriptionId && in_array($evento, [
-            'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH',
-            'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+            'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH',
+            'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED',
+            'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS',
         ], true);
         if (($novoStatus === null && ! $isMembershipEvent) || ! $providerPaymentId) {
             return; // evento irrelevante ao ciclo básico
@@ -67,12 +74,15 @@ class AsaasWebhookHandler
         // recorrência de origem em payment.subscription; sincronizamos a
         // assinatura sem depender do host/ResolveTenant.
         if (! $payment && $providerSubscriptionId) {
-            $subscription = Assinatura::withoutGlobalScope(TenantScope::class)
-                ->where('provider', 'asaas')
-                ->where('provider_subscription_id', $providerSubscriptionId)
-                ->first();
+            $subscription = MembershipChargeRecorder::assinaturaDaRecorrencia((string) $providerSubscriptionId);
 
             if ($subscription) {
+                $this->cobrancas->registrar(
+                    $subscription,
+                    (array) data_get($payload, 'payment', []),
+                    MembershipChargeRecorder::statusDoEvento($evento, $providerStatus),
+                );
+
                 $updates = match ($evento) {
                     'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH' => ['status' => 'ativo'],
                     'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' => ['status' => 'inadimplente'],

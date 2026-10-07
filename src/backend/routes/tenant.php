@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\ClienteEmailVerificationController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ExtratoClienteController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\MembershipBenefitController;
 use App\Http\Controllers\Api\NotificacaoController;
@@ -122,6 +123,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Cartão (cliente → barbearia): à vista, com cartão da carteira; estorno automático ao cancelar.
     Route::post('/agendamentos/{agendamento}/pagamentos/cartao', [PaymentController::class, 'storeCard'])->middleware('throttle:10,1');
+
+    // Extrato do cliente: todas as cobranças (serviços, assinatura, balcão, estornos).
+    Route::get('/cliente/extrato', [ExtratoClienteController::class, 'index'])->middleware('throttle:60,1');
 
     Route::get('/cartoes', [CustomerCardController::class, 'index']);
     Route::post('/cartoes', [CustomerCardController::class, 'store'])->middleware('throttle:10,1');

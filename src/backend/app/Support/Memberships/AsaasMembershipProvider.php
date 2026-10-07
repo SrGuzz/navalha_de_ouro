@@ -114,6 +114,31 @@ class AsaasMembershipProvider
         $this->ensureSuccess($response, 'Não foi possível cancelar a assinatura.');
     }
 
+    /**
+     * Todas as cobranças de uma recorrência (paginado no provider). Só leitura:
+     * usado para recuperar o histórico (extrato) de cobranças antigas.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listSubscriptionPayments(PaymentCredentials $creds, string $subscriptionId): array
+    {
+        $todas = [];
+        $offset = 0;
+        do {
+            $response = $this->request(fn () => $this->client($creds)->timeout(20)->get("/subscriptions/{$subscriptionId}/payments", [
+                'offset' => $offset,
+                'limit' => 100,
+            ]), 'Não foi possível consultar as cobranças da assinatura.');
+            $this->ensureSuccess($response, 'Não foi possível consultar as cobranças da assinatura.');
+
+            $pagina = (array) data_get($response->json(), 'data', []);
+            array_push($todas, ...$pagina);
+            $offset += 100;
+        } while (data_get($response->json(), 'hasMore') === true && $offset < 2000);
+
+        return $todas;
+    }
+
     private function client(PaymentCredentials $creds): PendingRequest
     {
         // A documentação do Asaas recomenda ao menos 60 segundos para operações
