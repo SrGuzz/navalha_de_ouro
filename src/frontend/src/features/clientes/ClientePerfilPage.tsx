@@ -7,6 +7,8 @@ import { useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
 import { formatBRL, formatDateShort, initials } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ExtratoCliente } from '@/features/extrato/ExtratoPage'
+import { useAuthStore } from '@/store/auth-store'
 
 export function ClientePerfilPage() {
   const { id } = useParams()
@@ -16,6 +18,9 @@ export function ClientePerfilPage() {
   const { data: assinantes = [] } = useAssinantes()
   const hoje = new Date().toISOString().slice(0, 10)
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
+  // Dados financeiros: mesmos papéis do caixa (o backend aplica a mesma regra).
+  const perfil = useAuthStore((s) => s.admin?.perfil)
+  const veFinanceiro = perfil === 'dono' || perfil === 'gerente' || perfil === 'recepcao'
   const { data: barbearia } = useBarbearia()
   const configFidelidade = fidelidadeDa(barbearia)
   const comCartao = mostrarCartao(barbearia)
@@ -153,8 +158,14 @@ export function ClientePerfilPage() {
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1.7fr_1fr]">
+        {veFinanceiro ? (
+          <section aria-labelledby="extrato-titulo" className="rounded-xl border border-border bg-surface-2 p-4">
+            <h2 id="extrato-titulo" className="mb-3 text-[13px] font-semibold">Extrato financeiro</h2>
+            <ExtratoCliente clienteId={cliente.id} painel />
+          </section>
+        ) : (
         <div className="rounded-xl border border-border bg-surface-2 p-4">
-          <div className="mb-3 text-[13px] font-semibold">Histórico de atendimentos e compras</div>
+          <div className="mb-3 text-[13px] font-semibold">Atendimentos de hoje</div>
           {historico.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground">Sem atendimentos registrados ainda.</div>
           ) : (
@@ -174,7 +185,8 @@ export function ClientePerfilPage() {
             ))
           )}
         </div>
-        <div className="rounded-xl border border-border bg-surface-2 p-4">
+        )}
+        <div className="self-start rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 text-[13px] font-semibold">Galeria de cortes</div>
           <div className="grid grid-cols-2 gap-2">
             {[45, 135, 45, 135].map((ang, i) => (

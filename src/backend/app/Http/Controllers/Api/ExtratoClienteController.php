@@ -19,8 +19,10 @@ use Illuminate\Validation\Rule;
  * assinatura (`assinatura_cobrancas`), atendimentos pagos no balcão (comandas
  * fechadas) e estornos como lançamentos de entrada.
  *
- * Só leitura e só do próprio cliente (identidade do token; tenant pelo escopo).
- * Nunca expõe dados do provider (ids, QR/copia e cola, tokens).
+ * Só leitura. O cliente vê o próprio (identidade do token); a equipe com acesso
+ * ao caixa (dono/gerente/recepção) vê o de qualquer cliente do tenant pelo
+ * painel. Tenant pelo escopo. Nunca expõe dados do provider (ids, QR/copia e
+ * cola, tokens).
  */
 class ExtratoClienteController extends Controller
 {
@@ -29,6 +31,7 @@ class ExtratoClienteController extends Controller
     /** Limite por fonte: o histórico de um cliente é pequeno; protege a consulta. */
     private const MAX_POR_FONTE = 1000;
 
+    /** Área do cliente: o próprio extrato. */
     public function index(Request $request)
     {
         $cliente = $request->user();
@@ -36,6 +39,17 @@ class ExtratoClienteController extends Controller
             abort(403, 'O extrato é da área do cliente.');
         }
 
+        return $this->montar($request, $cliente);
+    }
+
+    /** Painel: extrato de um cliente do tenant (binding já filtrado pelo TenantScope). */
+    public function doCliente(Request $request, Cliente $cliente)
+    {
+        return $this->montar($request, $cliente);
+    }
+
+    private function montar(Request $request, Cliente $cliente)
+    {
         $filtros = $request->validate([
             'tipo' => ['nullable', Rule::in(['todos', 'servicos', 'assinatura', 'presencial', 'estornos'])],
             'page' => ['nullable', 'integer', 'min:1'],

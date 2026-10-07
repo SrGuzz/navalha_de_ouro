@@ -235,6 +235,40 @@ class ExtratoClienteTest extends TestCase
         $this->getJson('/api/cliente/extrato', ['Authorization' => ''])->assertUnauthorized();
     }
 
+    /* ------------------------------- painel ------------------------------- */
+
+    public function test_equipe_do_caixa_ve_o_extrato_do_cliente_no_painel(): void
+    {
+        $this->pagamento($this->agendamento('Corte'), PaymentStatus::Paid);
+        $outro = Cliente::factory()->create();
+        $this->pagamento($this->agendamento('Do outro', $outro), PaymentStatus::Paid);
+
+        foreach (['dono', 'gerente', 'recepcao'] as $perfil) {
+            $this->atuarComo($perfil);
+            $this->getJson("/api/clientes/{$this->cliente->id}/extrato")->assertOk()
+                ->assertJsonCount(1, 'data')->assertJsonPath('data.0.titulo', 'Corte')
+                ->assertJsonPath('resumo.pago', '50.00');
+        }
+    }
+
+    public function test_barbeiro_cliente_e_outro_tenant_nao_acessam_o_extrato_pelo_painel(): void
+    {
+        $outro = Cliente::factory()->create();
+
+        $this->atuarComo('barbeiro');
+        $this->getJson("/api/clientes/{$this->cliente->id}/extrato")->assertForbidden();
+
+        // Um cliente não lê o extrato de outro pela rota do painel.
+        Sanctum::actingAs($this->cliente);
+        $this->getJson("/api/clientes/{$outro->id}/extrato")->assertForbidden();
+
+        // Cliente de outra barbearia: 404 (o binding respeita o tenant).
+        $outroTenant = $this->criarTenant('outra', 'outra');
+        $alheio = app(CurrentTenant::class)->run($outroTenant, fn () => Cliente::factory()->create());
+        $this->atuarComoDono();
+        $this->getJson("/api/clientes/{$alheio->id}/extrato")->assertNotFound();
+    }
+
     /* ------------------------------ backfill ------------------------------ */
 
     public function test_backfill_recupera_cobrancas_antigas_da_assinatura(): void

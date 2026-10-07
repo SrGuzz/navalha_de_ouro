@@ -146,7 +146,11 @@ assinatura|presencial|estornos`):
 - **estornos** — lançamento de entrada na data do estorno.
 
 Resumo dos últimos 12 meses: pago, estornado, líquido e em aberto (só pagos entram
-nos totais). Nunca expõe ids do provider, QR/copia e cola ou tokens.
+nos totais).
+
+**Painel:** `GET /api/clientes/{cliente}/extrato` (mesma resposta) para dono,
+gerente e recepção (papéis do caixa; barbeiro 403; cliente de outro tenant 404).
+Aparece em Clientes → perfil → **Extrato financeiro**. Nunca expõe ids do provider, QR/copia e cola ou tokens.
 
 **Backfill (uma vez por ambiente):** `php artisan memberships:sync-charges
 [--tenant=]` lê do Asaas (só GET) as cobranças das assinaturas já existentes e

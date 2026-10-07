@@ -27,21 +27,25 @@ const lancamentos: Lancamento[] = [
   base({ id: 'ass_ago', tipo: 'assinatura', titulo: 'Assinatura Plano Ouro', valor: '89.90', metodo: 'cartao', data: quando(58), detalhe: 'Mensalidade' }),
 ]
 
+function responder(request: Request) {
+  const tipo = new URL(request.url).searchParams.get('tipo') ?? 'todos'
+  const mapa: Record<string, Lancamento['tipo']> = { servicos: 'servico', assinatura: 'assinatura', presencial: 'presencial', estornos: 'estorno' }
+  const filtrados = tipo === 'todos' ? lancamentos : lancamentos.filter((l) => l.tipo === mapa[tipo])
+  return HttpResponse.json({
+    resumo: {
+      desde: quando(365).slice(0, 10),
+      pago: '389.70',
+      estornado: '35.00',
+      liquido: '354.70',
+      emAberto: { quantidade: 1, valor: '89.90' },
+    },
+    data: filtrados,
+    meta: { currentPage: 1, lastPage: 1, perPage: 20, total: filtrados.length },
+  })
+}
+
 export const extratoHandlers = [
-  http.get('/api/cliente/extrato', ({ request }) => {
-    const tipo = new URL(request.url).searchParams.get('tipo') ?? 'todos'
-    const mapa: Record<string, Lancamento['tipo']> = { servicos: 'servico', assinatura: 'assinatura', presencial: 'presencial', estornos: 'estorno' }
-    const filtrados = tipo === 'todos' ? lancamentos : lancamentos.filter((l) => l.tipo === mapa[tipo])
-    return HttpResponse.json({
-      resumo: {
-        desde: quando(365).slice(0, 10),
-        pago: '389.70',
-        estornado: '35.00',
-        liquido: '354.70',
-        emAberto: { quantidade: 1, valor: '89.90' },
-      },
-      data: filtrados,
-      meta: { currentPage: 1, lastPage: 1, perPage: 20, total: filtrados.length },
-    })
-  }),
+  http.get('/api/cliente/extrato', ({ request }) => responder(request)),
+  // Painel: mesmo extrato de exemplo para qualquer cliente.
+  http.get('/api/clientes/:id/extrato', ({ request }) => responder(request)),
 ]

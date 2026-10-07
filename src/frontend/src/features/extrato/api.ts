@@ -36,10 +36,15 @@ export interface PaginaExtrato {
   meta: { currentPage: number; lastPage: number; perPage: number; total: number }
 }
 
-export function useExtrato(filtro: FiltroExtrato) {
+/**
+ * Sem `clienteId`: o próprio extrato (área do cliente). Com `clienteId`: o de um
+ * cliente pelo painel (dono/gerente/recepção).
+ */
+export function useExtrato(filtro: FiltroExtrato, clienteId?: string) {
+  const base = clienteId ? `/api/clientes/${encodeURIComponent(clienteId)}/extrato` : '/api/cliente/extrato'
   return useInfiniteQuery({
-    queryKey: ['extrato-cliente', filtro],
-    queryFn: ({ pageParam }) => apiGet<PaginaExtrato>(`/api/cliente/extrato?tipo=${filtro}&page=${pageParam}`),
+    queryKey: ['extrato-cliente', clienteId ?? 'eu', filtro],
+    queryFn: ({ pageParam }) => apiGet<PaginaExtrato>(`${base}?tipo=${filtro}&page=${pageParam}`),
     initialPageParam: 1,
     getNextPageParam: (ultima) => (ultima.meta.currentPage < ultima.meta.lastPage ? ultima.meta.currentPage + 1 : undefined),
   })

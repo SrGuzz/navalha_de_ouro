@@ -186,6 +186,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group
     Route::post('/caixa/movimento', [CaixaController::class, 'movimento']);
     Route::post('/caixa/fechar', [CaixaController::class, 'fechar']);
 
+    // Extrato financeiro de um cliente (mesma visão da área do cliente).
+    Route::get('/clientes/{cliente}/extrato', [ExtratoClienteController::class, 'doCliente'])->middleware('throttle:60,1');
+
     Route::get('/comandas', [ComandaController::class, 'index']);
     Route::post('/comandas', [ComandaController::class, 'store']);
     Route::patch('/comandas/{comanda}', [ComandaController::class, 'update']);

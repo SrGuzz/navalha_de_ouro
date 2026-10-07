@@ -189,23 +189,6 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
  */
 export function ExtratoPage() {
   const navigate = useNavigate()
-  const reduzir = useReducedMotion()
-  const [filtro, setFiltro] = useState<FiltroExtrato>('todos')
-  const [aberto, setAberto] = useState<string | null>(null)
-  const { data, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData } = useExtrato(filtro)
-
-  const resumo = data?.pages[0]?.resumo
-  const lancamentos = useMemo(() => data?.pages.flatMap((p) => p.data) ?? [], [data])
-  const meses = useMemo(() => {
-    const grupos: { chave: string; itens: Lancamento[] }[] = []
-    for (const l of lancamentos) {
-      const chave = chaveMes(l.data)
-      const ultimo = grupos[grupos.length - 1]
-      if (ultimo?.chave === chave) ultimo.itens.push(l)
-      else grupos.push({ chave, itens: [l] })
-    }
-    return grupos
-  }, [lancamentos])
 
   return (
     <div className="min-h-screen px-5 pt-14 pb-24 md:pt-8">
@@ -222,7 +205,36 @@ export function ExtratoPage() {
           <p className="text-[11.5px] text-muted-foreground">Tudo o que você já pagou na barbearia</p>
         </div>
       </div>
+      <ExtratoCliente />
+    </div>
+  )
+}
 
+/**
+ * Resumo + filtros + lançamentos mês a mês. Na área do cliente (sem
+ * `clienteId`) mostra o próprio extrato; no painel, o do cliente informado.
+ */
+export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: string; painel?: boolean }) {
+  const reduzir = useReducedMotion()
+  const [filtro, setFiltro] = useState<FiltroExtrato>('todos')
+  const [aberto, setAberto] = useState<string | null>(null)
+  const { data, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData } = useExtrato(filtro, clienteId)
+
+  const resumo = data?.pages[0]?.resumo
+  const lancamentos = useMemo(() => data?.pages.flatMap((p) => p.data) ?? [], [data])
+  const meses = useMemo(() => {
+    const grupos: { chave: string; itens: Lancamento[] }[] = []
+    for (const l of lancamentos) {
+      const chave = chaveMes(l.data)
+      const ultimo = grupos[grupos.length - 1]
+      if (ultimo?.chave === chave) ultimo.itens.push(l)
+      else grupos.push({ chave, itens: [l] })
+    }
+    return grupos
+  }, [lancamentos])
+
+  return (
+    <div>
       {resumo ? (
         <motion.section
           initial={reduzir ? false : { opacity: 0, y: 8 }}
@@ -253,7 +265,11 @@ export function ExtratoPage() {
         <div className="mb-4 h-[132px] animate-pulse rounded-2xl border border-border bg-surface-2" aria-hidden />
       ) : null}
 
-      <div role="tablist" aria-label="Filtrar lançamentos" className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+      <div
+        role="tablist"
+        aria-label="Filtrar lançamentos"
+        className={cn('mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]', !painel && '-mx-5 px-5')}
+      >
         {FILTROS.map((f) => (
           <button
             key={f.valor}
@@ -293,7 +309,11 @@ export function ExtratoPage() {
             {filtro === 'todos' ? 'Nenhum pagamento por aqui ainda' : 'Nada neste filtro'}
           </div>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
-            {filtro === 'todos' ? 'Quando você pagar um serviço ou a assinatura, ele aparece neste extrato.' : 'Tente outro filtro para ver os demais lançamentos.'}
+            {filtro !== 'todos'
+              ? 'Tente outro filtro para ver os demais lançamentos.'
+              : painel
+                ? 'Serviços pagos pelo app, mensalidades da assinatura e pagamentos no balcão deste cliente aparecem aqui.'
+                : 'Quando você pagar um serviço ou a assinatura, ele aparece neste extrato.'}
           </p>
         </div>
       )}
@@ -301,7 +321,14 @@ export function ExtratoPage() {
       <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
         {meses.map((m) => (
           <section key={m.chave} aria-labelledby={`mes-${m.chave}`} className="mb-2">
-            <h2 id={`mes-${m.chave}`} className="sticky top-0 z-10 -mx-1 bg-[#121212]/95 px-1 py-2 text-[11.5px] font-semibold tracking-wide text-muted-2 uppercase backdrop-blur md:bg-background/95">
+            <h2
+              id={`mes-${m.chave}`}
+              className={cn(
+                '-mx-1 px-1 py-2 text-[11.5px] font-semibold tracking-wide text-muted-2 uppercase',
+                // Na área do cliente o mês acompanha a rolagem; no painel o cartão rola junto da página.
+                !painel && 'sticky top-0 z-10 bg-[#121212]/95 backdrop-blur md:bg-background/95',
+              )}
+            >
               {rotuloMes(m.chave)}
             </h2>
             <ul>
