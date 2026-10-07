@@ -89,9 +89,14 @@ Nunca encurta período já concedido. Sem pró-rata, multa ou juros.
 ## Faturas + regra única de transição
 
 `saas_invoices` = histórico financeiro (qual venceu / foi paga / quanto), com
-forma **prevista** (`billing_type`, da cobrança emitida) × forma **usada**
-(`paid_billing_type`, do provider), links (`invoice_url`, `bank_slip_url`),
-período pago e estado da cobrança no cartão (`card_charge_state`).
+três formas SEPARADAS: **emitida** (`issued_billing_type`, fixa), **disponível
+agora** (`billing_type`; `UNDEFINED` = qualquer) e **efetivamente paga**
+(`paid_billing_type` + `paid_card_brand`/`paid_card_last4`, só do provider);
+links (`invoice_url`, `bank_slip_url`), período pago e estado da cobrança no
+cartão (`card_charge_state`). Registros antigos sem informação ficam `null`
+(exibidos como "Não informada" — nada é deduzido). Histórico por fatura em
+`saas_invoice_events` (emissão, trocas de forma, tentativas/recusas no cartão,
+confirmação, vencimento, estorno), sem dados sensíveis.
 Webhook e reconciliação compartilham **`SaasSubscriptionSynchronizer`**:
 
 - transições aceitas: `pending → paid|expired|cancelled|refunded`,
@@ -129,12 +134,29 @@ Webhook e reconciliação compartilham **`SaasSubscriptionSynchronizer`**:
 | `GET /api/billing/invoices/{id}` | dono | detalhe + PIX (QR/copia e cola), boleto (linha/PDF), link; 404 fora do tenant |
 | `PUT /api/billing/profile` | dono | dados de cobrança (remote-first no customer) |
 | `POST /api/billing/payment-method` | dono | `PIX`/`BOLETO`/`CREDIT_CARD` (+cartão novo ou salvo, consentimento obrigatório) |
-| `POST /api/billing/invoices/{id}/pay-with-card` | dono | paga fatura em aberto com o cartão salvo (lock por fatura) |
+| `POST /api/billing/invoices/{id}/pay` | dono | escolher como pagar ESTA fatura: `PIX`, `BOLETO` ou `CREDIT_CARD` (salvo ou cartão só desta fatura, `consent` obrigatório) |
+| `GET /api/platform/saas-invoices[/{id}]` | plataforma | emitida/disponível/paga via + histórico |
+| `POST /api/platform/saas-invoices/{id}/payment-method` | plataforma | disponibilizar `PIX`/`BOLETO` na fatura (cartão só pelo dono) |
 
 - Trocar a forma vale para as **próximas** cobranças (`updatePendingPayments=false`):
   não cria dívida nem reemite faturas; as emitidas mantêm a forma original.
   Troca para cartão: forma remota → cartão remoto; falha no cartão volta a forma
   anterior (compensação). Lock por tenant (409 em alteração concorrente).
+- **Pagar uma fatura por outro meio** (`SaasInvoicePaymentService`), sempre na
+  MESMA cobrança do Asaas — sem segunda dívida, valor/vencimento/período
+  preservados, preferência da assinatura intacta:
+  - QR PIX vale para cobranças `PIX`, `BOLETO` (híbrido) e `UNDEFINED`; linha
+    digitável para `BOLETO`/`UNDEFINED`; `payWithCreditCard` exige `CREDIT_CARD`
+    (documentação Asaas). Só quando a forma disponível não aceita o meio, troca o
+    `billingType` da cobrança (`PUT /payments/{id}`; pendente/vencida).
+  - Toda operação: lock por fatura (409), consulta a cobrança no provider antes
+    de decidir (resolve trocas incertas), bloqueia fatura paga/cancelada/estornada.
+  - Cartão: valida consentimento/dados ANTES de trocar a forma; cartão salvo (token)
+    ou cartão só desta fatura (enviado direto, nada é guardado). Recusa → restaura
+    a forma anterior (`method_restored`). Timeout/análise → "em verificação":
+    nenhuma nova tentativa nem troca por 10 min (`VERIFICACAO_MINUTOS`) ou até o
+    provider responder; a reconciliação libera só depois da janela.
+  - Falha/timeout na troca de forma: a forma anterior continua; nada é recriado.
 - Instruções de pagamento consultam o provider no máximo a cada 30s por fatura;
   a tela acompanha por até 5 min enquanto aberta (sem polling contínuo).
 - Inadimplência: `CheckTenantSubscription` devolve 403 `subscription_inactive`

@@ -16,6 +16,8 @@ use App\Support\CurrentTenant;
 use App\Support\SaasBilling\PlanFeatureManager;
 use App\Support\SaasBilling\SaasBillingActionException;
 use App\Support\SaasBilling\SaasBillingSelfService;
+use App\Support\SaasBilling\SaasInvoicePaymentService;
+use App\Support\SaasBilling\SaasInvoicePresenter;
 use App\Support\SaasBilling\SubscriptionGate;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\WhatsApp\PhoneNumber;
@@ -36,7 +38,10 @@ use Illuminate\Validation\Rule;
  */
 class BillingController extends Controller
 {
-    public function __construct(private readonly SaasBillingSelfService $self) {}
+    public function __construct(
+        private readonly SaasBillingSelfService $self,
+        private readonly SaasInvoicePaymentService $pagamentos,
+    ) {}
 
     public function show()
     {
@@ -141,7 +146,7 @@ class BillingController extends Controller
         $tenant = app(CurrentTenant::class)->getOrFail();
         $fatura = $this->faturaDoTenant($tenant, $invoice);
 
-        $instrucoes = $this->self->instrucoesPagamento($fatura);
+        $instrucoes = $this->pagamentos->instrucoes($fatura);
         $fatura->refresh();
         $plano = SaasPlan::find($fatura->subscription?->saas_plan_id);
 
@@ -149,6 +154,7 @@ class BillingController extends Controller
             'planName' => $plano?->nome,
             'currentContract' => $fatura->saas_subscription_id === $tenant->currentSaasSubscription()?->id,
             'instructions' => $instrucoes,
+            'history' => SaasInvoicePaymentService::historico($fatura),
         ]);
     }
 
@@ -210,16 +216,39 @@ class BillingController extends Controller
         });
     }
 
-    public function payWithCard(Request $request, string $invoice)
+    /**
+     * Escolher como pagar UMA fatura em aberto (PIX, boleto ou cartão), na mesma
+     * cobrança. Não altera a preferência da assinatura.
+     */
+    public function pay(Request $request, string $invoice)
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
         $fatura = $this->faturaDoTenant($tenant, $invoice);
+        $dados = $request->validate([
+            'method' => ['required', Rule::enum(SaasBillingType::class)],
+            'consent' => ['nullable', 'boolean'],
+            'card' => ['nullable', 'array'],
+            'card.number' => ['required_with:card', 'string', 'regex:/^[\d ]{13,23}$/'],
+            'card.holderName' => ['required_with:card', 'string', 'min:3', 'max:80'],
+            'card.expiryMonth' => ['required_with:card', 'regex:/^(0?[1-9]|1[0-2])$/'],
+            'card.expiryYear' => ['required_with:card', 'digits_between:2,4'],
+            'card.ccv' => ['required_with:card', 'digits_between:3,4'],
+        ], [
+            'card.number.regex' => 'Número do cartão inválido.',
+            'card.expiryMonth.regex' => 'Mês de validade inválido.',
+        ]);
+        $meio = SaasBillingType::from($dados['method']);
 
-        return $this->executar(function () use ($tenant, $fatura, $request) {
-            $resultado = $this->self->pagarComCartao($tenant, $fatura, (string) $request->user()?->id);
+        return $this->executar(function () use ($tenant, $fatura, $meio, $dados, $request) {
+            $resultado = $this->pagamentos->escolher($tenant, $fatura, $meio, [
+                'card' => $meio === SaasBillingType::CreditCard && ! empty($dados['card']) ? array_map('strval', $dados['card']) : null,
+                'consent' => (bool) ($dados['consent'] ?? false),
+            ], ['type' => 'tenant_owner', 'id' => (string) $request->user()?->id]);
             $fatura->refresh();
 
-            return response()->json($resultado + ['invoice' => $this->fatura($fatura)]);
+            return response()->json($resultado + [
+                'invoice' => $this->fatura($fatura) + ['history' => SaasInvoicePaymentService::historico($fatura)],
+            ]);
         });
     }
 
@@ -257,16 +286,12 @@ class BillingController extends Controller
             'refundedAt' => $i->refunded_at?->toIso8601String(),
             'periodStart' => $i->period_start?->toDateString(),
             'periodEnd' => $i->period_end?->toDateString(),
-            // Forma PREVISTA na emissão × forma EFETIVAMENTE usada (do provider) —
-            // nunca inferidas da preferência atual.
-            'expectedMethod' => $i->billing_type,
-            'paidMethod' => $i->paid_billing_type,
             'invoiceUrl' => $i->invoice_url,
             'bankSlipUrl' => $i->bank_slip_url,
-            'cardCharge' => $i->card_charge_state,
-            'cardChargeError' => $i->card_charge_state === 'failed' ? $i->card_charge_error : null,
             'createdAt' => $i->created_at?->toIso8601String(),
-        ];
+            // Emitida × disponível agora × efetivamente paga — nunca deduzidas da
+            // preferência atual nem da escolha na tela.
+        ] + SaasInvoicePresenter::formas($i);
     }
 
     /** @return array<string, mixed> */

@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listInvoices } from './api'
 import { PageHeader, StatusBadge, Pagination, EmptyState, Money } from './components'
 import { QueryError } from '@/components/shared/QueryError'
 import { formatDateShort } from '@/lib/format'
+import { rotuloForma } from '@/features/faturas/rotulos'
+import { InvoiceDetailDialog } from './InvoiceDetailDialog'
 
 export function InvoicesPage() {
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
+  const [aberta, setAberta] = useState<string | null>(null)
   const params: Record<string, string | number> = { page, perPage: 20 }
   if (status !== 'all') params.status = status
 
@@ -52,7 +56,7 @@ export function InvoicesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Tenant</TableHead><TableHead>Valor</TableHead><TableHead>Status</TableHead>
-                  <TableHead>Vencimento</TableHead><TableHead>Pago em</TableHead><TableHead>Provider</TableHead><TableHead>ID remoto</TableHead>
+                  <TableHead>Vencimento</TableHead><TableHead>Emitida via</TableHead><TableHead>Pago via</TableHead><TableHead>Pago em</TableHead><TableHead>ID remoto</TableHead><TableHead><span className="sr-only">Ações</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -62,9 +66,17 @@ export function InvoicesPage() {
                     <TableCell><Money value={i.amount} /></TableCell>
                     <TableCell><StatusBadge status={i.status} /></TableCell>
                     <TableCell className="text-muted-foreground">{i.dueAt ? formatDateShort(new Date(i.dueAt)) : '—'}</TableCell>
+                    <TableCell className="text-muted-foreground">{rotuloForma(i.issuedMethod)}</TableCell>
+                    <TableCell className={i.status === 'paid' ? 'text-ink' : 'text-muted-2'}>
+                      {i.status === 'paid' ? `${rotuloForma(i.paidMethod)}${i.paidCard ? ` •••• ${i.paidCard.last4}` : ''}` : '—'}
+                    </TableCell>
                     <TableCell className="text-muted-foreground">{i.paidAt ? formatDateShort(new Date(i.paidAt)) : '—'}</TableCell>
-                    <TableCell className="text-muted-foreground">{i.provider}</TableCell>
                     <TableCell className="font-mono text-[11px] text-muted-2">{i.providerPaymentId ?? '—'}</TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" variant="ghost" onClick={() => setAberta(i.id)}>
+                        {i.status === 'pending' || i.status === 'expired' ? 'Escolher como pagar' : 'Detalhes'}
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -73,6 +85,8 @@ export function InvoicesPage() {
           <Pagination page={data.current_page} lastPage={data.last_page} total={data.total} onPage={setPage} />
         </>
       )}
+
+      <InvoiceDetailDialog id={aberta} onOpenChange={(v) => !v && setAberta(null)} />
     </div>
   )
 }

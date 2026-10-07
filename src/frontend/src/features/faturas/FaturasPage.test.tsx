@@ -22,8 +22,10 @@ const fatura = (o: Record<string, unknown>) => ({
   refundedAt: null,
   periodStart: null,
   periodEnd: null,
-  expectedMethod: 'PIX',
+  issuedMethod: 'PIX',
+  availableMethod: null,
   paidMethod: null,
+  paidCard: null,
   invoiceUrl: 'https://sandbox.asaas.com/i/x',
   bankSlipUrl: null,
   cardCharge: null,
@@ -31,6 +33,7 @@ const fatura = (o: Record<string, unknown>) => ({
   createdAt: null,
   planName: 'Pro',
   currentContract: true,
+  history: [],
   ...o,
 })
 
@@ -48,31 +51,53 @@ const OVERVIEW = {
 
 const LISTA = {
   data: [
-    fatura({ id: 'f-aberta', status: 'expired', expectedMethod: null }),
-    fatura({ id: 'f-verif', status: 'pending', expectedMethod: 'CREDIT_CARD', cardCharge: 'verifying' }),
-    fatura({ id: 'f-antiga', status: 'paid', expectedMethod: 'BOLETO', paidMethod: 'PIX', planName: 'Start', currentContract: false, paidAt: '2026-06-01T00:00:00Z' }),
+    // Emitida no cartão, registro antigo sem forma de emissão conhecida.
+    fatura({ id: 'f-aberta', status: 'expired', issuedMethod: null, availableMethod: 'CREDIT_CARD' }),
+    fatura({ id: 'f-verif', status: 'pending', issuedMethod: 'CREDIT_CARD', availableMethod: 'CREDIT_CARD', cardCharge: 'verifying' }),
+    fatura({ id: 'f-antiga', status: 'paid', issuedMethod: 'BOLETO', paidMethod: 'PIX', planName: 'Start', currentContract: false, paidAt: '2026-06-01T00:00:00Z' }),
+    fatura({ id: 'f-cartao', status: 'paid', issuedMethod: 'PIX', paidMethod: 'CREDIT_CARD', paidCard: { brand: 'VISA', last4: '4242' }, planName: 'Plus', paidAt: '2026-07-01T00:00:00Z' }),
   ],
-  meta: { currentPage: 1, lastPage: 1, perPage: 10, total: 3 },
+  meta: { currentPage: 1, lastPage: 1, perPage: 10, total: 4 },
 }
+
+/** O valor vem formatado com espaço não separável (pt-BR). */
+const PAGAR = /^Pagar R\$\s129,90$/
+
+const PIX = { qrCode: null, copyPaste: 'PIX-COPIA-E-COLA', expiresAt: null }
 
 let posts: { url: string; body: unknown }[] = []
 let respostaForma: () => Response | Promise<Response> = () => json({ message: 'ok', paymentMethod: OVERVIEW.paymentMethod })
-let liberarPagamento: (() => void) | null = null
+let respostaPagar: (body: { method: string }) => Response | Promise<Response>
+/** Estado da fatura aberta no "servidor". */
+let disponivel: string
+
+function detalheAberta() {
+  return {
+    ...LISTA.data[0],
+    availableMethod: disponivel,
+    instructions: { available: true, pix: ['PIX', 'BOLETO'].includes(disponivel) ? PIX : null, boleto: disponivel === 'BOLETO' ? { digitableLine: '3419.LINHA', url: null } : null },
+    history: [{ type: 'invoice_issued', fromMethod: null, toMethod: null, card: null, actor: 'system', message: null, at: '2026-09-01T10:00:00Z' }],
+  }
+}
 
 function stubFetch() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST' || init?.method === 'PUT') {
-        posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null })
+        const body = init.body ? JSON.parse(String(init.body)) : null
+        posts.push({ url, body })
         if (url.endsWith('/payment-method')) return respostaForma()
-        if (url.includes('/pay-with-card')) {
-          await new Promise<void>((r) => (liberarPagamento = r))
-          return json({ state: 'verifying', message: 'Pagamento em verificação.', invoice: LISTA.data[0] })
-        }
+        if (url.endsWith('/pay')) return respostaPagar(body)
       }
-      if (url.includes('/api/billing/invoices/f-aberta')) {
-        return json({ ...LISTA.data[0], instructions: { available: true, pix: { qrCode: null, copyPaste: 'PIX-COPIA-E-COLA', expiresAt: null }, boleto: { digitableLine: '3419.LINHA', url: null } } })
+      if (url.includes('/api/billing/invoices/f-aberta')) return json(detalheAberta())
+      if (url.includes('/api/billing/invoices/f-verif')) return json({ ...LISTA.data[1], instructions: { available: true, pix: null, boleto: null } })
+      if (url.includes('/api/billing/invoices/f-antiga')) {
+        return json({
+          ...LISTA.data[2],
+          instructions: { available: false },
+          history: [{ type: 'payment_confirmed', fromMethod: null, toMethod: 'PIX', card: null, actor: 'system', message: null, at: '2026-06-01T10:00:00Z' }],
+        })
       }
       if (url.includes('/api/billing/invoices')) return json(LISTA)
       if (url.includes('/api/billing')) return json(OVERVIEW)
@@ -92,37 +117,143 @@ function renderPage() {
   )
 }
 
+async function abrirFatura(user: ReturnType<typeof userEvent.setup>, indice: number) {
+  const tabela = await screen.findByRole('table')
+  const linhas = within(tabela).getAllByRole('row').slice(1)
+  await user.click(within(linhas[indice]).getByRole('button'))
+  return screen.findByRole('dialog')
+}
+
 describe('FaturasPage', () => {
   beforeEach(() => {
     stubBrowserApis({ reducedMotion: true })
     posts = []
+    disponivel = 'CREDIT_CARD'
     respostaForma = () => json({ message: 'ok', paymentMethod: OVERVIEW.paymentMethod })
+    respostaPagar = () => json({ state: 'ready', message: 'ok', invoice: LISTA.data[0] })
     useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'D', email: 'd@x.com', perfil: 'dono' } })
     window.history.pushState({}, '', '/admin/faturas')
     stubFetch()
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('mostra restrição, assinatura, forma atual e histórico com forma prevista × usada', async () => {
+  it('lista emitida via e pago via (do provedor), sem inventar forma de registros antigos', async () => {
     renderPage()
 
     expect(await screen.findByText('Painel suspenso por falta de pagamento')).toBeInTheDocument()
-    expect(screen.getByText('Suspensa')).toBeInTheDocument()
-    expect(screen.getByText(/VISA •••• 1111/)).toBeInTheDocument()
     expect(screen.getByText(/não é usado enquanto a forma escolhida for outra/)).toBeInTheDocument()
 
     const tabela = await screen.findByRole('table')
-    expect(within(tabela).getByText('Vencida')).toBeInTheDocument()
-    expect(within(tabela).getByText('Em verificação')).toBeInTheDocument()
-    expect(within(tabela).getByText('(anterior)')).toBeInTheDocument()
-    expect(within(tabela).getByText('Qualquer forma')).toBeInTheDocument()
-    // Prevista boleto, paga com PIX: as duas aparecem, sem inferir pela preferência atual.
-    const antiga = within(tabela).getByText('Start').closest('tr')!
-    expect(within(antiga).getByText(/Boleto/)).toBeInTheDocument()
+    expect(within(tabela).getByRole('columnheader', { name: 'Emitida via' })).toBeInTheDocument()
+    expect(within(tabela).getByRole('columnheader', { name: 'Pago via' })).toBeInTheDocument()
+    const [aberta, verif, antiga, cartao] = within(tabela).getAllByRole('row').slice(1)
+    expect(within(aberta).getByText('Não informada')).toBeInTheDocument()
+    expect(within(aberta).getByRole('button', { name: 'Escolher como pagar' })).toBeInTheDocument()
+    expect(within(verif).getByText('Em verificação')).toBeInTheDocument()
+    // Emitida boleto, paga com PIX: as duas aparecem, cada uma no seu lugar.
+    expect(within(antiga).getByText('Boleto')).toBeInTheDocument()
     expect(within(antiga).getByText('PIX')).toBeInTheDocument()
+    expect(within(cartao).getByText(/Cartão de crédito/)).toBeInTheDocument()
+    expect(within(cartao).getByText('•••• 4242')).toBeInTheDocument()
   })
 
-  it('cartão exige autorização explícita, protege contra envio duplo e mantém dados após erro', async () => {
+  it('escolher PIX numa fatura emitida no cartão gera o PIX só desta fatura', async () => {
+    const user = userEvent.setup()
+    respostaPagar = () => {
+      disponivel = 'PIX'
+      return json({ state: 'ready', message: 'ok', invoice: { ...LISTA.data[0], availableMethod: 'PIX' } })
+    }
+    renderPage()
+
+    const dialogo = await abrirFatura(user, 0)
+    expect(await within(dialogo).findByText('Disponível agora')).toBeInTheDocument()
+    // A cobrança só aceita cartão: o cartão vem selecionado.
+    expect(within(dialogo).getByRole('radio', { name: 'Cartão' })).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(within(dialogo).getByRole('radio', { name: 'PIX' }))
+    expect(await within(dialogo).findByText(/valor e vencimento continuam os mesmos/)).toBeInTheDocument()
+    await user.click(within(dialogo).getByRole('button', { name: 'Gerar PIX para esta fatura' }))
+
+    expect(await within(dialogo).findByText('PIX-COPIA-E-COLA')).toBeInTheDocument()
+    expect(posts.filter((p) => p.url.endsWith('/f-aberta/pay'))).toEqual([{ url: '/api/billing/invoices/f-aberta/pay', body: { method: 'PIX' } }])
+    // Nada mexe na forma de pagamento da assinatura.
+    expect(posts.some((p) => p.url.endsWith('/payment-method'))).toBe(false)
+  })
+
+  it('cartão salvo: autorização obrigatória, sem clique duplo, recusa mostra o erro e mantém as outras opções', async () => {
+    const user = userEvent.setup()
+    let responder: (() => void) | null = null
+    respostaPagar = () =>
+      new Promise<Response>((r) => (responder = () => r(json({
+        state: 'failed', message: 'Pagamento não autorizado pelo cartão. A forma anterior da fatura continua disponível.',
+        invoice: { ...LISTA.data[0], cardCharge: 'failed' },
+      }))))
+    renderPage()
+
+    const dialogo = await abrirFatura(user, 0)
+    await within(dialogo).findByText('Disponível agora')
+    expect(within(dialogo).getByRole('radio', { name: 'Usar VISA •••• 1111' })).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(within(dialogo).getByRole('button', { name: PAGAR }))
+    expect(within(dialogo).getByText('Marque a autorização para pagar.')).toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+
+    await user.click(within(dialogo).getByRole('checkbox'))
+    await user.dblClick(within(dialogo).getByRole('button', { name: PAGAR }))
+    expect(await within(dialogo).findByRole('button', { name: /Processando pagamento/ })).toBeDisabled()
+    responder!()
+
+    expect(await within(dialogo).findByText(/Pagamento não autorizado pelo cartão/)).toBeInTheDocument()
+    const pagamentos = posts.filter((p) => p.url.endsWith('/pay'))
+    expect(pagamentos).toHaveLength(1)
+    expect(pagamentos[0].body).toEqual({ method: 'CREDIT_CARD', consent: true })
+    // Não mostra "Paga": o status só muda com a confirmação do provedor.
+    expect(within(dialogo).queryByText('Paga')).not.toBeInTheDocument()
+    expect(within(dialogo).getByRole('radio', { name: 'Boleto' })).toBeEnabled()
+  })
+
+  it('cartão novo: dados só desta fatura e validação antes de enviar', async () => {
+    const user = userEvent.setup()
+    respostaPagar = () => json({ state: 'verifying', message: 'Pagamento no cartão em verificação.', invoice: { ...LISTA.data[0], cardCharge: 'verifying' } })
+    renderPage()
+
+    const dialogo = await abrirFatura(user, 0)
+    await within(dialogo).findByText('Disponível agora')
+    await user.click(within(dialogo).getByRole('radio', { name: 'Usar outro cartão' }))
+    expect(within(dialogo).getByText('Este cartão é usado só nesta fatura e não é salvo.')).toBeInTheDocument()
+    await user.click(within(dialogo).getByRole('checkbox'))
+    await user.click(within(dialogo).getByRole('button', { name: PAGAR }))
+    expect(within(dialogo).getByText('Número do cartão incompleto.')).toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+
+    await user.type(within(dialogo).getByLabelText('Número do cartão'), '4111111111111111')
+    await user.type(within(dialogo).getByLabelText('Nome impresso no cartão'), 'dono')
+    await user.type(within(dialogo).getByLabelText('Mês'), '12')
+    await user.type(within(dialogo).getByLabelText('Ano'), '2031')
+    await user.type(within(dialogo).getByLabelText('CVV'), '123')
+    await user.click(within(dialogo).getByRole('button', { name: PAGAR }))
+
+    await waitFor(() => expect(posts.filter((p) => p.url.endsWith('/pay'))).toHaveLength(1))
+    expect(posts[0].body).toMatchObject({ method: 'CREDIT_CARD', consent: true, card: { number: '4111111111111111', holderName: 'DONO' } })
+  })
+
+  it('tentativa em verificação bloqueia novas escolhas; fatura paga mostra o histórico do provedor', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    let dialogo = await abrirFatura(user, 1)
+    expect(await within(dialogo).findByText(/Pagamento no cartão em verificação/)).toBeInTheDocument()
+    expect(within(dialogo).queryByRole('radiogroup', { name: 'Meio de pagamento desta fatura' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    dialogo = await abrirFatura(user, 2)
+    expect(await within(dialogo).findByText('Histórico desta fatura')).toBeInTheDocument()
+    expect(within(dialogo).getByText('Pagamento confirmado pelo provedor via PIX')).toBeInTheDocument()
+    expect(within(dialogo).getByText('Pago via')).toBeInTheDocument()
+    expect(within(dialogo).queryByText('Escolher como pagar')).not.toBeInTheDocument()
+  })
+
+  it('forma de pagamento da assinatura: autorização explícita, sem envio duplo e dados mantidos após erro', async () => {
     const user = userEvent.setup()
     let responder: (() => void) | null = null
     respostaForma = () =>
@@ -143,38 +274,13 @@ describe('FaturasPage', () => {
     expect(posts).toHaveLength(0)
 
     await user.click(screen.getByRole('checkbox'))
-    const salvar = screen.getByRole('button', { name: 'Salvar forma de pagamento' })
-    await user.dblClick(salvar) // clique duplo enquanto o servidor ainda responde
+    await user.dblClick(screen.getByRole('button', { name: 'Salvar forma de pagamento' }))
     expect(await screen.findByRole('button', { name: /Validando cartão/ })).toBeDisabled()
-    await user.keyboard('{Enter}')
     responder!()
 
     expect(await screen.findByText('Não foi possível validar este cartão.')).toBeInTheDocument()
     expect(posts.filter((p) => p.url.endsWith('/payment-method'))).toHaveLength(1)
-    expect(posts[0].body).toMatchObject({ billingType: 'CREDIT_CARD', consent: true, card: { number: '4111111111111111', holderName: 'DONO TESTE' } })
-    // Dados não sensíveis ficam; o CVV precisa ser redigitado.
     expect(screen.getByLabelText('Nome impresso no cartão')).toHaveValue('DONO TESTE')
     expect(screen.getByLabelText('CVV')).toHaveValue('')
-  })
-
-  it('fatura vencida: PIX copia e cola, boleto e pagamento com cartão salvo sem clique duplo', async () => {
-    const user = userEvent.setup()
-    renderPage()
-
-    const tabela = await screen.findByRole('table')
-    await user.click(within(tabela).getAllByRole('button', { name: 'Pagar' })[0])
-
-    expect(await screen.findByText('PIX-COPIA-E-COLA')).toBeInTheDocument()
-    expect(screen.getByText('3419.LINHA')).toBeInTheDocument()
-    expect(screen.getByText(/não é nota fiscal/)).toBeInTheDocument()
-
-    const pagar = screen.getByRole('button', { name: /Pagar com VISA •••• 1111/ })
-    await user.click(pagar)
-    expect(await screen.findByRole('button', { name: /Processando/ })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: /Processando/ }))
-    expect(posts.filter((p) => p.url.includes('/pay-with-card'))).toHaveLength(1)
-
-    liberarPagamento?.()
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Processando/ })).not.toBeInTheDocument())
   })
 })

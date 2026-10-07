@@ -2,16 +2,27 @@
 
 namespace App\Http\Controllers\Api\Platform;
 
+use App\Enums\SaasBillingType;
 use App\Http\Controllers\Controller;
 use App\Models\SaasInvoice;
+use App\Models\Tenant;
+use App\Support\Platform\PlatformAudit;
+use App\Support\SaasBilling\SaasBillingActionException;
+use App\Support\SaasBilling\SaasInvoicePaymentService;
+use App\Support\SaasBilling\SaasInvoicePresenter;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
- * Faturas SaaS (cobranças da plataforma). Somente leitura: o status financeiro
- * vem do provider/reconciliação — NUNCA se marca pending→paid pela interface.
+ * Faturas SaaS (cobranças da plataforma). O status financeiro vem do
+ * provider/reconciliação — NUNCA se marca pending→paid pela interface. O admin
+ * pode disponibilizar PIX ou boleto numa fatura em aberto (mesma cobrança, para
+ * enviar ao dono); cobrança no cartão é só do dono, que autoriza.
  */
 class SaasInvoiceController extends Controller
 {
+    public function __construct(private readonly SaasInvoicePaymentService $pagamentos) {}
+
     public function index(Request $request)
     {
         $perPage = min((int) $request->integer('perPage', 20), 100);
@@ -30,7 +41,36 @@ class SaasInvoiceController extends Controller
 
     public function show(SaasInvoice $saasInvoice)
     {
-        return response()->json($this->payload($saasInvoice->loadMissing('tenant')));
+        $saasInvoice->loadMissing('tenant');
+
+        return response()->json($this->payload($saasInvoice) + [
+            'history' => SaasInvoicePaymentService::historico($saasInvoice),
+            'instructions' => $this->pagamentos->instrucoes($saasInvoice),
+        ]);
+    }
+
+    /** Disponibiliza PIX ou boleto nesta fatura (sem mudar a preferência da assinatura). */
+    public function paymentMethod(Request $request, SaasInvoice $saasInvoice)
+    {
+        $dados = $request->validate([
+            'method' => ['required', Rule::in([SaasBillingType::Pix->value, SaasBillingType::Boleto->value])],
+        ]);
+        $tenant = Tenant::findOrFail($saasInvoice->tenant_id);
+
+        try {
+            $resultado = $this->pagamentos->escolher($tenant, $saasInvoice, SaasBillingType::from($dados['method']), [], [
+                'type' => 'platform_admin', 'id' => (string) $request->user()->id,
+            ]);
+        } catch (SaasBillingActionException $e) {
+            return response()->json(array_filter(['message' => $e->getMessage(), 'code' => $e->reason]), $e->status);
+        }
+
+        PlatformAudit::log($request->user()->id, 'saas_invoice_method_offered', 'saas_invoice', $saasInvoice->id, ['method' => $dados['method']]);
+        $saasInvoice->refresh()->loadMissing('tenant');
+
+        return response()->json($resultado + [
+            'invoice' => $this->payload($saasInvoice) + ['history' => SaasInvoicePaymentService::historico($saasInvoice)],
+        ]);
     }
 
     /**
@@ -49,6 +89,7 @@ class SaasInvoiceController extends Controller
             'providerPaymentId' => $i->provider_payment_id,
             'dueAt' => $i->due_at?->toIso8601String(),
             'paidAt' => $i->paid_at?->toIso8601String(),
-        ];
+            'invoiceUrl' => $i->invoice_url,
+        ] + SaasInvoicePresenter::formas($i);
     }
 }

@@ -3,10 +3,10 @@ import { toast } from 'sonner'
 import { Barcode, CreditCard, Info, Loader2, QrCode } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { ApiError, mensagemErro } from '@/lib/http'
 import { cn } from '@/lib/utils'
+import { CamposCartao } from './CamposCartao'
+import { CARTAO_VAZIO, errosDoCartao } from './cartao'
 import { useUpdatePaymentMethod, type BillingProfile, type BillingType, type CardInput, type PaymentMethod } from './api'
 
 const OPCOES: { valor: BillingType; titulo: string; texto: string; icone: typeof QrCode }[] = [
@@ -14,26 +14,6 @@ const OPCOES: { valor: BillingType; titulo: string; texto: string; icone: typeof
   { valor: 'BOLETO', titulo: 'Boleto', texto: 'Linha digitável e PDF. A compensação leva até 3 dias úteis.', icone: Barcode },
   { valor: 'CREDIT_CARD', titulo: 'Cartão de crédito', texto: 'Cobrança automática a cada vencimento, no cartão autorizado.', icone: CreditCard },
 ]
-
-const CARTAO_VAZIO: CardInput = { number: '', holderName: '', expiryMonth: '', expiryYear: '', ccv: '' }
-
-function formatarNumero(v: string) {
-  return v.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ')
-}
-
-function errosDoCartao(c: CardInput): Partial<Record<keyof CardInput, string>> {
-  const e: Partial<Record<keyof CardInput, string>> = {}
-  const num = c.number.replace(/\D/g, '')
-  if (num.length < 13) e.number = 'Número do cartão incompleto.'
-  if (c.holderName.trim().length < 3) e.holderName = 'Nome como está no cartão.'
-  const mes = Number(c.expiryMonth)
-  if (!(mes >= 1 && mes <= 12)) e.expiryMonth = 'Mês inválido.'
-  const ano = Number(c.expiryYear.length === 2 ? `20${c.expiryYear}` : c.expiryYear)
-  const agora = new Date()
-  if (!ano || ano < agora.getFullYear() || (ano === agora.getFullYear() && mes < agora.getMonth() + 1)) e.expiryYear = 'Validade vencida ou inválida.'
-  if (!/^\d{3,4}$/.test(c.ccv)) e.ccv = 'CVV inválido.'
-  return e
-}
 
 /**
  * Forma de pagamento das PRÓXIMAS mensalidades. Cartão exige consentimento
@@ -115,19 +95,6 @@ export function FormaPagamentoDialog({
     )
   }
 
-  const erroCampo = (campo: keyof CardInput) =>
-    tentou && errosCartao[campo] ? (
-      <p id={`fp-${campo}-erro`} className="mt-1 text-[12px] text-red-soft">
-        {errosCartao[campo]}
-      </p>
-    ) : null
-  const aria = (campo: keyof CardInput) => ({
-    id: `fp-${campo}`,
-    'aria-invalid': (tentou && !!errosCartao[campo]) || undefined,
-    'aria-describedby': tentou && errosCartao[campo] ? `fp-${campo}-erro` : undefined,
-    disabled: pendente,
-  })
-
   return (
     <Dialog open={open} onOpenChange={(v) => !pendente && onOpenChange(v)}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[520px]">
@@ -208,40 +175,7 @@ export function FormaPagamentoDialog({
               )}
 
               {cartaoNovo && (
-                <div className="grid gap-3">
-                  <div>
-                    <Label htmlFor="fp-number" className="mb-1.5 text-xs font-semibold">Número do cartão</Label>
-                    <Input inputMode="numeric" autoComplete="cc-number" placeholder="0000 0000 0000 0000" maxLength={23} value={cartao.number}
-                      onChange={(e) => setCartao((c) => ({ ...c, number: formatarNumero(e.target.value) }))} {...aria('number')} />
-                    {erroCampo('number')}
-                  </div>
-                  <div>
-                    <Label htmlFor="fp-holderName" className="mb-1.5 text-xs font-semibold">Nome impresso no cartão</Label>
-                    <Input autoComplete="cc-name" className="uppercase" value={cartao.holderName}
-                      onChange={(e) => setCartao((c) => ({ ...c, holderName: e.target.value.toUpperCase() }))} {...aria('holderName')} />
-                    {erroCampo('holderName')}
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <Label htmlFor="fp-expiryMonth" className="mb-1.5 text-xs font-semibold">Mês</Label>
-                      <Input inputMode="numeric" autoComplete="cc-exp-month" placeholder="MM" maxLength={2} value={cartao.expiryMonth}
-                        onChange={(e) => setCartao((c) => ({ ...c, expiryMonth: e.target.value.replace(/\D/g, '') }))} {...aria('expiryMonth')} />
-                      {erroCampo('expiryMonth')}
-                    </div>
-                    <div>
-                      <Label htmlFor="fp-expiryYear" className="mb-1.5 text-xs font-semibold">Ano</Label>
-                      <Input inputMode="numeric" autoComplete="cc-exp-year" placeholder="AAAA" maxLength={4} value={cartao.expiryYear}
-                        onChange={(e) => setCartao((c) => ({ ...c, expiryYear: e.target.value.replace(/\D/g, '') }))} {...aria('expiryYear')} />
-                      {erroCampo('expiryYear')}
-                    </div>
-                    <div>
-                      <Label htmlFor="fp-ccv" className="mb-1.5 text-xs font-semibold">CVV</Label>
-                      <Input inputMode="numeric" autoComplete="cc-csc" type="password" maxLength={4} value={cartao.ccv}
-                        onChange={(e) => setCartao((c) => ({ ...c, ccv: e.target.value.replace(/\D/g, '') }))} {...aria('ccv')} />
-                      {erroCampo('ccv')}
-                    </div>
-                  </div>
-                </div>
+                <CamposCartao prefixo="fp" valor={cartao} onChange={setCartao} erros={errosCartao} mostrarErros={tentou} desabilitado={pendente} />
               )}
 
               <label className={cn('flex items-start gap-2.5 rounded-xl border p-3 text-[12.5px]', tentou && !consentimento ? 'border-red/50' : 'border-border')}>

@@ -286,18 +286,34 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
         }
     }
 
-    public function payWithCard(string $paymentId, string $creditCardToken): SaasBillingResult
+    public function payWithCard(string $paymentId, array $meio): SaasBillingResult
     {
         try {
-            $resp = $this->client->request()->post("/payments/{$paymentId}/payWithCreditCard", [
-                'creditCardToken' => $creditCardToken,
-            ]);
+            // O provider exige ~60s para operações de cartão; nunca repetir sozinho.
+            $resp = $this->client->request()->timeout(60)->post("/payments/{$paymentId}/payWithCreditCard", array_intersect_key(
+                $meio,
+                array_flip(['creditCardToken', 'creditCard', 'creditCardHolderInfo']),
+            ));
 
             return $resp->successful()
                 ? SaasBillingResult::ok($paymentId, (string) data_get($resp->json(), 'status'), ['payment' => self::normalizarPagamento((array) $resp->json())])
                 : $this->falha($resp);
         } catch (\Throwable $e) {
             // Timeout aqui é RESULTADO INCERTO: o chamador reconcilia antes de repetir.
+            return SaasBillingResult::fail('http_exception');
+        }
+    }
+
+    public function updatePaymentBillingType(string $paymentId, string $billingType): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->put("/payments/{$paymentId}", ['billingType' => $billingType]);
+
+            return $resp->successful()
+                ? SaasBillingResult::ok($paymentId, (string) data_get($resp->json(), 'status'), ['payment' => self::normalizarPagamento((array) $resp->json())])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            // Resultado incerto: quem chama consulta a cobrança antes de decidir.
             return SaasBillingResult::fail('http_exception');
         }
     }

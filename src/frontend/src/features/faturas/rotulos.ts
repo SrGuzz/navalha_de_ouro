@@ -1,4 +1,4 @@
-import type { BillingType, Invoice, InvoiceStatus, RestrictionReason, SubscriptionStatus } from './api'
+import type { AvailableMethod, BillingType, Invoice, InvoiceEvent, InvoiceStatus, RestrictionReason, SubscriptionStatus } from './api'
 
 export const FORMA_LABEL: Record<BillingType, string> = {
   PIX: 'PIX',
@@ -6,8 +6,39 @@ export const FORMA_LABEL: Record<BillingType, string> = {
   CREDIT_CARD: 'Cartão de crédito',
 }
 
-export function rotuloForma(forma: BillingType | null | undefined, vazio = 'Qualquer forma'): string {
-  return forma ? FORMA_LABEL[forma] : vazio
+/** Forma de pagamento; UNDEFINED = qualquer forma; null = não informada (nada é inventado). */
+export function rotuloForma(forma: AvailableMethod | null | undefined, vazio = 'Não informada'): string {
+  if (!forma) return vazio
+  return forma === 'UNDEFINED' ? 'Qualquer forma' : FORMA_LABEL[forma as BillingType] ?? forma
+}
+
+export function rotuloCartao(card: { brand: string | null; last4: string } | null | undefined): string | null {
+  return card ? `${card.brand ?? 'Cartão'} •••• ${card.last4}` : null
+}
+
+/** Uma linha do histórico da fatura, em linguagem simples. */
+export function descreverEvento(e: InvoiceEvent): string {
+  const de = rotuloForma(e.fromMethod)
+  const para = rotuloForma(e.toMethod)
+  const cartao = rotuloCartao(e.card)
+  const quem = e.actor === 'platform_admin' ? ' pela plataforma' : ''
+  switch (e.type) {
+    case 'invoice_issued': return `Fatura emitida${e.toMethod ? ` (${para})` : ''}`
+    case 'method_changed': return `Forma de pagamento alterada${quem}: ${de} → ${para}`
+    case 'method_change_failed': return `Não foi possível mudar para ${para}; ${de} continuou valendo`
+    case 'method_change_uncertain': return `Mudança para ${para} sem resposta do provedor; conferida na próxima ação`
+    case 'method_restored': return `Forma anterior restaurada: ${para}`
+    case 'method_restore_failed': return `Não foi possível restaurar ${para}; escolha a forma de novo`
+    case 'card_attempt': return `Tentativa de pagamento no cartão${cartao ? ` ${cartao}` : ''}`
+    case 'card_verifying': return `Pagamento no cartão em verificação${cartao ? ` (${cartao})` : ''}`
+    case 'card_refused': return `Cartão recusado${cartao ? ` (${cartao})` : ''}`
+    case 'card_not_charged': return 'Tentativa no cartão encerrada sem cobrança'
+    case 'payment_confirmed': return `Pagamento confirmado pelo provedor${e.toMethod ? ` via ${rotuloForma(e.toMethod)}` : ''}${cartao ? ` (${cartao})` : ''}`
+    case 'invoice_overdue': return 'Fatura vencida'
+    case 'invoice_cancelled': return 'Fatura cancelada'
+    case 'invoice_refunded': return 'Pagamento estornado'
+    default: return e.type
+  }
 }
 
 export const STATUS_FATURA: Record<InvoiceStatus, { label: string; classe: string }> = {

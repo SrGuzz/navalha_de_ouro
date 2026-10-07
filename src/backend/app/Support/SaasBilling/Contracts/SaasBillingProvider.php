@@ -68,8 +68,22 @@ interface SaasBillingProvider
     /** Troca a forma de pagamento das PRÓXIMAS cobranças (não mexe nas já emitidas). */
     public function updateSubscriptionBillingType(string $subscriptionId, string $billingType): SaasBillingResult;
 
-    /** Paga uma cobrança existente com o cartão tokenizado. NÃO é idempotente no provider. */
-    public function payWithCard(string $paymentId, string $creditCardToken): SaasBillingResult;
+    /**
+     * Paga uma cobrança existente (billingType CREDIT_CARD) com o cartão salvo
+     * (`['creditCardToken' => ...]`) ou um cartão informado só para esta fatura
+     * (`['creditCard' => [...], 'creditCardHolderInfo' => [...]]`). NÃO é
+     * idempotente no provider: em timeout, consulte a cobrança antes de repetir.
+     * data['payment'] traz bandeira/últimos 4 quando o provider informa.
+     *
+     * @param  array<string, mixed>  $meio
+     */
+    public function payWithCard(string $paymentId, array $meio): SaasBillingResult;
+
+    /**
+     * Troca a forma de pagamento de UMA cobrança pendente/vencida, mantendo id,
+     * valor e vencimento (PUT /payments/{id}). Não cria cobrança nova.
+     */
+    public function updatePaymentBillingType(string $paymentId, string $billingType): SaasBillingResult;
 
     /** QR Code PIX da cobrança: data = {encodedImage, payload, expirationDate}. */
     public function getPixQrCode(string $paymentId): SaasBillingResult;

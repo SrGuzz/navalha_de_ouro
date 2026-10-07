@@ -4,6 +4,8 @@ import { apiGet, apiPost, apiPut } from '@/lib/http'
 /** Mensalidade barbearia → plataforma (cobrança do SaaS, não é nota fiscal). */
 
 export type BillingType = 'PIX' | 'BOLETO' | 'CREDIT_CARD'
+/** Forma disponível numa cobrança: as três ou UNDEFINED (o pagador escolhe). */
+export type AvailableMethod = BillingType | 'UNDEFINED'
 export type InvoiceStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded'
 export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'suspended' | 'canceled' | 'expired' | 'incomplete'
 export type RestrictionReason =
@@ -35,10 +37,13 @@ export interface Invoice {
   refundedAt: string | null
   periodStart: string | null
   periodEnd: string | null
-  /** Forma prevista na emissão (null = a cobrança aceita qualquer forma). */
-  expectedMethod: BillingType | null
-  /** Forma efetivamente usada, informada pelo provedor. */
+  /** Forma da emissão (fixa; null = registro antigo sem informação). */
+  issuedMethod: AvailableMethod | null
+  /** Forma disponível agora na cobrança (só em faturas abertas). */
+  availableMethod: AvailableMethod | null
+  /** Forma efetivamente usada — só o que o provedor confirmou. */
   paidMethod: BillingType | null
+  paidCard: { brand: string | null; last4: string } | null
   invoiceUrl: string | null
   bankSlipUrl: string | null
   cardCharge: 'processing' | 'verifying' | 'failed' | null
@@ -46,6 +51,17 @@ export interface Invoice {
   createdAt: string | null
   planName?: string | null
   currentContract?: boolean
+  history?: InvoiceEvent[]
+}
+
+export interface InvoiceEvent {
+  type: string
+  fromMethod: AvailableMethod | null
+  toMethod: AvailableMethod | null
+  card: { brand: string | null; last4: string } | null
+  actor: string
+  message: string | null
+  at: string | null
 }
 
 export interface PaymentInstructions {
@@ -124,9 +140,18 @@ export interface PaymentMethodInput {
   card?: CardInput
 }
 
+export interface PayInput {
+  method: BillingType
+  consent?: boolean
+  /** Cartão só para esta fatura (não é salvo nem vira o da assinatura). */
+  card?: CardInput
+}
+
 export interface PayResult {
-  state: 'paid' | 'verifying' | 'failed'
+  /** ready = instruções PIX/boleto prontas; paid/verifying/failed = cartão. */
+  state: 'ready' | 'paid' | 'verifying' | 'failed'
   message: string
+  instructions?: PaymentInstructions
   invoice: Invoice
 }
 
@@ -215,10 +240,11 @@ export function useUpdatePaymentMethod() {
   })
 }
 
-export function usePayInvoiceWithCard() {
+/** Escolher como pagar UMA fatura (só ela; a preferência da assinatura não muda). */
+export function usePayInvoice(id: string | null) {
   const invalidar = useInvalidarBilling()
   return useMutation({
-    mutationFn: (id: string) => apiPost<PayResult>(`/api/billing/invoices/${id}/pay-with-card`, {}),
+    mutationFn: (input: PayInput) => apiPost<PayResult>(`/api/billing/invoices/${id}/pay`, input),
     meta: { erroTratado: true },
     onSettled: () => invalidar(),
   })

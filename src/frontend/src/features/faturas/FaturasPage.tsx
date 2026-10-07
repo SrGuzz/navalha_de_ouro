@@ -98,7 +98,8 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
               <th className="px-3 py-2.5 font-semibold">Período</th>
               <th className="px-3 py-2.5 font-semibold">Plano</th>
               <th className="px-3 py-2.5 text-right font-semibold">Valor</th>
-              <th className="px-3 py-2.5 font-semibold">Forma prevista / usada</th>
+              <th className="px-3 py-2.5 font-semibold">Emitida via</th>
+              <th className="px-3 py-2.5 font-semibold">Pago via</th>
               <th className="px-3 py-2.5 font-semibold">Pagamento</th>
               <th className="px-3 py-2.5 font-semibold">Status</th>
               <th className="px-3 py-2.5"><span className="sr-only">Ações</span></th>
@@ -116,15 +117,22 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
                     {f.currentContract === false && <span className="ml-1.5 text-[11px] text-muted-2">(anterior)</span>}
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold text-ink">{formatarValor(f.amount)}</td>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    {rotuloForma(f.expectedMethod)}
-                    {f.paidMethod && <> / <span className="text-ink">{rotuloForma(f.paidMethod)}</span></>}
+                  <td className="px-3 py-2.5 text-muted-foreground">{rotuloForma(f.issuedMethod)}</td>
+                  <td className="px-3 py-2.5">
+                    {f.status === 'paid' ? (
+                      <span className="text-ink">
+                        {rotuloForma(f.paidMethod)}
+                        {f.paidCard && <span className="ml-1 text-[11.5px] text-muted-foreground">•••• {f.paidCard.last4}</span>}
+                      </span>
+                    ) : (
+                      <span className="text-muted-2">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-muted-foreground">{formatarData(f.paidAt)}</td>
                   <td className="px-3 py-2.5"><Pill classe={st.classe}>{st.label}</Pill></td>
                   <td className="px-3 py-2.5 text-right">
                     <Button size="sm" variant={aberta(f) ? 'default' : 'ghost'} className={aberta(f) ? 'bg-gold text-primary-foreground hover:bg-gold-hover' : undefined} onClick={() => onAbrir(f.id)}>
-                      {aberta(f) ? 'Pagar' : 'Detalhes'}
+                      {aberta(f) ? 'Escolher como pagar' : 'Detalhes'}
                     </Button>
                   </td>
                 </tr>
@@ -155,8 +163,9 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
                 </div>
                 <div className="mt-0.5 text-[12px] text-muted-2">
                   {periodo !== '—' && <>Período {periodo} · </>}
-                  {f.paidMethod ? `Pago com ${rotuloForma(f.paidMethod)}` : `Prevista: ${rotuloForma(f.expectedMethod)}`}
+                  {f.status === 'paid' ? `Pago via ${rotuloForma(f.paidMethod)}${f.paidCard ? ` •••• ${f.paidCard.last4}` : ''}` : `Emitida via ${rotuloForma(f.issuedMethod)}`}
                 </div>
+                {aberta(f) && <div className="mt-2 text-[12.5px] font-semibold text-gold">Escolher como pagar →</div>}
               </button>
             </li>
           )

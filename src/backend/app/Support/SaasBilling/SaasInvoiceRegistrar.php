@@ -4,6 +4,7 @@ namespace App\Support\SaasBilling;
 
 use App\Enums\SaasBillingType;
 use App\Models\SaasInvoice;
+use App\Models\SaasInvoiceEvent;
 use App\Models\SaasSubscription;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -39,8 +40,9 @@ class SaasInvoiceRegistrar
                 'amount' => number_format((float) ($valor ?? 0), 2, '.', ''),
                 'status' => 'pending',
                 'due_at' => $vencimento ? Carbon::parse($vencimento) : null,
-                // Forma PREVISTA na emissão (vem da cobrança, não da preferência atual).
-                'billing_type' => SaasBillingType::fromProvider(data_get($dados, 'billingType'))?->value,
+                // Forma da EMISSÃO (fixa) e forma disponível agora (pode mudar a pedido).
+                'issued_billing_type' => SaasBillingType::disponivel(data_get($dados, 'billingType')),
+                'billing_type' => SaasBillingType::disponivel(data_get($dados, 'billingType')),
                 'invoice_url' => data_get($dados, 'invoiceUrl'),
                 'bank_slip_url' => data_get($dados, 'bankSlipUrl'),
             ]);
@@ -52,6 +54,7 @@ class SaasInvoiceRegistrar
         }
 
         SaasAudit::log('invoice_created', $sub->tenant_id, $sub->id, ['invoice_id' => $invoice->id]);
+        SaasInvoiceEvent::registrar($invoice, 'invoice_issued', ['to_method' => $invoice->issued_billing_type]);
 
         return $invoice;
     }

@@ -426,88 +426,7 @@ class SaasBillingSelfServiceTest extends TestCase
         $this->assertSame(0, count(Http::recorded()));
     }
 
-    /* ------------------------ pagar com cartão ------------------------ */
-
-    public function test_pagar_fatura_vencida_com_cartao_salvo_regulariza_sem_relogin(): void
-    {
-        $sub = $this->assinatura($this->plano(), [
-            'provider_subscription_id' => 'sub_1', 'status' => SaasSubscriptionStatus::Suspended, 'suspension_reason' => 'financial',
-        ]);
-        $fatura = $this->fatura($sub, 'pay_1', ['status' => 'expired', 'due_at' => now()->subDays(10)->startOfDay()]);
-        $this->perfilCompleto(['billing_type' => SaasBillingType::CreditCard, 'card_token' => 'tok_1', 'card_last4' => '1111']);
-        $this->asaas([
-            'POST /payments/pay_1/payWithCreditCard' => ['id' => 'pay_1', 'status' => 'CONFIRMED', 'billingType' => 'CREDIT_CARD', 'confirmedDate' => now()->toDateString()],
-        ]);
-        $this->atuarComoDono();
-
-        $this->getJson('/api/barbeiros')->assertStatus(403)->assertJsonPath('code', 'subscription_inactive');
-
-        $this->postJson("/api/billing/invoices/{$fatura->id}/pay-with-card")
-            ->assertOk()->assertJsonPath('state', 'paid')->assertJsonPath('invoice.paidMethod', 'CREDIT_CARD');
-
-        $this->assertSame(SaasSubscriptionStatus::Active, $sub->refresh()->status);
-        $this->getJson('/api/billing/status')->assertOk()->assertJsonPath('access', true);
-        $this->getJson('/api/barbeiros')->assertOk(); // mesmo token: sem novo login
-    }
-
-    public function test_timeout_no_cartao_fica_em_verificacao_e_nao_cobra_duas_vezes(): void
-    {
-        $sub = $this->assinatura($this->plano(), ['provider_subscription_id' => 'sub_1', 'status' => SaasSubscriptionStatus::PastDue]);
-        $fatura = $this->fatura($sub, 'pay_1', ['status' => 'expired']);
-        $this->perfilCompleto(['card_token' => 'tok_1', 'card_last4' => '1111']);
-        $cobrancas = 0;
-        $this->asaas([
-            'POST /payments/pay_1/payWithCreditCard' => function () use (&$cobrancas) {
-                $cobrancas++;
-
-                return Http::failedConnection();
-            },
-            'GET /payments/pay_1' => ['id' => 'pay_1', 'status' => 'RECEIVED', 'billingType' => 'CREDIT_CARD', 'paymentDate' => now()->toDateString()],
-        ]);
-        $this->atuarComoDono();
-
-        $this->postJson("/api/billing/invoices/{$fatura->id}/pay-with-card")->assertOk()->assertJsonPath('state', 'verifying');
-        $this->assertSame('verifying', $fatura->refresh()->card_charge_state);
-        $this->assertSame(SaasInvoiceStatus::Expired, $fatura->status); // incerteza não libera
-
-        // Novo clique: consulta antes; o provider confirma → não cobra de novo.
-        $this->postJson("/api/billing/invoices/{$fatura->id}/pay-with-card")->assertOk()->assertJsonPath('state', 'paid');
-        $this->assertSame(1, $cobrancas);
-        $this->assertSame(SaasSubscriptionStatus::Active, $sub->refresh()->status);
-    }
-
-    public function test_cartao_recusado_mantem_restricao(): void
-    {
-        $sub = $this->assinatura($this->plano(), ['provider_subscription_id' => 'sub_1', 'status' => SaasSubscriptionStatus::Suspended, 'suspension_reason' => 'financial']);
-        $fatura = $this->fatura($sub, 'pay_1', ['status' => 'expired']);
-        $this->perfilCompleto(['card_token' => 'tok_1', 'card_last4' => '1111']);
-        $this->asaas([
-            'POST /payments/pay_1/payWithCreditCard' => fn () => Http::response(['errors' => [['code' => 'invalid_creditCard', 'description' => 'Transação não autorizada']]], 400),
-        ]);
-        $this->atuarComoDono();
-
-        $this->postJson("/api/billing/invoices/{$fatura->id}/pay-with-card")
-            ->assertOk()->assertJsonPath('state', 'failed')->assertJsonPath('invoice.cardCharge', 'failed');
-
-        $this->assertSame(SaasSubscriptionStatus::Suspended, $sub->refresh()->status);
-        $this->assertSame(SaasInvoiceStatus::Expired, $fatura->refresh()->status);
-    }
-
-    public function test_clique_duplo_no_pagamento_e_bloqueado(): void
-    {
-        $this->asaas([]);
-        $sub = $this->assinatura($this->plano(), ['provider_subscription_id' => 'sub_1']);
-        $fatura = $this->fatura($sub, 'pay_1');
-        $this->perfilCompleto(['card_token' => 'tok_1']);
-        $this->atuarComoDono();
-        $lock = Cache::lock('saas-invoice-pay:'.$fatura->id, 90);
-        $lock->get();
-
-        $this->postJson("/api/billing/invoices/{$fatura->id}/pay-with-card")->assertStatus(409);
-
-        $lock->release();
-        $this->assertSame(0, count(Http::recorded()));
-    }
+    // Pagamento da fatura por PIX/boleto/cartão: ver SaasInvoicePaymentTest.
 
     /* ---------------------- histórico e instruções ---------------------- */
 
@@ -520,13 +439,13 @@ class SaasBillingSelfServiceTest extends TestCase
         DB::statement("CREATE UNIQUE INDEX saas_subscriptions_uma_vigente ON saas_subscriptions (tenant_id) WHERE status IN ('trialing', 'active', 'past_due', 'incomplete')");
 
         $antigo = $this->assinatura($this->plano('99.90'), ['status' => SaasSubscriptionStatus::Canceled, 'ended_at' => now()->subMonth(), 'created_at' => now()->subYear()]);
-        $this->fatura($antigo, 'pay_antiga', ['status' => 'paid', 'billing_type' => 'BOLETO', 'paid_billing_type' => 'PIX', 'due_at' => now()->subMonths(3), 'paid_at' => now()->subMonths(3)]);
+        $this->fatura($antigo, 'pay_antiga', ['status' => 'paid', 'issued_billing_type' => 'BOLETO', 'billing_type' => 'BOLETO', 'paid_billing_type' => 'PIX', 'due_at' => now()->subMonths(3), 'paid_at' => now()->subMonths(3)]);
         $atual = $this->assinatura($this->plano(), ['status' => SaasSubscriptionStatus::Active]);
-        $this->fatura($atual, 'pay_atual', ['billing_type' => 'CREDIT_CARD']);
+        $this->fatura($atual, 'pay_atual', ['issued_billing_type' => 'CREDIT_CARD', 'billing_type' => 'CREDIT_CARD']);
         $this->atuarComoDono();
 
         $resp = $this->getJson('/api/billing/invoices')->assertOk()->assertJsonPath('meta.total', 2);
-        $porId = collect($resp->json('data'))->keyBy(fn ($i) => $i['expectedMethod']);
+        $porId = collect($resp->json('data'))->keyBy(fn ($i) => $i['issuedMethod']);
 
         $this->assertTrue($porId['CREDIT_CARD']['currentContract']);
         $this->assertFalse($porId['BOLETO']['currentContract']);
@@ -555,7 +474,7 @@ class SaasBillingSelfServiceTest extends TestCase
         $subOutro = $this->assinatura($this->plano(), [], $outro);
         $faturaOutro = $this->fatura($subOutro, 'pay_outro');
         $this->getJson("/api/billing/invoices/{$faturaOutro->id}")->assertNotFound();
-        $this->postJson("/api/billing/invoices/{$faturaOutro->id}/pay-with-card")->assertNotFound();
+        $this->postJson("/api/billing/invoices/{$faturaOutro->id}/pay", ['method' => 'PIX'])->assertNotFound();
     }
 
     /* ------------------- confirmação, ordem e restrição ------------------- */

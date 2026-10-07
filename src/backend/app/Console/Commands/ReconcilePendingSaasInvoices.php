@@ -35,7 +35,7 @@ class ReconcilePendingSaasInvoices extends Command
             ->where(function ($q) use ($limite) {
                 $q->where(fn ($p) => $p->where('status', SaasInvoiceStatus::Pending->value)->where('created_at', '>=', $limite))
                     ->orWhere('status', SaasInvoiceStatus::Expired->value)
-                    ->orWhere('card_charge_state', 'verifying');
+                    ->orWhereIn('card_charge_state', ['processing', 'verifying']);
             })
             ->get();
 

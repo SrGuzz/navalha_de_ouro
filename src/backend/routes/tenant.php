@@ -228,7 +228,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::get('/billing/invoices/{invoice}', [BillingController::class, 'invoice'])->middleware('throttle:30,1');
     Route::put('/billing/profile', [BillingController::class, 'updateProfile'])->middleware('throttle:10,1');
     Route::post('/billing/payment-method', [BillingController::class, 'updatePaymentMethod'])->middleware('throttle:6,1');
-    Route::post('/billing/invoices/{invoice}/pay-with-card', [BillingController::class, 'payWithCard'])->middleware('throttle:5,1');
+    // Escolher como pagar UMA fatura (PIX/boleto/cartão) — só ela; preferência intacta.
+    Route::post('/billing/invoices/{invoice}/pay', [BillingController::class, 'pay'])->middleware('throttle:10,1');
 });
 
 // Situação da mensalidade para QUALQUER membro da equipe: o painel decide se

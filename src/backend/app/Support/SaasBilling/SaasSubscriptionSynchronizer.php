@@ -10,6 +10,7 @@ use App\Events\SaasInvoicePaid;
 use App\Events\SaasSubscriptionActivated;
 use App\Events\SaasSubscriptionPastDue;
 use App\Models\SaasInvoice;
+use App\Models\SaasInvoiceEvent;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
 use Illuminate\Support\Carbon;
@@ -102,10 +103,10 @@ class SaasSubscriptionSynchronizer
             'invoice_url' => data_get($dados, 'invoiceUrl'),
             'bank_slip_url' => data_get($dados, 'bankSlipUrl'),
         ]);
-        // Forma PREVISTA: só enquanto não foi paga (depois disso vale a efetiva).
-        $tipo = SaasBillingType::fromProvider(data_get($dados, 'billingType'));
+        // Forma DISPONÍVEL agora: só enquanto não foi paga (depois vale a efetiva).
+        $tipo = SaasBillingType::disponivel(data_get($dados, 'billingType'));
         if ($tipo && $invoice->status !== SaasInvoiceStatus::Paid) {
-            $campos['billing_type'] = $tipo->value;
+            $campos['billing_type'] = $tipo;
         }
 
         $campos = array_filter($campos, fn ($v, $k) => $invoice->{$k} !== $v, ARRAY_FILTER_USE_BOTH);
@@ -135,14 +136,23 @@ class SaasSubscriptionSynchronizer
         $pagoEm = data_get($dados, 'paymentDate') ? Carbon::parse(data_get($dados, 'paymentDate')) : now();
         $formaPaga = SaasBillingType::fromProvider(data_get($dados, 'billingType'));
 
+        // Forma efetivamente usada: SÓ o que o provider informa (nunca a escolha da tela).
+        $cartao = $formaPaga === SaasBillingType::CreditCard;
         $invoice->update([
             'status' => SaasInvoiceStatus::Paid,
             'paid_at' => $pagoEm,
             'paid_billing_type' => $formaPaga?->value,
+            'paid_card_brand' => $cartao ? (data_get($dados, 'cardBrand') ?: null) : null,
+            'paid_card_last4' => $cartao ? (substr((string) data_get($dados, 'cardLast4'), -4) ?: null) : null,
             'card_charge_state' => null,
             'card_charge_error' => null,
         ]);
         SaasAudit::log('invoice_paid', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
+        SaasInvoiceEvent::registrar($invoice, 'payment_confirmed', [
+            'to_method' => $formaPaga?->value,
+            'card_brand' => $invoice->paid_card_brand,
+            'card_last4' => $invoice->paid_card_last4,
+        ]);
 
         $eventos = [new SaasInvoicePaid($invoice->tenant_id, $invoice->saas_subscription_id, $invoice->id)];
         if (! $sub) {
@@ -241,6 +251,7 @@ class SaasSubscriptionSynchronizer
     private function marcarVencida(SaasInvoice $invoice): array
     {
         $invoice->update(['status' => SaasInvoiceStatus::Expired, 'expired_at' => now()]);
+        SaasInvoiceEvent::registrar($invoice, 'invoice_overdue');
 
         $sub = SaasSubscription::whereKey($invoice->saas_subscription_id)->lockForUpdate()->first();
         if ($sub && in_array($sub->status, [SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active], true)) {
@@ -263,6 +274,7 @@ class SaasSubscriptionSynchronizer
     private function simples(SaasInvoice $invoice, array $campos): array
     {
         $invoice->update($campos);
+        SaasInvoiceEvent::registrar($invoice, 'invoice_'.$campos['status']->value);
         SaasAudit::log('invoice_'.$campos['status']->value, $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
 
         return [];

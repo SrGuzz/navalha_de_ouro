@@ -58,6 +58,8 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::get('/saas-subscriptions/delinquentes', [SaasSubscriptionController::class, 'delinquentes']);
     Route::get('/saas-invoices', [SaasInvoiceController::class, 'index']);
     Route::get('/saas-invoices/{saasInvoice}', [SaasInvoiceController::class, 'show']);
+    // Disponibilizar PIX/boleto numa fatura em aberto (mesma cobrança; cartão só pelo dono).
+    Route::post('/saas-invoices/{saasInvoice}/payment-method', [SaasInvoiceController::class, 'paymentMethod'])->middleware('throttle:10,1');
 
     // Observabilidade dos pagamentos dos clientes (Fase E) — separado de faturas SaaS.
     Route::get('/payments', [PaymentObservabilityController::class, 'index']);

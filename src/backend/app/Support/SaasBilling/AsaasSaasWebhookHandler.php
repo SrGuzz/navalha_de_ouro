@@ -5,6 +5,7 @@ namespace App\Support\SaasBilling;
 use App\Enums\SaasInvoiceStatus;
 use App\Models\SaasBillingWebhookEvent;
 use App\Models\SaasInvoice;
+use App\Models\SaasInvoiceEvent;
 use App\Models\SaasSubscription;
 use App\Support\SaasBilling\Providers\AsaasSaasBillingProvider;
 
@@ -59,9 +60,14 @@ class AsaasSaasWebhookHandler
 
         if ($invoice && in_array($evento, ['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS'], true)) {
             $invoice->refresh();
-            if ($invoice->status !== SaasInvoiceStatus::Paid) {
+            // Já registrada pela própria tentativa (resposta síncrona): não duplica.
+            if ($invoice->status !== SaasInvoiceStatus::Paid && $invoice->card_charge_state !== 'failed') {
                 $invoice->update(['card_charge_state' => 'failed', 'card_charge_error' => 'Cartão recusado pela operadora.']);
                 SaasAudit::log('invoice_card_refused', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
+                SaasInvoiceEvent::registrar($invoice, 'card_refused', [
+                    'card_brand' => data_get($dados, 'cardBrand'),
+                    'card_last4' => substr((string) data_get($dados, 'cardLast4'), -4) ?: null,
+                ]);
             }
         }
 

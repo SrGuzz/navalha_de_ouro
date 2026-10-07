@@ -4,8 +4,10 @@ namespace App\Jobs;
 
 use App\Enums\SaasInvoiceStatus;
 use App\Models\SaasInvoice;
+use App\Models\SaasInvoiceEvent;
 use App\Support\SaasBilling\AsaasSaasStatusMapper;
 use App\Support\SaasBilling\SaasBillingManager;
+use App\Support\SaasBilling\SaasInvoicePaymentService;
 use App\Support\SaasBilling\SaasSubscriptionSynchronizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -53,11 +55,17 @@ class ReconcileSaasInvoice implements ShouldQueue
             $synchronizer->atualizarDetalhes($invoice->id, $dados);
         }
 
-        // Cobrança no cartão com resultado incerto que não virou pagamento:
-        // libera nova tentativa (a consulta confirmou que não foi paga).
+        // Cobrança no cartão com resultado incerto que não virou pagamento: só
+        // libera nova tentativa depois da janela de verificação e se o provider
+        // não estiver mais analisando (evita cobrar duas vezes).
         $invoice->refresh();
-        if ($invoice->card_charge_state === 'verifying' && $invoice->status !== SaasInvoiceStatus::Paid) {
+        $analisando = in_array(strtoupper((string) $resultado->status), ['AWAITING_RISK_ANALYSIS', 'APPROVED_BY_RISK_ANALYSIS', 'AUTHORIZED'], true);
+        if (in_array($invoice->card_charge_state, ['processing', 'verifying'], true)
+            && $invoice->status !== SaasInvoiceStatus::Paid
+            && ! $analisando
+            && $invoice->card_charge_attempted_at?->lt(now()->subMinutes(SaasInvoicePaymentService::VERIFICACAO_MINUTOS))) {
             $invoice->update(['card_charge_state' => null]);
+            SaasInvoiceEvent::registrar($invoice, 'card_not_charged', ['message' => 'Provedor confirmou que a tentativa não gerou pagamento.']);
         }
     }
 

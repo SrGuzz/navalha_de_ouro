@@ -1,5 +1,6 @@
 import { apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { PlatformUser } from '@/store/auth-store'
+import type { AvailableMethod, BillingType as SaasBillingType, InvoiceEvent, PaymentInstructions } from '@/features/faturas/api'
 
 /** Estrutura do paginador do Laravel. */
 export interface Paginated<T> {
@@ -184,10 +185,32 @@ export interface InvoiceRow {
   providerPaymentId: string | null
   dueAt: string | null
   paidAt: string | null
+  invoiceUrl: string | null
+  /** Forma da emissão, disponível agora e efetivamente paga (só do provedor). */
+  issuedMethod: AvailableMethod | null
+  availableMethod: AvailableMethod | null
+  paidMethod: SaasBillingType | null
+  paidCard: { brand: string | null; last4: string } | null
+  cardCharge: 'processing' | 'verifying' | 'failed' | null
+  cardChargeError: string | null
+}
+export interface InvoiceDetailRow extends InvoiceRow {
+  history: InvoiceEvent[]
+  instructions: PaymentInstructions
 }
 export function listInvoices(params: Record<string, string | number>) {
   const qs = new URLSearchParams(params as Record<string, string>).toString()
   return apiGet<Paginated<InvoiceRow>>(`/api/platform/saas-invoices?${qs}`)
+}
+export function getInvoice(id: string) {
+  return apiGet<InvoiceDetailRow>(`/api/platform/saas-invoices/${id}`)
+}
+/** Disponibiliza PIX ou boleto na fatura (mesma cobrança; preferência da assinatura intacta). */
+export function offerInvoiceMethod(id: string, method: 'PIX' | 'BOLETO') {
+  return apiPost<{ state: string; message: string; instructions?: PaymentInstructions; invoice: InvoiceRow }>(
+    `/api/platform/saas-invoices/${id}/payment-method`,
+    { method },
+  )
 }
 
 // --- Client payments (observability) ---
