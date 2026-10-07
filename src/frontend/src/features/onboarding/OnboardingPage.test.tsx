@@ -241,14 +241,20 @@ describe('OnboardingPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Criar barbearia' }))
     expect(await screen.findByText(/Aceite os Termos de Uso/)).toBeInTheDocument()
+    // Plano pago: documento do responsável pela mensalidade é obrigatório.
+    expect(screen.getByLabelText('CPF ou CNPJ do responsável pela cobrança')).toHaveAccessibleDescription('Informe o CPF ou CNPJ do responsável.')
     expect(api.registerTenant).not.toHaveBeenCalled()
 
+    await user.type(screen.getByLabelText('CPF ou CNPJ do responsável pela cobrança'), '52998224725')
+    await user.click(screen.getByRole('radio', { name: /Boleto/ }))
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Criar barbearia' }))
 
     expect(await screen.findByText('Passo 1 de 6')).toBeInTheDocument()
     expect(await screen.findByLabelText('E-mail')).toHaveAccessibleDescription('O e-mail informado é inválido.')
-    expect(api.registerTenant).toHaveBeenCalledWith(expect.objectContaining({ emailVerificationToken: 'email-tok', verificationToken: 'tok' }))
+    expect(api.registerTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ emailVerificationToken: 'email-tok', verificationToken: 'tok', billingType: 'BOLETO', billingDocument: '52998224725' }),
+    )
     expect(screen.getByLabelText('E-mail')).toHaveValue('joao@x.com')
   })
 })

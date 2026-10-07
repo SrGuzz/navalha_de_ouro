@@ -11,12 +11,19 @@ Tenant → SaasSubscription → SaasInvoice (mensalidade) → conta Asaas da Pla
 
 ## Provider
 
-- **`SaasBillingProvider`** (interface, separada de `PaymentProvider`):
-  `createCustomer`, `createSubscription`, `cancelSubscription`, `getSubscription`,
-  `getPayment`.
+- **`SaasBillingProvider`** (interface, separada de `PaymentProvider`): customer
+  (criar/atualizar), assinatura (criar/atualizar valor/ciclo/forma/cartão,
+  cancelar, consultar), cobrança (consultar, pagar com cartão tokenizado, QR PIX,
+  linha digitável) e `tokenizeCard`.
 - **`AsaasSaasBillingProvider`** usa a assinatura recorrente nativa do Asaas
-  (`POST /subscriptions`, `cycle=MONTHLY`, `billingType=PIX`) — recorrência real,
-  não simulada; cada ciclo gera uma cobrança PIX = uma `SaasInvoice`.
+  (`POST /subscriptions`, `cycle=MONTHLY|YEARLY`) — recorrência real, sem cron
+  local criando cobranças. `billingType` segue a preferência do dono: `PIX`,
+  `BOLETO` ou `CREDIT_CARD` (com token); preferência cartão ainda sem cartão →
+  `UNDEFINED` (a fatura aceita qualquer forma). Cada ciclo = uma `SaasInvoice`.
+- Timeouts HTTP explícitos (`SAAS_BILLING_HTTP_TIMEOUT`=20s,
+  `SAAS_BILLING_HTTP_CONNECT_TIMEOUT`=5s). Timeout = resultado **incerto**:
+  criação de assinatura procura pelo `externalReference` antes de recriar;
+  cobrança no cartão fica "em verificação" e é consultada antes de nova tentativa.
 - **`AsaasClient`** é o transporte HTTP de baixo nível (conta da plataforma). O
   provider de pagamentos das barbearias continua totalmente à parte.
 - **`SaasBillingManager`** é o serviço central (subscribe, changePlan, cancel,
@@ -25,7 +32,16 @@ Tenant → SaasSubscription → SaasInvoice (mensalidade) → conta Asaas da Pla
 ## Customer persistido
 
 `saas_billing_profiles` guarda o `provider_customer_id` do tenant na conta da
-plataforma (um por provider) — o customer **não** é recriado a cada mês.
+plataforma (um por provider) — o customer **não** é recriado a cada mês. O mesmo
+registro guarda a **forma de pagamento** (`billing_type`), o **cartão da
+recorrência** (só `card_token` cifrado + bandeira/últimos 4 + data/IP cifrado da
+autorização) e os **dados de cobrança** do responsável (nome, e-mail, CPF/CNPJ
+cifrado, CEP, número, telefone). O cartão é tokenizado no customer da
+**plataforma**; nunca reutiliza `customer_cards` (carteira dos clientes da
+barbearia). PAN/CVV nunca são persistidos nem logados.
+
+Contratos existentes: a migration cria o perfil com `PIX` (o mesmo `billingType`
+das remotas já criadas) e não chama o provider — nenhuma cobrança nova.
 
 ## Assinatura (ciclo de vida)
 
@@ -42,15 +58,52 @@ checagem no manager). Estado FINANCEIRO ≠ `Tenant.status` (administrativo).
 - **Cancelamento:** registra `cancelled_at`, mantém acesso até
   `current_period_end`, interrompe a recorrência no provider. Histórico preservado.
 - Transições por TEMPO ficam no command `saas:process-subscription-lifecycle`
-  (diário, sem HTTP).
+  (diário, sem HTTP). Grace vencido → `suspended` com `suspension_reason=financial`.
+- **Suspensão administrativa** (`SaasBillingManager::suspend`, plataforma) grava
+  `suspension_reason=administrative`: **pagamento nunca a remove** (só
+  `reactivate`). Suspensões antigas sem registro de origem foram migradas como
+  administrativas (conservador).
+
+### Recorrência remota (contratação, trial e 1ª cobrança)
+
+- Cadastro (onboarding/painel da plataforma) cria só a assinatura LOCAL na
+  transação; **após o commit** a fila roda `PrepareSaasRecurrence` para planos
+  pagos. Plano grátis nunca chama o Asaas.
+- 1º vencimento remoto = **fim do trial** (trial do plano ou o de fallback
+  `ONBOARDING_FALLBACK_TRIAL_DAYS`) → nenhum débito antes do fim do teste. Sem
+  trial, vence no fim do período vigente.
+- Sem CPF/CNPJ (perfil ou `tenants.cnpj`) a criação espera: `remote_setup_error=
+  missing_billing_data` e o painel pede os dados. Salvar os dados (ou a forma de
+  pagamento) dispara a preparação de novo.
+- Tempos coerentes: HTTP ≤ 25s/chamada → job `timeout=80s` < lock 90s ≤
+  `retry_after` 90s; `tries=5`, backoff 1/5/15/30 min. Falha de criação relança
+  (retry); faltando dados, não.
+
+### Período e aniversário
+
+O período pago vai do **vencimento** da fatura ao próximo aniversário
+(`billing_anchor_day`, o dia do 1º vencimento): pagar atrasado não desloca o
+ciclo; meses curtos usam o último dia (31 → 28/02 → 31/03) sem mudar a âncora.
+Nunca encurta período já concedido. Sem pró-rata, multa ou juros.
 
 ## Faturas + regra única de transição
 
-`saas_invoices` = histórico financeiro (qual venceu / foi paga / quanto).
-Webhook e reconciliação compartilham **`SaasSubscriptionSynchronizer`** (única
-regra `invoice pending → paid` → ativa/renova a assinatura), com transação +
-lock + guarda de estado + idempotência → **um** `SaasInvoicePaid` mesmo com
-webhook e reconciliação concorrentes.
+`saas_invoices` = histórico financeiro (qual venceu / foi paga / quanto), com
+forma **prevista** (`billing_type`, da cobrança emitida) × forma **usada**
+(`paid_billing_type`, do provider), links (`invoice_url`, `bank_slip_url`),
+período pago e estado da cobrança no cartão (`card_charge_state`).
+Webhook e reconciliação compartilham **`SaasSubscriptionSynchronizer`**:
+
+- transições aceitas: `pending → paid|expired|cancelled|refunded`,
+  `expired → paid|cancelled|refunded`, `cancelled → paid`, `paid → refunded`;
+  evento fora de ordem (ex.: OVERDUE depois de RECEIVED) é ignorado e auditado
+  (`invoice_transition_ignored`);
+- transação + lock + guarda de estado + idempotência → **um** `SaasInvoicePaid`;
+- só confirmação financeira (RECEIVED/CONFIRMED) libera acesso — nunca criar
+  cobrança, cadastrar cartão, link de retorno ou evento de assinatura;
+- pagar uma fatura antiga com **outra vencida** em aberto não libera
+  (`payment_partial_still_blocked`); suspensão administrativa é mantida
+  (`payment_kept_admin_suspension`).
 
 ## Webhook + reconciliação
 
@@ -58,9 +111,37 @@ webhook e reconciliação concorrentes.
   `SAAS_BILLING_ASAAS_WEBHOOK_TOKEN`, fail-closed). Resolve a entidade pelo
   payload (`payment.subscription` → assinatura; `payment.id` → fatura). Idempotência
   em `saas_billing_webhook_events`.
-- Reconciliação: `saas:reconcile-invoices` (horária) despacha `ReconcileSaasInvoice`;
-  o Job consulta o provider e aplica pela mesma regra. Falha de consulta **não**
-  marca fatura como falha (retenta).
+- Reconciliação: `saas:reconcile-invoices` (horária) despacha `ReconcileSaasInvoice`
+  para pendentes recentes, **vencidas** (pagamento atrasado com webhook perdido) e
+  cobranças de cartão **em verificação**; o Job consulta o provider e aplica pela
+  mesma regra. Falha de consulta **não** marca fatura como falha (retenta).
+- Recusa de cartão (`PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`,
+  `PAYMENT_REPROVED_BY_RISK_ANALYSIS`) marca a tentativa como falha, sem mudar o
+  status financeiro.
+
+## Faturas no painel da barbearia (`/admin/faturas`, só o dono)
+
+| Rota (tenant) | Quem | O quê |
+|---|---|---|
+| `GET /api/billing` | dono | plano, status, trial, próximo vencimento, restrição, forma, dados (mascarados) |
+| `GET /api/billing/status` | toda a equipe | `access`, `reason`, `graceEndsAt`, `canManage` (papel do servidor) |
+| `GET /api/billing/invoices?page=` | dono | histórico paginado de TODAS as assinaturas do tenant |
+| `GET /api/billing/invoices/{id}` | dono | detalhe + PIX (QR/copia e cola), boleto (linha/PDF), link; 404 fora do tenant |
+| `PUT /api/billing/profile` | dono | dados de cobrança (remote-first no customer) |
+| `POST /api/billing/payment-method` | dono | `PIX`/`BOLETO`/`CREDIT_CARD` (+cartão novo ou salvo, consentimento obrigatório) |
+| `POST /api/billing/invoices/{id}/pay-with-card` | dono | paga fatura em aberto com o cartão salvo (lock por fatura) |
+
+- Trocar a forma vale para as **próximas** cobranças (`updatePendingPayments=false`):
+  não cria dívida nem reemite faturas; as emitidas mantêm a forma original.
+  Troca para cartão: forma remota → cartão remoto; falha no cartão volta a forma
+  anterior (compensação). Lock por tenant (409 em alteração concorrente).
+- Instruções de pagamento consultam o provider no máximo a cada 30s por fatura;
+  a tela acompanha por até 5 min enquanto aberta (sem polling contínuo).
+- Inadimplência: `CheckTenantSubscription` devolve 403 `subscription_inactive`
+  (diferente de 403 de permissão e de 401). O SPA reavalia `billing/status`: dono
+  vê só Faturas (outras URLs redirecionam), equipe vê aviso para falar com o dono;
+  ao confirmar o pagamento o painel volta sem novo login. A política da vitrine
+  pública e do `ResolveTenant` não mudou.
 
 ## Acesso, features e limites (centralizados)
 
@@ -117,6 +198,8 @@ SAAS_BILLING_ASAAS_ENVIRONMENT=sandbox
 SAAS_BILLING_ASAAS_API_KEY=            # conta Asaas DA PLATAFORMA (global)
 SAAS_BILLING_ASAAS_WEBHOOK_TOKEN=      # header asaas-access-token do webhook SaaS
 SAAS_BILLING_GRACE_DAYS=7
+SAAS_BILLING_HTTP_TIMEOUT=20           # segundos por chamada ao Asaas
+SAAS_BILLING_HTTP_CONNECT_TIMEOUT=5
 ```
 
 > **Operação:** queue worker + `schedule:run` obrigatórios (lifecycle e
@@ -124,6 +207,6 @@ SAAS_BILLING_GRACE_DAYS=7
 
 ## Fora de escopo (por decisão)
 
-Cartão/boleto do SaaS, split, pró-rata complexo, billing anual completo,
-múltiplas moedas, impostos, carteira interna. A arquitetura comporta esses passos
-sem refação.
+Split, pró-rata, multa/juros, PIX Automático, nota fiscal, múltiplas moedas,
+impostos, carteira interna. Exclusão do cartão salvo sem trocar a forma ainda não
+existe (trocar para PIX/boleto mantém o token guardado, sem uso).

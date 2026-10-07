@@ -37,6 +37,34 @@ class SubscriptionGate
         };
     }
 
+    /**
+     * Situação de acesso para a interface (mesma regra de allowsPlatformAccess).
+     * reason: null (normal) | past_due_grace (aviso, ainda acessa) |
+     * canceled_until_period_end (aviso) | past_due | suspended_financial |
+     * suspended_admin | canceled | expired | incomplete (bloqueado).
+     *
+     * @return array{access: bool, reason: ?string, graceEndsAt: ?string}
+     */
+    public function situacao(): array
+    {
+        $sub = $this->tenant->currentSaasSubscription();
+        $acesso = $this->allowsPlatformAccess();
+        $motivo = match ($sub?->status) {
+            null, SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active => null,
+            SaasSubscriptionStatus::PastDue => $acesso ? 'past_due_grace' : 'past_due',
+            SaasSubscriptionStatus::Suspended => $sub->suspension_reason === 'financial' ? 'suspended_financial' : 'suspended_admin',
+            SaasSubscriptionStatus::Canceled => $acesso ? 'canceled_until_period_end' : 'canceled',
+            SaasSubscriptionStatus::Expired => 'expired',
+            SaasSubscriptionStatus::Incomplete => 'incomplete',
+        };
+
+        return [
+            'access' => $acesso,
+            'reason' => $motivo,
+            'graceEndsAt' => $sub?->status === SaasSubscriptionStatus::PastDue ? $sub->grace_period_ends_at?->toIso8601String() : null,
+        ];
+    }
+
     private function dentroDoGrace(SaasSubscription $sub): bool
     {
         // Sem data de fim de tolerância definida ainda → continua acessando.

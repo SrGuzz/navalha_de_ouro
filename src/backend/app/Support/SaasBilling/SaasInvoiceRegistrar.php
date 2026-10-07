@@ -2,6 +2,7 @@
 
 namespace App\Support\SaasBilling;
 
+use App\Enums\SaasBillingType;
 use App\Models\SaasInvoice;
 use App\Models\SaasSubscription;
 use Illuminate\Database\QueryException;
@@ -17,8 +18,10 @@ class SaasInvoiceRegistrar
 {
     /**
      * Retorna a fatura existente da cobrança ou cria uma pendente (novo ciclo).
+     *
+     * @param  array<string, mixed>  $dados  cobrança normalizada (billingType, links)
      */
-    public function upsertPendente(SaasSubscription $sub, string $providerPaymentId, ?float $valor, ?string $vencimento): SaasInvoice
+    public function upsertPendente(SaasSubscription $sub, string $providerPaymentId, ?float $valor, ?string $vencimento, array $dados = []): SaasInvoice
     {
         $existente = SaasInvoice::where('provider', 'asaas')
             ->where('provider_payment_id', $providerPaymentId)
@@ -36,6 +39,10 @@ class SaasInvoiceRegistrar
                 'amount' => number_format((float) ($valor ?? 0), 2, '.', ''),
                 'status' => 'pending',
                 'due_at' => $vencimento ? Carbon::parse($vencimento) : null,
+                // Forma PREVISTA na emissão (vem da cobrança, não da preferência atual).
+                'billing_type' => SaasBillingType::fromProvider(data_get($dados, 'billingType'))?->value,
+                'invoice_url' => data_get($dados, 'invoiceUrl'),
+                'bank_slip_url' => data_get($dados, 'bankSlipUrl'),
             ]);
         } catch (QueryException $e) {
             // Corrida: outro processo criou a mesma fatura (unique) — reaproveita.

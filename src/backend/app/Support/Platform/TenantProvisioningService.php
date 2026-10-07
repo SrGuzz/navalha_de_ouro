@@ -2,9 +2,11 @@
 
 namespace App\Support\Platform;
 
+use App\Enums\SaasBillingType;
 use App\Enums\TenantStatus;
 use App\Enums\WhatsAppMode;
 use App\Events\TenantProvisioned;
+use App\Jobs\PrepareSaasRecurrence;
 use App\Jobs\ProvisionTenantDomain;
 use App\Models\SaasPlan;
 use App\Models\Tenant;
@@ -14,6 +16,7 @@ use App\Support\CurrentTenant;
 use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Expediente;
 use App\Support\SaasBilling\SaasBillingManager;
+use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -57,9 +60,16 @@ class TenantProvisioningService
 
             $owner = empty($data['owner']) ? null : $this->criarProprietario($tenant, $data['owner']);
 
-            // Assinatura inicial LOCAL (trial/free) — sem cobrança remota no cadastro.
+            // Assinatura inicial LOCAL (trial/free). A recorrência no Asaas é
+            // criada pós-commit, pela fila (PrepareSaasRecurrence) — sem cobrança
+            // imediata: com trial, o 1º vencimento é o fim do trial.
+            $planoPago = false;
             if (! empty($data['saasPlanId']) && ($plan = SaasPlan::find($data['saasPlanId']))) {
                 $this->billing->startInitialSubscription($tenant, $plan);
+                $planoPago = (float) $plan->preco > 0;
+            }
+            if ($planoPago) {
+                $this->criarPerfilCobranca($tenant, $data);
             }
 
             $publicToken = null;
@@ -71,11 +81,15 @@ class TenantProvisioningService
                 ]);
             }
 
-            return new ProvisionResult($tenant->fresh(), $owner, $publicToken);
+            return [new ProvisionResult($tenant->fresh(), $owner, $publicToken), $planoPago];
         });
+        [$result, $planoPago] = $result;
 
         // Fora da transação (pós-commit): dispara efeitos colaterais.
         TenantProvisioned::dispatch($result->tenant->id);
+        if ($planoPago) {
+            PrepareSaasRecurrence::dispatch($result->tenant->id);
+        }
         if ($result->provisioningToken !== null) {
             ProvisionTenantDomain::dispatch($result->tenant->id);
             // Único momento em que o token existe em claro: manda o link ao dono.
@@ -83,6 +97,26 @@ class TenantProvisioningService
         }
 
         return $result;
+    }
+
+    /**
+     * Preferência de pagamento e responsável pela mensalidade (dados do dono).
+     * Cartão nunca chega aqui: é cadastrado no painel, com consentimento.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function criarPerfilCobranca(Tenant $tenant, array $data): void
+    {
+        $tipo = SaasBillingType::tryFrom((string) data_get($data, 'billing.type'));
+        $perfil = $this->billing->perfil($tenant);
+        $perfil->update(array_filter([
+            // Cartão ainda sem cadastro: a recorrência nasce aceitando qualquer forma.
+            'billing_type' => $tipo ?? SaasBillingType::Pix,
+            'billing_name' => data_get($data, 'owner.nome'),
+            'billing_email' => filled(data_get($data, 'owner.email')) ? mb_strtolower(trim((string) data_get($data, 'owner.email'))) : null,
+            'billing_phone' => filled(data_get($data, 'owner.telefone')) ? PhoneNumber::nationalDigits((string) data_get($data, 'owner.telefone')) : null,
+            'billing_cpf_cnpj' => data_get($data, 'billing.document'),
+        ], fn ($v) => $v !== null));
     }
 
     /**

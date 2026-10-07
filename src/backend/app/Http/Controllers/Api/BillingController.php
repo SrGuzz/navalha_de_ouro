@@ -2,59 +2,304 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\SaasBillingType;
+use App\Enums\SaasInvoiceStatus;
 use App\Http\Controllers\Controller;
+use App\Models\SaasBillingProfile;
 use App\Models\SaasInvoice;
+use App\Models\SaasPlan;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Rules\BrazilianPhone;
+use App\Rules\CpfCnpj;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\PlanFeatureManager;
+use App\Support\SaasBilling\SaasBillingActionException;
+use App\Support\SaasBilling\SaasBillingSelfService;
 use App\Support\SaasBilling\SubscriptionGate;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\WhatsApp\PhoneNumber;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
- * Área de billing do TENANT (self-service). Fica acessível MESMO com assinatura
- * suspensa (whitelist do CheckTenantSubscription) — para o tenant conseguir
- * regularizar/ver o plano.
+ * Área de billing do TENANT (self-service da mensalidade barbearia → plataforma).
+ * Fica acessível MESMO com assinatura suspensa (whitelist do
+ * CheckTenantSubscription) — para o dono conseguir regularizar. Somente o dono
+ * gerencia (grupo tenant_staff:dono), exceto `status`, que qualquer membro da
+ * equipe consulta para saber se o painel está restrito.
+ *
+ * Nunca devolve token de cartão, CPF/CNPJ completo ou dados do provider além do
+ * necessário para pagar (links/QR/linha digitável da própria fatura).
  */
 class BillingController extends Controller
 {
+    public function __construct(private readonly SaasBillingSelfService $self) {}
+
     public function show()
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
         $sub = $tenant->currentSaasSubscription();
         $plan = PlanFeatureManager::for($tenant)->plan();
+        $perfil = SaasBillingProfile::where('tenant_id', $tenant->id)->where('provider', config('saas_billing.provider'))->first();
 
         $invoices = $sub
             ? SaasInvoice::where('saas_subscription_id', $sub->id)->orderByDesc('created_at')->get()
             : collect();
+        $pago = $plan && (float) $plan->preco > 0;
+
+        // Próximo vencimento: fatura em aberto mais antiga ou, sem ela, o fim do
+        // trial/período vigente (quando a próxima cobrança é emitida).
+        $proximoVencimento = null;
+        if ($sub && $pago) {
+            $proximoVencimento = SaasInvoice::where('saas_subscription_id', $sub->id)
+                ->whereIn('status', [SaasInvoiceStatus::Pending->value, SaasInvoiceStatus::Expired->value])
+                ->orderBy('due_at')->value('due_at');
+            $proximoVencimento = $proximoVencimento ? Carbon::parse($proximoVencimento)
+                : ($sub->trial_ends_at?->isFuture() ? $sub->trial_ends_at : $sub->current_period_end);
+        }
 
         return response()->json([
             'access' => SubscriptionGate::for($tenant)->allowsPlatformAccess(),
+            'restriction' => SubscriptionGate::for($tenant)->situacao(),
             'subscription' => $sub ? [
                 'id' => $sub->id,
                 'status' => $sub->status->value,
                 'trialEndsAt' => $sub->trial_ends_at?->toIso8601String(),
+                'currentPeriodStart' => $sub->current_period_start?->toIso8601String(),
                 'currentPeriodEnd' => $sub->current_period_end?->toIso8601String(),
                 'gracePeriodEndsAt' => $sub->grace_period_ends_at?->toIso8601String(),
                 'cancelledAt' => $sub->cancelled_at?->toIso8601String(),
+                'nextDueAt' => $proximoVencimento?->toIso8601String(),
+                'recurrenceReady' => ! $pago || filled($sub->provider_subscription_id),
+                'setupIssue' => $pago && ! $sub->provider_subscription_id ? $this->problemaConfiguracao($sub->remote_setup_error) : null,
             ] : null,
             'plan' => $plan ? [
                 'id' => $plan->id,
                 'nome' => $plan->nome,
                 'preco' => $plan->preco,
                 'billingInterval' => $plan->billingInterval()->value,
+                'free' => ! $pago,
             ] : null,
+            'paymentMethod' => $this->formaPagamento($perfil),
+            'billingProfile' => $this->dadosCobranca($tenant, $perfil),
             'usage' => [
                 'barbers' => UsageLimitManager::for($tenant)->usage('barbers'),
                 'users' => UsageLimitManager::for($tenant)->usage('users'),
                 'clients' => UsageLimitManager::for($tenant)->usage('clients'),
                 'whatsapp_messages' => UsageLimitManager::for($tenant)->usage('whatsapp_messages'),
             ],
-            'invoices' => $invoices->map(fn (SaasInvoice $i) => [
-                'id' => $i->id,
-                'amount' => $i->amount,
-                'status' => $i->status->value,
-                'dueAt' => $i->due_at?->toIso8601String(),
-                'paidAt' => $i->paid_at?->toIso8601String(),
-            ]),
+            'invoices' => $invoices->map(fn (SaasInvoice $i) => $this->fatura($i)),
         ]);
+    }
+
+    /** Situação de acesso para qualquer membro da equipe (painel restrito ou não). */
+    public function status(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $user = $request->user();
+
+        return response()->json(SubscriptionGate::for($tenant)->situacao() + [
+            // Permissão vem da identidade autenticada (papel no servidor).
+            'canManage' => $user instanceof User && $user->hasRole('dono'),
+        ]);
+    }
+
+    /** Histórico completo (todas as assinaturas do tenant, inclusive anteriores). */
+    public function invoices()
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $atual = $tenant->currentSaasSubscription()?->id;
+
+        $pagina = SaasInvoice::where('tenant_id', $tenant->id)
+            ->with('subscription:id,saas_plan_id')
+            ->orderByDesc('due_at')->orderByDesc('created_at')
+            ->paginate(10);
+
+        $planos = SaasPlan::whereIn('id', $pagina->getCollection()->pluck('subscription.saas_plan_id')->filter()->unique())
+            ->pluck('nome', 'id');
+
+        return response()->json([
+            'data' => $pagina->getCollection()->map(fn (SaasInvoice $i) => $this->fatura($i) + [
+                'planName' => $planos[$i->subscription?->saas_plan_id] ?? null,
+                'currentContract' => $i->saas_subscription_id === $atual,
+            ])->values(),
+            'meta' => [
+                'currentPage' => $pagina->currentPage(),
+                'lastPage' => $pagina->lastPage(),
+                'perPage' => $pagina->perPage(),
+                'total' => $pagina->total(),
+            ],
+        ]);
+    }
+
+    /** Detalhe de UMA fatura do tenant + instruções de pagamento (2ª via). */
+    public function invoice(string $invoice)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $fatura = $this->faturaDoTenant($tenant, $invoice);
+
+        $instrucoes = $this->self->instrucoesPagamento($fatura);
+        $fatura->refresh();
+        $plano = SaasPlan::find($fatura->subscription?->saas_plan_id);
+
+        return response()->json($this->fatura($fatura) + [
+            'planName' => $plano?->nome,
+            'currentContract' => $fatura->saas_subscription_id === $tenant->currentSaasSubscription()?->id,
+            'instructions' => $instrucoes,
+        ]);
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (PhoneNumber::isValid($request->input('phone'))) {
+            $request->merge(['phone' => PhoneNumber::format($request->input('phone'))]);
+        }
+        $dados = $request->validate([
+            'name' => ['required', 'string', 'min:3', 'max:120'],
+            'email' => ['required', 'email', 'max:120'],
+            'cpfCnpj' => ['required', 'string', 'max:20', new CpfCnpj],
+            'postalCode' => ['required', 'string', 'regex:/^\d{5}-?\d{3}$/'],
+            'addressNumber' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', new BrazilianPhone],
+        ], [
+            'postalCode.regex' => 'CEP inválido.',
+        ]);
+        $dados['cpfCnpj'] = CpfCnpj::digits($dados['cpfCnpj']);
+        $dados['postalCode'] = preg_replace('/\D/', '', $dados['postalCode']);
+        $dados['phone'] = PhoneNumber::nationalDigits($dados['phone']);
+
+        return $this->executar(function () use ($tenant, $dados, $request) {
+            $perfil = $this->self->atualizarDadosCobranca($tenant, $dados, (string) $request->user()?->id);
+
+            return response()->json([
+                'message' => 'Dados de cobrança salvos.',
+                'billingProfile' => $this->dadosCobranca($tenant, $perfil),
+            ]);
+        });
+    }
+
+    public function updatePaymentMethod(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $dados = $request->validate([
+            'billingType' => ['required', Rule::enum(SaasBillingType::class)],
+            'consent' => ['nullable', 'boolean'],
+            'card' => ['nullable', 'array'],
+            'card.number' => ['required_with:card', 'string', 'regex:/^[\d ]{13,23}$/'],
+            'card.holderName' => ['required_with:card', 'string', 'min:3', 'max:80'],
+            'card.expiryMonth' => ['required_with:card', 'regex:/^(0?[1-9]|1[0-2])$/'],
+            'card.expiryYear' => ['required_with:card', 'digits_between:2,4'],
+            'card.ccv' => ['required_with:card', 'digits_between:3,4'],
+        ], [
+            'card.number.regex' => 'Número do cartão inválido.',
+            'card.expiryMonth.regex' => 'Mês de validade inválido.',
+        ]);
+        $tipo = SaasBillingType::from($dados['billingType']);
+        $cartao = $tipo === SaasBillingType::CreditCard && ! empty($dados['card']) ? array_map('strval', $dados['card']) : null;
+
+        return $this->executar(function () use ($tenant, $tipo, $cartao, $dados, $request) {
+            $resultado = $this->self->definirFormaPagamento(
+                $tenant, $tipo, $cartao, (bool) ($dados['consent'] ?? false), (string) $request->ip(), (string) $request->user()?->id,
+            );
+
+            return response()->json($resultado + ['paymentMethod' => $this->formaPagamento($this->self->perfil($tenant))]);
+        });
+    }
+
+    public function payWithCard(Request $request, string $invoice)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $fatura = $this->faturaDoTenant($tenant, $invoice);
+
+        return $this->executar(function () use ($tenant, $fatura, $request) {
+            $resultado = $this->self->pagarComCartao($tenant, $fatura, (string) $request->user()?->id);
+            $fatura->refresh();
+
+            return response()->json($resultado + ['invoice' => $this->fatura($fatura)]);
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function faturaDoTenant(Tenant $tenant, string $id): SaasInvoice
+    {
+        // Escopo explícito por tenant: fatura de outra barbearia = 404.
+        return SaasInvoice::where('tenant_id', $tenant->id)->whereKey($id)->with('subscription:id,saas_plan_id')->firstOrFail();
+    }
+
+    private function executar(callable $acao): JsonResponse
+    {
+        try {
+            return $acao();
+        } catch (SaasBillingActionException $e) {
+            return response()->json(array_filter([
+                'message' => $e->getMessage(),
+                'code' => $e->reason,
+            ]), $e->status);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function fatura(SaasInvoice $i): array
+    {
+        return [
+            'id' => $i->id,
+            'amount' => $i->amount,
+            'status' => $i->status->value,
+            'dueAt' => $i->due_at?->toIso8601String(),
+            'paidAt' => $i->paid_at?->toIso8601String(),
+            'cancelledAt' => $i->cancelled_at?->toIso8601String(),
+            'expiredAt' => $i->expired_at?->toIso8601String(),
+            'refundedAt' => $i->refunded_at?->toIso8601String(),
+            'periodStart' => $i->period_start?->toDateString(),
+            'periodEnd' => $i->period_end?->toDateString(),
+            // Forma PREVISTA na emissão × forma EFETIVAMENTE usada (do provider) —
+            // nunca inferidas da preferência atual.
+            'expectedMethod' => $i->billing_type,
+            'paidMethod' => $i->paid_billing_type,
+            'invoiceUrl' => $i->invoice_url,
+            'bankSlipUrl' => $i->bank_slip_url,
+            'cardCharge' => $i->card_charge_state,
+            'cardChargeError' => $i->card_charge_state === 'failed' ? $i->card_charge_error : null,
+            'createdAt' => $i->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function formaPagamento(?SaasBillingProfile $perfil): array
+    {
+        return [
+            'preferred' => ($perfil?->billing_type ?? SaasBillingType::Pix)->value,
+            'card' => $perfil?->temCartao() ? ['brand' => $perfil->card_brand, 'last4' => $perfil->card_last4] : null,
+            'authorizedAt' => $perfil?->temCartao() ? $perfil->card_authorized_at?->toIso8601String() : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function dadosCobranca(Tenant $tenant, ?SaasBillingProfile $perfil): array
+    {
+        return [
+            'complete' => (bool) $perfil?->dadosDeCobrancaCompletos(),
+            'name' => $perfil?->billing_name,
+            'email' => $perfil?->billing_email,
+            'document' => CpfCnpj::mascarar($perfil?->billing_cpf_cnpj), // mascarado
+            'hasDocument' => filled($perfil?->billing_cpf_cnpj) || filled($tenant->cnpj),
+            'postalCode' => $perfil?->billing_postal_code,
+            'addressNumber' => $perfil?->billing_address_number,
+            'phone' => $perfil?->billing_phone,
+        ];
+    }
+
+    private function problemaConfiguracao(?string $erro): string
+    {
+        if ($erro === null) {
+            return 'pending';
+        }
+
+        return $erro === 'missing_billing_data' ? 'missing_billing_data' : 'provider_error';
     }
 }

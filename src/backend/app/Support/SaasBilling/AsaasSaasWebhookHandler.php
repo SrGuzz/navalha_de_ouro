@@ -2,9 +2,11 @@
 
 namespace App\Support\SaasBilling;
 
+use App\Enums\SaasInvoiceStatus;
 use App\Models\SaasBillingWebhookEvent;
 use App\Models\SaasInvoice;
 use App\Models\SaasSubscription;
+use App\Support\SaasBilling\Providers\AsaasSaasBillingProvider;
 
 /**
  * Processa o webhook de BILLING SaaS (conta Asaas da plataforma). Fora do
@@ -46,10 +48,21 @@ class AsaasSaasWebhookHandler
         }
 
         $invoice = $this->resolverFatura($providerPaymentId, $providerSubscriptionId, $payload);
+        $dados = AsaasSaasBillingProvider::normalizarPagamento((array) data_get($payload, 'payment', []));
 
         $novo = AsaasSaasStatusMapper::fromEvent($evento);
         if ($invoice && $novo) {
-            $this->synchronizer->syncInvoice($invoice->id, $novo);
+            $this->synchronizer->syncInvoice($invoice->id, $novo, $dados);
+        } elseif ($invoice) {
+            $this->synchronizer->atualizarDetalhes($invoice->id, $dados);
+        }
+
+        if ($invoice && in_array($evento, ['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS'], true)) {
+            $invoice->refresh();
+            if ($invoice->status !== SaasInvoiceStatus::Paid) {
+                $invoice->update(['card_charge_state' => 'failed', 'card_charge_error' => 'Cartão recusado pela operadora.']);
+                SaasAudit::log('invoice_card_refused', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
+            }
         }
 
         $registro->update(['saas_invoice_id' => $invoice?->id, 'processed_at' => now()]);
@@ -83,6 +96,7 @@ class AsaasSaasWebhookHandler
             $providerPaymentId,
             (float) data_get($payload, 'payment.value', 0),
             data_get($payload, 'payment.dueDate'),
+            AsaasSaasBillingProvider::normalizarPagamento((array) data_get($payload, 'payment', [])),
         );
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
+use App\Rules\CpfCnpj;
 use App\Rules\EmailReal;
 use App\Rules\Subdomain;
 use App\Support\DomainProvisioning\ProvisioningTimeline;
@@ -28,6 +29,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -215,6 +217,10 @@ class OnboardingController extends Controller
             'acceptedTerms' => ['accepted'], // aceite explícito do usuário (item 19)
             'termsVersion' => ['required', 'string'],
             'privacyVersion' => ['required', 'string'],
+            // Mensalidade (planos pagos): preferência de pagamento e documento do
+            // responsável. Cartão é cadastrado depois, no painel (Faturas).
+            'billingType' => ['nullable', Rule::in(['PIX', 'BOLETO', 'CREDIT_CARD'])],
+            'billingDocument' => ['nullable', 'string', 'max:20', new CpfCnpj],
         ], [
             'owner.password.confirmed' => 'A confirmação de senha não confere.',
             'acceptedTerms.accepted' => 'É necessário aceitar os Termos de Uso e a Política de Privacidade.',
@@ -277,6 +283,10 @@ class OnboardingController extends Controller
                     'acceptedAt' => now(),
                     'termsVersion' => $data['termsVersion'],
                     'privacyVersion' => $data['privacyVersion'],
+                ],
+                'billing' => [
+                    'type' => $data['billingType'] ?? null,
+                    'document' => filled($data['billingDocument'] ?? null) ? CpfCnpj::digits($data['billingDocument']) : null,
                 ],
             ]);
         } catch (QueryException $e) {

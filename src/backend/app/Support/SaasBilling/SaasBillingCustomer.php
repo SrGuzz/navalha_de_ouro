@@ -11,5 +11,7 @@ class SaasBillingCustomer
         public readonly ?string $cpfCnpj = null,
         public readonly ?string $phone = null,
         public readonly ?string $externalReference = null,
+        public readonly ?string $postalCode = null,
+        public readonly ?string $addressNumber = null,
     ) {}
 }

@@ -3,6 +3,7 @@
 namespace App\Support\SaasBilling;
 
 use App\Enums\BillingInterval;
+use App\Enums\SaasBillingType;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasPlanChanged;
 use App\Events\SaasSubscriptionActivated;
@@ -237,8 +238,9 @@ class SaasBillingManager
             throw new \RuntimeException('Tenant não possui assinatura para suspender.');
         }
 
-        $sub->update(['status' => SaasSubscriptionStatus::Suspended]);
-        SaasAudit::log('subscription_suspended', $tenant->id, $sub->id, [], $actorType, $actorId);
+        // Administrativa: pagamento não remove (só a reativação pela plataforma).
+        $sub->update(['status' => SaasSubscriptionStatus::Suspended, 'suspension_reason' => 'administrative']);
+        SaasAudit::log('subscription_suspended', $tenant->id, $sub->id, ['origem' => 'admin'], $actorType, $actorId);
         event(new SaasSubscriptionSuspended($tenant->id, $sub->id));
 
         return $sub->fresh();
@@ -260,6 +262,7 @@ class SaasBillingManager
             'current_period_start' => $base,
             'current_period_end' => ($plan?->billingInterval() ?? BillingInterval::Monthly)->advance($base),
             'grace_period_ends_at' => null,
+            'suspension_reason' => null,
         ]);
         SaasAudit::log('subscription_activated', $tenant->id, $sub->id, ['by' => 'admin'], $actorType, $actorId);
         event(new SaasSubscriptionActivated($tenant->id, $sub->id));
@@ -325,7 +328,9 @@ class SaasBillingManager
             return; // plano grátis não cobra
         }
 
-        $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 30);
+        // TTL maior que o pior caso das chamadas (3 × timeout HTTP) e que o
+        // timeout do job que chama: o lock nunca expira com a operação em curso.
+        $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 90);
         if (! $lock->get()) {
             return; // outra requisição já está criando — evita duplicar (concorrência)
         }
@@ -360,6 +365,16 @@ class SaasBillingManager
                 $sub->update(['provider_subscription_id' => null]);
             }
 
+            // Sem CPF/CNPJ o Asaas não emite cobrança: espera o dono completar os
+            // dados de cobrança no painel (que dispara esta preparação de novo).
+            $perfil = $this->perfil($tenant);
+            if (! filled($perfil->billing_cpf_cnpj) && ! filled($tenant->cnpj)) {
+                $sub->update(['remote_setup_error' => 'missing_billing_data']);
+                SaasAudit::log('remote_subscription_waiting_billing_data', $tenant->id, $sub->id);
+
+                return;
+            }
+
             $customerId = $this->resolveCustomer($tenant, $provider);
 
             // Idempotência contra retry/crash: reaproveita a remota já existente,
@@ -378,19 +393,30 @@ class SaasBillingManager
                 ]);
             }
 
+            $vencimento = $this->remoteSubscriptionNextDueDate($sub);
             if (! $subscriptionId) {
+                // Forma de pagamento = preferência do dono. Cartão só com token
+                // autorizado; preferiu cartão mas ainda não cadastrou → UNDEFINED
+                // (a fatura aceita qualquer forma até o cartão ser vinculado).
+                $tipo = $perfil->billing_type ?? SaasBillingType::Pix;
+                $comCartao = $tipo === SaasBillingType::CreditCard && $perfil->temCartao();
                 $resultado = $provider->createSubscription(new SaasSubscriptionRequest(
                     customerId: $customerId,
                     amountCents: (int) round(((float) $plan->preco) * 100),
                     cycle: $plan->billingInterval()->asaasCycle(),
-                    nextDueDate: $this->remoteSubscriptionNextDueDate($sub),
-                    billingType: 'PIX',
+                    nextDueDate: $vencimento,
+                    billingType: $tipo === SaasBillingType::CreditCard ? ($comCartao ? 'CREDIT_CARD' : 'UNDEFINED') : $tipo->value,
                     description: "Assinatura {$plan->nome} — {$tenant->nome}",
                     externalReference: $sub->id,
+                    creditCardToken: $comCartao ? $perfil->card_token : null,
+                    remoteIp: $comCartao ? ($perfil->card_authorized_ip ?: null) : null,
                 ));
 
                 if (! $resultado->success) {
                     // Não derruba a assinatura local; fica para retry/reconciliação.
+                    // (Timeout = resultado incerto: a próxima tentativa procura pelo
+                    // externalReference antes de criar outra.)
+                    $sub->update(['remote_setup_error' => mb_substr('creation_failed:'.($resultado->errorCode ?? 'erro'), 0, 120)]);
                     SaasAudit::log('remote_subscription_creation_failed', $tenant->id, $sub->id, ['code' => $resultado->errorCode]);
 
                     return;
@@ -403,6 +429,9 @@ class SaasBillingManager
                     'provider' => config('saas_billing.provider'),
                     'provider_customer_id' => $customerId,
                     'provider_subscription_id' => $subscriptionId,
+                    'remote_setup_error' => null,
+                    // Aniversário do contrato = dia do 1º vencimento remoto.
+                    'billing_anchor_day' => $sub->billing_anchor_day ?: (int) substr($vencimento, 8, 2),
                 ]);
             } catch (\Throwable $e) {
                 // Remoto criado + local falhou → registra desync p/ reconciliação.
@@ -474,48 +503,90 @@ class SaasBillingManager
             }
 
             $jaExistia = SaasInvoice::where('provider', 'asaas')->where('provider_payment_id', $paymentId)->exists();
-            $invoice = $registrar->upsertPendente($sub, (string) $paymentId, (float) data_get($pagamento, 'value', 0), data_get($pagamento, 'dueDate'));
+            $invoice = $registrar->upsertPendente($sub, (string) $paymentId, (float) data_get($pagamento, 'value', 0), data_get($pagamento, 'dueDate'), AsaasSaasBillingProvider::normalizarPagamento((array) $pagamento));
             if (! $jaExistia) {
                 $novas++;
             }
 
+            $dados = AsaasSaasBillingProvider::normalizarPagamento((array) $pagamento);
             $novo = AsaasSaasStatusMapper::fromStatus((string) data_get($pagamento, 'status'));
             if ($novo !== null) {
-                $synchronizer->syncInvoice($invoice->id, $novo);
+                $synchronizer->syncInvoice($invoice->id, $novo, $dados);
+            } else {
+                $synchronizer->atualizarDetalhes($invoice->id, $dados);
             }
         }
 
         return $novas;
     }
 
-    /** Reutiliza o customer da plataforma; cria e persiste só se faltar. */
-    private function resolveCustomer(Tenant $tenant, SaasBillingProvider $provider): string
+    /** Perfil de cobrança do tenant (criado vazio, sem chamar o provider, se faltar). */
+    public function perfil(Tenant $tenant): SaasBillingProfile
     {
         $provName = config('saas_billing.provider');
 
-        $profile = SaasBillingProfile::where('tenant_id', $tenant->id)->where('provider', $provName)->first();
-        if ($profile) {
-            return $profile->provider_customer_id;
+        try {
+            return SaasBillingProfile::firstOrCreate(
+                ['tenant_id' => $tenant->id, 'provider' => $provName],
+                ['billing_type' => SaasBillingType::Pix],
+            );
+        } catch (QueryException $e) {
+            // Corrida: outro processo criou o perfil (unique tenant+provider).
+            return SaasBillingProfile::where('tenant_id', $tenant->id)->where('provider', $provName)->firstOrFail();
+        }
+    }
+
+    /** Dados do titular enviados ao Asaas (perfil de cobrança, com o cadastro da barbearia como reserva). */
+    public function dadosDoCliente(Tenant $tenant, SaasBillingProfile $perfil): SaasBillingCustomer
+    {
+        return new SaasBillingCustomer(
+            name: (string) ($perfil->billing_name ?: $tenant->nome),
+            email: $perfil->billing_email,
+            cpfCnpj: $perfil->billing_cpf_cnpj ?: $tenant->cnpj,
+            phone: $perfil->billing_phone ?: $tenant->whatsapp,
+            externalReference: $tenant->id,
+            postalCode: $perfil->billing_postal_code,
+            addressNumber: $perfil->billing_address_number,
+        );
+    }
+
+    /** Reutiliza o customer da plataforma; cria e persiste só se faltar. */
+    public function resolveCustomer(Tenant $tenant, ?SaasBillingProvider $provider = null): string
+    {
+        $provider ??= $this->provider();
+        $perfil = $this->perfil($tenant);
+        if (filled($perfil->provider_customer_id)) {
+            return $perfil->provider_customer_id;
         }
 
-        $resultado = $provider->createCustomer(new SaasBillingCustomer(
-            name: (string) $tenant->nome,
-            cpfCnpj: $tenant->cnpj,
-            phone: $tenant->whatsapp,
-            externalReference: $tenant->id,
-        ));
-        if (! $resultado->success || ! $resultado->id) {
-            throw new \RuntimeException('Falha ao criar customer de billing: '.($resultado->errorCode ?? 'desconhecido'));
+        $lock = Cache::lock('saas-customer:'.$tenant->id, 60);
+        if (! $lock->block(25)) {
+            throw new \RuntimeException('Falha ao criar customer de billing: em processamento');
         }
 
         try {
-            return SaasBillingProfile::create([
-                'tenant_id' => $tenant->id, 'provider' => $provName, 'provider_customer_id' => $resultado->id,
-            ])->provider_customer_id;
-        } catch (QueryException $e) {
-            return SaasBillingProfile::where('tenant_id', $tenant->id)->where('provider', $provName)->first()?->provider_customer_id
-                ?? $resultado->id;
+            $perfil->refresh();
+            if (filled($perfil->provider_customer_id)) {
+                return $perfil->provider_customer_id;
+            }
+
+            $resultado = $provider->createCustomer($this->dadosDoCliente($tenant, $perfil));
+            if (! $resultado->success || ! $resultado->id) {
+                throw new \RuntimeException('Falha ao criar customer de billing: '.($resultado->errorCode ?? 'desconhecido'));
+            }
+
+            $perfil->update(['provider_customer_id' => $resultado->id]);
+
+            return $resultado->id;
+        } finally {
+            $lock->release();
         }
+    }
+
+    /** Provider ativo do billing SaaS (fonte única). */
+    public function providerAtivo(): SaasBillingProvider
+    {
+        return $this->provider();
     }
 
     private function provider(): SaasBillingProvider

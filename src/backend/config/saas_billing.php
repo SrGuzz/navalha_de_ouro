@@ -21,6 +21,16 @@ return [
     'grace_days' => (int) env('SAAS_BILLING_GRACE_DAYS', 7),
 
     /*
+    | Tempo máximo de cada chamada ao Asaas da plataforma. Os jobs do billing usam
+    | timeout maior que a soma das chamadas que fazem, os locks duram mais que o
+    | job e o retry_after da fila (90s) fica acima do timeout do job (60s).
+    */
+    'http' => [
+        'timeout' => (int) env('SAAS_BILLING_HTTP_TIMEOUT', 20),
+        'connect_timeout' => (int) env('SAAS_BILLING_HTTP_CONNECT_TIMEOUT', 5),
+    ],
+
+    /*
     | Reconciliação ativa de faturas SaaS pendentes: janela (horas).
     */
     'reconciliation' => [

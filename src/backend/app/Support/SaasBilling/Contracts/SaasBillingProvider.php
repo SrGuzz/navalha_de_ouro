@@ -43,6 +43,37 @@ interface SaasBillingProvider
 
     public function getSubscription(string $subscriptionId): SaasBillingResult;
 
-    /** Consulta uma cobrança/fatura (usado pela reconciliação). */
+    /**
+     * Consulta uma cobrança/fatura (reconciliação e detalhes). status = status
+     * cru; data['payment'] = cobrança normalizada (billingType, invoiceUrl,
+     * bankSlipUrl, dueDate, paymentDate, value, cardBrand).
+     */
     public function getPayment(string $paymentId): SaasBillingResult;
+
+    /** Atualiza os dados do customer da plataforma (titular da cobrança). */
+    public function updateCustomer(string $customerId, SaasBillingCustomer $customer): SaasBillingResult;
+
+    /**
+     * Tokeniza um cartão NA CONTA DA PLATAFORMA, vinculado ao customer do tenant.
+     * id = token; data['brand'], data['last4']. Não cobra nada.
+     *
+     * @param  array<string, string>  $card
+     * @param  array<string, string>  $holder
+     */
+    public function tokenizeCard(string $customerId, array $card, array $holder, string $remoteIp): SaasBillingResult;
+
+    /** Troca o cartão da assinatura SEM cobrança imediata (pendentes passam a usá-lo). */
+    public function updateSubscriptionCard(string $subscriptionId, string $creditCardToken, string $remoteIp): SaasBillingResult;
+
+    /** Troca a forma de pagamento das PRÓXIMAS cobranças (não mexe nas já emitidas). */
+    public function updateSubscriptionBillingType(string $subscriptionId, string $billingType): SaasBillingResult;
+
+    /** Paga uma cobrança existente com o cartão tokenizado. NÃO é idempotente no provider. */
+    public function payWithCard(string $paymentId, string $creditCardToken): SaasBillingResult;
+
+    /** QR Code PIX da cobrança: data = {encodedImage, payload, expirationDate}. */
+    public function getPixQrCode(string $paymentId): SaasBillingResult;
+
+    /** Linha digitável do boleto: data = {identificationField, barCode}. */
+    public function getBoletoLine(string $paymentId): SaasBillingResult;
 }

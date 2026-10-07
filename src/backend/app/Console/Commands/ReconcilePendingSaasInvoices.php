@@ -28,10 +28,15 @@ class ReconcilePendingSaasInvoices extends Command
     {
         $limite = now()->subHours((int) config('saas_billing.reconciliation.window_hours', 72));
 
-        // 1) Recupera o STATUS de faturas pendentes já existentes.
-        $pendentes = SaasInvoice::where('status', SaasInvoiceStatus::Pending->value)
-            ->whereNotNull('provider_payment_id')
-            ->where('created_at', '>=', $limite)
+        // 1) Recupera o STATUS de faturas em aberto: pendentes recentes, vencidas
+        //    (pagamento atrasado cujo webhook se perdeu) e cobranças de cartão com
+        //    resultado incerto.
+        $pendentes = SaasInvoice::whereNotNull('provider_payment_id')
+            ->where(function ($q) use ($limite) {
+                $q->where(fn ($p) => $p->where('status', SaasInvoiceStatus::Pending->value)->where('created_at', '>=', $limite))
+                    ->orWhere('status', SaasInvoiceStatus::Expired->value)
+                    ->orWhere('card_charge_state', 'verifying');
+            })
             ->get();
 
         foreach ($pendentes as $invoice) {

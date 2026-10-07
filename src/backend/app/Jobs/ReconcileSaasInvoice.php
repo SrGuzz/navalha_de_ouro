@@ -33,7 +33,8 @@ class ReconcileSaasInvoice implements ShouldQueue
     public function handle(SaasBillingManager $manager, SaasSubscriptionSynchronizer $synchronizer): void
     {
         $invoice = SaasInvoice::find($this->invoiceId);
-        if ($invoice === null || $invoice->status !== SaasInvoiceStatus::Pending || ! $invoice->provider_payment_id) {
+        if ($invoice === null || ! $invoice->provider_payment_id
+            || ! in_array($invoice->status, [SaasInvoiceStatus::Pending, SaasInvoiceStatus::Expired], true)) {
             return;
         }
 
@@ -44,9 +45,19 @@ class ReconcileSaasInvoice implements ShouldQueue
             throw new \RuntimeException('Reconciliação SaaS: falha ao consultar o provider ('.($resultado->errorCode ?? 'erro').').');
         }
 
+        $dados = (array) ($resultado->data['payment'] ?? []);
         $novo = AsaasSaasStatusMapper::fromStatus($resultado->status);
         if ($novo !== null) {
-            $synchronizer->syncInvoice($invoice->id, $novo);
+            $synchronizer->syncInvoice($invoice->id, $novo, $dados);
+        } else {
+            $synchronizer->atualizarDetalhes($invoice->id, $dados);
+        }
+
+        // Cobrança no cartão com resultado incerto que não virou pagamento:
+        // libera nova tentativa (a consulta confirmou que não foi paga).
+        $invoice->refresh();
+        if ($invoice->card_charge_state === 'verifying' && $invoice->status !== SaasInvoiceStatus::Paid) {
+            $invoice->update(['card_charge_state' => null]);
         }
     }
 

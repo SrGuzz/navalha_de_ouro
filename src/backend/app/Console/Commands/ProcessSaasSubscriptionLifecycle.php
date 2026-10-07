@@ -43,7 +43,7 @@ class ProcessSaasSubscriptionLifecycle extends Command
         SaasSubscription::where('status', SaasSubscriptionStatus::PastDue->value)
             ->whereNotNull('grace_period_ends_at')->where('grace_period_ends_at', '<', $agora)->get()
             ->each(function (SaasSubscription $sub) {
-                $sub->update(['status' => SaasSubscriptionStatus::Suspended]);
+                $sub->update(['status' => SaasSubscriptionStatus::Suspended, 'suspension_reason' => 'financial']);
                 SaasAudit::log('subscription_suspended', $sub->tenant_id, $sub->id, ['origem' => 'grace_expirado']);
                 event(new SaasSubscriptionSuspended($sub->tenant_id, $sub->id));
             });

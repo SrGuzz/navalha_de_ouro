@@ -10,12 +10,14 @@ import {
   Package,
   BarChart3,
   Settings,
+  Receipt,
 } from 'lucide-react'
 import { getNavItems } from '@/store/session-store'
 import type { Perfil } from '@/types/domain'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/store/ui-store'
 import { useBarbearia } from '@/features/configuracoes/api'
+import { useAuthStore } from '@/store/auth-store'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
 import { MobileNavSheet } from './MobileNavSheet'
 
@@ -30,6 +32,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   estoque: Package,
   relatorios: BarChart3,
   config: Settings,
+  faturas: Receipt,
 }
 
 /**
@@ -37,7 +40,9 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
  * endereço). Usado no menu lateral (tablet/desktop) e na gaveta do celular.
  */
 function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed: boolean; onNavigate?: () => void }) {
-  const navItems = getNavItems(perfil)
+  // Faturas depende do papel AUTENTICADO (servidor), não do perfil visual.
+  const donoAutenticado = useAuthStore((s) => s.admin?.perfil === 'dono')
+  const navItems = getNavItems(perfil).filter((i) => i.id !== 'faturas' || donoAutenticado)
   const { data: barbearia } = useBarbearia()
 
   // Nome/inicial/endereço vêm da barbearia configurada (não mais hardcoded).

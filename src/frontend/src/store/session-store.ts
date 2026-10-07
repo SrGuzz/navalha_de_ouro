@@ -30,6 +30,7 @@ export const ROLE_INFO: Record<Perfil, RoleInfo> = {
       'estoque',
       'relatorios',
       'config',
+      'faturas',
     ],
   },
   gerente: {
@@ -69,6 +70,7 @@ const NAV_DEFS: Record<string, { label: string; path: string }> = {
   estoque: { label: 'Estoque', path: '/admin/estoque' },
   relatorios: { label: 'Relatórios', path: '/admin/relatorios' },
   config: { label: 'Configurações', path: '/admin/configuracoes' },
+  faturas: { label: 'Faturas', path: '/admin/faturas' },
 }
 
 const BARBEIRO_NAV_LABELS: Record<string, string> = {

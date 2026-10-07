@@ -7,7 +7,9 @@ export const queryClient = new QueryClient({
   // ação simplesmente parece não ter acontecido. Os call sites continuam
   // livres para tratar o erro por conta própria quando quiserem algo melhor.
   mutationCache: new MutationCache({
-    onError: (error) => {
+    onError: (error, _vars, _ctx, mutation) => {
+      // Quem já mostra o erro no próprio formulário marca `meta.erroTratado`.
+      if (mutation.meta?.erroTratado) return
       toast.error(error instanceof Error ? error.message : 'Não foi possível concluir a ação.')
     },
   }),

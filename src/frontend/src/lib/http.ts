@@ -24,13 +24,25 @@ function comAuth(headers: Record<string, string> = {}): Record<string, string> {
 export class ApiError extends Error {
   readonly status: number
   readonly errors?: Record<string, string[]>
+  /** Código de domínio do backend (ex.: `subscription_inactive`), quando houver. */
+  readonly code?: string
 
-  constructor(status: number, message: string, errors?: Record<string, string[]>) {
+  constructor(status: number, message: string, errors?: Record<string, string[]>, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.errors = errors
+    this.code = code
   }
+}
+
+/** 403 da mensalidade em aberto — distinto de "sem permissão" (403) e de sessão expirada (401). */
+export const SUBSCRIPTION_INACTIVE = 'subscription_inactive'
+/** Disparado quando a API recusa por assinatura inativa: o painel reavalia o acesso. */
+export const SUBSCRIPTION_INACTIVE_EVENT = 'saas:subscription-inactive'
+
+export function assinaturaInativa(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === SUBSCRIPTION_INACTIVE
 }
 
 /**
@@ -44,6 +56,9 @@ export function mensagemErro(error: unknown): string {
       case 401:
         return 'Sua sessão expirou. Entre novamente.'
       case 403:
+        if (error.code === SUBSCRIPTION_INACTIVE) {
+          return 'A mensalidade da barbearia está pendente. Regularize em Faturas para voltar a usar o painel.'
+        }
         return 'Você não tem permissão para acessar isto.'
       case 404:
         return 'Não encontramos o que você procura.'
@@ -86,14 +101,16 @@ async function toError(res: Response): Promise<ApiError> {
   // cai para um texto genérico se a resposta não tiver JSON.
   let message = `Erro ${res.status}`
   let errors: Record<string, string[]> | undefined
+  let code: string | undefined
   try {
-    const body = (await res.json()) as { message?: string; errors?: Record<string, string[]> }
+    const body = (await res.json()) as { message?: string; errors?: Record<string, string[]>; code?: unknown }
     if (body?.message) message = body.message
     if (body?.errors) errors = body.errors
+    if (typeof body?.code === 'string') code = body.code
   } catch {
     // resposta sem corpo JSON
   }
-  return new ApiError(res.status, message, errors)
+  return new ApiError(res.status, message, errors, code)
 }
 
 /**
@@ -112,11 +129,21 @@ function limparSessaoPorContexto(): void {
   else s.clearCliente()
 }
 
+/** Avisa o painel (sem navegar daqui): ele decide entre área restrita e aviso à equipe. */
+function avisarAssinaturaInativa(erro: ApiError): void {
+  if (typeof window === 'undefined' || erro.status !== 403 || erro.code !== SUBSCRIPTION_INACTIVE) return
+  window.dispatchEvent(new CustomEvent(SUBSCRIPTION_INACTIVE_EVENT))
+}
+
+async function falhar(res: Response): Promise<never> {
+  if (res.status === 401) limparSessaoPorContexto()
+  const erro = await toError(res)
+  avisarAssinaturaInativa(erro)
+  throw erro
+}
+
 async function handle<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    if (res.status === 401) limparSessaoPorContexto()
-    throw await toError(res)
-  }
+  if (!res.ok) return falhar(res)
   return (await res.json()) as T
 }
 
@@ -147,6 +174,16 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
   }).then((r) => handle<T>(r))
 }
 
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  const offline = semConexao()
+  if (offline) return Promise.reject(offline)
+  return fetch(url(path), {
+    method: 'PUT',
+    headers: comAuth({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  }).then((r) => handle<T>(r))
+}
+
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const offline = semConexao()
   if (offline) return Promise.reject(offline)
@@ -161,8 +198,5 @@ export async function apiDelete(path: string): Promise<void> {
   const offline = semConexao()
   if (offline) throw offline
   const res = await fetch(url(path), { method: 'DELETE', headers: comAuth() })
-  if (!res.ok) {
-    if (res.status === 401) limparSessaoPorContexto()
-    throw await toError(res)
-  }
+  if (!res.ok) await falhar(res)
 }

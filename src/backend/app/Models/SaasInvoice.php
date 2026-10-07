@@ -17,6 +17,8 @@ class SaasInvoice extends Model
     protected $fillable = [
         'id', 'tenant_id', 'saas_subscription_id', 'provider', 'provider_payment_id',
         'amount', 'status', 'due_at', 'paid_at', 'cancelled_at', 'expired_at',
+        'billing_type', 'paid_billing_type', 'invoice_url', 'bank_slip_url', 'period_start', 'period_end',
+        'refunded_at', 'card_charge_state', 'card_charge_attempted_at', 'card_charge_error',
     ];
 
     protected $casts = [
@@ -26,6 +28,10 @@ class SaasInvoice extends Model
         'paid_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'expired_at' => 'datetime',
+        'refunded_at' => 'datetime',
+        'period_start' => 'date',
+        'period_end' => 'date',
+        'card_charge_attempted_at' => 'datetime',
     ];
 
     public function subscription(): BelongsTo

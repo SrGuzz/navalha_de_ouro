@@ -3,6 +3,7 @@
 namespace App\Support\SaasBilling;
 
 use App\Enums\BillingInterval;
+use App\Enums\SaasBillingType;
 use App\Enums\SaasInvoiceStatus;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasInvoicePaid;
@@ -11,25 +12,64 @@ use App\Events\SaasSubscriptionPastDue;
 use App\Models\SaasInvoice;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Regra ÚNICA para aplicar uma transição de status de FATURA vinda do provider —
- * usada pelo WEBHOOK e pela RECONCILIAÇÃO. Concentra idempotência, update da
- * fatura, ativação/renovação da assinatura, auditoria e disparo de eventos (uma
- * vez). Concorrência protegida por transação + lock + guarda de estado.
+ * usada pelo WEBHOOK e pela RECONCILIAÇÃO. Concentra idempotência, ordem dos
+ * eventos, update da fatura, renovação da assinatura, restabelecimento de acesso,
+ * auditoria e disparo de eventos (uma vez). Concorrência protegida por transação
+ * + lock + guarda de estado.
+ *
+ * Só uma confirmação financeira (pagamento) libera acesso — e nunca remove uma
+ * suspensão ADMINISTRATIVA nem ignora outras faturas vencidas.
  */
 class SaasSubscriptionSynchronizer
 {
-    public function syncInvoice(string $invoiceId, SaasInvoiceStatus $novo): void
+    /**
+     * Transições aceitas (de → para). Evento que chega fora de ordem e tentaria
+     * "voltar" o estado (ex.: OVERDUE depois de RECEIVED) é ignorado.
+     */
+    private const TRANSICOES = [
+        'pending' => ['paid', 'expired', 'cancelled', 'refunded'],
+        'expired' => ['paid', 'cancelled', 'refunded'],
+        'cancelled' => ['paid'], // cobrança restaurada e paga no provider
+        'paid' => ['refunded'],
+        'refunded' => [],
+    ];
+
+    /**
+     * @param  array<string, mixed>  $dados  cobrança normalizada do provider (opcional)
+     */
+    public function syncInvoice(string $invoiceId, SaasInvoiceStatus $novo, array $dados = []): void
     {
-        $eventos = DB::transaction(function () use ($invoiceId, $novo) {
+        $eventos = DB::transaction(function () use ($invoiceId, $novo, $dados) {
             $invoice = SaasInvoice::whereKey($invoiceId)->lockForUpdate()->first();
             if (! $invoice) {
                 return [];
             }
 
-            return $this->aplicar($invoice, $novo);
+            $this->aplicarDetalhes($invoice, $dados);
+
+            if ($invoice->status === $novo) {
+                return []; // idempotência
+            }
+            if (! in_array($novo->value, self::TRANSICOES[$invoice->status->value] ?? [], true)) {
+                SaasAudit::log('invoice_transition_ignored', $invoice->tenant_id, $invoice->saas_subscription_id, [
+                    'invoice_id' => $invoice->id, 'from' => $invoice->status->value, 'to' => $novo->value,
+                ]);
+
+                return [];
+            }
+
+            return match ($novo) {
+                SaasInvoiceStatus::Paid => $this->marcarPaga($invoice, $dados),
+                SaasInvoiceStatus::Expired => $this->marcarVencida($invoice),
+                SaasInvoiceStatus::Cancelled => $this->simples($invoice, ['status' => SaasInvoiceStatus::Cancelled, 'cancelled_at' => now()]),
+                SaasInvoiceStatus::Refunded => $this->simples($invoice, ['status' => SaasInvoiceStatus::Refunded, 'refunded_at' => now()]),
+                default => [],
+            };
         });
 
         // Fora da transação: dispara os eventos resultantes (uma única vez).
@@ -38,35 +78,52 @@ class SaasSubscriptionSynchronizer
         }
     }
 
-    /**
-     * @return array<int, object>
-     */
-    private function aplicar(SaasInvoice $invoice, SaasInvoiceStatus $novo): array
+    /** Atualiza só os detalhes informados pelo provider (links, forma prevista). */
+    public function atualizarDetalhes(string $invoiceId, array $dados): void
     {
-        return match ($novo) {
-            SaasInvoiceStatus::Paid => $this->marcarPaga($invoice),
-            SaasInvoiceStatus::Expired => $this->marcarExpirada($invoice),
-            SaasInvoiceStatus::Cancelled => $this->simples($invoice, ['status' => SaasInvoiceStatus::Cancelled, 'cancelled_at' => now()]),
-            SaasInvoiceStatus::Refunded => $this->simples($invoice, ['status' => SaasInvoiceStatus::Refunded]),
-            default => [],
-        };
+        DB::transaction(function () use ($invoiceId, $dados) {
+            $invoice = SaasInvoice::whereKey($invoiceId)->lockForUpdate()->first();
+            if ($invoice) {
+                $this->aplicarDetalhes($invoice, $dados);
+            }
+        });
     }
 
     /**
-     * @return array<int, object>
+     * @param  array<string, mixed>  $dados
      */
-    private function marcarPaga(SaasInvoice $invoice): array
+    private function aplicarDetalhes(SaasInvoice $invoice, array $dados): void
     {
-        if ($invoice->status === SaasInvoiceStatus::Paid) {
-            return []; // idempotência: já paga
+        if ($dados === []) {
+            return;
         }
 
+        $campos = array_filter([
+            'invoice_url' => data_get($dados, 'invoiceUrl'),
+            'bank_slip_url' => data_get($dados, 'bankSlipUrl'),
+        ]);
+        // Forma PREVISTA: só enquanto não foi paga (depois disso vale a efetiva).
+        $tipo = SaasBillingType::fromProvider(data_get($dados, 'billingType'));
+        if ($tipo && $invoice->status !== SaasInvoiceStatus::Paid) {
+            $campos['billing_type'] = $tipo->value;
+        }
+
+        $campos = array_filter($campos, fn ($v, $k) => $invoice->{$k} !== $v, ARRAY_FILTER_USE_BOTH);
+        if ($campos !== []) {
+            $invoice->update($campos);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $dados
+     * @return array<int, object>
+     */
+    private function marcarPaga(SaasInvoice $invoice, array $dados): array
+    {
         // Serializa pagamentos distintos da mesma assinatura. O Asaas pode
         // reenviar/reemitir cobranças com ids diferentes para o mesmo vencimento;
-        // ambas pertencem ao mesmo ciclo e não podem conceder dois meses.
-        $sub = SaasSubscription::whereKey($invoice->saas_subscription_id)
-            ->lockForUpdate()
-            ->first();
+        // ambas pertencem ao mesmo ciclo e não podem conceder dois períodos.
+        $sub = SaasSubscription::whereKey($invoice->saas_subscription_id)->lockForUpdate()->first();
         $cicloJaPago = $sub && $invoice->due_at
             ? SaasInvoice::where('saas_subscription_id', $sub->id)
                 ->whereKeyNot($invoice->id)
@@ -75,47 +132,123 @@ class SaasSubscriptionSynchronizer
                 ->exists()
             : false;
 
-        $invoice->update(['status' => SaasInvoiceStatus::Paid, 'paid_at' => now()]);
+        $pagoEm = data_get($dados, 'paymentDate') ? Carbon::parse(data_get($dados, 'paymentDate')) : now();
+        $formaPaga = SaasBillingType::fromProvider(data_get($dados, 'billingType'));
+
+        $invoice->update([
+            'status' => SaasInvoiceStatus::Paid,
+            'paid_at' => $pagoEm,
+            'paid_billing_type' => $formaPaga?->value,
+            'card_charge_state' => null,
+            'card_charge_error' => null,
+        ]);
         SaasAudit::log('invoice_paid', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
 
         $eventos = [new SaasInvoicePaid($invoice->tenant_id, $invoice->saas_subscription_id, $invoice->id)];
-
-        if ($sub && ! $cicloJaPago) {
-            $eraAtiva = $sub->status === SaasSubscriptionStatus::Active;
-            $this->ativarOuRenovar($sub);
-
-            if (! $eraAtiva) {
-                SaasAudit::log('subscription_activated', $sub->tenant_id, $sub->id);
-                $eventos[] = new SaasSubscriptionActivated($sub->tenant_id, $sub->id);
-            }
-        } elseif ($sub && $cicloJaPago) {
-            SaasAudit::log('duplicate_billing_cycle_ignored', $sub->tenant_id, $sub->id, [
-                'invoice_id' => $invoice->id,
-                'due_at' => $invoice->due_at?->toDateString(),
-            ]);
+        if (! $sub) {
+            return $eventos;
         }
 
-        return $eventos;
+        if ($cicloJaPago) {
+            SaasAudit::log('duplicate_billing_cycle_ignored', $sub->tenant_id, $sub->id, [
+                'invoice_id' => $invoice->id, 'due_at' => $invoice->due_at?->toDateString(),
+            ]);
+
+            return $eventos;
+        }
+
+        $this->renovarPeriodo($sub, $invoice);
+
+        return array_merge($eventos, $this->restabelecerAcesso($sub, $invoice));
+    }
+
+    /**
+     * Período pago = do vencimento da fatura até o próximo aniversário. Ancora no
+     * vencimento (não na data do pagamento): pagar com atraso não desloca o ciclo.
+     * Nunca encurta um período já concedido (fatura antiga paga depois).
+     */
+    private function renovarPeriodo(SaasSubscription $sub, SaasInvoice $invoice): void
+    {
+        $plan = SaasPlan::find($sub->saas_plan_id);
+        $intervalo = $plan?->billingInterval() ?? BillingInterval::Monthly;
+
+        $inicio = $invoice->due_at?->copy() ?? now();
+        $ancora = $sub->billing_anchor_day ?: $inicio->day;
+        $fim = $intervalo->nextAnchored($inicio, $ancora);
+
+        $invoice->update([
+            'period_start' => $invoice->period_start ?? $inicio->toDateString(),
+            'period_end' => $invoice->period_end ?? $fim->toDateString(),
+        ]);
+
+        $campos = ['billing_anchor_day' => $sub->billing_anchor_day ?: $ancora];
+        if (! $sub->current_period_end || $fim->greaterThan($sub->current_period_end)) {
+            $campos['current_period_start'] = $inicio;
+            $campos['current_period_end'] = $fim;
+        }
+        $sub->update($campos);
     }
 
     /**
      * @return array<int, object>
      */
-    private function marcarExpirada(SaasInvoice $invoice): array
+    private function restabelecerAcesso(SaasSubscription $sub, SaasInvoice $paga): array
     {
-        if ($invoice->status === SaasInvoiceStatus::Expired) {
+        // Suspensão administrativa (plataforma) não é removida por pagamento.
+        if ($sub->status === SaasSubscriptionStatus::Suspended && $sub->suspension_reason !== 'financial') {
+            SaasAudit::log('payment_kept_admin_suspension', $sub->tenant_id, $sub->id, ['invoice_id' => $paga->id]);
+
             return [];
         }
 
+        // Cancelada: o pagamento só estende o período (o Gate libera até o fim dele).
+        if ($sub->status === SaasSubscriptionStatus::Canceled) {
+            return [];
+        }
+
+        // Outras faturas VENCIDAS ainda bloqueiam: pagar uma antiga não libera tudo.
+        $pendencias = SaasInvoice::where('saas_subscription_id', $sub->id)
+            ->whereKeyNot($paga->id)
+            ->where('status', SaasInvoiceStatus::Expired->value)
+            ->count();
+        if ($pendencias > 0 && $sub->status !== SaasSubscriptionStatus::Active) {
+            SaasAudit::log('payment_partial_still_blocked', $sub->tenant_id, $sub->id, [
+                'invoice_id' => $paga->id, 'remaining_overdue' => $pendencias,
+            ]);
+
+            return [];
+        }
+
+        $eraAtiva = $sub->status === SaasSubscriptionStatus::Active;
+        $sub->update([
+            'status' => SaasSubscriptionStatus::Active,
+            'grace_period_ends_at' => null,
+            'suspension_reason' => null,
+        ]);
+
+        if ($eraAtiva) {
+            return [];
+        }
+
+        SaasAudit::log('subscription_activated', $sub->tenant_id, $sub->id, ['invoice_id' => $paga->id]);
+
+        return [new SaasSubscriptionActivated($sub->tenant_id, $sub->id)];
+    }
+
+    /**
+     * @return array<int, object>
+     */
+    private function marcarVencida(SaasInvoice $invoice): array
+    {
         $invoice->update(['status' => SaasInvoiceStatus::Expired, 'expired_at' => now()]);
 
-        $sub = SaasSubscription::find($invoice->saas_subscription_id);
+        $sub = SaasSubscription::whereKey($invoice->saas_subscription_id)->lockForUpdate()->first();
         if ($sub && in_array($sub->status, [SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active], true)) {
             $sub->update([
                 'status' => SaasSubscriptionStatus::PastDue,
                 'grace_period_ends_at' => now()->addDays((int) config('saas_billing.grace_days', 7)),
             ]);
-            SaasAudit::log('subscription_past_due', $sub->tenant_id, $sub->id);
+            SaasAudit::log('subscription_past_due', $sub->tenant_id, $sub->id, ['invoice_id' => $invoice->id]);
 
             return [new SaasSubscriptionPastDue($sub->tenant_id, $sub->id)];
         }
@@ -129,28 +262,9 @@ class SaasSubscriptionSynchronizer
      */
     private function simples(SaasInvoice $invoice, array $campos): array
     {
-        if ($invoice->status !== $campos['status']) {
-            $invoice->update($campos);
-        }
+        $invoice->update($campos);
+        SaasAudit::log('invoice_'.$campos['status']->value, $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id]);
 
         return [];
-    }
-
-    private function ativarOuRenovar(SaasSubscription $sub): void
-    {
-        $plan = SaasPlan::find($sub->saas_plan_id);
-        $intervalo = $plan?->billingInterval() ?? BillingInterval::Monthly;
-
-        // Renovação contínua: parte do fim do período atual se ainda no futuro.
-        $base = ($sub->current_period_end && $sub->current_period_end->isFuture())
-            ? $sub->current_period_end
-            : now();
-
-        $sub->update([
-            'status' => SaasSubscriptionStatus::Active,
-            'current_period_start' => $base,
-            'current_period_end' => $intervalo->advance($base),
-            'grace_period_ends_at' => null,
-        ]);
     }
 }

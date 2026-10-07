@@ -18,6 +18,7 @@ export type CampoCadastro =
   | 'plano'
   | 'codigoEmail'
   | 'codigo'
+  | 'documento'
   | 'aceite'
 
 export const NOME_MAX = 120
@@ -213,6 +214,7 @@ const CAMPO_DO_SERVIDOR: Record<string, CampoCadastro> = {
   verificationToken: 'codigo',
   emailVerificationToken: 'codigoEmail',
   acceptedTerms: 'aceite',
+  billingDocument: 'documento',
   termsVersion: 'aceite',
   privacyVersion: 'aceite',
 }

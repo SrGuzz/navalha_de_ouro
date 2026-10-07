@@ -44,6 +44,8 @@ class SaasRecurringBillingTest extends TestCase
         config()->set('saas_billing.asaas.api_key', 'PLAT_KEY');
         config()->set('saas_billing.asaas.webhook_token', 'SAASWH');
         config()->set('onboarding.fallback_trial_days', 7);
+        // O Asaas só emite cobrança com CPF/CNPJ do titular.
+        $this->tenant->update(['cnpj' => '11222333000181']);
 
         // Fake PARCIAL: intercepta só os eventos de domínio SaaS (isola os
         // listeners e permite assertDispatched), preservando os eventos de MODELO

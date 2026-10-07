@@ -120,7 +120,8 @@ class SaasInvoiceSyncTest extends TestCase
         $fimAposPrimeira = $sub->fresh()->current_period_end->copy();
         $sync->syncInvoice($duplicada->id, SaasInvoiceStatus::Paid);
 
-        $this->assertTrue($fimAposPrimeira->equalTo($this->plano->billingInterval()->advance($fimInicial)));
+        // Período ancorado no VENCIMENTO da fatura (não na hora do pagamento).
+        $this->assertSame($this->plano->billingInterval()->advance($fimInicial)->toDateString(), $fimAposPrimeira->toDateString());
         $this->assertTrue($sub->fresh()->current_period_end->equalTo($fimAposPrimeira));
         $this->assertSame(SaasInvoiceStatus::Paid, $duplicada->fresh()->status);
         $this->assertDatabaseHas('saas_billing_audit_logs', [

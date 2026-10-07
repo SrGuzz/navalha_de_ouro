@@ -217,4 +217,13 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     // Billing self-service (whitelisted no CheckTenantSubscription para o dono
     // regularizar mesmo com assinatura suspensa).
     Route::get('/billing', [BillingController::class, 'show']);
+    Route::get('/billing/invoices', [BillingController::class, 'invoices']);
+    Route::get('/billing/invoices/{invoice}', [BillingController::class, 'invoice'])->middleware('throttle:30,1');
+    Route::put('/billing/profile', [BillingController::class, 'updateProfile'])->middleware('throttle:10,1');
+    Route::post('/billing/payment-method', [BillingController::class, 'updatePaymentMethod'])->middleware('throttle:6,1');
+    Route::post('/billing/invoices/{invoice}/pay-with-card', [BillingController::class, 'payWithCard'])->middleware('throttle:5,1');
 });
+
+// Situação da mensalidade para QUALQUER membro da equipe: o painel decide se
+// mostra a área restrita (dono → Faturas; demais → aviso para falar com o dono).
+Route::middleware(['auth:sanctum', 'tenant_staff'])->get('/billing/status', [BillingController::class, 'status']);

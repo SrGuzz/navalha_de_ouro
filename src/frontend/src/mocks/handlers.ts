@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { billingHandlers } from './billing'
 import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
@@ -345,6 +346,9 @@ function statusAtivacaoMock(token: string) {
 }
 
 export const handlers = [
+  // Mensalidade da plataforma (Faturas).
+  ...billingHandlers,
+
   // Limite de clientes do plano (dev: sem limite).
   http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),
 

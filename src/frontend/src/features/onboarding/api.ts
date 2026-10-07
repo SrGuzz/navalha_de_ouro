@@ -87,6 +87,9 @@ export interface RegisterPayload {
   acceptedTerms: boolean
   termsVersion: string
   privacyVersion: string
+  /** Planos pagos: preferência da mensalidade e documento do responsável. */
+  billingType?: 'PIX' | 'BOLETO' | 'CREDIT_CARD'
+  billingDocument?: string
 }
 export interface RegisterResponse {
   mode: 'handoff' | 'provisioning'

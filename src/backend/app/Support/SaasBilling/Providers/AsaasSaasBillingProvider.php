@@ -26,6 +26,8 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
                 'email' => $customer->email,
                 'cpfCnpj' => $customer->cpfCnpj,
                 'mobilePhone' => $customer->phone,
+                'postalCode' => $customer->postalCode,
+                'addressNumber' => $customer->addressNumber,
                 'externalReference' => $customer->externalReference,
             ], fn ($v) => $v !== null));
 
@@ -40,7 +42,7 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
     public function createSubscription(SaasSubscriptionRequest $request): SaasBillingResult
     {
         try {
-            $resp = $this->client->request()->post('/subscriptions', [
+            $resp = $this->client->request()->post('/subscriptions', array_filter([
                 'customer' => $request->customerId,
                 'billingType' => $request->billingType,
                 'cycle' => $request->cycle,
@@ -48,7 +50,9 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
                 'nextDueDate' => $request->nextDueDate,
                 'description' => $request->description,
                 'externalReference' => $request->externalReference,
-            ]);
+                'creditCardToken' => $request->creditCardToken,
+                'remoteIp' => $request->remoteIp,
+            ], fn ($v) => $v !== null));
 
             if (! $resp->successful()) {
                 return $this->falha($resp);
@@ -175,7 +179,156 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
             $resp = $this->client->request()->get("/payments/{$paymentId}");
 
             return $resp->successful()
-                ? SaasBillingResult::ok($paymentId, (string) data_get($resp->json(), 'status'))
+                ? SaasBillingResult::ok($paymentId, (string) data_get($resp->json(), 'status'), ['payment' => self::normalizarPagamento((array) $resp->json())])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    /**
+     * Campos da cobrança que o billing usa — nunca dados de cartão além de
+     * bandeira/últimos 4.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, mixed>
+     */
+    public static function normalizarPagamento(array $p): array
+    {
+        return [
+            'id' => data_get($p, 'id'),
+            'status' => data_get($p, 'status'),
+            'billingType' => data_get($p, 'billingType'),
+            'value' => data_get($p, 'value'),
+            'dueDate' => data_get($p, 'dueDate'),
+            'paymentDate' => data_get($p, 'paymentDate') ?? data_get($p, 'confirmedDate') ?? data_get($p, 'clientPaymentDate'),
+            'invoiceUrl' => data_get($p, 'invoiceUrl'),
+            'bankSlipUrl' => data_get($p, 'bankSlipUrl'),
+            'subscription' => data_get($p, 'subscription'),
+            'cardBrand' => data_get($p, 'creditCard.creditCardBrand'),
+            'cardLast4' => data_get($p, 'creditCard.creditCardNumber'),
+        ];
+    }
+
+    public function updateCustomer(string $customerId, SaasBillingCustomer $customer): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->post("/customers/{$customerId}", array_filter([
+                'name' => $customer->name,
+                'email' => $customer->email,
+                'cpfCnpj' => $customer->cpfCnpj,
+                'mobilePhone' => $customer->phone,
+                'postalCode' => $customer->postalCode,
+                'addressNumber' => $customer->addressNumber,
+            ], fn ($v) => $v !== null));
+
+            return $resp->successful() ? SaasBillingResult::ok($customerId) : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function tokenizeCard(string $customerId, array $card, array $holder, string $remoteIp): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->post('/creditCard/tokenizeCreditCard', [
+                'customer' => $customerId,
+                'creditCard' => $card,
+                'creditCardHolderInfo' => $holder,
+                'remoteIp' => $remoteIp,
+            ]);
+
+            if (! $resp->successful()) {
+                return $this->falha($resp);
+            }
+
+            $token = (string) data_get($resp->json(), 'creditCardToken');
+
+            return $token === ''
+                ? SaasBillingResult::fail('empty_token')
+                : SaasBillingResult::ok($token, null, [
+                    'brand' => data_get($resp->json(), 'creditCardBrand'),
+                    'last4' => substr((string) data_get($resp->json(), 'creditCardNumber'), -4),
+                ]);
+        } catch (\Throwable $e) {
+            // A mensagem da exceção pode ecoar o corpo da requisição: não a repassa.
+            return SaasBillingResult::fail('http_exception');
+        }
+    }
+
+    public function updateSubscriptionCard(string $subscriptionId, string $creditCardToken, string $remoteIp): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->put("/subscriptions/{$subscriptionId}/creditCard", [
+                'creditCardToken' => $creditCardToken,
+                'remoteIp' => $remoteIp,
+            ]);
+
+            return $resp->successful() ? SaasBillingResult::ok($subscriptionId) : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception');
+        }
+    }
+
+    public function updateSubscriptionBillingType(string $subscriptionId, string $billingType): SaasBillingResult
+    {
+        try {
+            // Vale para as próximas cobranças; as já emitidas mantêm a forma original
+            // (não cria nem reemite dívida por causa da troca).
+            $resp = $this->client->request()->post("/subscriptions/{$subscriptionId}", [
+                'billingType' => $billingType,
+                'updatePendingPayments' => false,
+            ]);
+
+            return $resp->successful() ? SaasBillingResult::ok($subscriptionId) : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function payWithCard(string $paymentId, string $creditCardToken): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->post("/payments/{$paymentId}/payWithCreditCard", [
+                'creditCardToken' => $creditCardToken,
+            ]);
+
+            return $resp->successful()
+                ? SaasBillingResult::ok($paymentId, (string) data_get($resp->json(), 'status'), ['payment' => self::normalizarPagamento((array) $resp->json())])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            // Timeout aqui é RESULTADO INCERTO: o chamador reconcilia antes de repetir.
+            return SaasBillingResult::fail('http_exception');
+        }
+    }
+
+    public function getPixQrCode(string $paymentId): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->get("/payments/{$paymentId}/pixQrCode");
+
+            return $resp->successful()
+                ? SaasBillingResult::ok($paymentId, null, [
+                    'encodedImage' => data_get($resp->json(), 'encodedImage'),
+                    'payload' => data_get($resp->json(), 'payload'),
+                    'expirationDate' => data_get($resp->json(), 'expirationDate'),
+                ])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function getBoletoLine(string $paymentId): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->get("/payments/{$paymentId}/identificationField");
+
+            return $resp->successful()
+                ? SaasBillingResult::ok($paymentId, null, [
+                    'identificationField' => data_get($resp->json(), 'identificationField'),
+                    'barCode' => data_get($resp->json(), 'barCode'),
+                ])
                 : $this->falha($resp);
         } catch (\Throwable $e) {
             return SaasBillingResult::fail('http_exception', $e->getMessage());

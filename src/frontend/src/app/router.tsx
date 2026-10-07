@@ -51,6 +51,8 @@ import { CaixaPage } from "@/features/caixa/CaixaPage";
 import { EstoquePage } from "@/features/estoque/EstoquePage";
 import { RelatoriosPage } from "@/features/relatorios/RelatoriosPage";
 import { ConfiguracoesPage } from "@/features/configuracoes/ConfiguracoesPage";
+import { FaturasPage } from "@/features/faturas/FaturasPage";
+import { RequireDono } from "./guards/RequireDono";
 import { GuardaBarbearia } from "./GuardaBarbearia";
 import {
   DataDeletionPage,
@@ -131,6 +133,8 @@ export const router = createBrowserRouter([
           { path: "estoque", element: <EstoquePage /> },
           { path: "relatorios", element: <RelatoriosPage /> },
           { path: "configuracoes", element: <ConfiguracoesPage /> },
+          // Mensalidade da plataforma: só o dono (também é a área liberada quando o painel está restrito).
+          { path: "faturas", element: <RequireDono><FaturasPage /></RequireDono> },
         ],
       },
     ],

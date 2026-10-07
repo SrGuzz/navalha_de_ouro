@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "@/features/landing/components/BrandMark";
 import { CONTATO_HREF, franquiaWhatsapp, limiteClientes } from "@/features/landing/content";
 import { formatarTelefone, PHONE_MAX_LENGTH } from "@/lib/phone";
+import { formatarDocumento, somenteDigitos, validarDocumento } from "@/lib/documento";
 import { criarPhoneVerifier, mascararTelefone, rotuloCanal, type PhoneCarrier } from "@/lib/phoneVerification";
 import {
   checkEmail,
@@ -79,7 +80,7 @@ const CAMPOS_DO_PASSO: CampoCadastro[][] = [
   ["plano"],
   ["codigoEmail"],
   ["codigo"],
-  ["aceite"],
+  ["documento", "aceite"],
 ];
 const ID_DO_CAMPO: Record<CampoCadastro, string> = {
   nome: "ob-nome",
@@ -92,6 +93,7 @@ const ID_DO_CAMPO: Record<CampoCadastro, string> = {
   plano: "ob-plano",
   codigoEmail: "ob-codigo-email",
   codigo: "ob-codigo",
+  documento: "ob-documento",
   aceite: "ob-aceite",
 };
 const passoDoCampo = (campo: CampoCadastro) => CAMPOS_DO_PASSO.findIndex((c) => c.includes(campo));
@@ -132,7 +134,9 @@ export function OnboardingPage() {
     confirm: "",
     barbeariaNome: "",
     subdomain: "",
+    documento: "",
   });
+  const [formaPagamento, setFormaPagamento] = useState<FormaMensalidade>("PIX");
   const [subdominioEditado, setSubdominioEditado] = useState(false);
   const [disponibilidade, setDisponibilidade] = useState<Disponibilidade | null>(null);
   const [planoId, setPlanoId] = useState("");
@@ -229,6 +233,9 @@ export function OnboardingPage() {
 
   const chkEmail = checagemEmail?.valor === form.email.trim() ? checagemEmail : null;
 
+  // Plano pago: a recorrência é criada já no cadastro (1ª cobrança no fim do teste).
+  const planoPago = Number(planos?.find((p) => p.id === planoId)?.preco ?? 0) > 0;
+
   const errosLocais: Record<CampoCadastro, string | null> = {
     nome: validarNome(form.nome),
     email: validarEmail(form.email) ?? (chkEmail?.status === "invalido" ? chkEmail.mensagem : null),
@@ -248,6 +255,7 @@ export function OnboardingPage() {
     plano: planoId ? null : "Escolha um plano para continuar.",
     codigoEmail: emailToken ? null : "Confirme seu e-mail para continuar.",
     codigo: verificationToken ? null : "Verifique seu telefone para continuar.",
+    documento: planoPago ? validarDocumento(form.documento) : null,
     aceite: aceite ? null : "Aceite os Termos de Uso e a Política de Privacidade para criar a barbearia.",
   };
 
@@ -343,6 +351,7 @@ export function OnboardingPage() {
         acceptedTerms: aceite,
         termsVersion: terms.termsVersion,
         privacyVersion: terms.privacyVersion,
+        ...(planoPago ? { billingType: formaPagamento, billingDocument: somenteDigitos(form.documento) } : {}),
       });
       if (r.mode === "provisioning" && r.provisioningToken) {
         window.location.href = `/cadastro/processando?token=${encodeURIComponent(r.provisioningToken)}`;
@@ -792,6 +801,19 @@ export function OnboardingPage() {
                             : "",
                         ]}
                       />
+                      {planoPago && (
+                        <MensalidadeAposTeste
+                          forma={formaPagamento}
+                          onForma={setFormaPagamento}
+                          documento={form.documento}
+                          onDocumento={(v) => alterar("documento", formatarDocumento(v))}
+                          onBlurDocumento={() => tocar("documento")}
+                          erro={erroDe("documento")}
+                          valido={valido("documento")}
+                          tremor={tremor}
+                          trialDays={planoEscolhido?.trialDays ?? 0}
+                        />
+                      )}
                       <AceiteTermos
                         aceite={aceite}
                         onAceite={(v) => {
@@ -851,6 +873,90 @@ export function OnboardingPage() {
         </div>
       </div>
     </MotionConfig>
+  );
+}
+
+type FormaMensalidade = "PIX" | "BOLETO" | "CREDIT_CARD";
+
+const FORMAS_MENSALIDADE: { valor: FormaMensalidade; titulo: string; texto: string }[] = [
+  { valor: "PIX", titulo: "PIX", texto: "Fatura com QR Code a cada vencimento." },
+  { valor: "BOLETO", titulo: "Boleto", texto: "Compensação em até 3 dias úteis." },
+  { valor: "CREDIT_CARD", titulo: "Cartão", texto: "Cadastre o cartão no painel, em Faturas." },
+];
+
+/** Preferência da mensalidade + documento do responsável (planos pagos). Nada é cobrado agora. */
+function MensalidadeAposTeste({
+  forma,
+  onForma,
+  documento,
+  onDocumento,
+  onBlurDocumento,
+  erro,
+  valido,
+  tremor,
+  trialDays,
+}: {
+  forma: FormaMensalidade;
+  onForma: (f: FormaMensalidade) => void;
+  documento: string;
+  onDocumento: (v: string) => void;
+  onBlurDocumento: () => void;
+  erro: string | null;
+  valido: boolean;
+  tremor: number;
+  trialDays: number;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-surface-1/60 p-3.5">
+      <div className="text-[13px] font-semibold text-ink">Como prefere pagar a mensalidade?</div>
+      <p className="mt-0.5 text-[12px] text-muted-foreground">
+        {trialDays > 0
+          ? `Nada é cobrado agora: a primeira mensalidade vence ao fim dos ${trialDays} dias de teste.`
+          : "Nada é cobrado agora: a primeira mensalidade vence ao fim do período de teste."}{" "}
+        Você pode mudar depois, em Faturas.
+      </p>
+      <div role="radiogroup" aria-label="Forma de pagamento da mensalidade" className="mt-2.5 grid gap-2 sm:grid-cols-3">
+        {FORMAS_MENSALIDADE.map((o) => (
+          <button
+            key={o.valor}
+            type="button"
+            role="radio"
+            aria-checked={forma === o.valor}
+            onClick={() => onForma(o.valor)}
+            className={cn(
+              "rounded-lg border p-2.5 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              forma === o.valor ? "border-gold bg-gold/5" : "border-border hover:border-foreground/30",
+            )}
+          >
+            <span className="block text-[13px] font-semibold text-ink">{o.titulo}</span>
+            <span className="block text-[11.5px] text-muted-foreground">{o.texto}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-3">
+        <Campo
+          id="ob-documento"
+          label="CPF ou CNPJ do responsável pela cobrança"
+          erro={erro}
+          valido={valido && !!documento}
+          tremor={tremor}
+          dica="Usado só para emitir as cobranças da mensalidade."
+        >
+          {(p) => (
+            <Input
+              {...p}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={18}
+              placeholder="000.000.000-00"
+              value={documento}
+              onChange={(e) => onDocumento(e.target.value)}
+              onBlur={onBlurDocumento}
+            />
+          )}
+        </Campo>
+      </div>
+    </div>
   );
 }
 

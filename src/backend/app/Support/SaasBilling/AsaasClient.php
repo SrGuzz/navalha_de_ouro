@@ -24,6 +24,11 @@ class AsaasClient
             throw new SaasBillingNotConfiguredException('Billing SaaS sem credencial (SAAS_BILLING_ASAAS_API_KEY).');
         }
 
-        return Http::baseUrl($baseUrl)->asJson()->withHeaders(['access_token' => $apiKey]);
+        // Timeout curto e explícito: jobs/locks são dimensionados a partir dele
+        // (ver config/saas_billing.php). Resultado incerto é reconciliado depois.
+        return Http::baseUrl($baseUrl)->asJson()
+            ->connectTimeout((int) config('saas_billing.http.connect_timeout', 5))
+            ->timeout((int) config('saas_billing.http.timeout', 20))
+            ->withHeaders(['access_token' => $apiKey]);
     }
 }
