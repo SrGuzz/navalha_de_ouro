@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasSubscriptionPastDue;
 use App\Events\SaasSubscriptionSuspended;
+use App\Jobs\PrepareSaasRecurrence;
 use App\Models\SaasSubscription;
 use App\Support\SaasBilling\SaasAudit;
 use Illuminate\Console\Command;
@@ -12,7 +13,9 @@ use Illuminate\Console\Command;
 /**
  * Transições de assinatura baseadas em TEMPO (sem HTTP): não suspende no mesmo
  * segundo do vencimento — respeita trial e grace period.
- *   trialing (trial vencido, sem pagamento) → past_due (+ grace)
+ *   trialing (trial vencido, sem pagamento) → past_due (+ grace) e, se o plano
+ *     é pago e a recorrência ainda não existe, cria-a agora: a 1ª cobrança só
+ *     é emitida depois do trial (vencimento = hoje).
  *   past_due (grace vencido)                → suspended
  *   cancelada (período encerrado)           → ended
  */
@@ -37,6 +40,12 @@ class ProcessSaasSubscriptionLifecycle extends Command
                 ]);
                 SaasAudit::log('subscription_past_due', $sub->tenant_id, $sub->id, ['origem' => 'trial_expirado']);
                 event(new SaasSubscriptionPastDue($sub->tenant_id, $sub->id));
+
+                // Plano pago sem recorrência: chegou a hora de emitir a 1ª cobrança.
+                // O job é idempotente e ignora plano grátis.
+                if (! $sub->provider_subscription_id) {
+                    PrepareSaasRecurrence::dispatch($sub->tenant_id);
+                }
             });
 
         // Grace vencido → suspende (só restrição de acesso; nada é apagado).

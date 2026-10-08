@@ -89,6 +89,12 @@ class SaasBillingSelfServiceTest extends TestCase
         ]);
     }
 
+    /** Trial já terminado: é quando a recorrência remota pode ser criada. */
+    private function trialEncerrado(): array
+    {
+        return ['trial_ends_at' => now()->subHour(), 'current_period_end' => now()->subHour()];
+    }
+
     private function assinatura(SaasPlan $plano, array $o = [], ?Tenant $tenant = null): SaasSubscription
     {
         return SaasSubscription::create(array_merge([
@@ -152,7 +158,7 @@ class SaasBillingSelfServiceTest extends TestCase
 
     /* ----------------------- recorrência e trial ----------------------- */
 
-    public function test_completar_dados_cria_recorrencia_com_vencimento_no_fim_do_trial_sem_cobrar(): void
+    public function test_completar_dados_no_trial_nao_cria_recorrencia_e_ela_nasce_no_fim_do_trial(): void
     {
         $sub = $this->assinatura($this->plano());
         $this->asaas([
@@ -167,15 +173,27 @@ class SaasBillingSelfServiceTest extends TestCase
             'postalCode' => '30130000', 'addressNumber' => '10', 'phone' => '31999998888',
         ])->assertOk();
 
+        // Durante o trial: nada no provider (o Asaas emitiria a 1ª cobrança na hora).
         $sub->refresh();
-        $this->assertSame('sub_remota', $sub->provider_subscription_id);
-        $this->assertSame((int) $sub->trial_ends_at->format('d'), $sub->billing_anchor_day);
-        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')
-            && $r['nextDueDate'] === $sub->trial_ends_at->toDateString()
-            && $r['billingType'] === 'PIX' && $r['value'] === 129.9);
-        // Nenhuma cobrança avulsa/imediata.
+        $this->assertNull($sub->provider_subscription_id);
+        $this->assertNull($sub->remote_setup_error);
+        $this->assertSame(0, $this->enviadas('POST', '/subscriptions'));
         $this->assertSame(0, $this->enviadas('POST', '/payments.*'));
         $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+        $this->getJson('/api/billing')->assertOk()->assertJsonPath('subscription.setupIssue', 'pending')
+            ->assertJsonPath('subscription.nextDueAt', $sub->trial_ends_at->toIso8601String());
+
+        // Fim do trial: o ciclo de vida cria a recorrência vencendo hoje.
+        $this->travelTo($sub->trial_ends_at->copy()->addHours(3));
+        $this->artisan('saas:process-subscription-lifecycle')->assertSuccessful();
+
+        $sub->refresh();
+        $this->assertSame('sub_remota', $sub->provider_subscription_id);
+        $this->assertSame((int) now()->format('d'), $sub->billing_anchor_day);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')
+            && $r['nextDueDate'] === now()->toDateString()
+            && $r['billingType'] === 'PIX' && $r['value'] === 129.9);
+        $this->assertSame(0, $this->enviadas('POST', '/payments.*'));
     }
 
     public function test_sem_documento_a_recorrencia_aguarda_dados_sem_retentar(): void
@@ -224,10 +242,16 @@ class SaasBillingSelfServiceTest extends TestCase
         ]);
 
         $sub = $resultado->tenant->currentSaasSubscription();
-        $this->assertSame('sub_onb', $sub->provider_subscription_id);
-        $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status); // trial de fallback: sem cobrança agora
+        $this->assertNull($sub->provider_subscription_id); // trial de fallback: nada no provider ainda
+        $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+        $this->assertSame(0, $this->enviadas('POST', '/subscriptions'));
+
+        $this->travelTo($sub->trial_ends_at->copy()->addHour());
+        $this->artisan('saas:process-subscription-lifecycle')->assertSuccessful();
+
+        $this->assertSame('sub_onb', $sub->refresh()->provider_subscription_id);
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')
-            && $r['billingType'] === 'BOLETO' && $r['nextDueDate'] === $sub->trial_ends_at->toDateString());
+            && $r['billingType'] === 'BOLETO' && $r['nextDueDate'] === now()->toDateString());
         $perfil = SaasBillingProfile::where('tenant_id', 'nova')->first();
         $this->assertSame('Dona Nova', $perfil->billing_name);
         $this->assertSame('31999997777', $perfil->billing_phone);
@@ -235,7 +259,7 @@ class SaasBillingSelfServiceTest extends TestCase
 
     public function test_timeout_na_criacao_remota_retenta_e_reaproveita_pelo_external_reference(): void
     {
-        $sub = $this->assinatura($this->plano());
+        $sub = $this->assinatura($this->plano(), $this->trialEncerrado());
         $this->perfilCompleto();
         $criadas = 0;
         $this->asaas([
@@ -380,7 +404,7 @@ class SaasBillingSelfServiceTest extends TestCase
 
     public function test_cartao_salvo_nao_sobrepoe_preferencia_pix_na_recorrencia(): void
     {
-        $sub = $this->assinatura($this->plano());
+        $sub = $this->assinatura($this->plano(), $this->trialEncerrado());
         $this->perfilCompleto(['billing_type' => SaasBillingType::Pix, 'card_token' => 'tok_salvo', 'card_last4' => '1111']);
         $this->asaas([
             'GET /subscriptions' => ['data' => []],

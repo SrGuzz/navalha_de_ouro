@@ -97,39 +97,70 @@ class SaasRecurringBillingTest extends TestCase
         ]);
     }
 
-    private function assinaturaTrial(Tenant $tenant, SaasPlan $plano, ?string $subId = null): SaasSubscription
+    /** `trialEncerrado`: o trial já terminou (é quando a recorrência remota pode nascer). */
+    private function assinaturaTrial(Tenant $tenant, SaasPlan $plano, ?string $subId = null, bool $trialEncerrado = false): SaasSubscription
     {
+        $fim = $trialEncerrado ? now()->subHour() : now()->addDays(7);
+
         return SaasSubscription::create([
             'tenant_id' => $tenant->id, 'saas_plan_id' => $plano->id, 'provider' => 'asaas',
             'provider_subscription_id' => $subId, 'status' => SaasSubscriptionStatus::Trialing,
-            'trial_ends_at' => now()->addDays(7), 'current_period_end' => now()->addDays(7),
+            'trial_ends_at' => $fim, 'current_period_end' => $fim,
         ]);
     }
 
-    // ---- 1. Gatilho: plano pago cria a assinatura remota no subscribe --------
-
-    public function test_subscribe_de_plano_pago_cria_assinatura_remota(): void
+    private function postsDeAssinatura(): int
     {
+        return collect(Http::recorded())->filter(fn ($par) => $par[0]->method() === 'POST' && str_ends_with($par[0]->url(), '/subscriptions'))->count();
+    }
+
+    // ---- 1. Gatilho: com trial, nada é criado no provider durante o trial ----
+
+    public function test_subscribe_de_plano_pago_com_trial_nao_cria_assinatura_remota_nem_cobranca(): void
+    {
+        $this->fakeProviderCriaAssinatura('sub_remota');
+        $plano = $this->planoPago(); // sem trial próprio → trial de fallback (7 dias)
+
+        $sub = app(SaasBillingManager::class)->subscribe($this->tenant, $plano);
+
+        $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+        $this->assertNull($sub->provider_subscription_id);
+        $this->assertSame(0, $this->postsDeAssinatura());
+        $this->assertDatabaseHas('saas_billing_audit_logs', ['saas_subscription_id' => $sub->id, 'event' => 'remote_subscription_deferred_until_trial_end']);
+        $this->assertSame(0, SaasInvoice::where('saas_subscription_id', $sub->id)->count());
+    }
+
+    public function test_subscribe_de_plano_pago_sem_trial_cria_assinatura_remota_na_hora(): void
+    {
+        config()->set('onboarding.fallback_trial_days', 0);
         $this->fakeProviderCriaAssinatura('sub_remota');
         $plano = $this->planoPago();
 
         $sub = app(SaasBillingManager::class)->subscribe($this->tenant, $plano);
 
         $this->assertSame('sub_remota', $sub->provider_subscription_id);
-        Http::assertSent(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions'));
+        $this->assertNull($sub->trial_ends_at);
+        Http::assertSent(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions')
+            && data_get($req->data(), 'nextDueDate') === $sub->current_period_end->toDateString());
     }
 
-    // ---- 2. Valor SEMPRE do SaasPlan (PIX, ciclo, nextDueDate = fim do trial) -
+    // ---- 2. Fim do trial: o ciclo de vida cria a recorrência, vencendo hoje --
 
-    public function test_valor_ciclo_e_vencimento_vem_do_plano_e_do_trial(): void
+    public function test_fim_do_trial_cria_recorrencia_com_valor_ciclo_e_vencimento_hoje(): void
     {
-        $this->fakeProviderCriaAssinatura();
+        $this->fakeProviderCriaAssinatura('sub_pos_trial');
         $plano = $this->planoPago('129.90');
-
         $sub = app(SaasBillingManager::class)->subscribe($this->tenant, $plano);
-        $vencimentoEsperado = $sub->trial_ends_at->toDateString();
+        $this->assertSame(0, $this->postsDeAssinatura());
 
-        Http::assertSent(function ($req) use ($plano, $vencimentoEsperado, $sub) {
+        $this->travelTo($sub->trial_ends_at->copy()->addHours(2));
+        $this->artisan('saas:process-subscription-lifecycle')->assertSuccessful();
+
+        $sub->refresh();
+        $this->assertSame('sub_pos_trial', $sub->provider_subscription_id);
+        $this->assertSame(SaasSubscriptionStatus::PastDue, $sub->status); // aguardando o 1º pagamento, dentro do grace
+        $this->assertSame((int) now()->format('d'), $sub->billing_anchor_day);
+        Http::assertSent(function ($req) use ($plano, $sub) {
             if ($req->method() !== 'POST' || ! str_ends_with($req->url(), '/subscriptions')) {
                 return false;
             }
@@ -138,9 +169,25 @@ class SaasRecurringBillingTest extends TestCase
             return abs(((float) data_get($d, 'value')) - 129.90) < 0.001
                 && data_get($d, 'billingType') === 'PIX'
                 && data_get($d, 'cycle') === $plano->billingInterval()->asaasCycle()
-                && data_get($d, 'nextDueDate') === $vencimentoEsperado
+                && data_get($d, 'nextDueDate') === now()->toDateString()
                 && data_get($d, 'externalReference') === $sub->id;
         });
+        $this->assertSame(1, $this->postsDeAssinatura());
+    }
+
+    public function test_fim_do_trial_de_plano_gratis_nao_cria_cobranca(): void
+    {
+        Http::fake();
+        $plano = $this->planoGratis();
+        $sub = SaasSubscription::create([
+            'tenant_id' => $this->tenant->id, 'saas_plan_id' => $plano->id, 'provider' => 'asaas',
+            'status' => SaasSubscriptionStatus::Trialing, 'trial_ends_at' => now()->subHour(), 'current_period_end' => now()->subHour(),
+        ]);
+
+        $this->artisan('saas:process-subscription-lifecycle')->assertSuccessful();
+
+        $this->assertNull($sub->refresh()->provider_subscription_id);
+        Http::assertNothingSent();
     }
 
     // ---- 3. Plano grátis NÃO cria assinatura remota --------------------------
@@ -157,21 +204,23 @@ class SaasRecurringBillingTest extends TestCase
         Http::assertNothingSent();
     }
 
-    // ---- 4. Criar a remota NÃO ativa a assinatura local (segue trial) --------
+    // ---- 4. Criar a remota NÃO ativa a assinatura local ----------------------
 
     public function test_criar_remota_nao_ativa_local(): void
     {
         $this->fakeProviderCriaAssinatura();
         $plano = $this->planoPago();
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
-        $sub = app(SaasBillingManager::class)->subscribe($this->tenant, $plano);
+        app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
-        // Remota criada, mas a local NÃO virou active só por isso (segue trial).
+        // Remota criada, mas a local NÃO virou active só por isso (segue o pagamento).
+        $sub->refresh();
         $this->assertNotNull($sub->provider_subscription_id);
         $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
     }
 
-    public function test_trial_administrativo_no_mesmo_plano_pago_inicia_recorrencia_ao_contratar(): void
+    public function test_contratar_plano_pago_durante_trial_adia_recorrencia_para_o_fim_do_trial(): void
     {
         $this->fakeProviderCriaAssinatura('sub_trial_convertido');
         $plano = $this->planoPago();
@@ -180,12 +229,12 @@ class SaasRecurringBillingTest extends TestCase
         $resultado = app(SaasBillingManager::class)->changePlan($this->tenant, $plano);
 
         $this->assertSame($sub->id, $resultado->id);
-        $this->assertSame('sub_trial_convertido', $resultado->provider_subscription_id);
+        $this->assertNull($resultado->provider_subscription_id);
         $this->assertSame(SaasSubscriptionStatus::Trialing, $resultado->status);
-        Http::assertSent(fn ($req) => $req->method() === 'POST' && str_ends_with($req->url(), '/subscriptions'));
+        $this->assertSame(0, $this->postsDeAssinatura());
     }
 
-    public function test_trial_gratis_convertido_em_plano_pago_inicia_recorrencia(): void
+    public function test_trial_gratis_convertido_em_plano_pago_cria_recorrencia_so_no_fim_do_trial(): void
     {
         $this->fakeProviderCriaAssinatura('sub_upgrade');
         $gratis = $this->planoGratis();
@@ -193,10 +242,24 @@ class SaasRecurringBillingTest extends TestCase
         $sub = $this->assinaturaTrial($this->tenant, $gratis);
 
         $resultado = app(SaasBillingManager::class)->changePlan($this->tenant, $pago);
-
         $this->assertSame($pago->id, $resultado->saas_plan_id);
-        $this->assertSame('sub_upgrade', $resultado->provider_subscription_id);
-        $this->assertSame(SaasSubscriptionStatus::Trialing, $resultado->status);
+        $this->assertNull($resultado->provider_subscription_id);
+
+        $this->travelTo($sub->trial_ends_at->copy()->addMinutes(5));
+        $this->artisan('saas:process-subscription-lifecycle')->assertSuccessful();
+
+        $this->assertSame('sub_upgrade', $sub->refresh()->provider_subscription_id);
+    }
+
+    public function test_trial_encerrado_com_plano_pago_contratado_cria_recorrencia_na_hora(): void
+    {
+        $this->fakeProviderCriaAssinatura('sub_convertido_pos_trial');
+        $plano = $this->planoPago();
+        $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
+
+        $resultado = app(SaasBillingManager::class)->changePlan($this->tenant, $plano);
+
+        $this->assertSame('sub_convertido_pos_trial', $resultado->provider_subscription_id);
     }
 
     // ---- 5. Idempotência: 2ª chamada não cria outra remota -------------------
@@ -205,7 +268,7 @@ class SaasRecurringBillingTest extends TestCase
     {
         $this->fakeProviderCriaAssinatura('sub_1');
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
         $manager = app(SaasBillingManager::class);
 
         $manager->ensureRemoteSubscription($this->tenant, $plano, $sub);
@@ -231,7 +294,7 @@ class SaasRecurringBillingTest extends TestCase
             },
         ]);
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
@@ -260,7 +323,7 @@ class SaasRecurringBillingTest extends TestCase
             },
         ]);
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
@@ -281,7 +344,7 @@ class SaasRecurringBillingTest extends TestCase
     {
         $this->fakeProviderCriaAssinatura('sub_ok');
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
@@ -302,7 +365,7 @@ class SaasRecurringBillingTest extends TestCase
         ]);
         $this->fakeProviderCriaAssinatura('sub_x');
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
@@ -325,7 +388,7 @@ class SaasRecurringBillingTest extends TestCase
             },
         ]);
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
 
@@ -350,7 +413,7 @@ class SaasRecurringBillingTest extends TestCase
         // O provider "cria" retornando o MESMO id → viola a unique no update local.
         $this->fakeProviderCriaAssinatura('dup_1');
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         try {
             app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
@@ -371,7 +434,7 @@ class SaasRecurringBillingTest extends TestCase
     {
         $this->fakeProviderCriaAssinatura('sub_1');
         $plano = $this->planoPago();
-        $sub = $this->assinaturaTrial($this->tenant, $plano);
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
 
         $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 30);
         $this->assertTrue($lock->get()); // outra "requisição" segura o lock

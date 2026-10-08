@@ -50,11 +50,12 @@ class SaasBillingManager
 
         event(new SaasSubscriptionCreated($tenant->id, $sub->id));
 
-        // Plano pago → cria a assinatura recorrente no Asaas AGORA (contratar =
-        // criar a assinatura). Se houver trial, a 1ª cobrança é agendada para o
-        // FIM do trial (nextDueDate = trial_ends_at) — sem cobrança imediata. A
-        // assinatura local NÃO vira `active` aqui: só quando a 1ª fatura é paga
-        // (webhook/reconciliação). Chamada FORA da transação (é HTTP).
+        // Plano pago → garante a assinatura recorrente no Asaas. Sem trial ela é
+        // criada agora; com trial fica para o FIM do trial (o Asaas emite a 1ª
+        // cobrança no instante em que a assinatura é criada, então criá-la no
+        // cadastro geraria a fatura logo no 1º dia). A assinatura local NÃO vira
+        // `active` aqui: só quando a 1ª fatura é paga (webhook/reconciliação).
+        // Chamada FORA da transação (é HTTP).
         if ((float) $plan->preco > 0) {
             $this->ensureRemoteSubscription($tenant, $plan, $sub);
         }
@@ -153,9 +154,9 @@ class SaasBillingManager
         }
 
         // Conversão de trial/grátis local para plano pago: ainda não existe uma
-        // assinatura no provider, então a cria agora com o vencimento no fim do
-        // trial vigente. A operação é idempotente e reaproveita uma remota que
-        // já exista com o mesmo externalReference.
+        // assinatura no provider. Sem trial vigente ela é criada agora; com
+        // trial, só no fim dele (ensureRemoteSubscription adia). Idempotente:
+        // reaproveita uma remota que já exista com o mesmo externalReference.
         if (! $sub->provider_subscription_id && (float) $novoPlano->preco > 0) {
             $this->ensureRemoteSubscription($tenant, $novoPlano, $sub);
         }
@@ -321,6 +322,11 @@ class SaasBillingManager
      *    persist local falhar após o remoto criado, registra
      *    `subscription_activation_desync` (sem fingir rollback remoto).
      * NÃO ativa a assinatura local — isso segue o pagamento (webhook/reconciliação).
+     *  - TRIAL: enquanto o trial estiver correndo nada é criado no provider. O
+     *    Asaas emite a 1ª cobrança assim que a assinatura existe, então ela só
+     *    é criada depois do fim do trial (saas:process-subscription-lifecycle).
+     *    Os dados de cobrança continuam sendo conferidos para o dono completar
+     *    a tempo.
      */
     public function ensureRemoteSubscription(Tenant $tenant, SaasPlan $plan, SaasSubscription $sub): void
     {
@@ -371,6 +377,17 @@ class SaasBillingManager
             if (! filled($perfil->billing_cpf_cnpj) && ! filled($tenant->cnpj)) {
                 $sub->update(['remote_setup_error' => 'missing_billing_data']);
                 SaasAudit::log('remote_subscription_waiting_billing_data', $tenant->id, $sub->id);
+
+                return;
+            }
+
+            if ($this->trialEmAndamento($sub)) {
+                if ($sub->remote_setup_error !== null) {
+                    $sub->update(['remote_setup_error' => null]);
+                }
+                SaasAudit::log('remote_subscription_deferred_until_trial_end', $tenant->id, $sub->id, [
+                    'trial_ends_at' => $sub->trial_ends_at?->toIso8601String(),
+                ]);
 
                 return;
             }
@@ -449,6 +466,14 @@ class SaasBillingManager
         } finally {
             $lock->release();
         }
+    }
+
+    /** Trial ainda correndo: a recorrência (e a 1ª cobrança) só nasce depois dele. */
+    public function trialEmAndamento(SaasSubscription $sub): bool
+    {
+        return $sub->status === SaasSubscriptionStatus::Trialing
+            && $sub->trial_ends_at !== null
+            && $sub->trial_ends_at->isFuture();
     }
 
     private function providerSubscriptionNotFound(SaasBillingResult $result): bool

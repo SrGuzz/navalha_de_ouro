@@ -14,7 +14,8 @@ use Illuminate\Queue\SerializesModels;
 /**
  * Garante a assinatura RECORRENTE no Asaas para o contrato vigente de um plano
  * pago (cadastro, dados de cobrança completados, forma de pagamento definida).
- * Nada é cobrado aqui: com trial, o 1º vencimento remoto é o fim do trial.
+ * Durante o trial nada é criado (o manager adia): a recorrência e a 1ª cobrança
+ * só nascem depois do fim do trial, disparadas pelo ciclo de vida diário.
  *
  * Idempotente (lock + externalReference no manager). Tempos coerentes:
  * HTTP ≤ 25s por chamada × 3 < timeout do job (80s) < lock (90s) ≤ retry_after

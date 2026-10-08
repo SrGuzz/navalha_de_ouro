@@ -69,9 +69,17 @@ checagem no manager). Estado FINANCEIRO ≠ `Tenant.status` (administrativo).
 - Cadastro (onboarding/painel da plataforma) cria só a assinatura LOCAL na
   transação; **após o commit** a fila roda `PrepareSaasRecurrence` para planos
   pagos. Plano grátis nunca chama o Asaas.
-- 1º vencimento remoto = **fim do trial** (trial do plano ou o de fallback
-  `ONBOARDING_FALLBACK_TRIAL_DAYS`) → nenhum débito antes do fim do teste. Sem
-  trial, vence no fim do período vigente.
+- **Com trial, nada é criado no Asaas durante o teste.** O Asaas emite a 1ª
+  cobrança no instante em que a assinatura é criada; por isso a recorrência só
+  nasce depois do fim do trial (do plano ou o de fallback
+  `ONBOARDING_FALLBACK_TRIAL_DAYS`). `ensureRemoteSubscription` adia
+  (`remote_subscription_deferred_until_trial_end`) e o
+  `saas:process-subscription-lifecycle` (diário), ao mover o trial vencido para
+  `past_due` (+ grace), despacha `PrepareSaasRecurrence`: a 1ª cobrança vence
+  no dia em que é criada e o `billing_anchor_day` passa a ser esse dia. Sem
+  trial, a recorrência é criada na contratação e vence no fim do período vigente.
+- Os dados de cobrança continuam sendo conferidos no trial, para o dono
+  completar a tempo (`missing_billing_data` aparece no painel).
 - Sem CPF/CNPJ (perfil ou `tenants.cnpj`) a criação espera: `remote_setup_error=
   missing_billing_data` e o painel pede os dados. Salvar os dados (ou a forma de
   pagamento) dispara a preparação de novo.
