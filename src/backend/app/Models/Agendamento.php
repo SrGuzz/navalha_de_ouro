@@ -20,7 +20,7 @@ class Agendamento extends Model
     protected $fillable = [
         'id', 'tenant_id', 'cliente_id', 'cliente_nome', 'servico_id', 'servico_nome',
         'barbeiro_id', 'data', 'inicio_min', 'duracao_min', 'status', 'pago',
-        'assinante', 'observacoes', 'forma_pagamento',
+        'assinante', 'observacoes', 'forma_pagamento', 'servicos_adicionais',
     ];
 
     protected $casts = [
@@ -29,6 +29,7 @@ class Agendamento extends Model
         'duracao_min' => 'integer',
         'pago' => 'boolean',
         'assinante' => 'boolean',
+        'servicos_adicionais' => 'array',
     ];
 
     public function cliente(): BelongsTo
@@ -45,5 +46,24 @@ class Agendamento extends Model
     {
         // Histórico: o agendamento continua enxergando um serviço já excluído.
         return $this->belongsTo(Servico::class)->withTrashed();
+    }
+
+    /**
+     * Serviços adicionais do mesmo horário (snapshot da reserva).
+     *
+     * @return list<array{servicoId: string, nome: string, duracaoMin: int, preco: float}>
+     */
+    public function adicionais(): array
+    {
+        return array_values($this->servicos_adicionais ?? []);
+    }
+
+    /** Valor dos serviços do horário: principal (preço atual) + adicionais (preço da reserva). */
+    public function valorServicosCents(): int
+    {
+        $principal = $this->servico_id ? (float) (Servico::withTrashed()->find($this->servico_id)?->preco ?? 0) : 0.0;
+        $extras = array_sum(array_map(fn ($s) => (float) ($s['preco'] ?? 0), $this->adicionais()));
+
+        return (int) round(($principal + $extras) * 100);
     }
 }

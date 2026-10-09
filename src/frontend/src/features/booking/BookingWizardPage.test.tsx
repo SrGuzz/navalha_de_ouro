@@ -22,6 +22,7 @@ const fx = vi.hoisted(() => ({
     inicioMin: 540, fimMin: 1140, ativo: true,
   },
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
+  extras: [] as { id: string; nome: string; duracaoMin: number; preco: number; comissaoPct: number; tipo: string; ativo: boolean; cobrePorAssinatura: boolean }[],
   mutate: vi.fn(),
   updateMutate: vi.fn(),
   metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean },
@@ -46,7 +47,7 @@ const fx = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
-  useServicos: () => ({ data: [fx.servico] }),
+  useServicos: () => ({ data: [fx.servico, ...fx.extras] }),
   useBarbeiros: () => ({ data: [fx.barbeiro] }),
 }))
 vi.mock('@/features/configuracoes/api', () => ({
@@ -96,6 +97,7 @@ function primeiroSlotLivre(): HTMLElement {
 describe('BookingWizardPage', () => {
   beforeEach(() => {
     fx.mutate.mockReset()
+    fx.extras = []
     fx.updateMutate.mockReset()
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
@@ -420,5 +422,29 @@ describe('BookingWizardPage', () => {
     expect(payload.formaPagamento).toBe('local')
     // A forma precisa ir para o store, senão a tela de sucesso mente ("pago").
     expect(useBookingStore.getState().formaPagamento).toBe('local')
+  })
+  it('soma serviços adicionais no mesmo horário e envia os ids ao backend', async () => {
+    fx.extras = [{ id: 's2', nome: 'Barba', duracaoMin: 20, preco: 30, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false }]
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) => opts?.onSuccess?.({ id: 'a1' }))
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('checkbox', { name: /Barba/ }))
+    expect(screen.getByText(/Total do horário · 50 min/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Corte + Barba')).toBeInTheDocument()
+    expect(screen.getByText('50 min')).toBeInTheDocument()
+    await user.click(screen.getByText('Pagar na barbearia'))
+
+    const payload = fx.mutate.mock.calls[0][0] as { servicoNome: string; servicosAdicionais: string[]; duracaoMin: number }
+    expect(payload.servicosAdicionais).toEqual(['s2'])
+    expect(payload.servicoNome).toBe('Corte + Barba')
+    expect(payload.duracaoMin).toBe(50)
   })
 })

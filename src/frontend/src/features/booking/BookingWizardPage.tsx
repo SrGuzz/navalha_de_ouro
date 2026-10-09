@@ -22,6 +22,8 @@ import { useMetodosPagamento } from './payment-api'
 import { ApiError } from '@/lib/http'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
 import { EntrarListaEspera } from '@/features/lista-espera/EntrarListaEspera'
+import { formatBRL } from '@/lib/format'
+import { MAX_ADICIONAIS, montarSelecao } from './selecao'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
 
@@ -47,11 +49,13 @@ export function BookingWizardPage() {
     step,
     reagendamentoId,
     servicoId,
+    adicionais,
     barbeiroId,
     dia,
     horario,
     setStep,
     setServico,
+    toggleAdicional,
     setBarbeiro,
     setDia,
     setHorario,
@@ -61,7 +65,8 @@ export function BookingWizardPage() {
   } = useBookingStore()
   const reagendando = !!reagendamentoId
   // Métodos online que a barbearia realmente aceita (conta de recebimento).
-  const { data: metodosPagamento } = useMetodosPagamento(servicoId)
+  const selecao = montarSelecao(servicos, servicoId, adicionais)
+  const { data: metodosPagamento } = useMetodosPagamento(servicoId, selecao.adicionaisIds)
   const cartaoDisponivel = !!metodosPagamento?.cartao
 
   const servico = servicos.find((s) => s.id === servicoId)
@@ -69,7 +74,7 @@ export function BookingWizardPage() {
 
   // Só dias em que a barbearia abre e o profissional escolhido atende — e, no
   // caso de hoje, apenas se ainda houver horário por vir para a duração do serviço.
-  const dias = gerarDiasDisponiveis(barbearia, barbeiro, servico?.duracaoMin ?? 30)
+  const dias = gerarDiasDisponiveis(barbearia, barbeiro, selecao.duracaoMin || 30)
   const diaSelecionado = dia && dias.some((d) => d.key === dia) ? dia : (dias[0]?.key ?? '')
 
   // Trocar de profissional pode invalidar o dia já escolhido (escalas diferem).
@@ -82,7 +87,7 @@ export function BookingWizardPage() {
   // No dia de hoje, não oferece horário que já passou.
   const ehHoje = diaSelecionado === format(new Date(), 'yyyy-MM-dd')
   const minInicio = ehHoje ? minutosAgora() : 0
-  const duracao = servico?.duracaoMin ?? 30
+  const duracao = selecao.duracaoMin || 30
   // "Sem preferência" une a disponibilidade de todos os barbeiros; um profissional
   // específico usa a janela (barbearia ∩ escala) dele.
   // A grade sai do expediente; o servidor confirma o que está livre de fato
@@ -96,7 +101,8 @@ export function BookingWizardPage() {
   ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado)
-  const cobrePorAssinatura = beneficio.data?.canUse === true
+  // Serviços adicionais não entram no plano (o backend recusa): paga-se o horário.
+  const cobrePorAssinatura = beneficio.data?.canUse === true && selecao.extras.length === 0
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
 
   const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
@@ -151,13 +157,14 @@ export function BookingWizardPage() {
         clienteId: cliente?.id ?? '',
         clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
-        servicoNome: servico.nome,
+        servicoNome: selecao.nome,
+        servicosAdicionais: selecao.adicionaisIds,
         // "any" vai cru para o backend, que escolhe um barbeiro realmente livre
         // no horário (não mais o primeiro fixo).
         barbeiroId: barbeiroId ?? '',
         data: diaSelecionado,
         inicioMin: horaParaMinutos(horario ?? '09:00'),
-        duracaoMin: servico.duracaoMin,
+        duracaoMin: selecao.duracaoMin,
         status: 'agendado',
         // O front NUNCA marca "pago": o status do pagamento é do backend
         // (webhook do provedor / validação do plano). Aqui só informamos a
@@ -189,7 +196,7 @@ export function BookingWizardPage() {
         patch: {
           data: diaSelecionado,
           inicioMin: horaParaMinutos(horario),
-          duracaoMin: servico.duracaoMin,
+          duracaoMin: selecao.duracaoMin,
         },
       },
       {
@@ -251,13 +258,14 @@ export function BookingWizardPage() {
         clienteId: cliente?.id ?? '',
         clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
-        servicoNome: servico.nome,
+        servicoNome: selecao.nome,
+        servicosAdicionais: selecao.adicionaisIds,
         // "any" vai cru para o backend, que escolhe um barbeiro realmente livre
         // no horário (não mais o primeiro fixo).
         barbeiroId: barbeiroId ?? '',
         data: diaSelecionado,
         inicioMin: horaParaMinutos(horario ?? '09:00'),
-        duracaoMin: servico.duracaoMin,
+        duracaoMin: selecao.duracaoMin,
         status: 'agendado',
         pago: false,
         assinante: false,
@@ -343,6 +351,14 @@ export function BookingWizardPage() {
                 </button>
               )
             })}
+          {servico && servico.tipo !== 'combo' && !reagendando && (
+            <AdicionaisDoHorario
+              opcoes={servicos.filter((s) => s.ativo && s.tipo !== 'combo' && s.id !== servico.id)}
+              escolhidos={selecao.adicionaisIds}
+              onToggle={toggleAdicional}
+              total={{ duracaoMin: selecao.duracaoMin, preco: selecao.preco }}
+            />
+          )}
         </div>
       )}
 
@@ -446,7 +462,7 @@ export function BookingWizardPage() {
           <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-4 text-[13.5px]">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Serviço</span>
-              <span className="font-semibold">{servico.nome}</span>
+              <span className="text-right font-semibold">{selecao.nome}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Profissional</span>
@@ -460,12 +476,12 @@ export function BookingWizardPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Duração</span>
-              <span className="font-semibold">{servico.duracaoMin} min</span>
+              <span className="font-semibold">{selecao.duracaoMin} min</span>
             </div>
             <div className="flex items-baseline justify-between border-t border-border pt-2.5">
               <span className="text-muted-foreground">{reagendando ? 'Valor preservado' : 'Total'}</span>
               <span className={cn('text-[19px] font-bold', cobrePorAssinatura ? 'text-gold' : 'text-ink')}>
-                {cobrePorAssinatura ? 'R$ 0,00' : `R$ ${servico.preco},00`}
+                {cobrePorAssinatura ? 'R$ 0,00' : formatBRL(selecao.preco)}
               </span>
             </div>
           </div>
@@ -634,5 +650,55 @@ export function BookingWizardPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Passo 1: outros serviços no mesmo horário, feitos em sequência pelo mesmo profissional. */
+function AdicionaisDoHorario({
+  opcoes,
+  escolhidos,
+  onToggle,
+  total,
+}: {
+  opcoes: { id: string; nome: string; duracaoMin: number; preco: number }[]
+  escolhidos: string[]
+  onToggle: (id: string) => void
+  total: { duracaoMin: number; preco: number }
+}) {
+  if (opcoes.length === 0) return null
+  const cheio = escolhidos.length >= MAX_ADICIONAIS
+
+  return (
+    <fieldset className="mt-2 rounded-xl border border-border bg-surface-2 p-3.5">
+      <legend className="px-1 text-[12.5px] font-semibold">Quer fazer mais algum serviço no mesmo horário?</legend>
+      <div className="mt-1 flex flex-col gap-1.5">
+        {opcoes.map((s) => {
+          const marcado = escolhidos.includes(s.id)
+          return (
+            <label
+              key={s.id}
+              className={cn('flex items-center gap-2.5 text-[13px]', !marcado && cheio && 'opacity-50')}
+            >
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--color-gold,#c9a227)]"
+                checked={marcado}
+                disabled={!marcado && cheio}
+                onChange={() => onToggle(s.id)}
+              />
+              <span className="flex-1">{s.nome}</span>
+              <span className="text-[11.5px] text-muted-foreground">+{s.duracaoMin} min</span>
+              <span className="w-20 text-right font-semibold">{formatBRL(Number(s.preco))}</span>
+            </label>
+          )
+        })}
+      </div>
+      {escolhidos.length > 0 && (
+        <div className="mt-2.5 flex justify-between border-t border-border pt-2 text-[12.5px]" aria-live="polite">
+          <span className="text-muted-foreground">Total do horário · {total.duracaoMin} min</span>
+          <span className="font-bold">{formatBRL(total.preco)}</span>
+        </div>
+      )}
+    </fieldset>
   )
 }

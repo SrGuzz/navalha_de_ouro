@@ -16,6 +16,7 @@ class AgendamentoResource extends JsonResource
             'clienteNome' => $this->cliente_nome ?? '',
             'servicoId' => $this->servico_id ?? '',
             'servicoNome' => $this->servico_nome,
+            'servicosAdicionais' => $this->servicos_adicionais ? $this->adicionais() : null,
             'barbeiroId' => $this->barbeiro_id,
             'data' => optional($this->data)->format('Y-m-d'),
             'inicioMin' => $this->inicio_min,

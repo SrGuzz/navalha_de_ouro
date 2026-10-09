@@ -35,6 +35,53 @@ use Illuminate\Validation\ValidationException;
 
 class AgendamentoController extends Controller
 {
+    /** Serviços adicionais por horário (além do principal). */
+    private const MAX_ADICIONAIS = 3;
+
+    /**
+     * Valida os serviços adicionais e devolve o snapshot de cada um. Ajusta
+     * `servicoNome` ("Corte + Barba") e `duracaoMin` (soma) no payload.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<array{servicoId: string, nome: string, duracaoMin: int, preco: float}>
+     */
+    private function servicosAdicionais(array &$data): array
+    {
+        $ids = array_values(array_filter($data['servicosAdicionais'] ?? []));
+        if ($ids === []) {
+            return [];
+        }
+        if (empty($data['servicoId'])) {
+            throw ValidationException::withMessages(['servicoId' => 'Escolha o serviço principal.']);
+        }
+        if (in_array($data['servicoId'], $ids, true)) {
+            throw ValidationException::withMessages(['servicosAdicionais' => 'O mesmo serviço foi escolhido duas vezes.']);
+        }
+        if (($data['formaPagamento'] ?? null) === 'plano') {
+            throw ValidationException::withMessages([
+                'servicosAdicionais' => 'Serviços adicionais não entram no plano. Agende o serviço do plano sozinho.',
+            ]);
+        }
+
+        $principal = Servico::findOrFail($data['servicoId']);
+        $servicos = Servico::whereIn('id', $ids)->where('ativo', true)->get()->keyBy('id');
+        if ($servicos->count() !== count($ids)) {
+            throw ValidationException::withMessages(['servicosAdicionais' => 'Um dos serviços escolhidos não está mais disponível.']);
+        }
+
+        $adicionais = array_map(fn (string $id) => [
+            'servicoId' => $id,
+            'nome' => (string) $servicos[$id]->nome,
+            'duracaoMin' => (int) $servicos[$id]->duracao_min,
+            'preco' => (float) $servicos[$id]->preco,
+        ], $ids);
+
+        $data['servicoNome'] = implode(' + ', [$principal->nome, ...array_column($adicionais, 'nome')]);
+        $data['duracaoMin'] = (int) $principal->duracao_min + array_sum(array_column($adicionais, 'duracaoMin'));
+
+        return $adicionais;
+    }
+
     public function index(Request $request)
     {
         $query = Agendamento::query();
@@ -110,6 +157,11 @@ class AgendamentoController extends Controller
             'assinante' => ['boolean'],
             'observacoes' => ['nullable', 'string'],
             'formaPagamento' => ['nullable', Rule::in(['pix', 'cartao', 'dinheiro', 'local', 'plano', 'antecipado'])],
+            'servicosAdicionais' => ['nullable', 'array', 'max:'.self::MAX_ADICIONAIS],
+            'servicosAdicionais.*' => ['string', 'distinct'],
+        ], [
+            'servicosAdicionais.max' => 'Escolha até '.self::MAX_ADICIONAIS.' serviços adicionais.',
+            'servicosAdicionais.*.distinct' => 'O mesmo serviço foi escolhido duas vezes.',
         ]);
 
         // Serviço excluído (exclusão lógica) ou de outra barbearia não pode ser
@@ -119,6 +171,10 @@ class AgendamentoController extends Controller
                 'servicoId' => 'Este serviço não está mais disponível.',
             ]);
         }
+
+        // Vários serviços no mesmo horário: duração, nome e valor saem do
+        // catálogo (nunca do navegador) e o horário precisa caber inteiro.
+        $data['adicionais'] = $this->servicosAdicionais($data);
 
         // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
         // o próprio. A equipe (User) pode agendar para qualquer cliente.
@@ -262,6 +318,7 @@ class AgendamentoController extends Controller
                 'assinante' => $data['assinante'] ?? false,
                 'observacoes' => $data['observacoes'] ?? null,
                 'forma_pagamento' => $data['formaPagamento'] ?? null,
+                'servicos_adicionais' => $data['adicionais'] ?: null,
             ]);
         });
 
@@ -306,6 +363,12 @@ class AgendamentoController extends Controller
             'data' => ['sometimes', 'date'],
             'observacoes' => ['sometimes', 'nullable', 'string'],
         ]);
+
+        // A duração vem dos serviços do horário: o cliente remarca, não encurta
+        // (ex.: corte + barba continua com a soma das durações).
+        if ($actor instanceof Cliente) {
+            unset($data['duracaoMin']);
+        }
 
         $remarcando = isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin']);
         $cancelando = ($data['status'] ?? null) === 'cancelado' && $agendamento->status !== 'cancelado';
@@ -527,7 +590,7 @@ class AgendamentoController extends Controller
             return;
         }
 
-        $preco = optional($agendamento->servico)->preco ?? 0;
+        $preco = $agendamento->valorServicosCents() / 100;
         if ($preco > 0) {
             Cliente::where('id', $agendamento->cliente_id)
                 ->increment('creditos', $preco);

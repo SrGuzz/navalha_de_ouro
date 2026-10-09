@@ -142,6 +142,8 @@ export interface Agendamento {
   assinante: boolean
   observacoes?: string
   formaPagamento?: FormaPagamento
+  /** Outros serviços no mesmo horário (snapshot da reserva). */
+  servicosAdicionais?: { servicoId: string; nome: string; duracaoMin: number; preco: number }[]
 }
 
 export interface Avaliacao {

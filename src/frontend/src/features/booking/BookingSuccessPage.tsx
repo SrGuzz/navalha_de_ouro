@@ -7,6 +7,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { gerarLinkGoogleAgenda } from './calendar'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
+import { montarSelecao } from './selecao'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
 
 export function BookingSuccessPage() {
@@ -14,13 +15,14 @@ export function BookingSuccessPage() {
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
-  const { servicoId, barbeiroId, dia, horario, formaPagamento } = useBookingStore()
+  const { servicoId, adicionais, barbeiroId, dia, horario, formaPagamento } = useBookingStore()
   const { data: beneficio } = useMembershipBenefit(
     formaPagamento === 'plano' ? servicoId : undefined,
     formaPagamento === 'plano' ? dia : undefined,
   )
 
-  const servico = servicos.find((s) => s.id === servicoId)
+  const selecao = montarSelecao(servicos, servicoId, adicionais)
+  const servico = selecao.servico
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const isPlano = formaPagamento === 'plano'
@@ -59,9 +61,9 @@ export function BookingSuccessPage() {
     }
 
     const url = gerarLinkGoogleAgenda({
-      titulo: `${servico.nome} — ${barbearia?.nome ?? 'Barbearia'}`,
+      titulo: `${selecao.nome} — ${barbearia?.nome ?? 'Barbearia'}`,
       inicio,
-      duracaoMin: servico.duracaoMin ?? 30,
+      duracaoMin: selecao.duracaoMin || 30,
       local: barbearia?.endereco?.trim() || undefined,
       descricao: `Profissional: ${nomeBarbeiro}\nPagamento: ${pagLabel}`,
     })

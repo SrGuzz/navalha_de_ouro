@@ -1,0 +1,27 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Vários serviços no mesmo horário (ex.: corte + barba). O serviço principal
+ * continua em `servico_id`; os adicionais ficam aqui como snapshot
+ * (id, nome, duração e preço no momento da reserva), na ordem de execução.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('agendamentos', function (Blueprint $table) {
+            $table->json('servicos_adicionais')->nullable();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('agendamentos', function (Blueprint $table) {
+            $table->dropColumn('servicos_adicionais');
+        });
+    }
+};

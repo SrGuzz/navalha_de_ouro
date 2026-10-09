@@ -9,12 +9,15 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Combobox } from '@/components/ui/combobox'
+import { MultiSelect } from '@/components/ui/multi-select'
 import { DatePicker } from '@/components/ui/date-picker'
 import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { calcularSlots } from '@/features/booking/availability'
 import { useCreatePixPayment } from '@/features/booking/payment-api'
+import { MAX_ADICIONAIS, montarSelecao } from '@/features/booking/selecao'
+import { formatBRL } from '@/lib/format'
 import { useAgendamentos, useCreateAgendamento } from './api'
 import { horaParaMinutos } from './constants'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
@@ -24,6 +27,7 @@ import { useMembershipBenefit } from '@/features/assinaturas/api'
 const schema = z.object({
   clienteId: z.string().min(1, 'Selecione um cliente'),
   servicoId: z.string().min(1, 'Selecione um serviço'),
+  adicionais: z.array(z.string()).max(MAX_ADICIONAIS, `Escolha até ${MAX_ADICIONAIS} serviços adicionais`),
   barbeiroId: z.string().min(1, 'Selecione um barbeiro'),
   data: z.string().min(1),
   horario: z.string().min(1, 'Selecione um horário'),
@@ -68,6 +72,7 @@ export function NewAppointmentDialog({
     resolver: zodResolver(schema),
     defaultValues: {
       data: dataPadrao,
+      adicionais: [],
       formaPagamento: 'antecipado',
     },
   })
@@ -85,16 +90,20 @@ export function NewAppointmentDialog({
   const servicoId = watch('servicoId')
   const horarioSelecionado = watch('horario')
   const beneficio = useMembershipBenefit(servicoId, dataSelecionada, clienteId)
+  const adicionais = watch('adicionais')
+  const selecao = montarSelecao(servicos, servicoId, adicionais ?? [])
+  // Serviços adicionais não entram no plano: com eles, o horário é pago.
+  const planoDisponivel = !!beneficio.data?.canUse && selecao.extras.length === 0
 
   // Benefício válido é a escolha natural para assinantes. Se a seleção mudar e
   // deixar de ter cobertura, volta ao pagamento local sem enviar um uso inválido.
   useEffect(() => {
-    if (beneficio.data?.canUse) {
+    if (planoDisponivel) {
       setValue('formaPagamento', 'plano')
     } else if (formaPagamento === 'plano' && !beneficio.isLoading) {
       setValue('formaPagamento', 'local')
     }
-  }, [beneficio.data?.canUse, beneficio.isLoading, formaPagamento, setValue])
+  }, [planoDisponivel, beneficio.isLoading, formaPagamento, setValue])
 
   // Só oferece horários que a API aceitaria: interseção entre funcionamento da
   // barbearia e escala do barbeiro, já descontando a duração do serviço.
@@ -102,7 +111,7 @@ export function NewAppointmentDialog({
   const servicoSelecionado = servicos.find((s) => s.id === servicoId)
   const diaSemana = dataSelecionada ? diaDaSemanaISO(dataSelecionada) : null
   const janela = diaSemana === null ? null : janelaDoDia(diaSemana, barbearia, barbeiroSelecionado)
-  const duracaoAtual = servicoSelecionado?.duracaoMin ?? 30
+  const duracaoAtual = selecao.duracaoMin || servicoSelecionado?.duracaoMin || 30
   // Se o dia escolhido é hoje, corta os horários que já passaram.
   const ehHoje = dataSelecionada === hojeISO
 
@@ -172,11 +181,12 @@ export function NewAppointmentDialog({
         clienteId: cliente.id,
         clienteNome: cliente.nome,
         servicoId: servico.id,
-        servicoNome: servico.nome,
+        servicoNome: selecao.nome || servico.nome,
+        servicosAdicionais: selecao.adicionaisIds,
         barbeiroId: values.barbeiroId,
         data: values.data,
         inicioMin: horaParaMinutos(values.horario),
-        duracaoMin: servico.duracaoMin,
+        duracaoMin: selecao.duracaoMin || servico.duracaoMin,
         status: 'agendado',
         // Sem enviar a forma, o backend tratava como agendado normal e disparava
         // a confirmação — mesmo sem pagamento. Com "antecipado", ele suprime a
@@ -353,6 +363,36 @@ export function NewAppointmentDialog({
             </p>
           )}
 
+          {servicoSelecionado && servicoSelecionado.tipo !== 'combo' && (
+            <div>
+              <Label id="adicionais-label" className="mb-1.5 text-xs font-semibold">
+                Mais serviços no mesmo horário
+              </Label>
+              <Controller
+                control={control}
+                name="adicionais"
+                render={({ field }) => (
+                  <MultiSelect
+                    aria-labelledby="adicionais-label"
+                    options={servicos
+                      .filter((s) => s.ativo && s.tipo !== 'combo' && s.id !== servicoId)
+                      .map((s) => ({ value: s.id, label: s.nome, description: `+${s.duracaoMin} min · ${formatBRL(Number(s.preco))}` }))}
+                    value={(field.value ?? []).filter((id) => id !== servicoId)}
+                    onChange={field.onChange}
+                    placeholder="Nenhum (opcional)"
+                    searchPlaceholder="Buscar serviço…"
+                  />
+                )}
+              />
+              {errors.adicionais && <p className="mt-1 text-xs text-red-soft">{errors.adicionais.message}</p>}
+              {selecao.extras.length > 0 && (
+                <p className="mt-1 text-[11.5px] text-muted-foreground">
+                  {selecao.nome} · {selecao.duracaoMin} min · {formatBRL(selecao.preco)}
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <Label className="mb-1.5 text-xs font-semibold">Pagamento</Label>
             {beneficio.data?.isSubscriber && !beneficio.data.canUse && (
@@ -361,7 +401,7 @@ export function NewAppointmentDialog({
               </div>
             )}
             <div className="grid gap-2.5 sm:grid-cols-2">
-              {beneficio.data?.canUse && (
+              {planoDisponivel && beneficio.data && (
                 <button
                   type="button"
                   onClick={() => setValue('formaPagamento', 'plano')}

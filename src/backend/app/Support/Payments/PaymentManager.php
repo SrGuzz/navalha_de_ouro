@@ -11,7 +11,6 @@ use App\Models\CustomerCard;
 use App\Models\CustomerPaymentProfile;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
-use App\Models\Servico;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\Payments\Contracts\PaymentProvider;
@@ -477,8 +476,7 @@ class PaymentManager
             return 0;
         }
 
-        $preco = optional(Servico::withTrashed()->find($agendamento->servico_id))->preco ?? 0;
-
-        return (int) round(((float) $preco) * 100);
+        // Inclui os serviços adicionais do mesmo horário (corte + barba).
+        return $agendamento->valorServicosCents();
     }
 }

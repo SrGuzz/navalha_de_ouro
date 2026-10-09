@@ -74,10 +74,13 @@ export function useAgendamentosIntervalo(de: string, ate: string, enabled: boole
   })
 }
 
+/** Na criação, os adicionais vão só pelos ids; o backend monta o snapshot. */
+export type NovoAgendamento = Omit<Partial<Agendamento>, 'servicosAdicionais'> & { servicosAdicionais?: string[] }
+
 export function useCreateAgendamento() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: Partial<Agendamento>) => apiPost<Agendamento>('/api/agendamentos', payload),
+    mutationFn: (payload: NovoAgendamento) => apiPost<Agendamento>('/api/agendamentos', payload),
     // onSettled (e não só onSuccess): num conflito de concorrência (horário que
     // acabou de ser ocupado → 409/422) a disponibilidade precisa ser refeita para
     // o slot aparecer como ocupado. Invalida tanto no sucesso quanto no erro.

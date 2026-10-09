@@ -37,12 +37,13 @@ export interface MetodosPagamento {
   valor?: number | null
 }
 
-export function useMetodosPagamento(servicoId?: string) {
+export function useMetodosPagamento(servicoId?: string, adicionais: string[] = []) {
+  const extras = adicionais.length ? `&adicionais=${adicionais.map(encodeURIComponent).join(',')}` : ''
   return useQuery({
-    queryKey: ['pagamento-metodos', servicoId ?? null],
+    queryKey: ['pagamento-metodos', servicoId ?? null, adicionais.join(',')],
     queryFn: () =>
       apiGet<MetodosPagamento>(
-        `/api/pagamentos/metodos${servicoId ? `?servicoId=${encodeURIComponent(servicoId)}` : ''}`,
+        `/api/pagamentos/metodos${servicoId ? `?servicoId=${encodeURIComponent(servicoId)}${extras}` : ''}`,
       ),
   })
 }

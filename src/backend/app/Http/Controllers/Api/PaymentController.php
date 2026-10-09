@@ -103,10 +103,13 @@ class PaymentController extends Controller
         // Com ?servicoId=, informa o valor que SERÁ cobrado online (preço cheio
         // ou só o sinal, conforme a política da barbearia) — a mesma regra da
         // cobrança, para a tela nunca mostrar um valor diferente do debitado.
+        // ?adicionais=id1,id2 soma os serviços adicionais do mesmo horário.
         if ($servicoId = $request->query('servicoId')) {
             $servico = Servico::find($servicoId);
+            $extras = array_filter(explode(',', (string) $request->query('adicionais', '')));
+            $precoExtras = $extras ? (float) Servico::whereIn('id', array_slice($extras, 0, 3))->where('ativo', true)->sum('preco') : 0.0;
             $resposta['valor'] = $servico
-                ? $tenant->paymentPolicy()->chargeableCents((int) round(((float) $servico->preco) * 100)) / 100
+                ? $tenant->paymentPolicy()->chargeableCents((int) round(((float) $servico->preco + $precoExtras) * 100)) / 100
                 : null;
         }
 

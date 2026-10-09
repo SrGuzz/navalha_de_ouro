@@ -8,6 +8,7 @@ import { mensagemErro } from '@/lib/http'
 import { formatBRL } from '@/lib/format'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
+import { montarSelecao } from './selecao'
 import { useCreatePixPayment, usePixPaymentStatus, type PixPayment } from './payment-api'
 
 const CODIGO_DEMO = '00020126580014br.gov.bcb.pix0136a1f4-navalha520400005303986540575.00'
@@ -27,8 +28,9 @@ export function PixPage() {
   const navigate = useNavigate()
   const online = useOnline()
   const { data: servicos = [] } = useServicos()
-  const { servicoId, dia, horario, agendamentoCriadoId } = useBookingStore()
-  const servico = servicos.find((s) => s.id === servicoId)
+  const { servicoId, adicionais, dia, horario, agendamentoCriadoId } = useBookingStore()
+  const selecao = montarSelecao(servicos, servicoId, adicionais)
+  const servico = selecao.servico
 
   // Demo local = mesma condição do MSW (dev sem backend real). Falso em HML/prod.
   const demo = import.meta.env.DEV && !import.meta.env.VITE_API_URL
@@ -85,11 +87,11 @@ export function PixPage() {
       : `data:image/png;base64,${atual.pixQrCode}`
     : null
   const valorLabel = demo
-    ? `R$ ${servico?.preco},00`
+    ? formatBRL(selecao.preco)
     : atual
       ? formatBRL(Number(atual.amount))
       : servico
-        ? `R$ ${servico.preco},00`
+        ? formatBRL(selecao.preco)
         : ''
 
   function copiar(codigo: string) {

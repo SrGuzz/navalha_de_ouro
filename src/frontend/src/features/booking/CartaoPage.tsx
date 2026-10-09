@@ -14,6 +14,7 @@ import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { useAuthStore } from '@/store/auth-store'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
+import { montarSelecao } from './selecao'
 import { pagarAgendamentoComCartao, useMetodosPagamento } from './payment-api'
 
 const cartaoVazio = { number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '' }
@@ -44,10 +45,11 @@ const campo = 'w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 t
 export function CartaoPage() {
   const navigate = useNavigate()
   const online = useOnline()
-  const { servicoId, barbeiroId, dia, horario, setFormaPagamento, setAgendamentoCriadoId } = useBookingStore()
+  const { servicoId, adicionais, barbeiroId, dia, horario, setFormaPagamento, setAgendamentoCriadoId } = useBookingStore()
   const cliente = useAuthStore((s) => s.cliente)
   const { data: servicos = [] } = useServicos()
-  const { data: metodos } = useMetodosPagamento(servicoId)
+  const selecaoAtual = montarSelecao(servicos, servicoId, adicionais)
+  const { data: metodos } = useMetodosPagamento(servicoId, selecaoAtual.adicionaisIds)
   const { data: cartoes = [] } = useCustomerCards()
   const adicionarCartao = useAddCustomerCard()
   const criar = useCreateAgendamento()
@@ -61,11 +63,11 @@ export function CartaoPage() {
 
   if (!servicoId || !dia || !horario) return <Navigate to="/agendar" replace />
 
-  const servico = servicos.find((s) => s.id === servicoId)
+  const servico = selecaoAtual.servico
   const cartaoId = escolhido ?? cartoes.find((c) => c.isDefault)?.id ?? cartoes[0]?.id ?? null
   const mostrarFormulario = usarNovo || cartoes.length === 0
-  const valor = metodos?.valor ?? servico?.preco ?? 0
-  const soSinal = !!servico && metodos?.valor != null && metodos.valor < servico.preco
+  const valor = metodos?.valor ?? selecaoAtual.preco
+  const soSinal = !!servico && metodos?.valor != null && metodos.valor < selecaoAtual.preco
 
   function salvarCartao(event: React.FormEvent) {
     event.preventDefault()
@@ -107,11 +109,12 @@ export function CartaoPage() {
         clienteId: cliente?.id ?? '',
         clienteNome: cliente?.nome ?? '',
         servicoId: servico.id,
-        servicoNome: servico.nome,
+        servicoNome: selecaoAtual.nome,
+        servicosAdicionais: selecaoAtual.adicionaisIds,
         barbeiroId: barbeiroId ?? '',
         data: dia!,
         inicioMin: horaParaMinutos(horario),
-        duracaoMin: servico.duracaoMin,
+        duracaoMin: selecaoAtual.duracaoMin,
         status: 'agendado',
         // O front nunca marca pago: quem confirma é o backend (Asaas).
         pago: false,

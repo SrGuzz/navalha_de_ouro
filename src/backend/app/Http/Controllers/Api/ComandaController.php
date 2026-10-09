@@ -79,8 +79,10 @@ class ComandaController extends Controller
                 // Agendamento pago pelo plano: o uso já foi validado e contado na
                 // reserva — o serviço entra coberto (R$ 0,00), sem cobrar de novo.
                 $pagoPeloPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
+                $adicionais = $agendamento->adicionais();
                 $comanda->itens()->create([
-                    'nome' => $agendamento->servico_nome,
+                    // Com adicionais, servico_nome é "Corte + Barba": cada um vira um item.
+                    'nome' => $adicionais && $servico ? $servico->nome : $agendamento->servico_nome,
                     'tipo' => 'servico',
                     'quantidade' => 1,
                     'servico_id' => $agendamento->servico_id,
@@ -88,6 +90,16 @@ class ComandaController extends Controller
                     'coberto' => $pagoPeloPlano,
                     'observacao' => $pagoPeloPlano ? 'Incluído no plano' : null,
                 ]);
+                foreach ($adicionais as $extra) {
+                    $comanda->itens()->create([
+                        'nome' => $extra['nome'],
+                        'tipo' => 'servico',
+                        'quantidade' => 1,
+                        'servico_id' => $extra['servicoId'],
+                        'valor' => $extra['preco'],
+                        'coberto' => false,
+                    ]);
+                }
             }
 
             return $comanda;

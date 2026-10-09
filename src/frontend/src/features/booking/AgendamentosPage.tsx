@@ -81,6 +81,7 @@ export function AgendamentosPage() {
     iniciarReagendamento({
       id: a.id,
       servicoId: a.servicoId,
+      adicionais: a.servicosAdicionais?.map((s) => s.servicoId) ?? [],
       barbeiroId: a.barbeiroId,
       dia: a.data,
     })

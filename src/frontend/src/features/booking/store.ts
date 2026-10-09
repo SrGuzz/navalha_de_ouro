@@ -5,6 +5,8 @@ interface BookingState {
   step: 1 | 2 | 3 | 4
   reagendamentoId?: string
   servicoId?: string
+  /** Serviços adicionais no mesmo horário (ex.: barba junto do corte). */
+  adicionais: string[]
   barbeiroId?: string
   dia?: string
   horario?: string
@@ -12,6 +14,7 @@ interface BookingState {
   agendamentoCriadoId?: string
   setStep: (step: 1 | 2 | 3 | 4) => void
   setServico: (id: string) => void
+  toggleAdicional: (id: string) => void
   setBarbeiro: (id: string) => void
   setDia: (dia: string) => void
   setHorario: (horario: string) => void
@@ -20,6 +23,7 @@ interface BookingState {
   iniciarReagendamento: (dados: {
     id: string
     servicoId: string
+    adicionais?: string[]
     barbeiroId: string
     dia: string
   }) => void
@@ -30,6 +34,7 @@ const initial = {
   step: 1 as const,
   reagendamentoId: undefined,
   servicoId: undefined,
+  adicionais: [] as string[],
   barbeiroId: undefined,
   dia: undefined,
   horario: undefined,
@@ -40,17 +45,21 @@ const initial = {
 export const useBookingStore = create<BookingState>((set) => ({
   ...initial,
   setStep: (step) => set({ step }),
-  setServico: (servicoId) => set({ servicoId }),
+  // Trocar o serviço principal recomeça a escolha dos adicionais.
+  setServico: (servicoId) => set((s) => (s.servicoId === servicoId ? {} : { servicoId, adicionais: [] })),
+  toggleAdicional: (id) =>
+    set((s) => ({ adicionais: s.adicionais.includes(id) ? s.adicionais.filter((a) => a !== id) : [...s.adicionais, id] })),
   setBarbeiro: (barbeiroId) => set({ barbeiroId }),
   setDia: (dia) => set({ dia, horario: undefined }),
   setHorario: (horario) => set({ horario }),
   setFormaPagamento: (formaPagamento) => set({ formaPagamento }),
   setAgendamentoCriadoId: (agendamentoCriadoId) => set({ agendamentoCriadoId }),
-  iniciarReagendamento: ({ id, servicoId, barbeiroId, dia }) => set({
+  iniciarReagendamento: ({ id, servicoId, adicionais = [], barbeiroId, dia }) => set({
     ...initial,
     step: 3,
     reagendamentoId: id,
     servicoId,
+    adicionais,
     barbeiroId,
     dia,
     // Obriga a escolha consciente de um novo horário. O horário atual continua
