@@ -105,6 +105,8 @@ class ProvisionTenantDomain implements ShouldQueue
                 'host' => $fqdn,
             ]);
             SendTenantReadyEmail::dispatch($tenant->id);
+            // SMS de verificação (Firebase) só funciona em host autorizado; não bloqueia a ativação.
+            AuthorizeFirebaseDomain::dispatch($tenant->id);
         } catch (Throwable $e) {
             // Mensagem operacional sem payloads/tokens dos provedores.
             $provisioning->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 2000)])->save();

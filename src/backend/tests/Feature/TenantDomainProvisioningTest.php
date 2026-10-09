@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DomainProvisioningStatus;
 use App\Enums\TenantStatus;
 use App\Enums\UserType;
+use App\Jobs\AuthorizeFirebaseDomain;
 use App\Jobs\ProvisionTenantDomain;
 use App\Jobs\SendTenantReadyEmail;
 use App\Mail\TenantProvisioningStartedMail;
@@ -126,6 +127,7 @@ class TenantDomainProvisioningTest extends TestCase
         $this->assertSame('dns-1', $provisioning->cloudflare_record_id);
         $this->assertNotNull($provisioning->completed_at);
         Queue::assertPushed(SendTenantReadyEmail::class, fn ($job) => $job->tenantId === $result->tenant->id);
+        Queue::assertPushed(AuthorizeFirebaseDomain::class, fn ($job) => $job->tenantId === $result->tenant->id);
 
         Http::assertSent(fn (Request $request) => str_contains($request->url(), 'cloudflare.test')
             && $request->method() === 'POST'

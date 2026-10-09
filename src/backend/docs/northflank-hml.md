@@ -265,6 +265,19 @@ No Firebase Console, confirmar antes do smoke test: provedor **Phone** habilitad
 plano **Blaze**/billing ativo, SMS Region Policy permitindo **Brasil** e
 `app.albert.dev.br` em **Authorized domains** (`navalha.albert.dev.br` também,
 caso a verificação de cliente seja exposta nesse host).
+
+**Domínio de cada barbearia no Firebase (automático).** O Firebase não aceita
+curinga em *Authorized domains*: sem o host na lista, o SMS falha com
+"Falha na verificação de segurança" (`auth/captcha-check-failed`). Depois que o
+provisionamento ativa a barbearia, o job `AuthorizeFirebaseDomain` inclui o host
+pela Identity Toolkit Admin API (não bloqueia a ativação; falha fica na
+auditoria como `tenant_firebase_domain_failed`). Para ligar:
+1. Google Cloud Console do projeto Firebase → IAM → Contas de serviço → criar
+   uma conta só para isso, com o papel **Firebase Authentication Admin**.
+2. Gerar uma chave JSON, converter para base64 (uma linha) e salvar no Secret
+   Group como `FIREBASE_ADMIN_CREDENTIALS` (web e worker). Apagar o arquivo local.
+3. Barbearias que já existiam: `php artisan firebase:authorize-domains`
+   (idempotente; `--tenant=<id>` para uma só).
 A senha do branch `hml` está no Neon console (Project *navalha.ouro* → branch
 `hml` → Connection string). Host **não-pooled** acima (migrations + Laravel).
 

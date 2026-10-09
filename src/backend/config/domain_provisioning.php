@@ -22,5 +22,15 @@ return [
         'zone_id' => env('CLOUDFLARE_ZONE_ID'),
     ],
 
+    // Firebase Auth não aceita curinga em "Authorized domains": cada host de
+    // barbearia é incluído pela API com uma conta de serviço própria (papel
+    // mínimo: Firebase Authentication Admin). Vazio = etapa ignorada.
+    'firebase' => [
+        'credentials' => env('FIREBASE_ADMIN_CREDENTIALS'), // JSON da conta de serviço, puro ou base64
+        'project_id' => env('FIREBASE_ADMIN_PROJECT_ID', env('FIREBASE_PROJECT_ID')),
+        'api_url' => env('FIREBASE_ADMIN_API_URL', 'https://identitytoolkit.googleapis.com/admin/v2'),
+        'token_url' => env('FIREBASE_ADMIN_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
+    ],
+
     'health_path' => env('TENANT_PROVISIONING_HEALTH_PATH', '/api/health'),
 ];
