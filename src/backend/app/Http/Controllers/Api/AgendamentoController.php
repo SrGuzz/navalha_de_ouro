@@ -727,6 +727,14 @@ class AgendamentoController extends Controller
                 'inicioMin' => "Fora da escala de {$barbeiro->nome} ({$barbeiro->horario}).",
             ]);
         }
+
+        if ($barbeiro->colideComIntervalo($inicio, $fim)) {
+            $de = Expediente::formatarMinutos((int) $barbeiro->intervalo_inicio_min);
+            $ate = Expediente::formatarMinutos((int) $barbeiro->intervalo_fim_min);
+            throw ValidationException::withMessages([
+                'inicioMin' => "Horário de intervalo de {$barbeiro->nome} ({$de}–{$ate}).",
+            ]);
+        }
     }
 
     private function assertSemConflito(

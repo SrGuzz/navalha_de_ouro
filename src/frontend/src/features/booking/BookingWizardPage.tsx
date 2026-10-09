@@ -5,7 +5,7 @@ import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useAppointmentSettings, useBarbearia } from '@/features/configuracoes/api'
-import { useAgendamentos, useCreateAgendamento, useUpdateAgendamento } from '@/features/agenda/api'
+import { useAgendamentos, useCreateAgendamento, useDisponibilidade, useUpdateAgendamento } from '@/features/agenda/api'
 import { atualizarPerfilCliente } from '@/features/auth/api'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -84,10 +84,15 @@ export function BookingWizardPage() {
   const duracao = servico?.duracaoMin ?? 30
   // "Sem preferência" une a disponibilidade de todos os barbeiros; um profissional
   // específico usa a janela (barbearia ∩ escala) dele.
-  const slots =
+  // A grade sai do expediente; o servidor confirma o que está livre de fato
+  // (intervalo do profissional, folgas e feriados entram só lá).
+  const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, diaSelecionado, duracao)
+  const livresNoServidor = Array.isArray(disponibilidade?.slots) ? new Set(disponibilidade.slots.map((s) => s.hora)) : null
+  const slots = (
     barbeiroId === 'any'
       ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio)
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
+  ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado)
   const cobrePorAssinatura = beneficio.data?.canUse === true

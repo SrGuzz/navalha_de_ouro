@@ -18,6 +18,22 @@ export function useAgendamentos(data: string) {
   })
 }
 
+/**
+ * Horários livres calculados no servidor (expediente, intervalo do
+ * profissional, folgas/feriados, agendamentos e antecedência). A chave começa
+ * com 'agendamentos' para as mutações da agenda e das folgas invalidarem.
+ */
+export function useDisponibilidade(barbeiroId: string | undefined, data: string, duracaoMin: number) {
+  return useQuery({
+    queryKey: ['agendamentos', 'disponibilidade', barbeiroId, data, duracaoMin],
+    queryFn: () =>
+      apiGet<{ slots: { inicioMin: number; hora: string }[] }>(
+        `/api/agendamentos/disponibilidade?barbeiroId=${encodeURIComponent(barbeiroId ?? 'any')}&data=${data}&duracaoMin=${duracaoMin}`,
+      ),
+    enabled: !!barbeiroId && !!data,
+  })
+}
+
 // Histórico completo de um cliente (todas as datas). A chave começa com
 // 'agendamentos' para que as mutações da agenda invalidem também esta lista.
 export function useAgendamentosDoCliente(

@@ -62,7 +62,23 @@ export interface Barbeiro {
   diasTrabalho: number[]
   inicioMin: number
   fimMin: number
+  /** Intervalo diário (ex.: almoço); null = sem intervalo. */
+  intervaloInicioMin?: number | null
+  intervaloFimMin?: number | null
   ativo: boolean
+}
+
+/** Exceção de agenda: folga, férias, feriado, bloqueio ou ausência. */
+export interface ExcecaoAgenda {
+  id: string
+  /** null = vale para a barbearia inteira. */
+  barbeiroId: string | null
+  data: string
+  diaInteiro: boolean
+  inicioMin: number | null
+  fimMin: number | null
+  tipo: 'folga' | 'ferias' | 'feriado' | 'bloqueio' | 'ausencia'
+  motivo: string | null
 }
 
 export interface Servico {

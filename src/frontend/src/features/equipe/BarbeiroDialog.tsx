@@ -32,6 +32,10 @@ const schema = z
     diasTrabalho: z.array(z.number()).min(1, 'Selecione ao menos um dia de trabalho'),
     inicioMin: z.number(),
     fimMin: z.number(),
+    // Intervalo diário (almoço): opcional, precisa caber dentro do expediente.
+    temIntervalo: z.boolean(),
+    intervaloInicioMin: z.number(),
+    intervaloFimMin: z.number(),
     ativo: z.boolean(),
     // Acesso ao painel: quando ligado, o e-mail passa a ser obrigatório.
     darAcesso: z.boolean(),
@@ -41,6 +45,12 @@ const schema = z
     path: ['fimMin'],
     message: 'O término deve ser depois do início',
   })
+  .refine(
+    (v) =>
+      !v.temIntervalo ||
+      (v.intervaloInicioMin > v.inicioMin && v.intervaloFimMin > v.intervaloInicioMin && v.intervaloFimMin < v.fimMin),
+    { path: ['intervaloFimMin'], message: 'O intervalo precisa ficar dentro do expediente' },
+  )
   .refine((v) => !v.darAcesso || z.string().email().safeParse(v.email ?? '').success, {
     path: ['email'],
     message: 'Informe um e-mail válido para o acesso',
@@ -56,6 +66,9 @@ const PADRAO: FormValues = {
   diasTrabalho: [2, 3, 4, 5, 6],
   inicioMin: 540,
   fimMin: 1140,
+  temIntervalo: false,
+  intervaloInicioMin: 720,
+  intervaloFimMin: 780,
   ativo: true,
   darAcesso: false,
   email: '',
@@ -109,6 +122,9 @@ export function BarbeiroDialog({
             diasTrabalho: barbeiro.diasTrabalho ?? [],
             inicioMin: barbeiro.inicioMin,
             fimMin: barbeiro.fimMin,
+            temIntervalo: barbeiro.intervaloInicioMin != null && barbeiro.intervaloFimMin != null,
+            intervaloInicioMin: barbeiro.intervaloInicioMin ?? 720,
+            intervaloFimMin: barbeiro.intervaloFimMin ?? 780,
             ativo: barbeiro.ativo,
             // Acesso só é criado no cadastro; a edição não mexe em login.
             darAcesso: false,
@@ -125,6 +141,7 @@ export function BarbeiroDialog({
   const inicioMin = watch('inicioMin')
   const fimMin = watch('fimMin')
   const darAcesso = watch('darAcesso')
+  const temIntervalo = watch('temIntervalo')
   // Criar login é ação do dono (o backend também recusa). Gerente cadastra só
   // o barbeiro, sem a opção de acesso.
   const podeDarAcesso = useSessionStore((s) => s.perfil) === 'dono'
@@ -141,6 +158,8 @@ export function BarbeiroDialog({
       diasTrabalho: values.diasTrabalho,
       inicioMin: values.inicioMin,
       fimMin: values.fimMin,
+      intervaloInicioMin: values.temIntervalo ? values.intervaloInicioMin : null,
+      intervaloFimMin: values.temIntervalo ? values.intervaloFimMin : null,
       ativo: values.ativo,
       ...(criarAcesso ? { criarAcesso: true, email: values.email?.trim() } : {}),
     }
@@ -330,6 +349,62 @@ export function BarbeiroDialog({
             {errors.fimMin && <p className="mt-1 text-xs text-red-soft">{errors.fimMin.message}</p>}
           </div>
 
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="tem-intervalo" className="text-xs font-semibold">
+                Intervalo (almoço)
+              </Label>
+              <Controller
+                control={control}
+                name="temIntervalo"
+                render={({ field }) => <Switch id="tem-intervalo" checked={field.value} onCheckedChange={field.onChange} />}
+              />
+            </div>
+            {temIntervalo && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[13px]">
+                <Controller
+                  control={control}
+                  name="intervaloInicioMin"
+                  render={({ field }) => (
+                    <select
+                      aria-label="Início do intervalo"
+                      value={field.value}
+                      onChange={(e) => field.onChange(Number(e.target.value))}
+                      className="rounded-md border border-border bg-surface-3 px-2 py-1.5 outline-none focus:border-gold"
+                    >
+                      {OPCOES_HORA.map((m) => (
+                        <option key={m} value={m}>
+                          {formatarMinutos(m)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                />
+                <span className="text-muted-2">—</span>
+                <Controller
+                  control={control}
+                  name="intervaloFimMin"
+                  render={({ field }) => (
+                    <select
+                      aria-label="Fim do intervalo"
+                      value={field.value}
+                      onChange={(e) => field.onChange(Number(e.target.value))}
+                      className="rounded-md border border-border bg-surface-3 px-2 py-1.5 outline-none focus:border-gold"
+                    >
+                      {OPCOES_HORA.map((m) => (
+                        <option key={m} value={m}>
+                          {formatarMinutos(m)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                />
+                <span className="ml-1 text-[11.5px] text-muted-foreground">sem agendamentos nesse horário</span>
+              </div>
+            )}
+            {errors.intervaloFimMin && <p className="mt-1 text-xs text-red-soft">{errors.intervaloFimMin.message}</p>}
+          </div>
+
           {!editando && podeDarAcesso && (
             <div className="rounded-lg border border-border bg-surface-3 p-3">
               <div className="flex items-center justify-between">
@@ -342,7 +417,7 @@ export function BarbeiroDialog({
                 <Controller
                   control={control}
                   name="darAcesso"
-                  render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />}
+                  render={({ field }) => <Switch aria-label="Dar acesso ao sistema" checked={field.value} onCheckedChange={field.onChange} />}
                 />
               </div>
               {darAcesso && (
@@ -368,7 +443,7 @@ export function BarbeiroDialog({
               <Controller
                 control={control}
                 name="ativo"
-                render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} />}
+                render={({ field }) => <Switch aria-label="Ativo na equipe" checked={field.value} onCheckedChange={field.onChange} />}
               />
             </div>
           )}

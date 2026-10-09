@@ -23,6 +23,8 @@ export interface BarbeiroPayload {
   /** Escala estruturada — o rótulo `horario` é derivado dela pelo backend. */
   diasTrabalho: number[]
   inicioMin: number
+  intervaloInicioMin?: number | null
+  intervaloFimMin?: number | null
   fimMin: number
   ativo?: boolean
   /** Só na criação: também cria o login (perfil barbeiro) e envia o convite. */

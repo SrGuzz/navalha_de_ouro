@@ -23,6 +23,8 @@ class BarbeiroResource extends JsonResource
             'diasTrabalho' => $this->diasTrabalho(),
             'inicioMin' => $this->inicio_min,
             'fimMin' => $this->fim_min,
+            'intervaloInicioMin' => $this->intervalo_inicio_min,
+            'intervaloFimMin' => $this->intervalo_fim_min,
             'ativo' => $this->ativo,
         ];
     }

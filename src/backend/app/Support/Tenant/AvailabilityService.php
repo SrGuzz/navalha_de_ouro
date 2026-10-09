@@ -62,7 +62,9 @@ class AvailabilityService
             if ($ehHoje && $t < $minAgora) {
                 continue;
             }
-            if ($this->colideComAgendamento($ocupados, $t, $fimSlot) || $this->colideComExcecao($excecoes, $t, $fimSlot)) {
+            if ($barbeiro->colideComIntervalo($t, $fimSlot)
+                || $this->colideComAgendamento($ocupados, $t, $fimSlot)
+                || $this->colideComExcecao($excecoes, $t, $fimSlot)) {
                 continue;
             }
 

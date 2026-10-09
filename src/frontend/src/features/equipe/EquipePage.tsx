@@ -7,6 +7,7 @@ import { formatBRL } from '@/lib/format'
 import { useBarbeiros, useBarbeirosTodos } from '@/features/catalogo/api'
 import { useSessionStore, ROLE_INFO } from '@/store/session-store'
 import { BarbeiroDialog } from './BarbeiroDialog'
+import { FolgasSection } from './FolgasSection'
 import { comissoes } from './data'
 import type { Barbeiro } from '@/types/domain'
 
@@ -84,6 +85,8 @@ export function EquipePage() {
           ))}
         </div>
       )}
+
+      {!isBarbeiro && <FolgasSection barbeiros={todos} />}
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-4 py-3">

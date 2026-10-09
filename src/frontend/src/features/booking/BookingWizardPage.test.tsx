@@ -55,6 +55,8 @@ vi.mock('@/features/configuracoes/api', () => ({
 }))
 vi.mock('@/features/agenda/api', () => ({
   useAgendamentos: () => ({ data: [] }),
+  // Sem resposta do servidor ainda: a grade local (expediente) decide.
+  useDisponibilidade: () => ({ data: undefined }),
   useCreateAgendamento: () => ({ mutate: fx.mutate, isPending: false }),
   useUpdateAgendamento: () => ({ mutate: fx.updateMutate, isPending: false }),
 }))

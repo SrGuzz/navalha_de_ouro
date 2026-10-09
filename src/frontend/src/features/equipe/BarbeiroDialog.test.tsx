@@ -149,11 +149,37 @@ describe('BarbeiroDialog', () => {
     const user = userEvent.setup()
     renderDialog(barbeiroExistente)
 
-    await user.click(screen.getByRole('switch'))
+    await user.click(screen.getByRole('switch', { name: 'Ativo na equipe' }))
     await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
 
     await waitFor(() => expect(escritas).toHaveLength(1))
     expect(escritas[0].body).toMatchObject({ ativo: false })
+  })
+
+  it('salva o intervalo de almoço e o tira quando desligado', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente)
+
+    await user.click(screen.getByRole('switch', { name: 'Intervalo (almoço)' }))
+    await user.selectOptions(screen.getByLabelText('Início do intervalo'), '720')
+    await user.selectOptions(screen.getByLabelText('Fim do intervalo'), '780')
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ intervaloInicioMin: 720, intervaloFimMin: 780 })
+  })
+
+  it('intervalo fora do expediente não é salvo', async () => {
+    const user = userEvent.setup()
+    renderDialog(barbeiroExistente) // 9h–19h
+
+    await user.click(screen.getByRole('switch', { name: 'Intervalo (almoço)' }))
+    await user.selectOptions(screen.getByLabelText('Início do intervalo'), '1110')
+    await user.selectOptions(screen.getByLabelText('Fim do intervalo'), '1170')
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    expect(await screen.findByText('O intervalo precisa ficar dentro do expediente')).toBeInTheDocument()
+    expect(escritas).toHaveLength(0)
   })
 
   it('não mostra o controle "Ativo na equipe" ao criar', () => {
@@ -167,8 +193,7 @@ describe('BarbeiroDialog', () => {
 
     await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
     await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
-    // O único switch na criação é o de "Dar acesso ao sistema".
-    await user.click(screen.getByRole('switch'))
+    await user.click(screen.getByRole('switch', { name: 'Dar acesso ao sistema' }))
     await user.click(screen.getByRole('button', { name: 'Adicionar' }))
 
     expect(await screen.findByText('Informe um e-mail válido para o acesso')).toBeInTheDocument()
@@ -181,7 +206,7 @@ describe('BarbeiroDialog', () => {
 
     await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
     await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
-    await user.click(screen.getByRole('switch'))
+    await user.click(screen.getByRole('switch', { name: 'Dar acesso ao sistema' }))
     await user.type(screen.getByLabelText('E-mail de acesso'), 'caio@x.com')
     await user.click(screen.getByRole('button', { name: 'Adicionar' }))
 
@@ -194,7 +219,7 @@ describe('BarbeiroDialog', () => {
     renderDialog(null)
 
     expect(screen.queryByText('Dar acesso ao sistema')).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Dar acesso ao sistema' })).not.toBeInTheDocument()
   })
 
   // P1: quando o backend recusa a criação (ex.: limite do plano atingido ou

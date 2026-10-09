@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\ScheduleException;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -33,11 +36,16 @@ class ScheduleExceptionController extends Controller
         );
     }
 
+    /** Período máximo de uma vez (férias longas viram mais de um cadastro). */
+    private const MAX_DIAS = 92;
+
     public function store(Request $request)
     {
         $data = $request->validate([
             'barbeiroId' => ['nullable', 'string'],
             'data' => ['required', 'date'],
+            // Opcional: último dia do período (férias, folga de vários dias).
+            'ate' => ['nullable', 'date', 'after_or_equal:data'],
             'diaInteiro' => ['sometimes', 'boolean'],
             'inicioMin' => ['nullable', 'integer', 'min:0', 'max:1439'],
             'fimMin' => ['nullable', 'integer', 'gt:inicioMin', 'max:1440'],
@@ -62,23 +70,70 @@ class ScheduleExceptionController extends Controller
             ]);
         }
 
-        $excecao = ScheduleException::create([
-            'barbeiro_id' => $data['barbeiroId'] ?? null,
-            'data' => $data['data'],
-            'dia_inteiro' => $diaInteiro,
-            'inicio_min' => $diaInteiro ? null : $data['inicioMin'],
-            'fim_min' => $diaInteiro ? null : $data['fimMin'],
-            'tipo' => $data['tipo'],
-            'motivo' => $data['motivo'] ?? null,
-        ]);
+        $inicio = Carbon::parse($data['data'])->startOfDay();
+        $fim = Carbon::parse($data['ate'] ?? $data['data'])->startOfDay();
+        if ($inicio->diffInDays($fim) + 1 > self::MAX_DIAS) {
+            throw ValidationException::withMessages([
+                'ate' => 'Cadastre no máximo '.self::MAX_DIAS.' dias de uma vez.',
+            ]);
+        }
 
-        TenantAudit::log('schedule_changed', 'schedule_exception', $excecao->id, [
-            'tipo' => $excecao->tipo,
-            'data' => $excecao->data->toDateString(),
-            'barbeiro_id' => $excecao->barbeiro_id,
-        ]);
+        // Um registro por dia (a disponibilidade consulta por data); tudo ou nada.
+        $criadas = DB::transaction(function () use ($data, $diaInteiro, $inicio, $fim) {
+            $lista = [];
+            for ($dia = $inicio->copy(); $dia->lte($fim); $dia->addDay()) {
+                $lista[] = ScheduleException::create([
+                    'barbeiro_id' => $data['barbeiroId'] ?? null,
+                    'data' => $dia->toDateString(),
+                    'dia_inteiro' => $diaInteiro,
+                    'inicio_min' => $diaInteiro ? null : $data['inicioMin'],
+                    'fim_min' => $diaInteiro ? null : $data['fimMin'],
+                    'tipo' => $data['tipo'],
+                    'motivo' => $data['motivo'] ?? null,
+                ]);
+            }
 
-        return response()->json($this->payload($excecao), 201);
+            return $lista;
+        });
+
+        foreach ($criadas as $excecao) {
+            TenantAudit::log('schedule_changed', 'schedule_exception', $excecao->id, [
+                'tipo' => $excecao->tipo,
+                'data' => $excecao->data->toDateString(),
+                'barbeiro_id' => $excecao->barbeiro_id,
+            ]);
+        }
+
+        // Horários já marcados no período NÃO são cancelados automaticamente:
+        // a equipe é avisada para remarcar ou cancelar com o cliente.
+        $afetados = $this->agendamentosAfetados($criadas);
+
+        $corpo = $this->payload($criadas[0]) + [
+            'criadas' => array_map(fn (ScheduleException $e) => $this->payload($e), $criadas),
+            'agendamentosAfetados' => $afetados,
+        ];
+
+        return response()->json($corpo, 201);
+    }
+
+    /**
+     * Agendamentos ativos que caem nas exceções recém-criadas.
+     *
+     * @param  list<ScheduleException>  $excecoes
+     */
+    private function agendamentosAfetados(array $excecoes): int
+    {
+        $total = 0;
+        foreach ($excecoes as $e) {
+            $total += Agendamento::whereDate('data', $e->data->toDateString())
+                ->when($e->barbeiro_id, fn ($q) => $q->where('barbeiro_id', $e->barbeiro_id))
+                ->whereNotIn('status', ['cancelado', 'noshow', 'bloqueio'])
+                ->get(['inicio_min', 'duracao_min'])
+                ->filter(fn (Agendamento $a) => $e->cobre((int) $a->inicio_min, (int) $a->inicio_min + (int) $a->duracao_min))
+                ->count();
+        }
+
+        return $total;
     }
 
     public function destroy(ScheduleException $scheduleException)

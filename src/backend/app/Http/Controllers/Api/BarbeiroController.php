@@ -162,6 +162,9 @@ class BarbeiroController extends Controller
             'diasTrabalho.*' => ['integer', 'between:0,6'],
             'inicioMin' => ['required', 'integer', 'min:0', 'max:1439'],
             'fimMin' => ['required', 'integer', 'gt:inicioMin', 'max:1440'],
+            // Intervalo diário (almoço): opcional, dentro da escala.
+            'intervaloInicioMin' => ['nullable', 'integer', 'gt:inicioMin', 'required_with:intervaloFimMin'],
+            'intervaloFimMin' => ['nullable', 'integer', 'gt:intervaloInicioMin', 'lt:fimMin', 'required_with:intervaloInicioMin'],
             'ativo' => ['sometimes', 'boolean'],
             // Opcional: cria também o login do barbeiro e dispara o convite.
             'criarAcesso' => ['sometimes', 'boolean'],
@@ -195,6 +198,11 @@ class BarbeiroController extends Controller
             'inicioMin.required' => 'Informe o horário de início.',
             'fimMin.required' => 'Informe o horário de término.',
             'fimMin.gt' => 'O término deve ser depois do início.',
+            'intervaloInicioMin.gt' => 'O intervalo precisa começar depois do início do expediente.',
+            'intervaloInicioMin.required_with' => 'Informe o início do intervalo.',
+            'intervaloFimMin.gt' => 'O intervalo precisa terminar depois de começar.',
+            'intervaloFimMin.lt' => 'O intervalo precisa terminar antes do fim do expediente.',
+            'intervaloFimMin.required_with' => 'Informe o fim do intervalo.',
             'iniciais.max' => 'As iniciais devem ter no máximo 4 caracteres.',
             'email.required' => 'Informe o e-mail de acesso do barbeiro.',
             'email.email' => 'E-mail de acesso inválido.',
@@ -219,7 +227,12 @@ class BarbeiroController extends Controller
             'dias_trabalho' => $dias,
             'inicio_min' => (int) $data['inicioMin'],
             'fim_min' => (int) $data['fimMin'],
-            'horario' => Expediente::rotuloEscala($dias, (int) $data['inicioMin'], (int) $data['fimMin']),
+            'intervalo_inicio_min' => isset($data['intervaloInicioMin']) ? (int) $data['intervaloInicioMin'] : null,
+            'intervalo_fim_min' => isset($data['intervaloFimMin']) ? (int) $data['intervaloFimMin'] : null,
+            'horario' => Expediente::rotuloEscala($dias, (int) $data['inicioMin'], (int) $data['fimMin'])
+                .(isset($data['intervaloInicioMin'], $data['intervaloFimMin'])
+                    ? ' (intervalo '.Expediente::formatarMinutos((int) $data['intervaloInicioMin']).'–'.Expediente::formatarMinutos((int) $data['intervaloFimMin']).')'
+                    : ''),
         ];
     }
 
