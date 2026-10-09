@@ -146,4 +146,25 @@ describe('AgendamentosPage', () => {
       horario: undefined,
     })
   })
+  it('PIX pendente: oferece "Pagar agora com PIX" e retoma a cobrança do mesmo horário', async () => {
+    vi.stubGlobal('fetch', fakeFetch(
+      [
+        { ...base, id: 'a1', servicoNome: 'Corte', data: '2099-01-01', inicioMin: 600, status: 'aguardando_pagamento', formaPagamento: 'pix' },
+        { ...base, id: 'a2', servicoNome: 'Barba', data: '2099-01-02', inicioMin: 660, formaPagamento: 'local' },
+      ],
+      () => json({}),
+    ))
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Corte')
+    const botoes = screen.getAllByRole('button', { name: 'Pagar agora com PIX' })
+    expect(botoes).toHaveLength(1) // só o horário com PIX pendente
+    await user.click(botoes[0])
+
+    const st = useBookingStore.getState()
+    expect(st.agendamentoCriadoId).toBe('a1')
+    expect(st.formaPagamento).toBe('pix')
+    expect(st.horario).toBe('10:00')
+  })
 })

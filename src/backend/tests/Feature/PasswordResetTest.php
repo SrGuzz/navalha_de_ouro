@@ -40,7 +40,7 @@ class PasswordResetTest extends TestCase
         $this->postJson('/api/auth/cliente/password/forgot', ['email' => 'thiago@ex.com'])->assertOk();
 
         $capturado = null;
-        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
+        Mail::assertQueued(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
             $capturado = $mail;
 
             return $mail->hasTo('thiago@ex.com');
@@ -67,7 +67,7 @@ class PasswordResetTest extends TestCase
         $this->postJson('/api/auth/password/forgot', ['email' => 'dono@ex.com'])->assertOk();
 
         $capturado = null;
-        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
+        Mail::assertQueued(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
             $capturado = $mail;
 
             return $mail->hasTo('dono@ex.com');
@@ -123,7 +123,7 @@ class PasswordResetTest extends TestCase
         $this->postJson('/api/auth/cliente/password/forgot', ['email' => 'leo@ex.com'])->assertOk();
 
         $capturado = null;
-        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
+        Mail::assertQueued(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
             $capturado = $mail;
 
             return true;
@@ -157,7 +157,7 @@ class PasswordResetTest extends TestCase
         // Gera o token no tenant A.
         $service->request($this->tenant, PasswordResetService::GUARD_CLIENTE, 'mesmo@ex.com');
         $capturado = null;
-        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
+        Mail::assertQueued(PasswordResetMail::class, function (PasswordResetMail $mail) use (&$capturado) {
             $capturado = $mail;
 
             return true;

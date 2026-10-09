@@ -27,6 +27,15 @@ interface BookingState {
     barbeiroId: string
     dia: string
   }) => void
+  /** Volta à tela do PIX de um agendamento já reservado (Meus agendamentos). */
+  retomarPagamento: (dados: {
+    id: string
+    servicoId: string
+    adicionais?: string[]
+    barbeiroId: string
+    dia: string
+    horario: string
+  }) => void
   reset: () => void
 }
 
@@ -65,6 +74,17 @@ export const useBookingStore = create<BookingState>((set) => ({
     // Obriga a escolha consciente de um novo horário. O horário atual continua
     // ocupado na grade até o PATCH ser confirmado, como deve ser.
     horario: undefined,
+  }),
+  retomarPagamento: ({ id, servicoId, adicionais = [], barbeiroId, dia, horario }) => set({
+    ...initial,
+    step: 4,
+    servicoId,
+    adicionais,
+    barbeiroId,
+    dia,
+    horario,
+    formaPagamento: 'pix',
+    agendamentoCriadoId: id,
   }),
   reset: () => set(initial),
 }))

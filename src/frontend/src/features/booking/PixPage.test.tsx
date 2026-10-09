@@ -114,4 +114,24 @@ describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
     await user.click(screen.getByText(/simular pagamento/i))
     expect(await screen.findByText('SUCESSO')).toBeInTheDocument()
   })
+  it('recarregar a página: retoma a cobrança pelo agendamento da URL', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    useBookingStore.getState().reset() // estado em memória perdido
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) =>
+      opts?.onSuccess?.(pay({ agendamentoId: 'a9', expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/agendar/pix?agendamento=a9']}>
+        <Routes>
+          <Route path="/agendar/pix" element={<PixPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(h.createMutate).toHaveBeenCalledWith('a9', expect.anything())
+    await screen.findByAltText('QR Code do PIX')
+    expect(screen.queryByText('Nenhuma cobrança em andamento')).toBeNull()
+    // O tempo conta até a validade real da cobrança (~10 min), não 15 fixos.
+    expect(screen.getByText(/^(9|10):\d{2}$/)).toBeInTheDocument()
+  })
 })

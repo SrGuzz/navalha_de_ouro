@@ -439,9 +439,9 @@ class OnboardingTest extends TestCase
         $naoExiste = $this->postJson('/api/onboarding/lembrar-acesso', ['email' => 'ninguem@nova.com'])->assertOk()->json('message');
 
         $this->assertSame($existe, $naoExiste);
-        Mail::assertSent(LembreteAcessoMail::class, fn (LembreteAcessoMail $m) => $m->hasTo('dona@nova.com')
+        Mail::assertQueued(LembreteAcessoMail::class, fn (LembreteAcessoMail $m) => $m->hasTo('dona@nova.com')
             && $m->barbearias[0]['nome'] === 'Nova Barbearia');
-        Mail::assertSentCount(1);
+        Mail::assertQueuedCount(1);
     }
 
     // --- Barbearia nova começa zerada e fora do ar ---

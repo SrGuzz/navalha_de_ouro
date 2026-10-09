@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Events\AppointmentConfirmed;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\PaymentAccount;
 use App\Models\Servico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,11 @@ class AppointmentConfirmationTimingTest extends TestCase
         // Quarta-feira (dia aberto no padrão), às 9h — a data do payload (08/07)
         // fica no futuro em relação ao "agora" dos testes.
         $this->travelTo(Carbon::parse('2026-07-01 09:00', config('tenant.timezone')));
+
+        // PIX e link antecipado só são aceitos com a barbearia recebendo online.
+        $this->planoSaas();
+        $this->tenant->update(['online_payment_enabled' => true]);
+        PaymentAccount::create(['provider' => 'asaas', 'access_token' => 'sandbox-key', 'status' => 'active', 'pix_enabled' => true, 'credit_card_enabled' => true]);
     }
 
     private function cenario(): void

@@ -170,7 +170,7 @@ export function BarbeiroDialog({
           editando
             ? `${values.nome} atualizado`
             : criarAcesso
-              ? `${values.nome} adicionado — convite de acesso enviado para ${values.email?.trim()}`
+              ? `${values.nome} adicionado. O convite vai para ${values.email?.trim()} em instantes; se não chegar, ele pode usar "Esqueci minha senha" no login do painel.`
               : `${values.nome} adicionado à equipe`,
         )
         onOpenChange(false)

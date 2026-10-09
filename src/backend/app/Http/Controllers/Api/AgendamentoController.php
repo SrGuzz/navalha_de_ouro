@@ -23,6 +23,7 @@ use App\Models\TenantAuditLog;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
+use App\Support\Payments\MetodosOnline;
 use App\Support\Payments\PaymentManager;
 use App\Support\Tenant\AvailabilityService;
 use App\Support\Tenant\ProtecaoFaltas;
@@ -230,6 +231,7 @@ class AgendamentoController extends Controller
         }
 
         $this->assertClientePodeAgendar($request);
+        $this->assertFormaOnlineDisponivel($data['formaPagamento'] ?? null);
         $this->assertTelefoneVerificado($request);
 
         // Evita criar uma reserva órfã: clientes antigos podem não ter CPF e o
@@ -566,6 +568,30 @@ class AgendamentoController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    /**
+     * PIX, cartão e link antecipado exigem que a barbearia receba online. Sem
+     * isso a reserva ficava ocupada como "agendado", sem cobrança nem
+     * confirmação, até alguém da equipe liberar o horário.
+     */
+    private function assertFormaOnlineDisponivel(?string $forma): void
+    {
+        if (! in_array($forma, ['pix', 'antecipado', 'cartao'], true)) {
+            return;
+        }
+
+        $metodos = MetodosOnline::para(app(CurrentTenant::class)->getOrFail());
+        if ($forma === 'cartao' && ! $metodos['cartao']) {
+            throw ValidationException::withMessages([
+                'formaPagamento' => 'Esta barbearia não recebe pagamento com cartão pelo site. Escolha outra forma de pagamento.',
+            ]);
+        }
+        if ($forma !== 'cartao' && ! $metodos['pix']) {
+            throw ValidationException::withMessages([
+                'formaPagamento' => 'Esta barbearia não recebe PIX pelo site. Escolha pagar na barbearia.',
+            ]);
+        }
     }
 
     /** Liberou horário do profissional nesse dia: avisa a lista de espera (após o commit). */

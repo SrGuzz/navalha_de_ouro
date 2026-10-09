@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOnline } from '@/pwa/context'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { useServicos } from '@/features/catalogo/api'
@@ -28,7 +28,12 @@ export function PixPage() {
   const navigate = useNavigate()
   const online = useOnline()
   const { data: servicos = [] } = useServicos()
-  const { servicoId, adicionais, dia, horario, agendamentoCriadoId } = useBookingStore()
+  const { servicoId, adicionais, dia, horario, agendamentoCriadoId: noStore } = useBookingStore()
+  // Recarregar a página apaga o estado em memória; o id do agendamento também
+  // vai na URL para a cobrança poder ser retomada (o backend reaproveita o PIX
+  // pendente em vez de gerar outro).
+  const [params] = useSearchParams()
+  const agendamentoCriadoId = noStore ?? params.get('agendamento') ?? undefined
   const selecao = montarSelecao(servicos, servicoId, adicionais)
   const servico = selecao.servico
 
@@ -68,13 +73,17 @@ export function PixPage() {
     if (atual?.status === 'paid') navigate('/agendar/sucesso', { replace: true })
   }, [atual?.status, navigate])
 
-  // Timer visual de reserva.
-  const [segundos, setSegundos] = useState(899)
+  // Tempo para pagar: conta até a validade da cobrança (não um valor fixo), para
+  // continuar certo quando o cliente volta à tela depois.
+  const [abertaEm] = useState(() => Date.now())
+  const [agora, setAgora] = useState(() => Date.now())
   useEffect(() => {
-    if (segundos <= 0) return
-    const t = setTimeout(() => setSegundos((s) => s - 1), 1000)
-    return () => clearTimeout(t)
-  }, [segundos])
+    const t = setInterval(() => setAgora(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  // Sem validade informada (demo), os 15 minutos padrão a partir da abertura.
+  const expiraEm = atual?.expiresAt ? new Date(atual.expiresAt).getTime() : abertaEm + 15 * 60_000
+  const segundos = Math.max(0, Math.floor((expiraEm - agora) / 1000))
   const min = Math.floor(segundos / 60)
   const seg = String(segundos % 60).padStart(2, '0')
 

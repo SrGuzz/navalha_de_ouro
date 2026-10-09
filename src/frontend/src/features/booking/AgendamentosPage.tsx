@@ -37,6 +37,7 @@ export function AgendamentosPage() {
   const { data: barbearia } = useBarbearia()
   const atualizar = useUpdateAgendamento()
   const iniciarReagendamento = useBookingStore((s) => s.iniciarReagendamento)
+  const retomarPagamento = useBookingStore((s) => s.retomarPagamento)
   const resetBooking = useBookingStore((s) => s.reset)
 
   const [aba, setAba] = useState<'proximos' | 'passados'>('proximos')
@@ -88,6 +89,22 @@ export function AgendamentosPage() {
     navigate('/agendar')
   }
 
+  // Reserva com PIX que ainda não foi pago (o cliente fechou ou recarregou a tela).
+  const pixPendente = (a: Agendamento) =>
+    a.formaPagamento === 'pix' && !a.pago && (a.status === 'aguardando_pagamento' || a.status === 'agendado')
+
+  function pagarAgora(a: Agendamento) {
+    retomarPagamento({
+      id: a.id,
+      servicoId: a.servicoId,
+      adicionais: a.servicosAdicionais?.map((s) => s.servicoId) ?? [],
+      barbeiroId: a.barbeiroId,
+      dia: a.data,
+      horario: formatMinutesToTime(a.inicioMin),
+    })
+    navigate(`/agendar/pix?agendamento=${encodeURIComponent(a.id)}`)
+  }
+
   function novoAgendamento() {
     resetBooking()
     navigate('/agendar')
@@ -130,6 +147,15 @@ export function AgendamentosPage() {
             <span className="truncate">{barbearia?.endereco || 'Endereço não informado'}</span>
           </div>
         </div>
+
+        {podeGerenciar && pixPendente(a) && (
+          <button
+            onClick={() => pagarAgora(a)}
+            className="mt-3.5 w-full rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover"
+          >
+            Pagar agora com PIX
+          </button>
+        )}
 
         <div className="mt-3.5 flex gap-2">
           {podeGerenciar && (

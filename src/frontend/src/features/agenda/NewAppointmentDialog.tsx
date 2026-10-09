@@ -15,10 +15,10 @@ import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { calcularSlots } from '@/features/booking/availability'
-import { useCreatePixPayment } from '@/features/booking/payment-api'
+import { useCreatePixPayment, useMetodosPagamento } from '@/features/booking/payment-api'
 import { MAX_ADICIONAIS, montarSelecao } from '@/features/booking/selecao'
 import { formatBRL } from '@/lib/format'
-import { useAgendamentos, useCreateAgendamento } from './api'
+import { useAgendamentos, useCreateAgendamento, useDisponibilidade } from './api'
 import { horaParaMinutos } from './constants'
 import { mensagemErro } from '@/lib/http'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
@@ -96,6 +96,12 @@ export function NewAppointmentDialog({
   // Serviços adicionais não entram no plano: com eles, o horário é pago.
   const planoDisponivel = !!beneficio.data?.canUse && selecao.extras.length === 0
 
+  const { data: metodos } = useMetodosPagamento(servicoId || undefined, selecao.adicionaisIds)
+  const pixDisponivel = metodos?.pix === true
+  useEffect(() => {
+    if (metodos && !pixDisponivel && formaPagamento === 'antecipado') setValue('formaPagamento', 'local')
+  }, [metodos, pixDisponivel, formaPagamento, setValue])
+
   // Benefício válido é a escolha natural para assinantes. Se a seleção mudar e
   // deixar de ter cobertura, volta ao pagamento local sem enviar um uso inválido.
   useEffect(() => {
@@ -121,7 +127,12 @@ export function NewAppointmentDialog({
   // regra de conflito do backend; aqui mantemos apenas os livres.
   const { data: agendamentosDoDia = [] } = useAgendamentos(dataSelecionada)
   const slotsInfo = calcularSlots(barbeiroId, agendamentosDoDia, janela, duracaoAtual, ehHoje ? minutosAgora() : 0)
-  const slots = slotsInfo.filter((s) => !s.ocupado).map((s) => s.hora)
+  // A grade sai do expediente; o servidor confirma o que está livre de fato
+  // (folgas, férias, feriados e intervalo do profissional entram só lá).
+  const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, dataSelecionada, duracaoAtual)
+  const livresNoServidor = Array.isArray(disponibilidade?.slots) ? new Set(disponibilidade.slots.map((s) => s.hora)) : null
+  const livresNoExpediente = slotsInfo.filter((s) => !s.ocupado).map((s) => s.hora)
+  const slots = livresNoServidor ? livresNoExpediente.filter((h) => livresNoServidor.has(h)) : livresNoExpediente
 
   // O calendário bloqueia o dia pela mesma regra que a API aplica: fechado na
   // barbearia, ou fora da escala do barbeiro escolhido. Hoje também é bloqueado
@@ -163,6 +174,8 @@ export function NewAppointmentDialog({
       motivoIndisponivel = `${barbeiroSelecionado.nome} não trabalha neste dia. Escala: ${barbeiroSelecionado.horario}.`
     } else if (ehHoje && janela && slotsInfo.length === 0) {
       motivoIndisponivel = 'O expediente de hoje já encerrou. Escolha outro dia.'
+    } else if (janela && livresNoExpediente.length > 0 && slots.length === 0) {
+      motivoIndisponivel = `${barbeiroSelecionado?.nome ?? 'O profissional'} está de folga, férias ou bloqueado neste dia. Escolha outro dia.`
     } else if (janela && slotsInfo.length > 0 && slots.length === 0) {
       motivoIndisponivel = 'Todos os horários deste dia já estão ocupados. Escolha outro dia.'
     }
@@ -415,6 +428,7 @@ export function NewAppointmentDialog({
                   </div>
                 </button>
               )}
+              {pixDisponivel && (
               <button
                 type="button"
                 onClick={() => setValue('formaPagamento', 'antecipado')}
@@ -428,6 +442,7 @@ export function NewAppointmentDialog({
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">Enviar PIX por WhatsApp — garante o horário</div>
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => setValue('formaPagamento', 'local')}

@@ -68,6 +68,7 @@ export function BookingWizardPage() {
   const selecao = montarSelecao(servicos, servicoId, adicionais)
   const { data: metodosPagamento } = useMetodosPagamento(servicoId, selecao.adicionaisIds)
   const cartaoDisponivel = !!metodosPagamento?.cartao
+  const pixDisponivel = !!metodosPagamento?.pix
   // Proteção contra faltas (o backend aplica a mesma regra ao criar).
   const pagarNoLocal = metodosPagamento?.local !== false
   const bloqueado = metodosPagamento?.bloqueado === true
@@ -277,7 +278,8 @@ export function BookingWizardPage() {
       {
         onSuccess: (novo) => {
           setAgendamentoCriadoId(novo.id)
-          navigate('/agendar/pix')
+          // O id na URL permite voltar à cobrança depois de recarregar a página.
+          navigate(`/agendar/pix?agendamento=${encodeURIComponent(novo.id)}`)
         },
         onError: (e) => {
           aoFalharCriacao(e)
@@ -573,6 +575,7 @@ export function BookingWizardPage() {
                 </div>
               )}
               <div className={cn('flex flex-col gap-2.5', bloqueado && 'hidden')}>
+                {pixDisponivel && (
                 <button
                   onClick={pagarPix}
                   disabled={processandoPagamento || !online}
@@ -592,6 +595,7 @@ export function BookingWizardPage() {
                   </div>
                   <div className="text-gold">›</div>
                 </button>
+                )}
                 {/* Cartão só quando a barbearia aceita (conta de recebimento com
                     cartão habilitado). O agendamento é criado na tela do cartão,
                     na hora de pagar — nada é gravado ao só escolher o método. */}

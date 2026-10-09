@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -13,7 +14,7 @@ use Illuminate\Queue\SerializesModels;
  * já com acesso ao sistema. O link (com token) leva à tela de definir senha,
  * montado pelo PasswordResetService via TenantUrlGenerator (subdomínio correto).
  */
-class TeamInviteMail extends Mailable
+class TeamInviteMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
@@ -22,7 +23,11 @@ class TeamInviteMail extends Mailable
         public string $barbearia,
         public string $conviteUrl,
         public int $validadeDias,
-    ) {}
+    ) {
+        // Pela fila e só depois do commit: falha do provedor de e-mail não
+        // derruba a requisição (nem desfaz o cadastro); a fila tenta de novo.
+        $this->afterCommit();
+    }
 
     public function envelope(): Envelope
     {

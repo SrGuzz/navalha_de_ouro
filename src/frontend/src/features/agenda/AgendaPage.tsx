@@ -26,9 +26,19 @@ import { AgendaSemana } from './AgendaSemana'
 import { AgendaMes } from './AgendaMes'
 import { ListaEsperaSheet } from '@/features/lista-espera/ListaEsperaSheet'
 import { useListaEspera } from '@/features/lista-espera/api'
+import { useExcecoesAgenda } from '@/features/equipe/folgas-api'
+import { formatarMinutos } from '@/lib/expediente'
 import type { Agendamento } from '@/types/domain'
 
 type Modo = 'dia' | 'semana' | 'mes'
+
+const ROTULO_EXCECAO: Record<string, string> = {
+  folga: 'Folga',
+  ferias: 'Férias',
+  feriado: 'Feriado',
+  bloqueio: 'Bloqueio',
+  ausencia: 'Ausência',
+}
 
 function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -53,6 +63,8 @@ export function AgendaPage() {
   const [esperaOpen, setEsperaOpen] = useState(false)
   const { data: listaEspera = [] } = useListaEspera(dataISO)
   const naEspera = Array.isArray(listaEspera) ? listaEspera.length : 0
+  // Folgas, férias e bloqueios do dia: explicam por que um horário não aparece livre.
+  const { data: excecoesDoDia = [] } = useExcecoesAgenda(dataISO, dataISO)
 
   const barbeiros =
     perfil === 'barbeiro' ? barbeirosTodos.filter((b) => b.nome === ROLE_INFO.barbeiro.nome) : barbeirosTodos
@@ -175,6 +187,21 @@ export function AgendaPage() {
         </Button>
         <Button onClick={() => setNovoOpen(true)}>+ Novo agendamento</Button>
       </div>
+
+      {modo === 'dia' && Array.isArray(excecoesDoDia) && excecoesDoDia.length > 0 && (
+        <div role="note" aria-label="Folgas e bloqueios do dia" className="mb-3.5 flex flex-wrap gap-2">
+          {excecoesDoDia.map((e) => {
+            const quem = e.barbeiroId ? (barbeirosTodos.find((b) => b.id === e.barbeiroId)?.nome ?? 'Profissional') : 'Barbearia inteira'
+            const quando = e.diaInteiro || e.inicioMin == null || e.fimMin == null ? 'dia inteiro' : `${formatarMinutos(e.inicioMin)}–${formatarMinutos(e.fimMin)}`
+            return (
+              <span key={e.id} className="rounded-full border border-[#3a2626] bg-red/8 px-3 py-1 text-[12px] text-foreground/85">
+                <b className="font-semibold">{ROTULO_EXCECAO[e.tipo] ?? 'Bloqueio'}</b> · {quem} · {quando}
+                {e.motivo ? ` · ${e.motivo}` : ''}
+              </span>
+            )
+          })}
+        </div>
+      )}
 
       <div className="mb-3.5 flex flex-wrap gap-3.5">
         {(Object.keys(STATUS_META) as Array<keyof typeof STATUS_META>).map((k) => {

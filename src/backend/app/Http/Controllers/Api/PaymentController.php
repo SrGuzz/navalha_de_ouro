@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
@@ -9,9 +10,9 @@ use App\Models\Agendamento;
 use App\Models\Cliente;
 use App\Models\CustomerCard;
 use App\Models\Payment;
-use App\Models\PaymentAccount;
 use App\Models\Servico;
 use App\Support\CurrentTenant;
+use App\Support\Payments\MetodosOnline;
 use App\Support\Payments\PaymentDeclinedException;
 use App\Support\Payments\PaymentManager;
 use App\Support\Payments\PaymentNeedsDocumentException;
@@ -32,6 +33,20 @@ class PaymentController extends Controller
 
         if (! $tenant->pagamentoOnlineAtivo()) {
             throw ValidationException::withMessages(['pagamento' => 'Pagamento online não está habilitado para esta barbearia.']);
+        }
+
+        // Voltar à tela do PIX (recarregar, "Pagar agora" em Meus agendamentos)
+        // reaproveita a cobrança ainda válida: nada de dois QR Codes para o
+        // mesmo horário.
+        $pendente = Payment::where('agendamento_id', $agendamento->id)
+            ->where('method', PaymentMethod::Pix)
+            ->where('status', PaymentStatus::Pending)
+            ->whereNotNull('pix_payload')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->latest()
+            ->first();
+        if ($pendente) {
+            return (new PaymentResource($pendente))->response()->setStatusCode(200);
         }
 
         try {
@@ -94,12 +109,7 @@ class PaymentController extends Controller
     public function metodos(Request $request)
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
-        $conta = $tenant->pagamentoOnlineAtivo() ? PaymentAccount::where('status', 'active')->first() : null;
-
-        $resposta = [
-            'pix' => (bool) $conta?->pix_enabled,
-            'cartao' => (bool) $conta?->credit_card_enabled,
-        ];
+        $resposta = MetodosOnline::para($tenant);
 
         // Proteção contra faltas: para este cliente, "pagar na barbearia" vale?
         $cliente = $request->user('sanctum');

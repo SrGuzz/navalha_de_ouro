@@ -468,4 +468,13 @@ describe('BookingWizardPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/agendamento online indisponível/i)
     expect(screen.getByText('Pagar agora com PIX').closest('div.hidden')).not.toBeNull()
   })
+  it('barbearia sem PIX online: não oferece "Pagar agora com PIX"', async () => {
+    fx.metodos = { pix: false, cartao: false }
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.queryByText('Pagar agora com PIX')).not.toBeInTheDocument()
+    expect(screen.getByText('Pagar na barbearia')).toBeInTheDocument()
+  })
 })

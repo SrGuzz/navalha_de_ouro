@@ -111,7 +111,7 @@ class BarbeiroApiTest extends TestCase
         $barbeiro = Barbeiro::where('nome', 'Caio Martins')->first();
         $this->assertSame($barbeiro->id, $user->barbeiro_id);
 
-        Mail::assertSent(TeamInviteMail::class);
+        Mail::assertQueued(TeamInviteMail::class);
     }
 
     public function test_email_e_obrigatorio_quando_da_acesso(): void
