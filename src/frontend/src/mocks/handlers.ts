@@ -26,6 +26,7 @@ import type {
   Servico,
   Usuario,
 } from '@/types/domain'
+import type { PedidoEspera, PeriodoEspera, StatusEspera } from '@/features/lista-espera/api'
 
 // mutable in-memory copies so writes persist for the session
 const barbeiros = barbeirosSeed.map((b) => ({ ...b }))
@@ -38,6 +39,7 @@ const produtos = produtosSeed.map((p) => ({ ...p }))
 const assinantes = assinantesSeed.map((a) => ({ ...a }))
 const comandas = comandasSeed.map((c) => ({ ...c, itens: [...c.itens] }))
 const usuarios = usuariosSeed.map((u) => ({ ...u }))
+const listaEspera: PedidoEspera[] = []
 
 // Estado do caixa (sessão do dia) — em memória para a demo.
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -726,6 +728,41 @@ export const handlers = [
   http.get('/api/clientes', async () => {
     await delay()
     return HttpResponse.json(clientes)
+  }),
+
+  // Lista de espera (dev): guarda em memória, sem aviso por e-mail.
+  http.get('/api/lista-espera', ({ request }) => {
+    const data = new URL(request.url).searchParams.get('data')
+    return HttpResponse.json(listaEspera.filter((p) => ['aguardando', 'avisado'].includes(p.status) && (!data || p.data === data)))
+  }),
+
+  http.post('/api/lista-espera', async ({ request }) => {
+    const body = (await request.json()) as Record<string, string | null>
+    const cliente = clientes.find((c) => c.id === body.clienteId) ?? clientes[0]
+    const servico = servicos.find((sv) => sv.id === body.servicoId)
+    const barbeiro = barbeiros.find((b) => b.id === body.barbeiroId)
+    const novo = {
+      id: `w${listaEspera.length + 1}`, clienteId: cliente?.id ?? '', clienteNome: cliente?.nome ?? null,
+      clienteTelefone: cliente?.telefone ?? null, servicoId: servico?.id ?? null, servicoNome: servico?.nome ?? null,
+      duracaoMin: servico?.duracaoMin ?? null, barbeiroId: barbeiro?.id ?? null, barbeiroNome: barbeiro?.nome ?? null,
+      data: body.data ?? '', periodo: (body.periodo ?? 'qualquer') as PeriodoEspera, observacao: body.observacao ?? null,
+      status: 'aguardando' as StatusEspera, avisadoEm: null, criadoEm: new Date().toISOString(),
+    }
+    listaEspera.push(novo)
+    return HttpResponse.json(novo, { status: 201 })
+  }),
+
+  http.patch('/api/lista-espera/:id', async ({ params, request }) => {
+    const item = listaEspera.find((p) => p.id === params.id)
+    if (!item) return new HttpResponse(null, { status: 404 })
+    item.status = ((await request.json()) as { status: StatusEspera }).status
+    return HttpResponse.json(item)
+  }),
+
+  http.delete('/api/lista-espera/:id', ({ params }) => {
+    const item = listaEspera.find((p) => p.id === params.id)
+    if (item) item.status = 'cancelado'
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get('/api/clientes/:id', async ({ params }) => {

@@ -10,9 +10,11 @@ use App\Events\AppointmentRescheduled;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AgendamentoOcupacaoResource;
 use App\Http\Resources\AgendamentoResource;
+use App\Jobs\NotifyWaitlist;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\ListaEspera;
 use App\Models\Payment;
 use App\Models\ScheduleException;
 use App\Models\Servico;
@@ -276,6 +278,14 @@ class AgendamentoController extends Controller
             AppointmentConfirmed::dispatch($agendamento->tenant_id, $agendamento->id);
         }
 
+        // Quem estava na lista de espera desse dia e conseguiu horário sai dela.
+        if ($agendamento->cliente_id && $agendamento->status !== 'cancelado') {
+            ListaEspera::where('cliente_id', $agendamento->cliente_id)
+                ->whereDate('data', $agendamento->data->toDateString())
+                ->whereIn('status', ListaEspera::ATIVOS)
+                ->update(['status' => 'atendido']);
+        }
+
         return (new AgendamentoResource($agendamento))->response()->setStatusCode(201);
     }
 
@@ -393,6 +403,7 @@ class AgendamentoController extends Controller
                 if ($agendamento->cliente_id) {
                     AppointmentCancelled::dispatch($agendamento->tenant_id, $agendamento->id);
                 }
+                $this->avisarListaDeEspera($agendamento, $dataAnterior);
             }
 
             // Mudou data, horário ou duração? Reconstrói os lembretes: os antigos
@@ -422,6 +433,10 @@ class AgendamentoController extends Controller
             }
             if ($mudouHorario && $agendamento->cliente_id) {
                 AppointmentRescheduled::dispatch($agendamento->tenant_id, $agendamento->id);
+            }
+            // O horário antigo ficou livre (o cancelamento já avisou acima).
+            if ($mudouHorario && ! ($mudouStatus && $novoStatus === 'cancelado')) {
+                $this->avisarListaDeEspera($agendamento, $dataAnterior);
             }
         });
 
@@ -455,8 +470,19 @@ class AgendamentoController extends Controller
         $this->devolverCreditoSePago($agendamento);
 
         $agendamento->delete();
+        if (! in_array($agendamento->status, ['cancelado', 'noshow'], true)) {
+            $this->avisarListaDeEspera($agendamento, $agendamento->data->toDateString());
+        }
 
         return response()->noContent();
+    }
+
+    /** Liberou horário do profissional nesse dia: avisa a lista de espera (após o commit). */
+    private function avisarListaDeEspera(Agendamento $agendamento, string $data): void
+    {
+        if ($agendamento->barbeiro_id) {
+            NotifyWaitlist::dispatch($agendamento->tenant_id, $agendamento->barbeiro_id, $data)->afterCommit();
+        }
     }
 
     /**

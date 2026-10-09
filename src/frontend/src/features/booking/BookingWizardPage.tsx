@@ -21,6 +21,7 @@ import { horaParaMinutos } from '@/features/agenda/constants'
 import { useMetodosPagamento } from './payment-api'
 import { ApiError } from '@/lib/http'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
+import { EntrarListaEspera } from '@/features/lista-espera/EntrarListaEspera'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
 
@@ -429,6 +430,14 @@ export function BookingWizardPage() {
               )
             })}
           </div>
+          {!reagendando && diaSelecionado && (
+            <EntrarListaEspera
+              data={diaSelecionado}
+              servicoId={servicoId}
+              barbeiroId={barbeiroId}
+              semHorario={slots.every((s) => s.ocupado)}
+            />
+          )}
         </div>
       )}
 

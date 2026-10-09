@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\NotifyWaitlist;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\ScheduleException;
@@ -141,6 +142,15 @@ class ScheduleExceptionController extends Controller
         $scheduleException->delete();
 
         TenantAudit::log('schedule_changed', 'schedule_exception', $scheduleException->id, ['deleted' => true]);
+
+        // A folga/bloqueio removido libera horários: avisa a lista de espera do dia.
+        $data = $scheduleException->data->toDateString();
+        $barbeiros = $scheduleException->barbeiro_id
+            ? [$scheduleException->barbeiro_id]
+            : Barbeiro::where('ativo', true)->pluck('id')->all();
+        foreach ($barbeiros as $barbeiroId) {
+            NotifyWaitlist::dispatch($scheduleException->tenant_id, $barbeiroId, $data);
+        }
 
         return response()->noContent();
     }

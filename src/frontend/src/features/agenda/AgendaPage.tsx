@@ -24,6 +24,8 @@ import { NewAppointmentDialog } from './NewAppointmentDialog'
 import { AppointmentSidePanel } from './AppointmentSidePanel'
 import { AgendaSemana } from './AgendaSemana'
 import { AgendaMes } from './AgendaMes'
+import { ListaEsperaSheet } from '@/features/lista-espera/ListaEsperaSheet'
+import { useListaEspera } from '@/features/lista-espera/api'
 import type { Agendamento } from '@/types/domain'
 
 type Modo = 'dia' | 'semana' | 'mes'
@@ -48,6 +50,9 @@ export function AgendaPage() {
   const { data: barbeirosTodos = [] } = useBarbeiros()
   const [selecionado, setSelecionado] = useState<Agendamento | null>(null)
   const [novoOpen, setNovoOpen] = useState(false)
+  const [esperaOpen, setEsperaOpen] = useState(false)
+  const { data: listaEspera = [] } = useListaEspera(dataISO)
+  const naEspera = Array.isArray(listaEspera) ? listaEspera.length : 0
 
   const barbeiros =
     perfil === 'barbeiro' ? barbeirosTodos.filter((b) => b.nome === ROLE_INFO.barbeiro.nome) : barbeirosTodos
@@ -165,6 +170,9 @@ export function AgendaPage() {
           </button>
         </div>
         <div className="flex-1" />
+        <Button variant="outline" onClick={() => setEsperaOpen(true)}>
+          Lista de espera{naEspera > 0 ? ` (${naEspera})` : ''}
+        </Button>
         <Button onClick={() => setNovoOpen(true)}>+ Novo agendamento</Button>
       </div>
 
@@ -326,6 +334,7 @@ export function AgendaPage() {
 
       <NewAppointmentDialog open={novoOpen} onOpenChange={setNovoOpen} dataInicial={dataISO} />
       <AppointmentSidePanel agendamento={selecionado} onClose={() => setSelecionado(null)} />
+      <ListaEsperaSheet data={dataISO} open={esperaOpen} onOpenChange={setEsperaOpen} />
     </div>
   )
 }

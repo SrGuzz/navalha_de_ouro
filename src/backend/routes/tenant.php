@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExtratoClienteController;
 use App\Http\Controllers\Api\GoogleAuthController;
+use App\Http\Controllers\Api\ListaEsperaController;
 use App\Http\Controllers\Api\MembershipBenefitController;
 use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\PaymentController;
@@ -111,6 +112,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/agendamentos/{agendamento}', [AgendamentoController::class, 'update']);
 
     // Ficha/conta do cliente: cliente só a própria; equipe qualquer uma.
+    // Lista de espera: cliente vê/sai da própria; equipe vê e inclui qualquer cliente.
+    Route::get('/lista-espera', [ListaEsperaController::class, 'index']);
+    Route::post('/lista-espera', [ListaEsperaController::class, 'store'])->middleware('throttle:20,1');
+    Route::delete('/lista-espera/{listaEspera}', [ListaEsperaController::class, 'destroy']);
+
     Route::get('/clientes/{cliente}', [ClienteController::class, 'show']);
     Route::patch('/clientes/{cliente}', [ClienteController::class, 'update']);
 
@@ -146,6 +152,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
     Route::get('/schedule-exceptions', [ScheduleExceptionController::class, 'index']);
     Route::post('/schedule-exceptions', [ScheduleExceptionController::class, 'store']);
     Route::delete('/schedule-exceptions/{scheduleException}', [ScheduleExceptionController::class, 'destroy']);
+    Route::patch('/lista-espera/{listaEspera}', [ListaEsperaController::class, 'update']);
 
     // Excluir agendamento é ação de gestão (o cliente cancela via PATCH).
     Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
