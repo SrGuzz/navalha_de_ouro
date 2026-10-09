@@ -16,6 +16,7 @@ use App\Support\Payments\PaymentDeclinedException;
 use App\Support\Payments\PaymentManager;
 use App\Support\Payments\PaymentNeedsDocumentException;
 use App\Support\Payments\PaymentNotConfiguredException;
+use App\Support\Tenant\ProtecaoFaltas;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -99,6 +100,14 @@ class PaymentController extends Controller
             'pix' => (bool) $conta?->pix_enabled,
             'cartao' => (bool) $conta?->credit_card_enabled,
         ];
+
+        // Proteção contra faltas: para este cliente, "pagar na barbearia" vale?
+        $cliente = $request->user('sanctum');
+        $cliente = $cliente instanceof Cliente ? $cliente : null;
+        $sinal = ProtecaoFaltas::for($tenant)->exigeSinal($cliente);
+        $resposta['sinalObrigatorio'] = $sinal;
+        $resposta['local'] = ! $sinal;
+        $resposta['bloqueado'] = (bool) $cliente?->estaBloqueado();
 
         // Com ?servicoId=, informa o valor que SERÁ cobrado online (preço cheio
         // ou só o sinal, conforme a política da barbearia) — a mesma regra da

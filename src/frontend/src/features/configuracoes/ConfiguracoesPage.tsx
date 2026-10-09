@@ -15,6 +15,7 @@ import { RegrasAgendamentoTab } from './RegrasAgendamentoTab'
 import { IntegracoesTab } from './IntegracoesTab'
 import { FidelidadeTab } from './FidelidadeTab'
 import { DivulgacaoTab } from './DivulgacaoTab'
+import { ProtecaoFaltasTab } from './ProtecaoFaltasTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
@@ -27,6 +28,7 @@ const TABS = [
   { id: 'horarios', label: 'Horários' },
   { id: 'divulgacao', label: 'Divulgação' },
   { id: 'regras', label: 'Regras de agendamento' },
+  { id: 'protecao', label: 'Proteção contra faltas' },
   { id: 'fidelidade', label: 'Fidelidade' },
   { id: 'integracoes', label: 'Integrações' },
   { id: 'usuarios', label: 'Usuários e permissões' },
@@ -265,6 +267,8 @@ export function ConfiguracoesPage() {
       {tab === 'divulgacao' && <DivulgacaoTab />}
 
       {tab === 'regras' && <RegrasAgendamentoTab />}
+
+      {tab === 'protecao' && <ProtecaoFaltasTab />}
 
       {tab === 'fidelidade' && <FidelidadeTab />}
 

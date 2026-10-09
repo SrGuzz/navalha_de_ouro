@@ -68,6 +68,9 @@ export function BookingWizardPage() {
   const selecao = montarSelecao(servicos, servicoId, adicionais)
   const { data: metodosPagamento } = useMetodosPagamento(servicoId, selecao.adicionaisIds)
   const cartaoDisponivel = !!metodosPagamento?.cartao
+  // Proteção contra faltas (o backend aplica a mesma regra ao criar).
+  const pagarNoLocal = metodosPagamento?.local !== false
+  const bloqueado = metodosPagamento?.bloqueado === true
 
   const servico = servicos.find((s) => s.id === servicoId)
   const barbeiro = barbeiros.find((b) => b.id === barbeiroId)
@@ -563,7 +566,13 @@ export function BookingWizardPage() {
                   </p>
                 </div>
               )}
-              <div className="flex flex-col gap-2.5">
+              {bloqueado && (
+                <div role="alert" className="rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-[13px]">
+                  <div className="font-semibold text-red-300">Agendamento online indisponível para o seu cadastro.</div>
+                  <p className="mt-1 text-[12px] text-muted-foreground">Fale com a barbearia para marcar seu horário.</p>
+                </div>
+              )}
+              <div className={cn('flex flex-col gap-2.5', bloqueado && 'hidden')}>
                 <button
                   onClick={pagarPix}
                   disabled={processandoPagamento || !online}
@@ -612,6 +621,12 @@ export function BookingWizardPage() {
                   </div>
                   {cartaoDisponivel && <div className="text-gold">›</div>}
                 </button>
+                {!pagarNoLocal && (
+                  <p className="rounded-xl border border-border bg-surface-2 p-3 text-[12px] text-muted-foreground">
+                    Esta barbearia pede um pagamento online (PIX ou cartão) para confirmar o horário.
+                  </p>
+                )}
+                {pagarNoLocal && (
                 <button
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
                   disabled={processandoPagamento || !online}
@@ -629,6 +644,7 @@ export function BookingWizardPage() {
                   </div>
                   <div className="text-muted-2">›</div>
                 </button>
+                )}
               </div>
             </>
           )}

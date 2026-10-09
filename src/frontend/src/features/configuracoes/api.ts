@@ -182,3 +182,33 @@ export function useUpdateWhatsAppSettings() {
     },
   })
 }
+
+// -- Proteção contra faltas ------------------------------------------------------
+
+export interface ProtecaoFaltasConfig {
+  /** Quem paga sinal online para agendar: ninguém, todos ou quem já faltou. */
+  sinalObrigatorio: 'nao' | 'todos' | 'faltosos'
+  faltasParaSinal: number
+  /** null = não bloqueia automaticamente. */
+  faltasParaBloqueio: number | null
+  /** Cancelamento depois do prazo: recusado ou permitido retendo o sinal. */
+  cancelamentoTardio: 'bloquear' | 'reter_sinal'
+  /** Somente leitura: prazo das Regras de agendamento. */
+  cancellationLimitHours: number
+  pagamentoOnlineAtivo: boolean
+}
+
+export function useProtecaoFaltas() {
+  return useQuery({
+    queryKey: ['config-protecao'],
+    queryFn: () => apiGet<ProtecaoFaltasConfig>('/api/configuracoes/protecao'),
+  })
+}
+
+export function useUpdateProtecaoFaltas() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<ProtecaoFaltasConfig>) => apiPatch<ProtecaoFaltasConfig>('/api/configuracoes/protecao', patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['config-protecao'] }),
+  })
+}

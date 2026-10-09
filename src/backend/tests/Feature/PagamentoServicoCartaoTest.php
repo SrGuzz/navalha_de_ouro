@@ -252,7 +252,7 @@ class PagamentoServicoCartaoTest extends TestCase
 
     public function test_metodos_disponiveis_refletem_a_conta_de_recebimento(): void
     {
-        $this->getJson('/api/pagamentos/metodos')->assertOk()->assertExactJson(['pix' => true, 'cartao' => true]);
+        $this->getJson('/api/pagamentos/metodos')->assertOk()->assertExactJson(['pix' => true, 'cartao' => true, 'sinalObrigatorio' => false, 'local' => true, 'bloqueado' => false]);
 
         // Com o serviço, informa o valor que será cobrado (cheio ou sinal).
         $this->getJson("/api/pagamentos/metodos?servicoId={$this->agendamento->servico_id}")->assertOk()->assertJsonPath('valor', 50);
@@ -260,7 +260,7 @@ class PagamentoServicoCartaoTest extends TestCase
         $this->getJson("/api/pagamentos/metodos?servicoId={$this->agendamento->servico_id}")->assertOk()->assertJsonPath('valor', 15);
 
         $this->tenant->update(['online_payment_enabled' => false]);
-        $this->getJson('/api/pagamentos/metodos')->assertOk()->assertExactJson(['pix' => false, 'cartao' => false]);
+        $this->getJson('/api/pagamentos/metodos')->assertOk()->assertExactJson(['pix' => false, 'cartao' => false, 'sinalObrigatorio' => false, 'local' => true, 'bloqueado' => false]);
     }
 
     public function test_selo_do_whatsapp_reflete_se_o_envio_esta_configurado(): void

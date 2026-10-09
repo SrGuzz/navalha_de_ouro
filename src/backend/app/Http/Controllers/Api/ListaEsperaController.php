@@ -71,6 +71,9 @@ class ListaEsperaController extends Controller
         if (! $cliente) {
             throw ValidationException::withMessages(['clienteId' => 'Cliente não encontrado.']);
         }
+        if ($actor instanceof Cliente && $cliente->estaBloqueado()) {
+            throw ValidationException::withMessages(['data' => 'Seu cadastro não permite agendar online. Fale com a barbearia.']);
+        }
         // Serviço/profissional do próprio tenant (o scope filtra) e ainda ativos.
         if (! empty($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->where('ativo', true)->exists()) {
             throw ValidationException::withMessages(['servicoId' => 'Este serviço não está disponível.']);

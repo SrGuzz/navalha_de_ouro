@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { Cliente } from '@/types/domain'
-import { NotasCliente, PreferenciasClienteCard } from './FichaCliente'
+import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 
-const h = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }))
+const h = vi.hoisted(() => ({ mutate: vi.fn(), bloquear: vi.fn(), isPending: false }))
 
-vi.mock('./api', () => ({ useUpdateCliente: () => ({ mutate: h.mutate, isPending: h.isPending }) }))
+vi.mock('./api', () => ({
+  useUpdateCliente: () => ({ mutate: h.mutate, isPending: h.isPending }),
+  useBloqueioCliente: () => ({ mutate: h.bloquear, isPending: false }),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const CLIENTE: Cliente = {
@@ -56,5 +59,20 @@ describe('Ficha do cliente — notas e preferências', () => {
       { id: 'c1', patch: { preferencias: { estilo: 'Degradê', barbeiroPreferidoId: 'b1' } } },
       expect.anything(),
     )
+  })
+
+  it('bloqueia com motivo e desbloqueia', () => {
+    const { rerender } = render(<BloqueioCliente cliente={{ ...CLIENTE, faltas: 2 }} />)
+    expect(screen.getByText('2 falta(s)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bloquear agendamento online' }))
+    fireEvent.change(screen.getByLabelText(/motivo/i), { target: { value: 'Faltou sem avisar' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar bloqueio' }))
+    expect(h.bloquear).toHaveBeenCalledWith({ id: 'c1', bloqueado: true, motivo: 'Faltou sem avisar' }, expect.anything())
+
+    rerender(<BloqueioCliente cliente={{ ...CLIENTE, bloqueado: true, bloqueioMotivo: 'Bloqueio automático: 3 faltas.' }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Bloqueio automático: 3 faltas.')
+    fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    expect(h.bloquear).toHaveBeenCalledWith({ id: 'c1', bloqueado: false, motivo: undefined }, expect.anything())
   })
 })

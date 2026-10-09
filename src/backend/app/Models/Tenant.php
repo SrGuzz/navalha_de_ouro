@@ -37,6 +37,7 @@ class Tenant extends Model
         'min_advance_minutes', 'max_advance_days', 'slot_minutes', 'allow_cancellation',
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
         'fidelidade_ativa', 'fidelidade_meta',
+        'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
     ];
 
     protected $casts = [
@@ -63,6 +64,8 @@ class Tenant extends Model
         'require_verified_phone' => 'boolean',
         'fidelidade_ativa' => 'boolean',
         'fidelidade_meta' => 'integer',
+        'faltas_para_sinal' => 'integer',
+        'faltas_para_bloqueio' => 'integer',
     ];
 
     /**

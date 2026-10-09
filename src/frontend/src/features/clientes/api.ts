@@ -30,6 +30,16 @@ export function useUpdateCliente() {
   })
 }
 
+/** Equipe: bloqueia/desbloqueia o agendamento online do cliente. */
+export function useBloqueioCliente() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, bloqueado, motivo }: { id: string; bloqueado: boolean; motivo?: string }) =>
+      apiPatch<Cliente>(`/api/clientes/${id}/bloqueio`, { bloqueado, motivo }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['clientes'] }),
+  })
+}
+
 export function useCliente(id: string | undefined) {
   return useQuery({
     queryKey: ['clientes', id],

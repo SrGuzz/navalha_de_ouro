@@ -25,6 +25,7 @@ use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Payments\PaymentManager;
 use App\Support\Tenant\AvailabilityService;
+use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
 use App\Support\Tenant\TenantReadinessService;
 use Illuminate\Http\Request;
@@ -188,6 +189,20 @@ class AgendamentoController extends Controller
             }
             $data['clienteId'] = $actor->id;
             $data['clienteNome'] = $actor->nome;
+
+            // Proteção contra faltas: bloqueado não agenda online; quem precisa
+            // de sinal só agenda pagando online (PIX/cartão) ou pelo plano.
+            if ($actor->estaBloqueado()) {
+                throw ValidationException::withMessages([
+                    'cliente' => 'Seu cadastro não permite agendar online. Fale com a barbearia.',
+                ]);
+            }
+            if (ProtecaoFaltas::for(app(CurrentTenant::class)->getOrFail())->exigeSinal($actor)
+                && ! in_array($data['formaPagamento'] ?? null, ['pix', 'cartao', 'antecipado', 'plano'], true)) {
+                throw ValidationException::withMessages([
+                    'formaPagamento' => 'Esta barbearia pede um sinal online para confirmar o horário. Pague com PIX ou cartão.',
+                ]);
+            }
         }
 
         // Estado financeiro e benefício nunca vêm do navegador. Nem cliente nem
@@ -376,12 +391,15 @@ class AgendamentoController extends Controller
         // Políticas do tenant (allow_reschedule / allow_cancellation /
         // cancellation_limit_hours) só valem quando é o PRÓPRIO cliente agindo.
         // Admin/recepção (token de User) remarca e cancela sem restrição.
+        // Cancelamento em cima da hora com a política "reter sinal": permitido,
+        // mas o valor pago fica com a barbearia (taxa de cancelamento).
+        $retemSinal = false;
         if ($request->user('sanctum') instanceof Cliente) {
             if ($remarcando) {
                 $this->assertClientePodeReagendar();
             }
             if ($cancelando) {
-                $this->assertClientePodeCancelar($agendamento);
+                $retemSinal = $this->assertClientePodeCancelar($agendamento);
             }
         }
 
@@ -413,7 +431,7 @@ class AgendamentoController extends Controller
         // Agendamento e lembretes mudam de forma consistente (mesma transação): o
         // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
         // "agendamento novo + lembretes antigos ativos + novos ausentes".
-        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor) {
+        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor, $retemSinal) {
             // Trava a linha e relê o estado ATUAL. Updates concorrentes do mesmo
             // agendamento (duplo-clique/retry de cancelamento) serializam aqui: o
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
@@ -460,8 +478,18 @@ class AgendamentoController extends Controller
 
             // Cancelar mantém o agendamento no histórico (some da agenda só o
             // horário, que volta a ficar livre) e devolve o valor pago em crédito.
+            // "Não compareceu" conta falta (e pode bloquear o cliente); corrigir
+            // o status desfaz a contagem.
+            if ($mudouStatus && $agendamento->cliente_id && ($novoStatus === 'noshow' || $statusAnterior === 'noshow')) {
+                $cliente = Cliente::find($agendamento->cliente_id);
+                if ($cliente) {
+                    $protecao = ProtecaoFaltas::for(app(CurrentTenant::class)->getOrFail());
+                    $novoStatus === 'noshow' ? $protecao->registrarFalta($cliente) : $protecao->desfazerFalta($cliente);
+                }
+            }
+
             if ($mudouStatus && $novoStatus === 'cancelado') {
-                $this->devolverCreditoSePago($agendamento);
+                $this->devolverCreditoSePago($agendamento, $retemSinal);
 
                 if ($agendamento->cliente_id) {
                     AppointmentCancelled::dispatch($agendamento->tenant_id, $agendamento->id);
@@ -559,7 +587,7 @@ class AgendamentoController extends Controller
      *  - pago fora do sistema (ex.: marcado como pago no balcão) → crédito
      *    integral na conta do cliente (valor aproximado pelo serviço vinculado).
      */
-    private function devolverCreditoSePago(Agendamento $agendamento): void
+    private function devolverCreditoSePago(Agendamento $agendamento, bool $retemSinal = false): void
     {
         $online = Payment::where('agendamento_id', $agendamento->id)
             ->whereIn('method', [PaymentMethod::CreditCard, PaymentMethod::Pix])
@@ -576,6 +604,14 @@ class AgendamentoController extends Controller
 
                 return;
             }
+            if ($retemSinal) {
+                // Cancelamento tardio: o sinal pago fica com a barbearia.
+                TenantAudit::log('late_cancellation_fee_retained', 'agendamento', $agendamento->id, [
+                    'payment' => $online->id, 'amount' => (string) $online->amount,
+                ]);
+
+                return;
+            }
             if (! $pagamentos->refundPayment($online)) {
                 $meio = $online->method === PaymentMethod::Pix ? 'PIX' : 'cartão';
                 throw ValidationException::withMessages([
@@ -587,6 +623,11 @@ class AgendamentoController extends Controller
         }
 
         if (! $agendamento->pago || ! $agendamento->cliente_id || ! $agendamento->servico_id) {
+            return;
+        }
+        if ($retemSinal) {
+            TenantAudit::log('late_cancellation_fee_retained', 'agendamento', $agendamento->id, ['credito' => false]);
+
             return;
         }
 
@@ -632,7 +673,8 @@ class AgendamentoController extends Controller
      * allow_cancellation (liga/desliga) e cancellation_limit_hours (antecedência
      * mínima). Admin/recepção não passa por aqui.
      */
-    private function assertClientePodeCancelar(Agendamento $agendamento): void
+    /** @return bool true quando o cancelamento é tardio e a política retém o sinal */
+    private function assertClientePodeCancelar(Agendamento $agendamento): bool
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
 
@@ -649,11 +691,16 @@ class AgendamentoController extends Controller
             $minutosAte = Carbon::now($tz)->diffInMinutes($inicio, false);
 
             if ($minutosAte < $limiteHoras * 60) {
+                if (ProtecaoFaltas::for($tenant)->retemSinalNoCancelamentoTardio()) {
+                    return true;
+                }
                 throw ValidationException::withMessages([
                     'status' => "Cancelamento permitido só até {$limiteHoras}h antes do horário. Fale com a barbearia.",
                 ]);
             }
         }
+
+        return false;
     }
 
     /**

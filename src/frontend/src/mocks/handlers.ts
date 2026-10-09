@@ -40,6 +40,14 @@ const assinantes = assinantesSeed.map((a) => ({ ...a }))
 const comandas = comandasSeed.map((c) => ({ ...c, itens: [...c.itens] }))
 const usuarios = usuariosSeed.map((u) => ({ ...u }))
 const listaEspera: PedidoEspera[] = []
+const protecaoFaltas = {
+  sinalObrigatorio: 'nao' as 'nao' | 'todos' | 'faltosos',
+  faltasParaSinal: 1,
+  faltasParaBloqueio: null as number | null,
+  cancelamentoTardio: 'bloquear' as 'bloquear' | 'reter_sinal',
+  cancellationLimitHours: 2,
+  pagamentoOnlineAtivo: false,
+}
 
 // Estado do caixa (sessão do dia) — em memória para a demo.
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -543,6 +551,25 @@ export const handlers = [
 
   // Regras de agendamento.
   // Fidelidade — liga/desliga o cartão e define a meta (espelha o backend).
+  // Proteção contra faltas (dev): em memória.
+  http.get('/api/configuracoes/protecao', () => HttpResponse.json(protecaoFaltas)),
+  http.patch('/api/configuracoes/protecao', async ({ request }) => {
+    Object.assign(protecaoFaltas, (await request.json()) as Partial<typeof protecaoFaltas>)
+    return HttpResponse.json(protecaoFaltas)
+  }),
+  http.patch('/api/clientes/:id/bloqueio', async ({ params, request }) => {
+    const idx = clientes.findIndex((c) => c.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    const { bloqueado, motivo } = (await request.json()) as { bloqueado: boolean; motivo?: string }
+    clientes[idx] = {
+      ...clientes[idx],
+      bloqueado,
+      bloqueadoEm: bloqueado ? new Date().toISOString() : undefined,
+      bloqueioMotivo: bloqueado ? motivo || 'Bloqueado pela barbearia.' : undefined,
+    }
+    return HttpResponse.json(clientes[idx])
+  }),
+
   http.get('/api/configuracoes/fidelidade', async () => {
     await delay()
     return HttpResponse.json(barbearia.fidelidade)

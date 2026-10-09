@@ -25,6 +25,7 @@ class Cliente extends Authenticatable
         'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'email_verificado_em', 'cpf', 'password', 'cliente_desde',
         'visitas', 'faltas', 'observacoes', 'preferencias', 'plano_id',
         'fidelidade_selos', 'creditos', 'observacoes_atualizadas_em', 'observacoes_atualizadas_por',
+        'bloqueado_em', 'bloqueio_motivo',
     ];
 
     protected $hidden = ['password'];
@@ -37,11 +38,18 @@ class Cliente extends Authenticatable
         'faltas' => 'integer',
         'preferencias' => 'array',
         'observacoes_atualizadas_em' => 'datetime',
+        'bloqueado_em' => 'datetime',
         'fidelidade_selos' => 'integer',
         'creditos' => 'float',
         // Hasheia automaticamente ao atribuir; Hash::check na verificação.
         'password' => 'hashed',
     ];
+
+    /** Bloqueado para agendar online (pela equipe ou por faltas). */
+    public function estaBloqueado(): bool
+    {
+        return $this->bloqueado_em !== null;
+    }
 
     public function plano(): BelongsTo
     {

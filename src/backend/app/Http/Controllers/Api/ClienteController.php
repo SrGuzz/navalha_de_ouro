@@ -174,6 +174,23 @@ class ClienteController extends Controller
         return new ClienteResource($cliente->fresh());
     }
 
+    /** Equipe: bloqueia/desbloqueia o agendamento online do cliente. */
+    public function bloqueio(Request $request, Cliente $cliente)
+    {
+        $data = $request->validate([
+            'bloqueado' => ['required', 'boolean'],
+            'motivo' => ['nullable', 'string', 'max:200'],
+        ], ['motivo.max' => 'Use até 200 caracteres no motivo.']);
+
+        $cliente->update($data['bloqueado']
+            ? ['bloqueado_em' => $cliente->bloqueado_em ?? now(), 'bloqueio_motivo' => trim((string) ($data['motivo'] ?? '')) ?: 'Bloqueado pela barbearia.']
+            : ['bloqueado_em' => null, 'bloqueio_motivo' => null]);
+
+        TenantAudit::log($data['bloqueado'] ? 'client_blocked' : 'client_unblocked', 'cliente', $cliente->id, ['automatico' => false]);
+
+        return new ClienteResource($cliente->fresh());
+    }
+
     private function normalizarTelefone(Request $request): void
     {
         if ($request->has('telefone') && PhoneNumber::isValid($request->input('telefone'))) {

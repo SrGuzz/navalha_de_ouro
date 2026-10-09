@@ -125,6 +125,10 @@ export interface Cliente {
   creditos: number
   /** Se a conta já tem senha definida (contas via Google começam sem). */
   temSenha?: boolean
+  /** Bloqueado para agendar online (proteção contra faltas). */
+  bloqueado?: boolean
+  bloqueadoEm?: string
+  bloqueioMotivo?: string
 }
 
 export interface Agendamento {

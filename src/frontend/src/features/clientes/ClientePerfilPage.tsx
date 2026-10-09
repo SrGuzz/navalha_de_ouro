@@ -2,7 +2,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente } from './api'
-import { NotasCliente, PreferenciasClienteCard } from './FichaCliente'
+import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
@@ -60,6 +60,11 @@ export function ClientePerfilPage() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-display text-[22px] text-ink">{cliente.nome}</span>
+            {cliente.bloqueado && (
+              <span className="rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[11px] font-bold text-red-300">
+                Bloqueado
+              </span>
+            )}
             {plano && (
               <span className="rounded-full border border-gold/40 bg-gold-soft px-2.5 py-1 text-[11px] font-bold text-gold">
                 ⭐ Assinante — {plano.nome}
@@ -173,6 +178,7 @@ export function ClientePerfilPage() {
         )}
         <div className="flex flex-col gap-3 self-start">
         <NotasCliente cliente={cliente} />
+        {veFinanceiro && <BloqueioCliente cliente={cliente} />}
         <div className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 text-[13px] font-semibold">Galeria de cortes</div>
           <div className="grid grid-cols-2 gap-2">

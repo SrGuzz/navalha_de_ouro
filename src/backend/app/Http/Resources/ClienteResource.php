@@ -36,6 +36,10 @@ class ClienteResource extends JsonResource
             // Indica se já existe senha definida — a área do cliente usa isto
             // para pedir (ou não) a senha atual ao trocar. Nunca expõe a senha.
             'temSenha' => filled($this->password),
+            // O próprio cliente sabe que está bloqueado (a tela explica); o motivo é da equipe.
+            'bloqueado' => $this->bloqueado_em !== null,
+            'bloqueadoEm' => $equipe ? $this->bloqueado_em?->toIso8601String() : null,
+            'bloqueioMotivo' => $equipe ? $this->bloqueio_motivo : null,
         ], fn ($v) => $v !== null);
     }
 }

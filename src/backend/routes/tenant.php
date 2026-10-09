@@ -193,6 +193,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group
     Route::post('/caixa/movimento', [CaixaController::class, 'movimento']);
     Route::post('/caixa/fechar', [CaixaController::class, 'fechar']);
 
+    // Bloqueio do agendamento online (proteção contra faltas).
+    Route::patch('/clientes/{cliente}/bloqueio', [ClienteController::class, 'bloqueio']);
+
     // Extrato financeiro de um cliente (mesma visão da área do cliente).
     Route::get('/clientes/{cliente}/extrato', [ExtratoClienteController::class, 'doCliente'])->middleware('throttle:60,1');
 
@@ -212,6 +215,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
 
     Route::get('/configuracoes/agendamento', [TenantSettingsController::class, 'agendamento']);
     Route::patch('/configuracoes/agendamento', [TenantSettingsController::class, 'atualizarAgendamento']);
+    Route::get('/configuracoes/protecao', [TenantSettingsController::class, 'protecao']);
+    Route::patch('/configuracoes/protecao', [TenantSettingsController::class, 'atualizarProtecao']);
     Route::get('/configuracoes/fidelidade', [TenantSettingsController::class, 'fidelidade']);
     Route::patch('/configuracoes/fidelidade', [TenantSettingsController::class, 'atualizarFidelidade']);
     Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);

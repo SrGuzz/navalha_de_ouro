@@ -11,8 +11,10 @@ use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppMessage;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -59,6 +61,47 @@ class TenantSettingsController extends Controller
         TenantAudit::log('appointment_settings_changed', 'tenant', $tenant->id, array_keys($data));
 
         return response()->json($this->payloadAgendamento($tenant->fresh()));
+    }
+
+    // -- Proteção contra faltas ---------------------------------------------
+
+    public function protecao()
+    {
+        return response()->json(ProtecaoFaltas::for($this->tenant())->payload());
+    }
+
+    public function atualizarProtecao(Request $request)
+    {
+        $data = $request->validate([
+            'sinalObrigatorio' => ['sometimes', Rule::in(ProtecaoFaltas::SINAL)],
+            'faltasParaSinal' => ['sometimes', 'integer', 'min:1', 'max:10'],
+            'faltasParaBloqueio' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:20'],
+            'cancelamentoTardio' => ['sometimes', Rule::in(ProtecaoFaltas::CANCELAMENTO_TARDIO)],
+        ], [
+            'faltasParaSinal.*' => 'Use de 1 a 10 faltas.',
+            'faltasParaBloqueio.*' => 'Use de 1 a 20 faltas, ou desligue o bloqueio automático.',
+        ]);
+
+        $tenant = $this->tenant();
+        // Sinal só existe com pagamento online: sem ele o cliente não teria como pagar.
+        if (($data['sinalObrigatorio'] ?? 'nao') !== 'nao' && ! $tenant->pagamentoOnlineAtivo()) {
+            throw ValidationException::withMessages([
+                'sinalObrigatorio' => 'Ligue o pagamento online (Configurações › Integrações) para exigir sinal.',
+            ]);
+        }
+
+        $tenant->update(array_filter([
+            'sinal_obrigatorio' => $data['sinalObrigatorio'] ?? null,
+            'faltas_para_sinal' => $data['faltasParaSinal'] ?? null,
+            'cancelamento_tardio' => $data['cancelamentoTardio'] ?? null,
+        ], fn ($v) => $v !== null));
+        if (array_key_exists('faltasParaBloqueio', $data)) {
+            $tenant->update(['faltas_para_bloqueio' => $data['faltasParaBloqueio']]);
+        }
+
+        TenantAudit::log('noshow_settings_changed', 'tenant', $tenant->id, array_keys($data));
+
+        return response()->json(ProtecaoFaltas::for($tenant->fresh())->payload());
     }
 
     // -- Fidelidade ----------------------------------------------------------

@@ -25,7 +25,7 @@ const fx = vi.hoisted(() => ({
   extras: [] as { id: string; nome: string; duracaoMin: number; preco: number; comissaoPct: number; tipo: string; ativo: boolean; cobrePorAssinatura: boolean }[],
   mutate: vi.fn(),
   updateMutate: vi.fn(),
-  metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean },
+  metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean; local?: boolean; bloqueado?: boolean },
   atualizarPerfil: vi.fn(),
   appointmentSettings: { allowNoPreference: true },
   membershipBenefit: {
@@ -446,5 +446,26 @@ describe('BookingWizardPage', () => {
     expect(payload.servicosAdicionais).toEqual(['s2'])
     expect(payload.servicoNome).toBe('Corte + Barba')
     expect(payload.duracaoMin).toBe(50)
+  })
+
+  it('com sinal obrigatório, não oferece "pagar na barbearia"', async () => {
+    fx.metodos = { pix: true, cartao: true, local: false }
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.queryByText('Pagar na barbearia')).not.toBeInTheDocument()
+    expect(screen.getByText(/pede um pagamento online/i)).toBeInTheDocument()
+    expect(screen.getByText('Pagar agora com PIX')).toBeInTheDocument()
+  })
+
+  it('cliente bloqueado vê o aviso e nenhuma forma de pagamento', async () => {
+    fx.metodos = { pix: true, cartao: true, local: true, bloqueado: true }
+    const user = userEvent.setup()
+    renderWizard()
+    await irAtePagamento(user)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/agendamento online indisponível/i)
+    expect(screen.getByText('Pagar agora com PIX').closest('div.hidden')).not.toBeNull()
   })
 })

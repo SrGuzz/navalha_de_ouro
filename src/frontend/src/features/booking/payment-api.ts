@@ -35,6 +35,12 @@ export interface MetodosPagamento {
   cartao: boolean
   /** Valor que SERÁ cobrado online para o serviço (cheio ou só o sinal). */
   valor?: number | null
+  /** Proteção contra faltas: este cliente precisa pagar sinal online? */
+  sinalObrigatorio?: boolean
+  /** "Pagar na barbearia" está liberado para este cliente? */
+  local?: boolean
+  /** Cliente bloqueado para agendar online. */
+  bloqueado?: boolean
 }
 
 export function useMetodosPagamento(servicoId?: string, adicionais: string[] = []) {

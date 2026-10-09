@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDateShort } from '@/lib/format'
 import type { Cliente, PreferenciasCliente } from '@/types/domain'
-import { useUpdateCliente } from './api'
+import { useBloqueioCliente, useUpdateCliente } from './api'
 
 const LIMITE_NOTAS = 2000
 
@@ -157,6 +157,85 @@ export function PreferenciasClienteCard({ cliente }: { cliente: Cliente }) {
               <span className="text-right">{cliente.preferencias?.[campo] ?? '—'}</span>
             </div>
           ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Agendamento online do cliente (proteção contra faltas): faltas registradas e
+ * bloqueio manual ou automático. Bloqueado não agenda pelo site; a equipe ainda
+ * encaixa pelo balcão.
+ */
+export function BloqueioCliente({ cliente }: { cliente: Cliente }) {
+  const bloqueio = useBloqueioCliente()
+  const [motivo, setMotivo] = useState('')
+  const [confirmando, setConfirmando] = useState(false)
+
+  function enviar(bloqueado: boolean) {
+    bloqueio.mutate(
+      { id: cliente.id, bloqueado, motivo: bloqueado ? motivo.trim() || undefined : undefined },
+      {
+        onSuccess: () => {
+          toast.success(bloqueado ? 'Cliente bloqueado para agendar online.' : 'Cliente desbloqueado.')
+          setConfirmando(false)
+          setMotivo('')
+        },
+        onError: (erro) => toast.error(mensagemDeErro(erro)),
+      },
+    )
+  }
+
+  return (
+    <section aria-labelledby="bloqueio-titulo" className="rounded-xl border border-border bg-surface-2 p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h2 id="bloqueio-titulo" className="text-[13px] font-semibold">
+          Agendamento online
+        </h2>
+        <span className="text-[11.5px] text-muted-foreground">{cliente.faltas} falta(s)</span>
+      </div>
+
+      {cliente.bloqueado ? (
+        <div className="space-y-2 text-[12.5px]">
+          <div role="status" className="rounded-lg border border-red-500/35 bg-red-500/10 p-2.5">
+            <div className="font-semibold text-red-300">Bloqueado</div>
+            {cliente.bloqueioMotivo && <div className="mt-0.5 text-muted-foreground">{cliente.bloqueioMotivo}</div>}
+            {cliente.bloqueadoEm && (
+              <div className="mt-0.5 text-[11px] text-muted-foreground">desde {formatDateShort(new Date(cliente.bloqueadoEm))}</div>
+            )}
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={bloqueio.isPending} onClick={() => enviar(false)}>
+            Desbloquear
+          </Button>
+        </div>
+      ) : confirmando ? (
+        <div className="space-y-2 text-[12.5px]">
+          <label className="block text-muted-foreground">
+            Motivo (opcional)
+            <Input
+              value={motivo}
+              maxLength={200}
+              placeholder="Ex.: faltou 3 vezes sem avisar"
+              onChange={(e) => setMotivo(e.target.value)}
+              className="mt-1 h-8 text-[13px]"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmando(false)} disabled={bloqueio.isPending}>
+              Cancelar
+            </Button>
+            <Button type="button" size="sm" onClick={() => enviar(true)} disabled={bloqueio.isPending}>
+              Confirmar bloqueio
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2 text-[12.5px]">
+          <p className="text-muted-foreground">Liberado para agendar pelo site.</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setConfirmando(true)}>
+            Bloquear agendamento online
+          </Button>
         </div>
       )}
     </section>
