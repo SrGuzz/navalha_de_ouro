@@ -14,6 +14,7 @@ import { UsuarioDialog } from './UsuarioDialog'
 import { RegrasAgendamentoTab } from './RegrasAgendamentoTab'
 import { IntegracoesTab } from './IntegracoesTab'
 import { FidelidadeTab } from './FidelidadeTab'
+import { DivulgacaoTab } from './DivulgacaoTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
@@ -24,6 +25,7 @@ const OPCOES_HORA = Array.from({ length: 35 }, (_, i) => 360 + i * 30)
 const TABS = [
   { id: 'dados', label: 'Dados da barbearia' },
   { id: 'horarios', label: 'Horários' },
+  { id: 'divulgacao', label: 'Divulgação' },
   { id: 'regras', label: 'Regras de agendamento' },
   { id: 'fidelidade', label: 'Fidelidade' },
   { id: 'integracoes', label: 'Integrações' },
@@ -259,6 +261,8 @@ export function ConfiguracoesPage() {
           </Button>
         </div>
       )}
+
+      {tab === 'divulgacao' && <DivulgacaoTab />}
 
       {tab === 'regras' && <RegrasAgendamentoTab />}
 
