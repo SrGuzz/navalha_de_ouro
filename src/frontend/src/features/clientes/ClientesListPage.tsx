@@ -12,6 +12,8 @@ import { AvisoLimiteClientes } from './AvisoLimiteClientes'
 import { useAgendamentos } from '@/features/agenda/api'
 import { usePlanos } from '@/features/catalogo/api'
 import { NewClienteDialog } from './NewClienteDialog'
+import { ImportarClientesDialog } from './ImportarClientesDialog'
+import { useAuthStore } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
 
 const columnHelper = createColumnHelper<Cliente>()
@@ -28,6 +30,10 @@ export function ClientesListPage() {
   const [apenasAssinantes, setApenasAssinantes] = useState(false)
   const [apenasFaltas, setApenasFaltas] = useState(false)
   const [novoOpen, setNovoOpen] = useState(false)
+  const [importarOpen, setImportarOpen] = useState(false)
+  // Importação: os mesmos papéis que o backend libera (dono, gerente, recepção).
+  const perfil = useAuthStore((s) => s.admin?.perfil)
+  const podeImportar = perfil === 'dono' || perfil === 'gerente' || perfil === 'recepcao'
 
   const ultimoAtendimentoPorCliente = useMemo(() => {
     const map = new Map<string, string>()
@@ -107,7 +113,16 @@ export function ClientesListPage() {
       <PageHeader
         title="Clientes"
         subtitle={`${clientes.length} clientes cadastrados · ${clientes.filter((c) => c.planoId).length} assinantes`}
-        actions={<Button onClick={() => setNovoOpen(true)} disabled={lotado}>+ Novo cliente</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {podeImportar && (
+              <Button variant="outline" onClick={() => setImportarOpen(true)} disabled={lotado}>
+                Importar planilha
+              </Button>
+            )}
+            <Button onClick={() => setNovoOpen(true)} disabled={lotado}>+ Novo cliente</Button>
+          </div>
+        }
       />
       <AvisoLimiteClientes uso={limite} />
 
@@ -182,6 +197,7 @@ export function ClientesListPage() {
       </div>
 
       <NewClienteDialog open={novoOpen} onOpenChange={setNovoOpen} />
+      {podeImportar && <ImportarClientesDialog open={importarOpen} onOpenChange={setImportarOpen} />}
     </div>
   )
 }

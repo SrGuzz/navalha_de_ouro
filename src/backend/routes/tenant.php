@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExtratoClienteController;
 use App\Http\Controllers\Api\GoogleAuthController;
+use App\Http\Controllers\Api\ImportacaoClientesController;
 use App\Http\Controllers\Api\ListaEsperaController;
 use App\Http\Controllers\Api\MembershipBenefitController;
 use App\Http\Controllers\Api\NotificacaoController;
@@ -192,6 +193,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group
     Route::post('/caixa/abrir', [CaixaController::class, 'abrir']);
     Route::post('/caixa/movimento', [CaixaController::class, 'movimento']);
     Route::post('/caixa/fechar', [CaixaController::class, 'fechar']);
+
+    // Importação de clientes de planilha (o navegador lê o arquivo).
+    Route::post('/clientes/importar', [ImportacaoClientesController::class, 'store'])->middleware('throttle:20,1');
 
     // Bloqueio do agendamento online (proteção contra faltas).
     Route::patch('/clientes/{cliente}/bloqueio', [ClienteController::class, 'bloqueio']);

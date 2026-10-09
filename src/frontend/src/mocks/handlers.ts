@@ -557,6 +557,31 @@ export const handlers = [
     Object.assign(protecaoFaltas, (await request.json()) as Partial<typeof protecaoFaltas>)
     return HttpResponse.json(protecaoFaltas)
   }),
+  // Importação de planilha (dev): só confere nome e telefone repetido.
+  http.post('/api/clientes/importar', async ({ request }) => {
+    const { simular, linhas } = (await request.json()) as { simular?: boolean; linhas: { linha: number; nome: string; telefone: string; email?: string }[] }
+    const digitos = (t?: string | null) => (t ?? '').replace(/\D/g, '').slice(-11)
+    const usados = new Set(clientes.map((c) => digitos(c.telefone)))
+    const ignorados: { linha: number; nome: string | null; motivo: string }[] = []
+    let criados = 0
+    for (const l of linhas) {
+      const d = digitos(l.telefone)
+      if (!l.nome?.trim() || d.length < 10) ignorados.push({ linha: l.linha, nome: l.nome || null, motivo: 'Nome ou telefone inválido.' })
+      else if (usados.has(d)) ignorados.push({ linha: l.linha, nome: l.nome, motivo: 'Telefone já cadastrado.' })
+      else {
+        usados.add(d)
+        criados++
+        if (!simular) {
+          clientes.push({
+            id: `imp${clientes.length + 1}`, nome: l.nome.trim(), telefone: l.telefone, email: l.email,
+            clienteDesde: new Date().toISOString().slice(0, 10), visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0,
+          })
+        }
+      }
+    }
+    return HttpResponse.json({ simulado: !!simular, criados, ignorados, limite: null })
+  }),
+
   http.patch('/api/clientes/:id/bloqueio', async ({ params, request }) => {
     const idx = clientes.findIndex((c) => c.id === params.id)
     if (idx === -1) return new HttpResponse(null, { status: 404 })
