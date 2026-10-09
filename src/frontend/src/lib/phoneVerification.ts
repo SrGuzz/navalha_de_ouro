@@ -83,6 +83,21 @@ export function rotuloCanal(channel: 'sms' | 'whatsapp'): string {
   return channel === 'whatsapp' ? 'WhatsApp' : 'SMS'
 }
 
+/** Falha de configuração do envio de SMS: não depende do cliente. */
+export const ERRO_CONFIGURACAO_SMS =
+  'A confirmação por SMS está indisponível nesta barbearia no momento. Fale com a barbearia para concluir o cadastro.'
+
+const ERROS_DE_CONFIGURACAO = new Set([
+  'auth/captcha-check-failed',
+  'auth/invalid-app-credential',
+  'auth/unauthorized-domain',
+  'auth/app-not-authorized',
+  'auth/billing-not-enabled',
+  'auth/operation-not-allowed',
+  'auth/invalid-api-key',
+  'auth/configuration-not-found',
+])
+
 /** Texto genérico usado quando o erro do Firebase não é um dos casos conhecidos. */
 export const ERRO_FIREBASE_GENERICO = 'Não foi possível validar o código. Tente novamente.'
 
@@ -110,14 +125,21 @@ export function mensagemErroFirebase(erro: unknown, fallback: string = ERRO_FIRE
       return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
     case 'auth/quota-exceeded':
       return 'Limite de envios de SMS atingido. Tente novamente mais tarde.'
-    case 'auth/operation-not-allowed':
-      return 'O envio de SMS não está habilitado para este número ou região.'
-    case 'auth/captcha-check-failed':
-      return 'Falha na verificação de segurança. Recarregue a página e tente novamente.'
+    case 'auth/invalid-verification-id':
+    case 'auth/missing-verification-id':
+    case 'auth/session-expired':
+      return 'A confirmação expirou. Envie o código de novo.'
     case 'auth/network-request-failed':
+    case 'auth/timeout':
       return 'Falha de conexão. Verifique sua internet e tente novamente.'
+    case 'auth/internal-error':
+    case 'auth/error-code:-39':
+      return 'A operadora não conseguiu entregar o SMS agora. Tente de novo em alguns minutos.'
     default:
-      return fallback
+      // Configuração da barbearia/plataforma (domínio não autorizado, SMS ou
+      // cobrança desligados no Firebase): recarregar não resolve, e o cliente
+      // não tem o que fazer além de avisar. A falha fica no diagnóstico.
+      return ERROS_DE_CONFIGURACAO.has(code) ? ERRO_CONFIGURACAO_SMS : fallback
   }
 }
 

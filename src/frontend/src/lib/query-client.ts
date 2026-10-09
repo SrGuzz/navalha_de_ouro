@@ -1,5 +1,6 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { mensagemErro } from './http'
 
 export const queryClient = new QueryClient({
   // Rede de segurança para escritas: sem isto, uma mutação que falha (422 de
@@ -10,7 +11,9 @@ export const queryClient = new QueryClient({
     onError: (error, _vars, _ctx, mutation) => {
       // Quem já mostra o erro no próprio formulário marca `meta.erroTratado`.
       if (mutation.meta?.erroTratado) return
-      toast.error(error instanceof Error ? error.message : 'Não foi possível concluir a ação.')
+      // Mensagem traduzida por tipo de erro: nunca o texto cru do servidor
+      // ("Server Error", "Too Many Attempts.") nem nomes internos.
+      toast.error(mensagemErro(error))
     },
   }),
   defaultOptions: {

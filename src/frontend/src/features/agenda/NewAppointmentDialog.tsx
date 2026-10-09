@@ -20,6 +20,7 @@ import { MAX_ADICIONAIS, montarSelecao } from '@/features/booking/selecao'
 import { formatBRL } from '@/lib/format'
 import { useAgendamentos, useCreateAgendamento } from './api'
 import { horaParaMinutos } from './constants'
+import { mensagemErro } from '@/lib/http'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
 import { cn } from '@/lib/utils'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
@@ -221,17 +222,11 @@ export function NewAppointmentDialog({
               // Ex.: cliente sem CPF (422), recebimento não configurado (503) ou
               // falha do provedor. O backend libera o horário quando a cobrança
               // não gera — então o agendamento não fica "preso" sem pagamento.
-              toast.error(
-                err instanceof Error ? err.message : 'Não foi possível gerar a cobrança PIX. Tente novamente.',
-              )
+              toast.error(mensagemErro(err))
               reset()
               onOpenChange(false)
             },
           })
-        },
-        onError: (err) => {
-          // Ex.: 422 quando o horário conflita com outro do mesmo barbeiro.
-          toast.error(err instanceof Error ? err.message : 'Não foi possível criar o agendamento')
         },
       },
     )

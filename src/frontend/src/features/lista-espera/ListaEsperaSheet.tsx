@@ -5,16 +5,11 @@ import { Combobox } from '@/components/ui/combobox'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useClientes } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
-import { ApiError } from '@/lib/http'
 import { formatDateLong } from '@/lib/format'
 import { PERIODOS, useAtualizarListaEspera, useEntrarListaEspera, useListaEspera, type PeriodoEspera, type PedidoEspera } from './api'
 
 const SELECT = 'w-full rounded-md border border-border bg-surface-3 px-2 py-1.5 text-[13px] outline-none focus:border-gold'
 
-function erroDaApi(erro: unknown): string {
-  if (erro instanceof ApiError) return (erro.errors && Object.values(erro.errors)[0]?.[0]) || erro.message
-  return 'Não foi possível salvar. Tente novamente.'
-}
 
 function soDigitos(telefone: string | null): string {
   return (telefone ?? '').replace(/\D/g, '')
@@ -31,7 +26,6 @@ export function ListaEsperaSheet({ data, open, onOpenChange }: { data: string; o
       { id: pedido.id, status },
       {
         onSuccess: () => toast.success(status === 'atendido' ? 'Marcado como atendido.' : 'Removido da lista.'),
-        onError: (e) => toast.error(erroDaApi(e)),
       },
     )
   }
@@ -126,7 +120,6 @@ function IncluirNaLista({ data, onDone }: { data: string; onDone: () => void }) 
           toast.success('Cliente incluído na lista de espera.')
           onDone()
         },
-        onError: (e) => toast.error(erroDaApi(e)),
       },
     )
   }

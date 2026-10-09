@@ -59,11 +59,13 @@ export function mensagemErro(error: unknown): string {
         if (error.code === SUBSCRIPTION_INACTIVE) {
           return 'A mensalidade da barbearia está pendente. Regularize em Faturas para voltar a usar o painel.'
         }
-        return 'Você não tem permissão para acessar isto.'
+        // O motivo escrito pelo backend ("Você só pode alterar a sua própria
+        // conta.") explica mais que o genérico.
+        return mensagemDoBackend(error) ?? 'Você não tem permissão para acessar isto.'
       case 404:
-        return 'Não encontramos o que você procura.'
+        return mensagemDoBackend(error) ?? 'Não encontramos o que você procura.'
       case 409:
-        return 'Isto conflita com o estado atual. Atualize e tente de novo.'
+        return mensagemDoBackend(error) ?? 'Isto conflita com o estado atual. Atualize e tente de novo.'
       case 422:
         return error.message || 'Alguns dados são inválidos.'
       case 429: {
@@ -86,9 +88,14 @@ export function mensagemErro(error: unknown): string {
       case 504:
         return INDISPONIVEL
     }
-    return error.message || 'Não foi possível carregar.'
+    return mensagemDoBackend(error) ?? 'Não foi possível concluir. Tente novamente.'
   }
-  return 'Não foi possível carregar. Verifique sua conexão e tente novamente.'
+  // Falha de rede do fetch ("Failed to fetch") e resposta que não é JSON não
+  // têm texto útil; erros lançados pelo próprio app já vêm em português.
+  if (error instanceof TypeError) return 'Não foi possível conectar. Verifique sua internet e tente novamente.'
+  if (error instanceof SyntaxError) return INDISPONIVEL
+  if (error instanceof Error && error.message.trim()) return error.message
+  return 'Não foi possível concluir. Tente novamente.'
 }
 
 const INDISPONIVEL = 'Serviço temporariamente indisponível. Tente novamente em instantes.'
@@ -99,9 +106,13 @@ const INDISPONIVEL = 'Serviço temporariamente indisponível. Tente novamente em
  */
 function mensagemDoBackend(error: ApiError): string | null {
   const msg = error.message.trim()
-  if (!msg || /^Erro \d{3}$/.test(msg) || /^Service Unavailable$/i.test(msg)) return null
+  if (!msg || /^Erro \d{3}$/.test(msg) || TEXTOS_PADRAO_DO_FRAMEWORK.test(msg)) return null
   return msg
 }
+
+/** Textos padrão (em inglês) do Laravel/proxy: nunca chegam à tela. */
+const TEXTOS_PADRAO_DO_FRAMEWORK =
+  /^(Service Unavailable|Server Error|Not Found|Forbidden|Unauthorized|Unauthenticated\.?|This action is unauthorized\.?|Too Many Attempts\.?|Method Not Allowed|Bad Gateway|Gateway Timeout|No query results for model.*)$/i
 
 async function toError(res: Response): Promise<ApiError> {
   // Extrai a mensagem e o bag de validação do corpo (Laravel: { message, errors });

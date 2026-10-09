@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ERRO_CONFIGURACAO_SMS,
   ERRO_FIREBASE_GENERICO,
   codigoErroFirebase,
   mascararTelefone,
@@ -20,7 +21,15 @@ describe('mensagemErroFirebase', () => {
     expect(mensagemErroFirebase({ code: 'auth/too-many-requests' })).toMatch(/muitas tentativas/i)
     expect(mensagemErroFirebase({ code: 'auth/invalid-phone-number' })).toMatch(/telefone inválido/i)
     expect(mensagemErroFirebase({ code: 'auth/network-request-failed' })).toMatch(/conexão/i)
-    expect(mensagemErroFirebase({ code: 'auth/operation-not-allowed' })).toMatch(/não está habilitado/i)
+    expect(mensagemErroFirebase({ code: 'auth/internal-error' })).toMatch(/operadora/i)
+    expect(mensagemErroFirebase({ code: 'auth/invalid-verification-id' })).toMatch(/envie o código de novo/i)
+  })
+
+  it('falha de configuração (domínio, SMS ou cobrança no Firebase) manda falar com a barbearia, não recarregar', () => {
+    for (const code of ['auth/captcha-check-failed', 'auth/invalid-app-credential', 'auth/unauthorized-domain', 'auth/billing-not-enabled', 'auth/operation-not-allowed']) {
+      expect(mensagemErroFirebase({ code })).toBe(ERRO_CONFIGURACAO_SMS)
+    }
+    expect(ERRO_CONFIGURACAO_SMS).not.toMatch(/recarregue/i)
   })
 
   it('nunca vaza a mensagem crua: erro desconhecido/estranho cai no texto genérico', () => {
@@ -33,7 +42,7 @@ describe('mensagemErroFirebase', () => {
   it('usa o fallback de contexto (envio) para erro desconhecido, mas não para códigos conhecidos', () => {
     const fallbackEnvio = 'Não foi possível enviar o código. Tente novamente.'
     // Desconhecido → usa o fallback informado.
-    expect(mensagemErroFirebase({ code: 'auth/internal-error' }, fallbackEnvio)).toBe(fallbackEnvio)
+    expect(mensagemErroFirebase({ code: 'auth/algo-novo' }, fallbackEnvio)).toBe(fallbackEnvio)
     // Conhecido → mantém a mensagem específica, ignora o fallback.
     expect(mensagemErroFirebase({ code: 'auth/too-many-requests' }, fallbackEnvio)).toMatch(/muitas tentativas/i)
   })

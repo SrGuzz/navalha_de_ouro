@@ -15,10 +15,6 @@ const CAMPOS_PREFERENCIA: { campo: 'maquina' | 'estilo' | 'barba'; rotulo: strin
   { campo: 'barba', rotulo: 'Barba', exemplo: 'Ex.: toalha quente' },
 ]
 
-function mensagemDeErro(erro: unknown): string {
-  const e = erro as { message?: string } | null
-  return e?.message && !/request failed/i.test(e.message) ? e.message : 'Não foi possível salvar. Tente novamente.'
-}
 
 /**
  * Notas internas da ficha: só a equipe vê (o backend não as envia ao cliente).
@@ -39,7 +35,6 @@ export function NotasCliente({ cliente }: { cliente: Cliente }) {
           toast.success(texto.trim() ? 'Notas salvas.' : 'Notas apagadas.')
           setRascunho(null)
         },
-        onError: (erro) => toast.error(mensagemDeErro(erro)),
       },
     )
   }
@@ -104,7 +99,6 @@ export function PreferenciasClienteCard({ cliente }: { cliente: Cliente }) {
           toast.success('Preferências salvas.')
           setEditando(null)
         },
-        onError: (erro) => toast.error(mensagemDeErro(erro)),
       },
     )
   }
@@ -182,7 +176,6 @@ export function BloqueioCliente({ cliente }: { cliente: Cliente }) {
           setConfirmando(false)
           setMotivo('')
         },
-        onError: (erro) => toast.error(mensagemDeErro(erro)),
       },
     )
   }

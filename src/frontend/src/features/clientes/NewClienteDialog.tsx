@@ -38,10 +38,6 @@ export function NewClienteDialog({ open, onOpenChange }: { open: boolean; onOpen
           reset()
           onOpenChange(false)
         },
-        onError: (err) => {
-          // Ex.: 422 quando o telefone já pertence a outro cliente.
-          toast.error(err instanceof Error ? err.message : 'Não foi possível cadastrar o cliente')
-        },
       },
     )
   }

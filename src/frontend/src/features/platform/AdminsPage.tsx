@@ -21,14 +21,12 @@ export function AdminsPage() {
   const [alvo, setAlvo] = useState<{ id: string; nome: string; ativo: boolean } | null>(null)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'admins'] })
-  const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro.')
 
   const criar = useMutation({
     mutationFn: () => createAdmin(form),
     onSuccess: () => { toast.success('Platform admin criado.'); invalidate(); setAberto(false); setForm({ nome: '', email: '', password: '' }) },
-    onError: onErr,
   })
-  const toggle = useMutation({ mutationFn: (id: string) => toggleAdmin(id), onSuccess: () => { toast.success('Atualizado.'); setAlvo(null); invalidate() }, onError: onErr })
+  const toggle = useMutation({ mutationFn: (id: string) => toggleAdmin(id), onSuccess: () => { toast.success('Atualizado.'); setAlvo(null); invalidate() } })
 
   return (
     <div>

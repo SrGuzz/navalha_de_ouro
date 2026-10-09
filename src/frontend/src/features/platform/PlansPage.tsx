@@ -45,14 +45,12 @@ export function PlansPage() {
   const [form, setForm] = useState<FormState>(VAZIO)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'plans'] })
-  const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro.')
 
   const salvar = useMutation({
     mutationFn: () => (editId ? updatePlan(editId, toBody(form)) : createPlan(toBody(form))),
     onSuccess: () => { toast.success('Plano salvo.'); invalidate(); setAberto(false) },
-    onError: onErr,
   })
-  const toggle = useMutation({ mutationFn: (id: string) => togglePlan(id), onSuccess: invalidate, onError: onErr })
+  const toggle = useMutation({ mutationFn: (id: string) => togglePlan(id), onSuccess: invalidate })
 
   function novo() { setEditId(null); setForm(VAZIO); setAberto(true) }
   function editar(p: PlanRow) {

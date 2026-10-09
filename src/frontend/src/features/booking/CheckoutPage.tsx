@@ -9,7 +9,6 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { useAuthStore } from '@/store/auth-store'
 import { toast } from 'sonner'
-import { mensagemErro } from '@/lib/http'
 
 export function CheckoutPage() {
   const { planoId } = useParams()
@@ -57,7 +56,6 @@ export function CheckoutPage() {
             navigate('/assinar/sucesso', {
               state: { planoId: plano.id, trocandoPlano },
             }),
-          onError: (error) => toast.error(mensagemErro(error)),
         },
       )
       return
@@ -95,7 +93,6 @@ export function CheckoutPage() {
           navigate('/assinar/sucesso', {
             state: { planoId: plano.id, trocandoPlano },
           }),
-        onError: (error) => toast.error(mensagemErro(error)),
       },
     )
   }

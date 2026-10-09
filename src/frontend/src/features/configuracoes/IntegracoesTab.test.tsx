@@ -121,7 +121,7 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
 
     expect(h.savePay).toHaveBeenCalledWith(
       { membershipPlanChangePolicy: 'update_existing' },
-      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
     )
   })
 })

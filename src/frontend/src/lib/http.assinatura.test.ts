@@ -43,6 +43,7 @@ describe('http — assinatura inativa', () => {
     window.removeEventListener(SUBSCRIPTION_INACTIVE_EVENT, ouvinte)
     expect(assinaturaInativa(erro)).toBe(false)
     expect(ouvinte).not.toHaveBeenCalled()
-    expect(mensagemErro(erro)).toBe('Você não tem permissão para acessar isto.')
+    // Sem o código da mensalidade: mostra o motivo escrito pelo backend.
+    expect(mensagemErro(erro)).toBe('Seu perfil não tem acesso a este recurso.')
   })
 })

@@ -110,7 +110,6 @@ export function FolgasSection({ barbeiros }: { barbeiros: Barbeiro[] }) {
                 onClick={() =>
                   remover.mutate(g.ids, {
                     onSuccess: () => toast.success('Removido. Os horários voltaram a ficar livres.'),
-                    onError: (e) => toast.error(mensagemErro(e)),
                   })
                 }
                 className="ml-auto rounded-md p-1.5 text-muted-2 hover:bg-surface-3 hover:text-red-soft"

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { ApiError } from '@/lib/http'
 import { cn } from '@/lib/utils'
 import { PERIODOS, useEntrarListaEspera, useListaEspera, useSairListaEspera, type PeriodoEspera } from './api'
 
@@ -15,13 +14,6 @@ interface Props {
   semHorario: boolean
 }
 
-function erroDaApi(erro: unknown): string {
-  if (erro instanceof ApiError) {
-    const primeiro = erro.errors && Object.values(erro.errors)[0]?.[0]
-    return primeiro || erro.message
-  }
-  return 'Não foi possível entrar na lista de espera. Tente novamente.'
-}
 
 /**
  * Convite da lista de espera no passo "Data e horário" do agendamento: o cliente
@@ -48,7 +40,6 @@ export function EntrarListaEspera({ data, servicoId, barbeiroId, semHorario }: P
           onClick={() =>
             sair.mutate(jaNaLista.id, {
               onSuccess: () => toast.success('Você saiu da lista de espera.'),
-              onError: (e) => toast.error(erroDaApi(e)),
             })
           }
         >
@@ -121,7 +112,6 @@ export function EntrarListaEspera({ data, servicoId, barbeiroId, semHorario }: P
                   toast.success('Pronto! Avisaremos por e-mail se abrir um horário.')
                   setAberto(false)
                 },
-                onError: (e) => toast.error(erroDaApi(e)),
               },
             )
           }

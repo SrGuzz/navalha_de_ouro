@@ -12,7 +12,6 @@ import {
   useMakeDefaultCard,
   useRemoveCustomerCard,
 } from '@/features/assinaturas/api'
-import { mensagemErro } from '@/lib/http'
 import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { formatBRL } from '@/lib/format'
 
@@ -71,7 +70,6 @@ export function SubscriptionManagementPage() {
         setForm(emptyCard)
         setShowCardForm(false)
       },
-      onError: (error) => toast.error(mensagemErro(error)),
     })
   }
 
@@ -139,7 +137,6 @@ export function SubscriptionManagementPage() {
                     disabled={cancelMembership.isPending || !online}
                     onClick={() => cancelMembership.mutate(subscription.id, {
                       onSuccess: () => { toast.success('Assinatura cancelada.'); setConfirmCancel(false) },
-                      onError: (error) => toast.error(mensagemErro(error)),
                     })}
                     className="flex-1 rounded-lg bg-red py-2 text-xs font-bold text-white disabled:opacity-60"
                   >
@@ -210,9 +207,9 @@ export function SubscriptionManagementPage() {
                     {card.isDefault && <Check size={15} className="text-green-soft" />}
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-2 pl-12">
-                    {!card.isDefault && <button disabled={busy} onClick={() => makeDefault.mutate(card.id, { onError: (e) => toast.error(mensagemErro(e)) })} className="text-[10.5px] font-semibold text-gold hover:underline">Tornar padrão</button>}
-                    {subscription && !inUse && <button disabled={busy} onClick={() => changeCard.mutate({ subscriptionId: subscription.id, cardId: card.id }, { onSuccess: () => toast.success('Cartão da assinatura atualizado.'), onError: (e) => toast.error(mensagemErro(e)) })} className="text-[10.5px] font-semibold text-gold hover:underline">Usar nesta assinatura</button>}
-                    {!inUse && <button aria-label={`Remover cartão final ${card.lastFour}`} disabled={busy} onClick={() => removeCard.mutate(card.id, { onSuccess: () => toast.success('Cartão removido.'), onError: (e) => toast.error(mensagemErro(e)) })} className="flex items-center gap-1 text-[10.5px] font-semibold text-red-soft hover:underline"><Trash2 size={11} /> Remover</button>}
+                    {!card.isDefault && <button disabled={busy} onClick={() => makeDefault.mutate(card.id)} className="text-[10.5px] font-semibold text-gold hover:underline">Tornar padrão</button>}
+                    {subscription && !inUse && <button disabled={busy} onClick={() => changeCard.mutate({ subscriptionId: subscription.id, cardId: card.id }, { onSuccess: () => toast.success('Cartão da assinatura atualizado.') })} className="text-[10.5px] font-semibold text-gold hover:underline">Usar nesta assinatura</button>}
+                    {!inUse && <button aria-label={`Remover cartão final ${card.lastFour}`} disabled={busy} onClick={() => removeCard.mutate(card.id, { onSuccess: () => toast.success('Cartão removido.') })} className="flex items-center gap-1 text-[10.5px] font-semibold text-red-soft hover:underline"><Trash2 size={11} /> Remover</button>}
                   </div>
                 </div>
               )

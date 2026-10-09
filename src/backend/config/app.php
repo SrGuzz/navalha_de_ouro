@@ -82,7 +82,8 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    // pt_BR por padrão: as mensagens de validação e de erro chegam ao usuário.
+    'locale' => env('APP_LOCALE', 'pt_BR'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 

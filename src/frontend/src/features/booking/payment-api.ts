@@ -26,6 +26,8 @@ export function useCreatePixPayment() {
   return useMutation({
     mutationFn: (agendamentoId: string) =>
       apiPost<PixPayment>(`/api/agendamentos/${agendamentoId}/pagamentos`, {}),
+    // Quem usa mostra o erro na própria tela (cobrança PIX / novo agendamento).
+    meta: { erroTratado: true },
   })
 }
 

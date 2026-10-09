@@ -60,6 +60,6 @@ class HealthCheckTest extends TestCase
     {
         $this->get('/api/platform/tenants')
             ->assertUnauthorized()
-            ->assertJsonPath('message', 'Unauthenticated.');
+            ->assertJsonPath('message', 'Sua sessão expirou. Entre novamente.');
     }
 }

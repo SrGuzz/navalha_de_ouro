@@ -121,7 +121,6 @@ describe('CheckoutPage', () => {
       { planoId: 'plano-ouro', cardId: 'card-1' },
       expect.objectContaining({
         onSuccess: expect.any(Function),
-        onError: expect.any(Function),
       }),
     )
   })

@@ -37,7 +37,6 @@ export function IntegracoesTab() {
       {
         onSuccess: () => toast.success(ligar ? 'Pagamento online habilitado' : 'Pagamento online desativado'),
         // O backend recusa ligar sem conta ativa — mostramos a mensagem dele.
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar'),
       },
     )
   }
@@ -47,7 +46,6 @@ export function IntegracoesTab() {
       { membershipPlanChangePolicy: policy },
       {
         onSuccess: () => toast.success('Política de alteração dos planos atualizada'),
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar'),
       },
     )
   }
@@ -57,7 +55,6 @@ export function IntegracoesTab() {
       { mode: usarProprio ? 'tenant' : 'platform' },
       {
         onSuccess: () => toast.success('Modo de WhatsApp atualizado'),
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar'),
       },
     )
   }

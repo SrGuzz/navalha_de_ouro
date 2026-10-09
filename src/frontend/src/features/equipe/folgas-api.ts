@@ -33,6 +33,8 @@ export function useCriarExcecao() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: NovaExcecao) => apiPost<ExcecaoCriada>('/api/schedule-exceptions', payload),
+    // O formulário de folga mostra o erro no próprio diálogo.
+    meta: { erroTratado: true },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['excecoes-agenda'] })
       qc.invalidateQueries({ queryKey: ['agendamentos', 'disponibilidade'] })

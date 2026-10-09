@@ -124,7 +124,6 @@ export function ContaPage() {
       setVerificationToken(null)
       setEditandoDados(false)
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível salvar seus dados'),
   })
 
   // Trocar a senha de uma conta que já tem senha exige confirmar a atual.
@@ -174,7 +173,6 @@ export function ContaPage() {
           setStars(0)
           setComentario('')
         },
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Não foi possível enviar a avaliação'),
       },
     )
   }

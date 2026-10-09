@@ -54,29 +54,24 @@ export function TenantDetailPage() {
   const nomePlanoAtual = plans?.find((p) => p.id === planoAtual)?.nome
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', id] })
-  const onErr = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Erro na operação.')
 
   // Os modais só fecham quando o servidor confirma; em erro ficam abertos com o aviso.
   const suspender = useMutation({
     mutationFn: () => suspendTenant(id, motivo.trim() || undefined),
     onSuccess: () => { toast.success('Barbearia suspensa. O acesso foi bloqueado.'); setModal(null); setMotivo(''); invalidate() },
-    onError: onErr,
   })
   const ativar = useMutation({
     mutationFn: () => activateTenant(id),
     onSuccess: () => { toast.success('Barbearia reativada.'); setModal(null); invalidate() },
-    onError: onErr,
   })
   const alterarAssinatura = useMutation({
     mutationFn: () => temAssinatura ? changeTenantPlan(id, planoSel) : subscribeTenantPlan(id, planoSel),
     onSuccess: () => { toast.success(temAssinatura ? 'Plano alterado.' : 'Plano contratado.'); invalidate() },
-    onError: onErr,
   })
-  const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() }, onError: onErr })
+  const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() } })
   const reprovisionar = useMutation({
     mutationFn: () => retryTenantProvisioning(id),
     onSuccess: () => { toast.success(tenant?.domainProvisioning ? 'Provisionamento reenviado para a fila.' : 'Provisionamento do domínio iniciado.'); invalidate() },
-    onError: onErr,
   })
 
   if (isError) return <QueryError error={error} onRetry={() => refetch()} />

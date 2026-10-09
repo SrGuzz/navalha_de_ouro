@@ -9,6 +9,7 @@ use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleRequestsPorRota;
+use App\Support\Http\ApiErrorResponses;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -109,4 +110,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+        // Textos padrão do framework (401/403/404/405/429/500) em português.
+        ApiErrorResponses::register($exceptions);
     })->create();

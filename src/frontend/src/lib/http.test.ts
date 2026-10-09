@@ -66,6 +66,27 @@ describe('http — tratamento de 401 (sessão expirada)', () => {
   })
 })
 
+describe('mensagemErro — textos do servidor', () => {
+  it('usa o motivo escrito pelo backend em 403/404/409', () => {
+    expect(mensagemErro(new ApiError(403, 'Você só pode alterar a sua própria conta.'))).toBe('Você só pode alterar a sua própria conta.')
+    expect(mensagemErro(new ApiError(404, 'Não encontramos o que você procurou. Ele pode ter sido removido.'))).toMatch(/pode ter sido removido/)
+    expect(mensagemErro(new ApiError(409, 'Este horário acabou de ser ocupado.'))).toBe('Este horário acabou de ser ocupado.')
+  })
+
+  it('texto padrão do framework (em inglês) nunca aparece', () => {
+    expect(mensagemErro(new ApiError(404, 'No query results for model [App\Models\Agendamento] 01JA'))).toBe('Não encontramos o que você procura.')
+    expect(mensagemErro(new ApiError(403, 'This action is unauthorized.'))).toBe('Você não tem permissão para acessar isto.')
+    expect(mensagemErro(new ApiError(429, 'Too Many Attempts.'))).toMatch(/^Muitas tentativas/)
+    expect(mensagemErro(new ApiError(418, 'Erro 418'))).toBe('Não foi possível concluir. Tente novamente.')
+  })
+
+  it('erro fora da API: rede, resposta inválida e erro do próprio app', () => {
+    expect(mensagemErro(new TypeError('Failed to fetch'))).toMatch(/verifique sua internet/i)
+    expect(mensagemErro(new SyntaxError('Unexpected token <'))).toMatch(/indisponível/)
+    expect(mensagemErro(new Error('Resposta de cadastro inválida.'))).toBe('Resposta de cadastro inválida.')
+  })
+})
+
 describe('mensagemErro — indisponibilidade (5xx)', () => {
   const GENERICO = 'Serviço temporariamente indisponível. Tente novamente em instantes.'
 
