@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\TenantAudit;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,6 +17,12 @@ use Illuminate\Validation\ValidationException;
 
 class ClienteController extends Controller
 {
+    /**
+     * Campos que só a equipe altera: notas internas, preferências, plano,
+     * fidelidade e créditos. O cliente usa esta rota só para os próprios dados.
+     */
+    private const CAMPOS_DA_EQUIPE = ['observacoes', 'preferencias', 'planoId', 'fidelidadeSelos', 'creditos'];
+
     public function index()
     {
         return ClienteResource::collection(Cliente::orderBy('nome')->get());
@@ -91,6 +99,11 @@ class ClienteController extends Controller
     {
         $this->assertPodeAcessar($request, $cliente);
 
+        $actor = $request->user();
+        if (! $actor instanceof User && $request->hasAny(self::CAMPOS_DA_EQUIPE)) {
+            abort(403, 'Esses dados da ficha são administrados pela barbearia.');
+        }
+
         $this->normalizarTelefone($request);
 
         $data = $request->validate([
@@ -102,10 +115,18 @@ class ClienteController extends Controller
                     ->where(fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id())),
             ],
             'email' => ['sometimes', 'nullable', 'email'],
-            'observacoes' => ['sometimes', 'nullable', 'string'],
+            'observacoes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'preferencias' => ['sometimes', 'nullable', 'array:maquina,estilo,barba,barbeiroPreferidoId'],
+            'preferencias.maquina' => ['nullable', 'string', 'max:80'],
+            'preferencias.estilo' => ['nullable', 'string', 'max:80'],
+            'preferencias.barba' => ['nullable', 'string', 'max:80'],
+            'preferencias.barbeiroPreferidoId' => ['nullable', 'string', 'max:40'],
             'planoId' => ['sometimes', 'nullable', 'string'],
             'fidelidadeSelos' => ['sometimes', 'integer'],
             'creditos' => ['sometimes', 'numeric'],
+        ], [
+            'observacoes.max' => 'As notas podem ter até 2.000 caracteres.',
+            'preferencias.*.max' => 'Use até 80 caracteres em cada preferência.',
         ]);
 
         // O cliente altera o próprio telefone somente pelo endpoint de perfil,
@@ -123,11 +144,32 @@ class ClienteController extends Controller
             'nome' => $data['nome'] ?? null,
             'telefone' => $data['telefone'] ?? null,
             'email' => $data['email'] ?? null,
-            'observacoes' => $data['observacoes'] ?? null,
             'plano_id' => $data['planoId'] ?? null,
             'fidelidade_selos' => $data['fidelidadeSelos'] ?? null,
             'creditos' => $data['creditos'] ?? null,
         ], fn ($v) => $v !== null));
+
+        // Notas e preferências aceitam ser apagadas (null), por isso ficam fora
+        // do filtro acima. Só a equipe chega aqui com esses campos.
+        if (array_key_exists('observacoes', $data)) {
+            $nota = trim((string) $data['observacoes']) ?: null;
+            if ($nota !== $cliente->observacoes) {
+                $cliente->update([
+                    'observacoes' => $nota,
+                    'observacoes_atualizadas_em' => now(),
+                    'observacoes_atualizadas_por' => mb_substr((string) $actor->name, 0, 120),
+                ]);
+                // Sem o texto no log: a nota pode ter dado pessoal.
+                TenantAudit::log('client_notes_updated', 'cliente', $cliente->id, ['length' => mb_strlen($nota ?? '')]);
+            }
+        }
+        if (array_key_exists('preferencias', $data)) {
+            $prefs = array_filter(array_map(
+                fn ($v) => is_string($v) ? (trim($v) ?: null) : null,
+                (array) ($data['preferencias'] ?? []),
+            ));
+            $cliente->update(['preferencias' => $prefs ?: null]);
+        }
 
         return new ClienteResource($cliente->fresh());
     }

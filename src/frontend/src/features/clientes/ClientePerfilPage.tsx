@@ -2,6 +2,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente } from './api'
+import { NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
@@ -81,23 +82,7 @@ export function ClientePerfilPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-border bg-surface-2 p-4">
-          <div className="mb-3 text-[13px] font-semibold">Preferências</div>
-          <div className="flex flex-col gap-2 text-[12.5px]">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Máquina</span>
-              <span>{cliente.preferencias?.maquina ?? '—'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Estilo</span>
-              <span>{cliente.preferencias?.estilo ?? '—'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Barba</span>
-              <span>{cliente.preferencias?.barba ?? '—'}</span>
-            </div>
-          </div>
-        </div>
+        <PreferenciasClienteCard cliente={cliente} />
 
         {comCartao && (
         <div className="rounded-xl border border-border bg-surface-2 p-4">
@@ -186,7 +171,9 @@ export function ClientePerfilPage() {
           )}
         </div>
         )}
-        <div className="self-start rounded-xl border border-border bg-surface-2 p-4">
+        <div className="flex flex-col gap-3 self-start">
+        <NotasCliente cliente={cliente} />
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="mb-3 text-[13px] font-semibold">Galeria de cortes</div>
           <div className="grid grid-cols-2 gap-2">
             {[45, 135, 45, 135].map((ang, i) => (
@@ -199,6 +186,7 @@ export function ClientePerfilPage() {
               </div>
             ))}
           </div>
+        </div>
         </div>
       </div>
     </div>

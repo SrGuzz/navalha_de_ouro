@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Cliente;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,6 +12,10 @@ class ClienteResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Notas internas são da equipe: nunca vão para o próprio cliente
+        // (área da conta, login) — podem conter "não agendar sem sinal" etc.
+        $equipe = $request->user() instanceof User;
+
         return array_filter([
             'id' => $this->id,
             'nome' => $this->nome,
@@ -21,8 +26,10 @@ class ClienteResource extends JsonResource
             'clienteDesde' => optional($this->cliente_desde)->format('Y-m-d'),
             'visitas' => $this->visitas,
             'faltas' => $this->faltas,
-            'observacoes' => $this->observacoes,
-            'preferencias' => $this->preferencias,
+            'observacoes' => $equipe ? $this->observacoes : null,
+            'observacoesAtualizadasEm' => $equipe ? $this->observacoes_atualizadas_em?->toIso8601String() : null,
+            'observacoesAtualizadasPor' => $equipe ? $this->observacoes_atualizadas_por : null,
+            'preferencias' => $equipe ? $this->preferencias : null,
             'planoId' => $this->plano_id,
             'fidelidadeSelos' => $this->fidelidade_selos,
             'creditos' => $this->creditos,

@@ -24,7 +24,7 @@ class Cliente extends Authenticatable
     protected $fillable = [
         'id', 'tenant_id', 'nome', 'telefone', 'telefone_verificado_em', 'email', 'email_verificado_em', 'cpf', 'password', 'cliente_desde',
         'visitas', 'faltas', 'observacoes', 'preferencias', 'plano_id',
-        'fidelidade_selos', 'creditos',
+        'fidelidade_selos', 'creditos', 'observacoes_atualizadas_em', 'observacoes_atualizadas_por',
     ];
 
     protected $hidden = ['password'];
@@ -36,6 +36,7 @@ class Cliente extends Authenticatable
         'visitas' => 'integer',
         'faltas' => 'integer',
         'preferencias' => 'array',
+        'observacoes_atualizadas_em' => 'datetime',
         'fidelidade_selos' => 'integer',
         'creditos' => 'float',
         // Hasheia automaticamente ao atribuir; Hash::check na verificação.

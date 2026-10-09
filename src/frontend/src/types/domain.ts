@@ -115,7 +115,10 @@ export interface Cliente {
   clienteDesde: string
   visitas: number
   faltas: number
+  /** Notas internas: só chegam para a equipe. */
   observacoes?: string
+  observacoesAtualizadasEm?: string
+  observacoesAtualizadasPor?: string
   preferencias?: PreferenciasCliente
   planoId?: string
   fidelidadeSelos: number
