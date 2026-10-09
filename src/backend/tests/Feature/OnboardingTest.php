@@ -6,6 +6,7 @@ use App\Enums\SaasSubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Enums\UserType;
 use App\Enums\WhatsAppMode;
+use App\Jobs\PrepareSaasRecurrence;
 use App\Mail\EmailVerificationCodeMail;
 use App\Mail\LembreteAcessoMail;
 use App\Models\SaasPlan;
@@ -14,10 +15,11 @@ use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\CurrentTenant;
-use App\Support\Onboarding\CadastroDuplicado;
+use App\Support\Onboarding\EmailVerification;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
@@ -299,7 +301,7 @@ class OnboardingTest extends TestCase
         ]))->assertCreated();
     }
 
-    public function test_email_ja_usado_nao_abre_segunda_barbearia_nem_reaproveita_a_confirmacao(): void
+    public function test_confirmacao_de_email_e_de_uso_unico(): void
     {
         $plano = $this->plano();
         $tokenEmail = $this->verificarEmail('dona@nova.com');
@@ -310,44 +312,90 @@ class OnboardingTest extends TestCase
         $this->postJson('/api/onboarding/register', $this->payload([
             'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11988887777'), 'emailVerificationToken' => $tokenEmail,
             'owner' => ['telefone' => '11988887777'], 'barbearia' => ['subdomain' => 'outra-barbearia'],
-        ]))->assertStatus(422)->assertJsonValidationErrors(['owner.email' => CadastroDuplicado::MENSAGEM_EMAIL]);
-        $this->assertNull(Tenant::where('subdomain', 'outra-barbearia')->first());
+        ]))->assertStatus(422)->assertJsonValidationErrorFor('emailVerificationToken');
     }
 
-    // --- Um responsável, uma barbearia ---
+    // --- Mesma pessoa, nova unidade: sem novo teste grátis ---
 
-    public function test_checagens_recusam_email_e_celular_ja_usados(): void
+    private function assinaturaDe(string $subdominio): SaasSubscription
     {
-        $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', $subdominio)->firstOrFail();
 
-        $this->postJson('/api/onboarding/email/check', ['email' => 'DONA@nova.com'])
-            ->assertStatus(422)->assertJsonValidationErrors(['email' => CadastroDuplicado::MENSAGEM_EMAIL]);
-        $this->postJson('/api/onboarding/phone/check', ['telefone' => '(11) 99999-0000'])
-            ->assertStatus(422)->assertJsonValidationErrors(['telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
-
-        $this->postJson('/api/onboarding/email/check', ['email' => 'outra@nova.com'])->assertOk();
-        $this->postJson('/api/onboarding/phone/check', ['telefone' => '11977776666'])->assertOk();
+        return SaasSubscription::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
     }
 
-    public function test_celular_ja_usado_e_recusado_no_cadastro(): void
+    public function test_primeira_barbearia_tem_teste_e_a_segunda_da_mesma_pessoa_nao(): void
     {
-        $plano = $this->plano();
+        $plano = $this->plano(); // 14 dias de teste
         $this->cadastrar($plano)->assertCreated();
+        $primeira = $this->assinaturaDe('novabarbearia');
+        $this->assertSame(SaasSubscriptionStatus::Trialing, $primeira->status);
 
-        $this->cadastrar($plano, ['owner' => ['email' => 'outra@nova.com'], 'barbearia' => ['subdomain' => 'segunda']])
-            ->assertStatus(422)->assertJsonValidationErrors(['owner.telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
+        // Mesmo e-mail, outro celular: a segunda unidade é criada, mas sem teste.
+        $this->cadastrar($plano, ['owner' => ['telefone' => '11977776666'], 'barbearia' => ['subdomain' => 'segunda']])->assertCreated();
+        $segunda = $this->assinaturaDe('segunda');
+
+        $this->assertNull($segunda->trial_ends_at);
+        $this->assertSame(SaasSubscriptionStatus::Active, $segunda->status);
+        $this->assertTrue($segunda->current_period_end->isSameDay(now())); // 1ª mensalidade vence hoje
+        $this->assertDatabaseHas('saas_billing_audit_logs', ['saas_subscription_id' => $segunda->id, 'event' => 'trial_skipped_existing_owner']);
     }
 
-    public function test_documento_ja_responsavel_por_outra_barbearia_e_recusado(): void
+    public function test_celular_ou_documento_ja_usados_tambem_tiram_o_teste(): void
     {
+        // Sem teste e com documento, a recorrência no Asaas é preparada na hora (fila).
+        Bus::fake([PrepareSaasRecurrence::class]);
         $plano = $this->plano();
         $this->cadastrar($plano, ['billingType' => 'PIX', 'billingDocument' => '529.982.247-25'])->assertCreated();
 
+        $this->cadastrar($plano, ['owner' => ['email' => 'outra@nova.com'], 'barbearia' => ['subdomain' => 'mesmo-celular']])->assertCreated();
+        $this->assertNull($this->assinaturaDe('mesmo-celular')->trial_ends_at);
+
         $this->cadastrar($plano, [
-            'owner' => ['email' => 'outra@nova.com', 'telefone' => '11977776666'],
-            'barbearia' => ['subdomain' => 'segunda'],
+            'owner' => ['email' => 'terceira@nova.com', 'telefone' => '11966665555'],
+            'barbearia' => ['subdomain' => 'mesmo-documento'],
             'billingType' => 'PIX', 'billingDocument' => '52998224725',
-        ])->assertStatus(422)->assertJsonValidationErrors(['billingDocument' => CadastroDuplicado::MENSAGEM_DOCUMENTO]);
+        ])->assertCreated();
+        $this->assertNull($this->assinaturaDe('mesmo-documento')->trial_ends_at);
+        Bus::assertDispatched(PrepareSaasRecurrence::class, fn ($job) => $job->tenantId === 'mesmo-documento');
+    }
+
+    public function test_checagens_avisam_quem_ja_tem_barbearia(): void
+    {
+        $this->cadastrar($this->plano(), ['billingType' => 'PIX', 'billingDocument' => '52998224725'])->assertCreated();
+
+        $this->postJson('/api/onboarding/email/check', ['email' => 'DONA@nova.com'])->assertOk()->assertJsonPath('jaTemBarbearia', true);
+        $this->postJson('/api/onboarding/phone/check', ['telefone' => '(11) 99999-0000'])->assertOk()->assertJsonPath('jaTemBarbearia', true);
+        $this->postJson('/api/onboarding/document/check', ['documento' => '529.982.247-25'])->assertOk()->assertJsonPath('jaTemBarbearia', true);
+
+        $this->postJson('/api/onboarding/email/check', ['email' => 'outra@nova.com'])->assertOk()->assertJsonPath('jaTemBarbearia', false);
+        $this->postJson('/api/onboarding/phone/check', ['telefone' => '11977776666'])->assertOk()->assertJsonPath('jaTemBarbearia', false);
+    }
+
+    // --- Cadastro com o Google ---
+
+    public function test_quem_confirmou_o_email_com_o_google_pode_deixar_a_senha_para_depois(): void
+    {
+        $plano = $this->plano();
+        $token = app(EmailVerification::class)->emitirConfirmado('dona@nova.com', 'google');
+
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11999990000'), 'emailVerificationToken' => $token,
+            'owner' => ['password' => null, 'password_confirmation' => null],
+        ]))->assertCreated();
+
+        $dono = User::withoutGlobalScopes()->where('email', 'dona@nova.com')->firstOrFail();
+        $this->assertNotEmpty($dono->password); // senha aleatória: entra com o Google
+    }
+
+    public function test_sem_google_a_senha_continua_obrigatoria(): void
+    {
+        $plano = $this->plano();
+
+        $this->postJson('/api/onboarding/register', $this->payload([
+            'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11999990000'),
+            'owner' => ['password' => null, 'password_confirmation' => null],
+        ]))->assertStatus(422)->assertJsonValidationErrorFor('owner.password');
     }
 
     // --- Limite de requisições por rota ---

@@ -115,10 +115,37 @@ class EmailVerification
         return is_string($confirmado) && hash_equals($confirmado, $this->normalizar($email));
     }
 
+    /**
+     * E-mail já confirmado por um provedor confiável (login com Google, que só
+     * devolve e-mails verificados): emite o mesmo token do código por e-mail.
+     */
+    public function emitirConfirmado(string $email, string $origem): string
+    {
+        $token = Str::random(64);
+        Cache::put($this->chaveToken($token), $this->normalizar($email), self::VALIDADE_TOKEN);
+        Cache::put($this->chaveOrigem($token), $origem, self::VALIDADE_TOKEN);
+
+        return $token;
+    }
+
+    /** De onde veio a confirmação ('google'), ou null para o código por e-mail. */
+    public function origem(string $token): ?string
+    {
+        $origem = Cache::get($this->chaveOrigem($token));
+
+        return is_string($origem) ? $origem : null;
+    }
+
     /** Uso único: invalida o token depois do cadastro. */
     public function consumir(string $token): void
     {
         Cache::forget($this->chaveToken($token));
+        Cache::forget($this->chaveOrigem($token));
+    }
+
+    private function chaveOrigem(string $token): string
+    {
+        return "{$this->prefixo}:email-origem:".hash('sha256', $token);
     }
 
     private function normalizar(string $email): string

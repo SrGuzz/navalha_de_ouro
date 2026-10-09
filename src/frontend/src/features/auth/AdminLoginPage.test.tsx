@@ -44,6 +44,19 @@ describe('AdminLoginPage', () => {
   )
   afterEach(() => vi.unstubAllGlobals())
 
+  it('começa com os campos vazios (sem credenciais de demonstração)', () => {
+    stubFetch(true)
+    renderPage()
+    expect(screen.getByLabelText('E-mail')).toHaveValue('')
+    expect(screen.getByLabelText('Senha')).toHaveValue('')
+  })
+
+  it('explica quando a conta Google não tem acesso a este painel', () => {
+    stubFetch(true)
+    renderPage('/admin/login?erro=google_sem_conta')
+    expect(screen.getByText(/Esta conta Google não tem acesso ao painel desta barbearia/)).toBeInTheDocument()
+  })
+
   it('faz login, guarda a sessão do admin e respeita o redirect', async () => {
     stubFetch(true)
     const user = userEvent.setup()

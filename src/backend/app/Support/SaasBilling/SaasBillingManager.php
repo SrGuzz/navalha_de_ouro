@@ -70,12 +70,15 @@ class SaasBillingManager
      * recebe um trial de fallback (config) para o dono entrar sem cobrança
      * imediata; plano grátis → active.
      */
-    public function startInitialSubscription(Tenant $tenant, SaasPlan $plan, string $actorType = 'system', ?string $actorId = null): SaasSubscription
+    public function startInitialSubscription(Tenant $tenant, SaasPlan $plan, string $actorType = 'system', ?string $actorId = null, bool $semTeste = false): SaasSubscription
     {
         $agora = now();
-        $trialDias = $plan->trial_days > 0
+        $pago = (float) $plan->preco > 0;
+        // Quem já tem uma barbearia na plataforma não ganha outro teste grátis:
+        // a 1ª mensalidade da nova unidade vence no próprio dia do cadastro.
+        $trialDias = $semTeste ? 0 : ($plan->trial_days > 0
             ? $plan->trial_days
-            : ((float) $plan->preco > 0 ? (int) config('onboarding.fallback_trial_days', 7) : 0);
+            : ($pago ? (int) config('onboarding.fallback_trial_days', 7) : 0));
         $trial = $trialDias > 0;
         $fimTrial = $trial ? $agora->copy()->addDays($trialDias) : null;
 
@@ -87,10 +90,15 @@ class SaasBillingManager
             'starts_at' => $agora,
             'trial_ends_at' => $fimTrial,
             'current_period_start' => $agora,
-            'current_period_end' => $trial ? $fimTrial : $plan->billingInterval()->advance($agora),
+            // Sem teste em plano pago: o período (e o 1º vencimento remoto) é hoje;
+            // o pagamento confirmado é que estende o período (synchronizer).
+            'current_period_end' => $trial ? $fimTrial : ($semTeste && $pago ? $agora : $plan->billingInterval()->advance($agora)),
         ]);
 
         SaasAudit::log('subscription_created', $tenant->id, $sub->id, ['plan' => $plan->id], $actorType, $actorId);
+        if ($semTeste && $pago) {
+            SaasAudit::log('trial_skipped_existing_owner', $tenant->id, $sub->id, [], $actorType, $actorId);
+        }
         if ($trial) {
             SaasAudit::log('trial_started', $tenant->id, $sub->id, ['days' => $trialDias], $actorType, $actorId);
         }

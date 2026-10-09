@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { googleRedirectUrl, googleStatus } from './api'
+import { googleRedirectUrl, googleStatus, type DestinoGoogle } from './api'
 
 function GoogleLogo() {
   return (
@@ -26,37 +26,51 @@ function GoogleLogo() {
 
 /**
  * Botão "Entrar com Google". Só aparece quando o backend está com as
- * credenciais preenchidas (GET /api/auth/google/status) — enquanto o .env não
- * tiver as chaves, o botão fica oculto. Ao clicar, faz navegação de página
- * inteira para o backend iniciar o OAuth.
+ * credenciais preenchidas (status do Google) — enquanto o .env não tiver as
+ * chaves, o botão fica oculto. Ao clicar, faz navegação de página inteira para
+ * o backend iniciar o OAuth. `destino` escolhe cliente, painel ou cadastro.
  */
-export function GoogleButton() {
+export function GoogleButton({
+  destino = 'cliente',
+  rotulo = 'Entrar com Google',
+  divisor = 'depois',
+}: {
+  destino?: DestinoGoogle
+  rotulo?: string
+  /** Onde fica o "ou": depois do formulário (padrão) ou antes dele. */
+  divisor?: 'antes' | 'depois'
+}) {
   const { data } = useQuery({
-    queryKey: ['google-status'],
-    queryFn: googleStatus,
+    queryKey: ['google-status', destino === 'cadastro' ? 'cadastro' : 'tenant'],
+    queryFn: () => googleStatus(destino),
     staleTime: Infinity,
     retry: false,
   })
 
   if (!data?.ativo) return null
 
+  const ou = (
+    <div className="my-4 flex items-center gap-3 text-[11px] text-muted-2">
+      <span className="h-px flex-1 bg-border" />
+      ou
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  )
+
   return (
     <>
-      <div className="my-4 flex items-center gap-3 text-[11px] text-muted-2">
-        <span className="h-px flex-1 bg-border" />
-        ou
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      {divisor === 'depois' && ou}
       <button
         type="button"
         onClick={() => {
-          window.location.href = googleRedirectUrl()
+          window.location.href = googleRedirectUrl(destino)
         }}
         className="flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-border bg-surface-2 text-sm font-semibold text-foreground/90 hover:border-gold"
       >
         <GoogleLogo />
-        Entrar com Google
+        {rotulo}
       </button>
+      {divisor === 'antes' && ou}
     </>
   )
 }

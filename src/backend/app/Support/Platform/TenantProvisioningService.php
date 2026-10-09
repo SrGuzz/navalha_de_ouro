@@ -66,7 +66,7 @@ class TenantProvisioningService
             // imediata: com trial, o 1º vencimento é o fim do trial.
             $planoPago = false;
             if (! empty($data['saasPlanId']) && ($plan = SaasPlan::find($data['saasPlanId']))) {
-                $this->billing->startInitialSubscription($tenant, $plan);
+                $this->billing->startInitialSubscription($tenant, $plan, semTeste: (bool) ($data['semTeste'] ?? false));
                 $planoPago = (float) $plan->preco > 0;
             }
             if ($planoPago) {

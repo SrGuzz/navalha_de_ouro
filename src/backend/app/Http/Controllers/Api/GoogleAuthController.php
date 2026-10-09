@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Support\CurrentTenant;
+use App\Support\Onboarding\EmailVerification;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Http\Request;
@@ -20,27 +22,102 @@ use Throwable;
  *
  *   Tenant → /api/auth/google/redirect (subdomínio, ResolveTenant) → Google
  *          → /api/auth/google/callback (rota GLOBAL, sem ResolveTenant)
- *          → valida `state` assinado → identifica o tenant → cria/acha cliente
+ *          → valida `state` assinado → identifica o tenant e o destino
  *          → redireciona para o subdomínio correto (TenantUrlGenerator).
  *
- * O `redirect_uri` no Google é ÚNICO (o callback global); o tenant viaja no
- * `state`, que é cifrado (à prova de adulteração) e expira.
+ * O `redirect_uri` no Google é ÚNICO (o callback global); o tenant e o destino
+ * viajam no `state`, que é cifrado (à prova de adulteração) e expira. Destinos:
+ *   - cliente  (padrão): área do cliente; cria a conta se ainda não existir.
+ *   - equipe:   painel da barbearia; só entra quem já tem acesso com o e-mail.
+ *   - cadastro: cadastro de barbearia (app.<domínio>, sem tenant); devolve o
+ *               nome e o e-mail já confirmados para preencher o formulário.
  */
 class GoogleAuthController extends Controller
 {
+    private const DESTINOS = ['cliente', 'equipe', 'cadastro'];
+
     /** Diz ao SPA se o botão "Entrar com Google" deve aparecer. */
     public function status()
     {
         return response()->json(['ativo' => filled(config('services.google.client_id'))]);
     }
 
-    public function redirect()
+    /** Início pelo site da barbearia: área do cliente (padrão) ou painel (?para=equipe). */
+    public function redirect(Request $request)
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
+        $destino = $request->query('para') === 'equipe' ? 'equipe' : 'cliente';
+        $erro = app(TenantUrlGenerator::class)->frontend($tenant, $destino === 'equipe' ? '/admin/login' : '/login', ['erro' => 'google_indisponivel']);
+
+        return $this->irParaGoogle($destino, $tenant, $erro);
+    }
+
+    /** Início pelo cadastro de barbearia (app.<domínio>, sem tenant). */
+    public function redirectCadastro()
+    {
+        $erro = app(TenantUrlGenerator::class)->platform('/cadastrar-barbearia', ['erro' => 'google_indisponivel']);
+
+        return $this->irParaGoogle('cadastro', null, $erro);
+    }
+
+    public function callback(Request $request)
+    {
+        // O tenant e o destino vêm do state assinado — nunca do navegador.
+        $estado = $this->lerState($request->query('state'));
+        if ($estado === null) {
+            return redirect($this->fallbackLogin('google'));
+        }
+        [$destino, $tenant] = $estado;
         $urls = app(TenantUrlGenerator::class);
 
+        $erro = fn (string $codigo) => redirect(match ($destino) {
+            'cadastro' => $urls->platform('/cadastrar-barbearia', ['erro' => $codigo]),
+            'equipe' => $urls->frontend($tenant, '/admin/login', ['erro' => $codigo]),
+            default => $urls->frontend($tenant, '/login', ['erro' => $codigo]),
+        });
+
+        if ($request->filled('error') || ! $request->filled('code')) {
+            return $erro('google');
+        }
+        if ($tenant) {
+            app(CurrentTenant::class)->set($tenant);
+        }
+
+        $perfil = $this->perfilDoGoogle((string) $request->query('code'));
+        if ($perfil === null) {
+            return $erro('google');
+        }
+        [$email, $nome] = $perfil;
+
+        return match ($destino) {
+            'cadastro' => $this->concluirCadastro($email, $nome),
+            'equipe' => $this->concluirEquipe($tenant, $email) ?? $erro('google_sem_conta'),
+            default => $this->concluirCliente($tenant, $email, $nome) ?? $erro('limite_clientes'),
+        };
+    }
+
+    /**
+     * Cadastro de barbearia: troca o `code` (uso único, 10 min) pelo nome e o
+     * e-mail já confirmado. O código vai no fragmento da URL (não fica em logs).
+     */
+    public function handoffCadastro(Request $request)
+    {
+        $codigo = (string) $request->validate(['code' => ['required', 'string', 'size:48']])['code'];
+        $dados = Cache::pull('google-cadastro:'.hash('sha256', $codigo));
+
+        if (! is_array($dados)) {
+            return response()->json(['message' => 'O acesso com o Google expirou. Tente de novo.'], 410);
+        }
+
+        return response()->json($dados);
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function irParaGoogle(string $destino, ?Tenant $tenant, string $urlErro)
+    {
         if (! filled(config('services.google.client_id'))) {
-            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google_indisponivel']));
+            return redirect($urlErro);
         }
 
         $query = http_build_query([
@@ -51,28 +128,17 @@ class GoogleAuthController extends Controller
             'access_type' => 'online',
             'include_granted_scopes' => 'true',
             'prompt' => 'select_account',
-            'state' => $this->assinarState($tenant),
+            'state' => $this->assinarState($destino, $tenant),
         ]);
 
         return redirect('https://accounts.google.com/o/oauth2/v2/auth?'.$query);
     }
 
-    public function callback(Request $request)
+    /** @return array{0: string, 1: string}|null [e-mail verificado, nome] */
+    private function perfilDoGoogle(string $code): ?array
     {
-        if ($request->filled('error') || ! $request->filled('code')) {
-            return redirect($this->fallbackLogin('google'));
-        }
-
-        // O tenant vem do state assinado — nunca de tenant_id vindo do navegador.
-        $tenant = $this->tenantDoState($request->query('state'));
-        if ($tenant === null) {
-            return redirect($this->fallbackLogin('google'));
-        }
-        app(CurrentTenant::class)->set($tenant);
-        $urls = app(TenantUrlGenerator::class);
-
         $tokenResp = Http::asForm()->post('https://oauth2.googleapis.com/token', [
-            'code' => $request->query('code'),
+            'code' => $code,
             'client_id' => config('services.google.client_id'),
             'client_secret' => config('services.google.client_secret'),
             'redirect_uri' => config('services.google.redirect'),
@@ -80,29 +146,33 @@ class GoogleAuthController extends Controller
         ]);
 
         if ($tokenResp->failed() || ! $tokenResp->json('access_token')) {
-            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google']));
+            return null;
         }
 
         $perfil = Http::withToken($tokenResp->json('access_token'))
             ->get('https://www.googleapis.com/oauth2/v3/userinfo');
 
         $email = $perfil->json('email');
-        if ($perfil->failed() || ! $email) {
-            return redirect($urls->frontend($tenant, '/login', ['erro' => 'google']));
+        // Só e-mail que o Google confirmou serve para identificar a pessoa.
+        if ($perfil->failed() || ! $email || $perfil->json('email_verified') === false) {
+            return null;
         }
 
-        $email = mb_strtolower($email);
+        return [mb_strtolower((string) $email), (string) ($perfil->json('name') ?? '')];
+    }
 
-        // Escopado automaticamente ao tenant do contexto (definido acima).
+    private function concluirCliente(Tenant $tenant, string $email, string $nome)
+    {
+        // Escopado automaticamente ao tenant do contexto (definido no callback).
         $cliente = Cliente::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $cliente) {
             // Plano da barbearia sem vaga para novos clientes.
             if (! UsageLimitManager::for($tenant)->canCreate('clients')) {
-                return redirect($urls->frontend($tenant, '/login', ['erro' => 'limite_clientes']));
+                return null;
             }
             $cliente = Cliente::create([
-                'nome' => $perfil->json('name') ?: 'Cliente Google',
+                'nome' => $nome ?: 'Cliente Google',
                 'email' => $email,
                 // Sem telefone/senha: conta via Google; completa depois na conta.
                 'cliente_desde' => now()->toDateString(),
@@ -114,23 +184,50 @@ class GoogleAuthController extends Controller
 
         // Fragmentos não são enviados ao servidor em requisições HTTP: assim o
         // Bearer token não aparece em access logs, Referer ou query history.
-        return redirect($urls->frontend($tenant, '/login/google').'#token='.rawurlencode($token));
+        return redirect(app(TenantUrlGenerator::class)->frontend($tenant, '/login/google').'#token='.rawurlencode($token));
+    }
+
+    /** Painel: só quem já é da equipe desta barbearia com esse e-mail. Nunca cria conta. */
+    private function concluirEquipe(Tenant $tenant, string $email)
+    {
+        $user = User::where('tenant_id', $tenant->id)->whereRaw('LOWER(email) = ?', [$email])->first();
+        if (! $user) {
+            return null;
+        }
+
+        $token = $user->createToken('spa-google')->plainTextToken;
+
+        return redirect(app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login/google').'#token='.rawurlencode($token));
+    }
+
+    private function concluirCadastro(string $email, string $nome)
+    {
+        $codigo = Str::random(48);
+        Cache::put('google-cadastro:'.hash('sha256', $codigo), [
+            'nome' => $nome,
+            'email' => $email,
+            'emailVerificationToken' => app(EmailVerification::class)->emitirConfirmado($email, 'google'),
+        ], now()->addMinutes(10));
+
+        return redirect(app(TenantUrlGenerator::class)->platform('/cadastrar-barbearia').'#google='.$codigo);
     }
 
     /** State cifrado (integridade) com expiração de 10 minutos. */
-    private function assinarState(Tenant $tenant): string
+    private function assinarState(string $destino, ?Tenant $tenant): string
     {
         $nonce = Str::random(48);
         Cache::put('google-oauth-state:'.hash('sha256', $nonce), true, now()->addMinutes(10));
 
         return Crypt::encryptString(json_encode([
-            'sub' => $tenant->subdomain,
+            'sub' => $tenant?->subdomain,
+            'para' => $destino,
             'exp' => now()->addMinutes(10)->getTimestamp(),
             'nonce' => $nonce,
         ]));
     }
 
-    private function tenantDoState(?string $state): ?Tenant
+    /** @return array{0: string, 1: ?Tenant}|null [destino, tenant] */
+    private function lerState(?string $state): ?array
     {
         if (! $state) {
             return null;
@@ -152,7 +249,14 @@ class GoogleAuthController extends Controller
             return null; // não iniciado por nós ou já utilizado (replay)
         }
 
-        return Tenant::where('subdomain', $payload['sub'] ?? '')->first();
+        $destino = in_array($payload['para'] ?? null, self::DESTINOS, true) ? $payload['para'] : 'cliente';
+        if ($destino === 'cadastro') {
+            return ['cadastro', null];
+        }
+
+        $tenant = Tenant::where('subdomain', $payload['sub'] ?? '')->first();
+
+        return $tenant ? [$destino, $tenant] : null;
     }
 
     /** Login genérico quando o tenant não pôde ser determinado (state inválido). */

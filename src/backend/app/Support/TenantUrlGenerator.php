@@ -32,6 +32,17 @@ class TenantUrlGenerator
         return $query !== [] ? $url.'?'.http_build_query($query) : $url;
     }
 
+    /** URL do painel da plataforma (app.<domínio>), onde fica o cadastro de barbearias. */
+    public function platform(string $path = '', array $query = []): string
+    {
+        $base = ! app()->environment('production') && filled(config('tenant.local_subdomain'))
+            ? (string) config('app.frontend_url')
+            : (config('tenant.https', true) ? 'https' : 'http').'://'.config('tenant.platform_host');
+        $url = rtrim($base, '/').$path;
+
+        return $query !== [] ? $url.'?'.http_build_query($query) : $url;
+    }
+
     private function frontendBase(Tenant $tenant): string
     {
         // Dev: SPA único (resolvido pelo local_subdomain do ResolveTenant).

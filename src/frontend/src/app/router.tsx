@@ -27,6 +27,7 @@ import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { isApexDomain, isPlatformDomain } from "@/lib/domain";
 import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
+import { AdminGoogleCallbackPage } from "@/features/auth/AdminGoogleCallbackPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
@@ -86,6 +87,7 @@ export const router = createBrowserRouter([
   { path: "/admin/recuperar-senha", element: <ForgotPasswordPage tipo="admin" /> },
   { path: "/redefinir-senha", element: <ResetPasswordPage /> },
   { path: "/admin/login", element: <AdminLoginPage /> },
+  { path: "/admin/login/google", element: <AdminGoogleCallbackPage /> },
   // Onboarding público de novas barbearias (fora do contexto de tenant).
   { path: "/cadastrar-barbearia", element: <OnboardingPage /> },
   // Dono entrando pelo site da AW Code: leva ao painel no endereço da barbearia.

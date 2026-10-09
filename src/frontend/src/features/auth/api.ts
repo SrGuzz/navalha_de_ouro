@@ -130,14 +130,18 @@ export function redefinirSenhaAdmin(payload: RedefinirSenhaPayload) {
   return apiPost<{ message: string }>('/api/auth/password/reset', payload)
 }
 
+/** Para onde o login com Google leva: área do cliente, painel da equipe ou cadastro de barbearia. */
+export type DestinoGoogle = 'cliente' | 'equipe' | 'cadastro'
+
 /** Diz se o login com Google está configurado no backend (.env preenchido). */
-export function googleStatus() {
-  return apiGet<{ ativo: boolean }>('/api/auth/google/status')
+export function googleStatus(destino: DestinoGoogle = 'cliente') {
+  return apiGet<{ ativo: boolean }>(destino === 'cadastro' ? '/api/onboarding/google/status' : '/api/auth/google/status')
 }
 
 /** URL (no backend) que inicia o OAuth do Google — navegação de página inteira. */
-export function googleRedirectUrl(): string {
-  return `${API_BASE}/api/auth/google/redirect`
+export function googleRedirectUrl(destino: DestinoGoogle = 'cliente'): string {
+  if (destino === 'cadastro') return `${API_BASE}/api/onboarding/google/redirect`
+  return `${API_BASE}/api/auth/google/redirect${destino === 'equipe' ? '?para=equipe' : ''}`
 }
 
 /** Busca a conta do cliente com um token específico (usado no retorno do Google). */

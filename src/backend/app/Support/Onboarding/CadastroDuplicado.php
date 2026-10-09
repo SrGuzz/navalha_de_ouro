@@ -8,18 +8,18 @@ use App\Models\User;
 use App\Support\WhatsApp\PhoneNumber;
 
 /**
- * Um mesmo responsável não abre várias barbearias pelo cadastro público: o
- * e-mail, o celular e o CPF/CNPJ de quem já tem uma barbearia não são aceitos
- * de novo (evita contas duplicadas e testes grátis repetidos). Uma nova
- * unidade é aberta com a equipe da AW Code. Consultas globais (sem tenant).
+ * Quem já tem barbearia na plataforma pode abrir outra unidade pelo cadastro
+ * público, mas sem um novo teste grátis: o e-mail, o celular ou o CPF/CNPJ do
+ * responsável identificam a pessoa. Consultas globais (sem tenant).
  */
 class CadastroDuplicado
 {
-    public const MENSAGEM_EMAIL = 'Este e-mail já está cadastrado em outra barbearia. Entre no painel dela ou fale com a AW Code para abrir uma nova unidade.';
-
-    public const MENSAGEM_TELEFONE = 'Este celular já está cadastrado em outra barbearia. Entre no painel dela ou fale com a AW Code para abrir uma nova unidade.';
-
-    public const MENSAGEM_DOCUMENTO = 'Este CPF/CNPJ já é responsável por outra barbearia. Fale com a AW Code para abrir uma nova unidade.';
+    public static function responsavelJaTemBarbearia(string $email, string $telefone, ?string $documento): bool
+    {
+        return self::emailEmUso($email)
+            || self::telefoneEmUso($telefone)
+            || (filled($documento) && self::documentoEmUso((string) $documento));
+    }
 
     public static function emailEmUso(string $email): bool
     {

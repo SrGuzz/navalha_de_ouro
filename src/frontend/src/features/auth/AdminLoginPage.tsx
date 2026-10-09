@@ -9,6 +9,13 @@ import { useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { loginAdmin } from './api'
 import { AuthLayout } from './AuthLayout'
+import { GoogleButton } from './GoogleButton'
+
+const ERROS_GOOGLE: Record<string, string> = {
+  google: 'Não foi possível entrar com o Google. Tente novamente.',
+  google_indisponivel: 'Login com Google ainda não está configurado.',
+  google_sem_conta: 'Esta conta Google não tem acesso ao painel desta barbearia. Entre com o e-mail cadastrado.',
+}
 
 export function AdminLoginPage() {
   const navigate = useNavigate()
@@ -17,9 +24,9 @@ export function AdminLoginPage() {
   const setPerfil = useSessionStore((s) => s.setPerfil)
   const qc = useQueryClient()
 
-  const [email, setEmail] = useState('ricardo@navalhadeouro.com.br')
-  const [senha, setSenha] = useState('senha1234')
-  const [erro, setErro] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState<string | null>(() => ERROS_GOOGLE[params.get('erro') ?? ''] ?? null)
   const [enviando, setEnviando] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
@@ -49,7 +56,7 @@ export function AdminLoginPage() {
         <Label htmlFor="email" className="mb-1.5 text-xs font-semibold text-foreground/80">
           E-mail
         </Label>
-        <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
+        <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
 
         <Label htmlFor="senha" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
           Senha
@@ -67,6 +74,7 @@ export function AdminLoginPage() {
         <Button type="submit" disabled={enviando} className="mt-5.5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover">
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
+        <GoogleButton destino="equipe" />
         <Button
           type="button"
           variant="outline"

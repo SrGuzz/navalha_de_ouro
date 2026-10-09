@@ -55,23 +55,23 @@ class OnboardingController extends Controller
     {
         $email = $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]])['email'];
 
-        if (CadastroDuplicado::emailEmUso($email)) {
-            throw ValidationException::withMessages(['email' => CadastroDuplicado::MENSAGEM_EMAIL]);
-        }
-
-        return response()->json(['valid' => true]);
+        return response()->json(['valid' => true, 'jaTemBarbearia' => CadastroDuplicado::emailEmUso($email)]);
     }
 
-    /** Celular já usado por outra barbearia? (o cadastro confere de novo no fim) */
+    /** O celular já é de quem tem barbearia? (então a nova unidade não tem teste grátis) */
     public function phoneCheck(Request $request)
     {
         $telefone = $request->validate(['telefone' => ['required', 'string', 'max:20', new BrazilianPhone]])['telefone'];
 
-        if (CadastroDuplicado::telefoneEmUso($telefone)) {
-            throw ValidationException::withMessages(['telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
-        }
+        return response()->json(['valid' => true, 'jaTemBarbearia' => CadastroDuplicado::telefoneEmUso($telefone)]);
+    }
 
-        return response()->json(['valid' => true]);
+    /** O CPF/CNPJ já é responsável por outra barbearia? */
+    public function documentCheck(Request $request)
+    {
+        $documento = $request->validate(['documento' => ['required', 'string', 'max:20', new CpfCnpj]])['documento'];
+
+        return response()->json(['valid' => true, 'jaTemBarbearia' => CadastroDuplicado::documentoEmUso($documento)]);
     }
 
     /** Envia o código de confirmação para o e-mail informado. */
@@ -225,7 +225,11 @@ class OnboardingController extends Controller
             'owner.nome' => ['required', 'string', 'min:3', 'max:120'],
             'owner.email' => ['required', 'string', 'max:120', new EmailReal],
             'owner.telefone' => ['required', 'string', 'max:20', new BrazilianPhone],
-            'owner.password' => ['required', 'string', 'min:8', 'confirmed'],
+            // Quem entrou com o Google pode deixar a senha para depois (entra com o Google).
+            'owner.password' => [
+                Rule::requiredIf(fn () => $this->emailVerification->origem((string) $request->input('emailVerificationToken')) !== 'google'),
+                'nullable', 'string', 'min:8', 'confirmed',
+            ],
             'barbearia.nome' => ['required', 'string', 'min:3', 'max:120'],
             'barbearia.subdomain' => ['required', 'string', new Subdomain],
             'saasPlanId' => ['required', 'string'],
@@ -255,16 +259,10 @@ class OnboardingController extends Controller
             ]);
         }
 
-        // Um responsável, uma barbearia pelo cadastro público.
-        $duplicados = array_filter([
-            'owner.email' => CadastroDuplicado::emailEmUso($data['owner']['email']) ? CadastroDuplicado::MENSAGEM_EMAIL : null,
-            'owner.telefone' => CadastroDuplicado::telefoneEmUso($data['owner']['telefone']) ? CadastroDuplicado::MENSAGEM_TELEFONE : null,
-            'billingDocument' => filled($data['billingDocument'] ?? null) && CadastroDuplicado::documentoEmUso($data['billingDocument'])
-                ? CadastroDuplicado::MENSAGEM_DOCUMENTO : null,
-        ]);
-        if ($duplicados) {
-            throw ValidationException::withMessages($duplicados);
-        }
+        // Mesma pessoa pode abrir outra unidade, mas sem um novo teste grátis.
+        $semTeste = CadastroDuplicado::responsavelJaTemBarbearia(
+            $data['owner']['email'], $data['owner']['telefone'], $data['billingDocument'] ?? null,
+        );
 
         // Plano deve existir E estar ativo (nunca confiar em preço/trial do frontend).
         $plan = SaasPlan::where('id', $data['saasPlanId'])->where('ativo', true)->first();
@@ -299,11 +297,12 @@ class OnboardingController extends Controller
                 'nome' => $data['barbearia']['nome'],
                 'subdomain' => $sub,
                 'saasPlanId' => $plan->id,
+                'semTeste' => $semTeste,
                 'owner' => [
                     'nome' => $data['owner']['nome'],
                     'email' => $data['owner']['email'],
                     'telefone' => $data['owner']['telefone'],
-                    'password' => $data['owner']['password'],
+                    'password' => $data['owner']['password'] ?? Str::random(40),
                     'telefoneVerificadoEm' => now(),
                     'emailVerificadoEm' => now(),
                 ],

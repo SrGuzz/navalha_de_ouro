@@ -38,9 +38,12 @@ export function checkSubdomain(subdomain: string) {
   return apiPost<SubdomainCheck>('/api/onboarding/subdomain/check', { subdomain })
 }
 
-/** Checa o e-mail no servidor (formato RFC + DNS do domínio). 422 quando inválido. */
+/**
+ * Checa o e-mail no servidor (formato RFC + DNS do domínio; 422 quando
+ * inválido) e diz se ele já é de quem tem barbearia (nova unidade sem teste).
+ */
 export function checkEmail(email: string) {
-  return apiPost<{ valid: boolean }>('/api/onboarding/email/check', { email })
+  return apiPost<{ valid: boolean; jaTemBarbearia?: boolean }>('/api/onboarding/email/check', { email })
 }
 
 /** Envia o código de confirmação para o e-mail. 429 com `retryAfter` se ainda não pode reenviar. */
@@ -79,7 +82,8 @@ export function verifyPhone(telefone: string, credencial: { code?: string; idTok
 }
 
 export interface RegisterPayload {
-  owner: { nome: string; email: string; telefone: string; password: string; password_confirmation: string }
+  /** Senha opcional só para quem confirmou o e-mail com o Google. */
+  owner: { nome: string; email: string; telefone: string; password?: string; password_confirmation?: string }
   barbearia: { nome: string; subdomain: string }
   saasPlanId: string
   verificationToken: string
@@ -146,7 +150,17 @@ export function lembrarAcesso(email: string) {
   return apiPost<{ message: string }>('/api/onboarding/lembrar-acesso', { email })
 }
 
-/** Celular já usado por outra barbearia? 422 com a mensagem quando sim. */
+/** O celular já é de quem tem barbearia? (então a nova unidade não tem teste grátis) */
 export function checkPhone(telefone: string) {
-  return apiPost<{ valid: boolean }>('/api/onboarding/phone/check', { telefone })
+  return apiPost<{ valid: boolean; jaTemBarbearia?: boolean }>('/api/onboarding/phone/check', { telefone })
+}
+
+/** O CPF/CNPJ já é responsável por outra barbearia? */
+export function checkDocument(documento: string) {
+  return apiPost<{ valid: boolean; jaTemBarbearia?: boolean }>('/api/onboarding/document/check', { documento })
+}
+
+/** Troca o código do retorno do Google pelo nome e e-mail já confirmado (uso único). */
+export function googleHandoff(code: string) {
+  return apiPost<{ nome: string; email: string; emailVerificationToken: string }>('/api/onboarding/google/handoff', { code })
 }

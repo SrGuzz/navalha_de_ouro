@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ApiError } from "@/lib/http";
+import { GoogleButton } from "@/features/auth/GoogleButton";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/features/landing/components/BrandMark";
 import { CONTATO_HREF, franquiaWhatsapp, limiteClientes } from "@/features/landing/content";
@@ -28,9 +29,11 @@ import { formatarTelefone, PHONE_MAX_LENGTH } from "@/lib/phone";
 import { formatarDocumento, somenteDigitos, validarDocumento } from "@/lib/documento";
 import { criarPhoneVerifier, mascararTelefone, rotuloCanal, type PhoneCarrier } from "@/lib/phoneVerification";
 import {
+  checkDocument,
   checkEmail,
   checkPhone,
   checkSubdomain,
+  googleHandoff,
   fetchPhoneConfig,
   fetchPlans,
   fetchTerms,
@@ -106,7 +109,9 @@ type Disponibilidade =
   | { valor: string; status: "falhou" };
 
 type ChecagemEmail =
-  | { valor: string; status: "verificando" | "ok" | "falhou" }
+  | { valor: string; status: "verificando" | "falhou" }
+  /** `jaTem`: o dado já é de quem tem barbearia (a nova unidade não tem teste grátis). */
+  | { valor: string; status: "ok"; jaTem?: boolean }
   | { valor: string; status: "invalido"; mensagem: string };
 
 type ErrosPorCampo = Partial<Record<CampoCadastro, string>>;
@@ -149,6 +154,9 @@ export function OnboardingPage() {
   const [codigoEmailEnviado, setCodigoEmailEnviado] = useState<{ email: string; em: number } | null>(null);
   const [checagemEmail, setChecagemEmail] = useState<ChecagemEmail | null>(null);
   const [checagemTelefone, setChecagemTelefone] = useState<ChecagemEmail | null>(null);
+  const [checagemDocumento, setChecagemDocumento] = useState<{ valor: string; jaTem: boolean } | null>(null);
+  /** Nome e e-mail vieram do Google (e-mail já confirmado; senha opcional). */
+  const [comGoogle, setComGoogle] = useState(false);
 
   const [tocados, setTocados] = useState<Set<CampoCadastro>>(() => new Set());
   const [tentou, setTentou] = useState<Set<number>>(() => new Set());
@@ -217,8 +225,8 @@ export function OnboardingPage() {
     let cancelado = false;
     const id = setTimeout(() => {
       checkEmail(valor)
-        .then(() => {
-          if (!cancelado) setChecagemEmail({ valor, status: "ok" });
+        .then((r) => {
+          if (!cancelado) setChecagemEmail({ valor, status: "ok", jaTem: !!r?.jaTemBarbearia });
         })
         .catch((e) => {
           if (cancelado) return;
@@ -245,8 +253,8 @@ export function OnboardingPage() {
     let cancelado = false;
     const id = setTimeout(() => {
       checkPhone(valor)
-        .then(() => {
-          if (!cancelado) setChecagemTelefone({ valor, status: "ok" });
+        .then((r) => {
+          if (!cancelado) setChecagemTelefone({ valor, status: "ok", jaTem: !!r?.jaTemBarbearia });
         })
         .catch((e) => {
           if (cancelado) return;
@@ -263,6 +271,50 @@ export function OnboardingPage() {
 
   const chkTelefone = checagemTelefone?.valor === form.telefone ? checagemTelefone : null;
 
+  // CPF/CNPJ (planos pagos): também identifica quem já tem barbearia.
+  useEffect(() => {
+    const valor = somenteDigitos(form.documento);
+    if (validarDocumento(form.documento)) {
+      setChecagemDocumento(null);
+      return;
+    }
+    let cancelado = false;
+    const id = setTimeout(() => {
+      checkDocument(valor)
+        .then((r) => {
+          if (!cancelado) setChecagemDocumento({ valor, jaTem: !!r?.jaTemBarbearia });
+        })
+        .catch(() => undefined); // o cadastro confere de novo no servidor
+    }, 500);
+    return () => {
+      cancelado = true;
+      clearTimeout(id);
+    };
+  }, [form.documento]);
+
+  // Mesma pessoa abrindo outra unidade: sem novo teste grátis.
+  const semTeste =
+    (chkEmail?.status === "ok" && !!chkEmail.jaTem) ||
+    (chkTelefone?.status === "ok" && !!chkTelefone.jaTem) ||
+    (checagemDocumento?.valor === somenteDigitos(form.documento) && checagemDocumento.jaTem);
+
+  // Retorno do "Continuar com Google": o código vem no fragmento (não vai ao
+  // servidor em logs) e é trocado uma única vez pelo nome e e-mail confirmado.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("erro") === "google") setErroGeral("Não foi possível continuar com o Google. Tente de novo ou preencha os dados.");
+    const codigo = new URLSearchParams(window.location.hash.slice(1)).get("google");
+    if (!codigo) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    googleHandoff(codigo)
+      .then((d) => {
+        setForm((f) => ({ ...f, nome: f.nome || d.nome, email: d.email }));
+        setEmailToken(d.emailVerificationToken);
+        setComGoogle(true);
+      })
+      .catch(() => setErroGeral("O acesso com o Google expirou. Tente de novo."));
+  }, []);
+
   // Plano pago: a recorrência é criada já no cadastro (1ª cobrança no fim do teste).
   const planoPago = Number(planos?.find((p) => p.id === planoId)?.preco ?? 0) > 0;
 
@@ -270,8 +322,9 @@ export function OnboardingPage() {
     nome: validarNome(form.nome),
     email: validarEmail(form.email) ?? (chkEmail?.status === "invalido" ? chkEmail.mensagem : null),
     telefone: validarTelefone(form.telefone) ?? (chkTelefone?.status === "invalido" ? chkTelefone.mensagem : null),
-    password: validarSenha(form.password),
-    confirm: validarConfirmacao(form.password, form.confirm),
+    // Com o Google a senha é opcional; se começar a criar uma, vale a regra normal.
+    password: comGoogle && !form.password && !form.confirm ? null : validarSenha(form.password),
+    confirm: comGoogle && !form.password && !form.confirm ? null : validarConfirmacao(form.password, form.confirm),
     barbeariaNome: validarNomeBarbearia(form.barbeariaNome),
     subdomain:
       validarSubdominio(form.subdomain) ??
@@ -372,8 +425,7 @@ export function OnboardingPage() {
           nome: form.nome.trim(),
           email: form.email.trim(),
           telefone: form.telefone,
-          password: form.password,
-          password_confirmation: form.confirm,
+          ...(form.password ? { password: form.password, password_confirmation: form.confirm } : {}),
         },
         barbearia: { nome: form.barbeariaNome.trim(), subdomain: form.subdomain },
         saasPlanId: planoId,
@@ -497,6 +549,13 @@ export function OnboardingPage() {
                 >
                   {passo === 0 && (
                     <div className="space-y-4">
+                      {comGoogle ? (
+                        <div role="status" className="rounded-xl border border-gold/35 bg-gold/5 px-3.5 py-2.5 text-[12.5px] text-foreground/85">
+                          Conectado com o Google: o e-mail já está confirmado. A senha é opcional, você pode entrar no painel com o Google.
+                        </div>
+                      ) : (
+                        <GoogleButton destino="cadastro" rotulo="Continuar com Google" divisor="antes" />
+                      )}
                       <Campo id="ob-nome" label="Seu nome" erro={erroDe("nome")} valido={valido("nome")} tremor={tremor}>
                         {(p) => (
                           <Input
@@ -551,6 +610,8 @@ export function OnboardingPage() {
                             autoCapitalize="none"
                             spellCheck={false}
                             placeholder="voce@exemplo.com"
+                            // Confirmado pelo Google: trocar o e-mail invalidaria a confirmação.
+                            readOnly={comGoogle}
                             value={form.email}
                             onChange={(e) => {
                               const novo = e.target.value.replace(/\s/g, "");
@@ -592,7 +653,7 @@ export function OnboardingPage() {
 
                       <Campo
                         id="ob-senha"
-                        label="Senha"
+                        label={comGoogle ? "Senha (opcional)" : "Senha"}
                         erro={erroDe("password")}
                         tremor={tremor}
                         semIcone
@@ -611,7 +672,7 @@ export function OnboardingPage() {
 
                       <Campo
                         id="ob-confirm"
-                        label="Confirmar senha"
+                        label={comGoogle ? "Confirmar senha (opcional)" : "Confirmar senha"}
                         erro={erroDe("confirm")}
                         tremor={tremor}
                         semIcone
@@ -736,6 +797,12 @@ export function OnboardingPage() {
                     </div>
                   )}
 
+                  {passo === 2 && semTeste && (
+                    <div role="note" className="mb-3 rounded-xl border border-gold/35 bg-gold/5 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-foreground/85">
+                      Você já tem uma barbearia na AW Code. Esta nova unidade não tem teste grátis: nos planos pagos, a
+                      primeira mensalidade vence no dia do cadastro.
+                    </div>
+                  )}
                   {passo === 2 && (
                     <EscolhaPlano
                       planos={planos}
@@ -833,7 +900,7 @@ export function OnboardingPage() {
                         linhas={[
                           planoEscolhido?.nome ?? "—",
                           planoEscolhido
-                            ? `${planoEscolhido.trialDays > 0 ? `${planoEscolhido.trialDays} dias grátis, depois ` : ""}${precoDoPlano(planoEscolhido)}`
+                            ? `${planoEscolhido.trialDays > 0 && !semTeste ? `${planoEscolhido.trialDays} dias grátis, depois ` : ""}${precoDoPlano(planoEscolhido)}`
                             : "",
                         ]}
                       />
@@ -848,6 +915,7 @@ export function OnboardingPage() {
                           valido={valido("documento")}
                           tremor={tremor}
                           trialDays={planoEscolhido?.trialDays ?? 0}
+                          semTeste={semTeste}
                         />
                       )}
                       <AceiteTermos
@@ -936,6 +1004,7 @@ function MensalidadeAposTeste({
   valido,
   tremor,
   trialDays,
+  semTeste = false,
 }: {
   forma: FormaMensalidade;
   onForma: (f: FormaMensalidade) => void;
@@ -946,14 +1015,18 @@ function MensalidadeAposTeste({
   valido: boolean;
   tremor: number;
   trialDays: number;
+  /** Responsável que já tem barbearia: a 1ª mensalidade vence no cadastro. */
+  semTeste?: boolean;
 }) {
   return (
     <div className="rounded-xl border border-border bg-surface-1/60 p-3.5">
       <div className="text-[13px] font-semibold text-ink">Como prefere pagar a mensalidade?</div>
       <p className="mt-0.5 text-[12px] text-muted-foreground">
-        {trialDays > 0
-          ? `Nada é cobrado agora: a primeira mensalidade vence ao fim dos ${trialDays} dias de teste.`
-          : "Nada é cobrado agora: a primeira mensalidade vence ao fim do período de teste."}{" "}
+        {semTeste
+          ? "Sem teste grátis nesta nova unidade: a primeira mensalidade vence hoje, no cadastro."
+          : trialDays > 0
+            ? `Nada é cobrado agora: a primeira mensalidade vence ao fim dos ${trialDays} dias de teste.`
+            : "Nada é cobrado agora: a primeira mensalidade vence ao fim do período de teste."}{" "}
         Você pode mudar depois, em Faturas.
       </p>
       <div role="radiogroup" aria-label="Forma de pagamento da mensalidade" className="mt-2.5 grid gap-2 sm:grid-cols-3">

@@ -21,8 +21,10 @@ const api = vi.hoisted(() => ({
   reportPhoneDiagnostic: vi.fn(async () => ({ ok: true })),
   verifyPhone: vi.fn(async () => ({ verified: false, verificationToken: '' })),
   registerTenant: vi.fn(),
-  checkEmail: vi.fn(async () => ({ valid: true })),
-  checkPhone: vi.fn(async () => ({ valid: true })),
+  checkEmail: vi.fn(async () => ({ valid: true, jaTemBarbearia: false as boolean })),
+  checkPhone: vi.fn(async () => ({ valid: true, jaTemBarbearia: false as boolean })),
+  checkDocument: vi.fn(async () => ({ valid: true, jaTemBarbearia: false as boolean })),
+  googleHandoff: vi.fn(),
   sendEmailCode: vi.fn(async () => ({ message: 'ok', resendAfter: 60 })),
   verifyEmailCode: vi.fn(async () => ({ verified: true, verificationToken: 'email-tok' })),
 }))
@@ -105,20 +107,32 @@ describe('OnboardingPage', () => {
     expect(screen.getByText('Passo 1 de 6')).toBeInTheDocument()
   })
 
-  it('avisa na hora quando o celular já é de outra barbearia', async () => {
+  it('quem já tem barbearia é avisado de que a nova unidade não tem teste grátis', async () => {
     const user = userEvent.setup()
-    api.checkPhone.mockRejectedValue(
-      new ApiError(422, 'x', { telefone: ['Este celular já está cadastrado em outra barbearia.'] }),
-    )
+    api.checkEmail.mockResolvedValue({ valid: true, jaTemBarbearia: true })
+    renderOnboarding()
+    await avancarProprietario(user)
+    await user.type(await screen.findByLabelText('Nome da barbearia'), 'Barbearia do João')
+    await waitFor(() => expect(screen.getByText('Disponível')).toBeInTheDocument())
+    await user.click(continuar())
+
+    expect(await screen.findByText(/Esta nova unidade não tem teste grátis/)).toBeInTheDocument()
+  })
+
+  it('preenche nome e e-mail confirmado ao voltar do Google e deixa a senha opcional', async () => {
+    const user = userEvent.setup()
+    api.googleHandoff.mockResolvedValueOnce({ nome: 'Joana Google', email: 'joana@gmail.com', emailVerificationToken: 'tok-google' })
+    window.history.replaceState(null, '', '/cadastrar-barbearia#google=abc')
     renderOnboarding()
 
+    expect(await screen.findByDisplayValue('joana@gmail.com')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Seu nome')).toHaveValue('Joana Google')
+    expect(api.googleHandoff).toHaveBeenCalledWith('abc')
+    expect(window.location.hash).toBe('')
+    expect(screen.getByText(/Conectado com o Google/)).toBeInTheDocument()
+
     await user.type(screen.getByLabelText('Telefone (WhatsApp)'), '11999998888')
-    await waitFor(() =>
-      expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription(
-        'Este celular já está cadastrado em outra barbearia.',
-      ),
-    )
-    expect(continuar()).toBeDisabled()
+    await waitFor(() => expect(continuar()).toBeEnabled())
   })
 
   it('valida senha fraca e confirmação diferente', async () => {
