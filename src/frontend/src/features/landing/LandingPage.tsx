@@ -19,7 +19,8 @@ const BelowFold = lazy(() => import('./sections/BelowFold'))
  * principal; o resto da página é carregado sob demanda.
  */
 export function LandingPage() {
-  const loginUrl = platformUrl('/platform/login')
+  // Dono de barbearia entra pelo endereço da barbearia; /entrar o leva até lá.
+  const loginUrl = platformUrl('/entrar')
   const startUrl = platformUrl('/cadastrar-barbearia')
 
   useEffect(() => {

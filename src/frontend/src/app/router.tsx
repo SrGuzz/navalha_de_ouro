@@ -21,6 +21,7 @@ import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { ProvisioningPage } from "@/features/onboarding/ProvisioningPage";
 import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
+import { EntrarBarbeariaPage } from "@/features/onboarding/EntrarBarbeariaPage";
 import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
 import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
@@ -87,6 +88,8 @@ export const router = createBrowserRouter([
   { path: "/admin/login", element: <AdminLoginPage /> },
   // Onboarding público de novas barbearias (fora do contexto de tenant).
   { path: "/cadastrar-barbearia", element: <OnboardingPage /> },
+  // Dono entrando pelo site da AW Code: leva ao painel no endereço da barbearia.
+  { path: "/entrar", element: <EntrarBarbeariaPage /> },
   { path: "/cadastro/processando", element: <ProvisioningPage /> },
   { path: "/politica-de-privacidade", element: <PrivacyPolicyPage /> },
   { path: "/termos-de-uso", element: <TermsOfUsePage /> },

@@ -8,7 +8,6 @@ import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLoca
 import { useAuthStore } from '@/store/auth-store'
 import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
 import { initials } from '@/lib/format'
-import { avaliacoesSite } from './reviews'
 import { notaGeral, resumoHorarios, statusFuncionamento } from './funcionamento'
 import { useBookingStore } from './store'
 import { PlanoCard } from './PlanoCard'
@@ -16,6 +15,7 @@ import { ServicoItem } from './ServicoItem'
 import { useServicosDaVitrine } from './useServicosDaVitrine'
 import { usePlanosDoCliente } from './usePlanosDoCliente'
 import { InstallBanner } from '@/pwa/InstallBanner'
+import { EmPreparacao } from './EmPreparacao'
 
 const MAX_PLANOS_NA_HOME = 2
 /** Na home só os mais agendados; o catálogo completo fica em /servicos. */
@@ -58,15 +58,17 @@ export function SitePage() {
     )
     .slice(0, MAX_PLANOS_NA_HOME)
 
-  // Depoimentos reais (5★ com comentário); se ainda não houver, cai nos de exemplo.
-  const depoimentos =
-    destaques.length > 0
-      ? destaques.map((d) => ({
-          nome: nomeCurto(d.nome),
-          stars: '★'.repeat(d.estrelas),
-          txt: d.comentario,
-        }))
-      : avaliacoesSite
+  // Só depoimentos reais (5★ com comentário); sem nenhum, a seção não aparece.
+  const depoimentos = destaques.map((d) => ({
+    nome: nomeCurto(d.nome),
+    stars: '★'.repeat(d.estrelas),
+    txt: d.comentario,
+  }))
+
+  // Barbearia ainda sem serviço, profissional ou horário: nada de vitrine vazia.
+  if (barbearia && barbearia.pronto === false) {
+    return <EmPreparacao nome={nomeBarbearia} />
+  }
 
   function iniciarAgendamento() {
     reset()
@@ -289,6 +291,7 @@ export function SitePage() {
         </div>
       )}
 
+      {depoimentos.length > 0 && (
       <div className="px-5 pb-5 md:px-0">
         <div className="mb-3 font-display text-[17px] text-ink">O que dizem os clientes</div>
         <div className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
@@ -303,6 +306,7 @@ export function SitePage() {
           ))}
         </div>
       </div>
+      )}
 
       </div>
 

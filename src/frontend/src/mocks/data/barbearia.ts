@@ -9,6 +9,7 @@ export const barbearia: Barbearia = {
   whatsapp: '(11) 97430-8821',
   endereco: 'Rua dos Pinheiros, 742 — Pinheiros, São Paulo/SP',
   fidelidade: { ativa: true, meta: 10 },
+  pronto: true,
   horarios: [
     { aberto: false, inicioMin: 480, fimMin: 1200 }, // domingo
     { aberto: false, inicioMin: 480, fimMin: 1200 }, // segunda

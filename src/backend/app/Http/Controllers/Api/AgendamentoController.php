@@ -24,6 +24,7 @@ use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Payments\PaymentManager;
 use App\Support\Tenant\AvailabilityService;
 use App\Support\Tenant\TenantAudit;
+use App\Support\Tenant\TenantReadinessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +122,12 @@ class AgendamentoController extends Controller
         // o próprio. A equipe (User) pode agendar para qualquer cliente.
         $actor = $request->user();
         if ($actor instanceof Cliente) {
+            // Barbearia ainda em configuração não recebe agendamento online.
+            if (! TenantReadinessService::for(app(CurrentTenant::class)->getOrFail())->isBookingReady()) {
+                throw ValidationException::withMessages([
+                    'barbeiroId' => 'Esta barbearia ainda não está recebendo agendamentos online.',
+                ]);
+            }
             $data['clienteId'] = $actor->id;
             $data['clienteNome'] = $actor->nome;
         }

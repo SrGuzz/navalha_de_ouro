@@ -16,6 +16,7 @@ use App\Rules\CpfCnpj;
 use App\Rules\EmailReal;
 use App\Rules\Subdomain;
 use App\Support\DomainProvisioning\ProvisioningTimeline;
+use App\Support\Onboarding\CadastroDuplicado;
 use App\Support\Onboarding\EmailVerification;
 use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
@@ -52,7 +53,23 @@ class OnboardingController extends Controller
     /** Checagem do e-mail enquanto a pessoa digita: formato RFC + DNS do domínio. */
     public function emailCheck(Request $request)
     {
-        $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]]);
+        $email = $request->validate(['email' => ['required', 'string', 'max:120', new EmailReal]])['email'];
+
+        if (CadastroDuplicado::emailEmUso($email)) {
+            throw ValidationException::withMessages(['email' => CadastroDuplicado::MENSAGEM_EMAIL]);
+        }
+
+        return response()->json(['valid' => true]);
+    }
+
+    /** Celular já usado por outra barbearia? (o cadastro confere de novo no fim) */
+    public function phoneCheck(Request $request)
+    {
+        $telefone = $request->validate(['telefone' => ['required', 'string', 'max:20', new BrazilianPhone]])['telefone'];
+
+        if (CadastroDuplicado::telefoneEmUso($telefone)) {
+            throw ValidationException::withMessages(['telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
+        }
 
         return response()->json(['valid' => true]);
     }
@@ -236,6 +253,17 @@ class OnboardingController extends Controller
                     default => 'Subdomínio inválido.',
                 },
             ]);
+        }
+
+        // Um responsável, uma barbearia pelo cadastro público.
+        $duplicados = array_filter([
+            'owner.email' => CadastroDuplicado::emailEmUso($data['owner']['email']) ? CadastroDuplicado::MENSAGEM_EMAIL : null,
+            'owner.telefone' => CadastroDuplicado::telefoneEmUso($data['owner']['telefone']) ? CadastroDuplicado::MENSAGEM_TELEFONE : null,
+            'billingDocument' => filled($data['billingDocument'] ?? null) && CadastroDuplicado::documentoEmUso($data['billingDocument'])
+                ? CadastroDuplicado::MENSAGEM_DOCUMENTO : null,
+        ]);
+        if ($duplicados) {
+            throw ValidationException::withMessages($duplicados);
         }
 
         // Plano deve existir E estar ativo (nunca confiar em preço/trial do frontend).

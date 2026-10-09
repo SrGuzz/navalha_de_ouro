@@ -76,7 +76,7 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
 
           <div className="ml-auto hidden items-center gap-2 lg:flex">
             <CtaLink href={loginUrl} variante="fantasma" className="min-h-10 px-3 text-[13.5px]">
-              Acessar plataforma
+              Entrar
             </CtaLink>
             <CtaLink href={startUrl} className="min-h-10 px-4 text-[13.5px]">
               Começar agora
@@ -130,7 +130,7 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
                   Começar agora
                 </CtaLink>
                 <CtaLink href={loginUrl} variante="secundario">
-                  Acessar plataforma
+                  Entrar
                 </CtaLink>
               </div>
             </SheetContent>

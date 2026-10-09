@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -59,6 +59,13 @@ export function PlatformLoginPage() {
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
+
+      <p className="mt-5 text-center text-[12.5px] leading-relaxed text-muted-foreground">
+        Dono de barbearia? O seu painel, e o "Esqueci minha senha", ficam no endereço da barbearia.{' '}
+        <Link to="/entrar" className="font-semibold text-gold">
+          Entrar na minha barbearia
+        </Link>
+      </p>
     </AuthLayout>
   )
 }

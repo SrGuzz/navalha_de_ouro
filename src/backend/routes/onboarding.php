@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Onboarding\AcessoBarbeariaController;
 use App\Http\Controllers\Api\Onboarding\OnboardingController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,7 @@ Route::middleware('throttle:30,1')->group(function () {
 
     // Confirmação do e-mail do dono: checagem RFC/DNS, envio e conferência do código.
     Route::post('/onboarding/email/check', [OnboardingController::class, 'emailCheck'])->middleware('throttle:20,1');
+    Route::post('/onboarding/phone/check', [OnboardingController::class, 'phoneCheck'])->middleware('throttle:20,1');
     Route::post('/onboarding/email/send', [OnboardingController::class, 'emailSend'])->middleware('throttle:6,1');
     Route::post('/onboarding/email/verify', [OnboardingController::class, 'emailVerify'])->middleware('throttle:15,1');
 
@@ -31,4 +33,9 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::get('/onboarding/provisioning/{token}', [OnboardingController::class, 'provisioningStatus'])
         ->where('token', '[A-Za-z0-9]{64}');
     Route::post('/onboarding/handoff', [OnboardingController::class, 'handoff'])->middleware('throttle:15,1');
+
+    // Dono entrando pelo site da AW Code: encontra o painel da barbearia dele.
+    Route::get('/onboarding/barbearias/{subdomain}', [AcessoBarbeariaController::class, 'buscar'])
+        ->where('subdomain', '[A-Za-z0-9-]{1,63}')->middleware('throttle:20,1');
+    Route::post('/onboarding/lembrar-acesso', [AcessoBarbeariaController::class, 'lembrar'])->middleware('throttle:5,1');
 });

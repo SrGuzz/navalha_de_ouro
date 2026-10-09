@@ -28,7 +28,7 @@ class SaasBillingProfile extends Model
     ];
 
     /** Nunca sai em serialização/JSON. */
-    protected $hidden = ['card_token', 'billing_cpf_cnpj', 'card_authorized_ip'];
+    protected $hidden = ['card_token', 'billing_cpf_cnpj', 'card_authorized_ip', 'billing_document_hash'];
 
     protected $casts = [
         'billing_type' => SaasBillingType::class,
@@ -37,6 +37,25 @@ class SaasBillingProfile extends Model
         'card_authorized_ip' => 'encrypted',
         'card_authorized_at' => 'datetime',
     ];
+
+    /**
+     * O documento fica cifrado (não dá para buscar por ele); o hash HMAC dos
+     * dígitos permite conferir duplicidade no cadastro sem expor o valor.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $perfil) {
+            if ($perfil->isDirty('billing_cpf_cnpj')) {
+                $digitos = preg_replace('/\D/', '', (string) $perfil->billing_cpf_cnpj);
+                $perfil->billing_document_hash = $digitos === '' ? null : self::hashDocumento($digitos);
+            }
+        });
+    }
+
+    public static function hashDocumento(string $digitos): string
+    {
+        return hash_hmac('sha256', $digitos, (string) config('app.key'));
+    }
 
     public function tenant(): BelongsTo
     {

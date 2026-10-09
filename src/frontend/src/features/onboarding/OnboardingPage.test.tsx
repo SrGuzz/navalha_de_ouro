@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   verifyPhone: vi.fn(async () => ({ verified: false, verificationToken: '' })),
   registerTenant: vi.fn(),
   checkEmail: vi.fn(async () => ({ valid: true })),
+  checkPhone: vi.fn(async () => ({ valid: true })),
   sendEmailCode: vi.fn(async () => ({ message: 'ok', resendAfter: 60 })),
   verifyEmailCode: vi.fn(async () => ({ verified: true, verificationToken: 'email-tok' })),
 }))
@@ -87,20 +88,37 @@ describe('OnboardingPage', () => {
     expect(screen.getByLabelText('Confirmar senha')).toBeInTheDocument()
   })
 
-  it('mostra cada erro no próprio campo ao tentar avançar', async () => {
+  it('mantém "Continuar" desabilitado e diz o que falta até o passo estar completo', async () => {
     const user = userEvent.setup()
     renderOnboarding()
 
-    await user.click(continuar())
+    expect(continuar()).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Informe seu nome.')
 
-    expect(screen.getByLabelText('Seu nome')).toHaveAccessibleDescription('Informe seu nome.')
-    expect(screen.getByLabelText('E-mail')).toHaveAccessibleDescription('Informe seu e-mail.')
+    await user.type(screen.getByLabelText('Seu nome'), 'João Silva')
+    expect(screen.getByRole('status')).toHaveTextContent('Informe seu e-mail.')
+
+    // Campo tocado e deixado vazio mostra o erro no próprio campo.
+    await user.click(screen.getByLabelText('Telefone (WhatsApp)'))
+    await user.tab()
     expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription('Informe seu telefone com DDD.')
-    expect(screen.getByLabelText('Senha')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText('Crie uma senha.')).toBeInTheDocument()
-    expect(screen.getByText('Repita a senha.')).toBeInTheDocument()
-    // Continua no primeiro passo.
     expect(screen.getByText('Passo 1 de 6')).toBeInTheDocument()
+  })
+
+  it('avisa na hora quando o celular já é de outra barbearia', async () => {
+    const user = userEvent.setup()
+    api.checkPhone.mockRejectedValue(
+      new ApiError(422, 'x', { telefone: ['Este celular já está cadastrado em outra barbearia.'] }),
+    )
+    renderOnboarding()
+
+    await user.type(screen.getByLabelText('Telefone (WhatsApp)'), '11999998888')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Telefone (WhatsApp)')).toHaveAccessibleDescription(
+        'Este celular já está cadastrado em outra barbearia.',
+      ),
+    )
+    expect(continuar()).toBeDisabled()
   })
 
   it('valida senha fraca e confirmação diferente', async () => {
@@ -239,13 +257,12 @@ describe('OnboardingPage', () => {
     expect(await screen.findByText('Telefone verificado')).toBeInTheDocument()
     await user.click(continuar())
 
-    await user.click(await screen.findByRole('button', { name: 'Criar barbearia' }))
-    expect(await screen.findByText(/Aceite os Termos de Uso/)).toBeInTheDocument()
-    // Plano pago: documento do responsável pela mensalidade é obrigatório.
-    expect(screen.getByLabelText('CPF ou CNPJ do responsável pela cobrança')).toHaveAccessibleDescription('Informe o CPF ou CNPJ do responsável.')
+    // Plano pago: documento e aceite são obrigatórios; até lá não dá para criar.
+    expect(await screen.findByRole('button', { name: 'Criar barbearia' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Informe o CPF ou CNPJ do responsável.')
     expect(api.registerTenant).not.toHaveBeenCalled()
 
-    await user.type(screen.getByLabelText('CPF ou CNPJ do responsável pela cobrança'), '52998224725')
+    await user.type(await screen.findByLabelText('CPF ou CNPJ do responsável pela cobrança'), '52998224725')
     await user.click(screen.getByRole('radio', { name: /Boleto/ }))
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Criar barbearia' }))

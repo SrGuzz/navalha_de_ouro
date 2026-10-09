@@ -51,7 +51,8 @@ class TenantProvisioningService
                 'whatsapp_mode' => WhatsAppMode::Platform,  // item 27: conta central por padrão
                 'online_payment_enabled' => false,          // item 28: pagamentos off no início
                 'saas_plan_id' => $data['saasPlanId'] ?? null,
-                'horarios' => Expediente::horariosPadrao(),
+                // Perfil zerado: o dono define os dias de funcionamento.
+                'horarios' => Expediente::horariosFechados(),
                 'accepted_terms_at' => $data['terms']['acceptedAt'] ?? null,
                 'terms_version' => $data['terms']['termsVersion'] ?? null,
                 'privacy_version' => $data['terms']['privacyVersion'] ?? null,

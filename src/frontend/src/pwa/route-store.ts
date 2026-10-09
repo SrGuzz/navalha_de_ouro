@@ -38,6 +38,7 @@ const FLUXOS = [
   '/login',
   '/admin/login',
   '/platform/login',
+  '/entrar',
   '/recuperar-senha',
   '/admin/recuperar-senha',
   '/redefinir-senha',

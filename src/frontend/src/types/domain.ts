@@ -44,6 +44,8 @@ export interface Barbearia {
   endereco?: string | null
   horarios: HorarioFuncionamento[]
   fidelidade?: FidelidadeConfig
+  /** Serviço, profissional e horário configurados: o site público está no ar. */
+  pronto?: boolean
 }
 
 export interface Barbeiro {

@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureTenantStaff;
 use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ThrottleRequestsPorRota;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -99,6 +100,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'platform_admin' => EnsurePlatformAdmin::class,
             'tenant_staff' => EnsureTenantStaff::class,
+            // throttle:N,M com contador por rota (o padrão dividia um contador
+            // por IP entre todas as rotas). Limitadores nomeados não mudam.
+            'throttle' => ThrottleRequestsPorRota::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

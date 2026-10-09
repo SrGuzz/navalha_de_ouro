@@ -7,12 +7,14 @@ use App\Enums\TenantStatus;
 use App\Enums\UserType;
 use App\Enums\WhatsAppMode;
 use App\Mail\EmailVerificationCodeMail;
+use App\Mail\LembreteAcessoMail;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
 use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\CurrentTenant;
+use App\Support\Onboarding\CadastroDuplicado;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -297,7 +299,7 @@ class OnboardingTest extends TestCase
         ]))->assertCreated();
     }
 
-    public function test_confirmacao_de_email_e_de_uso_unico(): void
+    public function test_email_ja_usado_nao_abre_segunda_barbearia_nem_reaproveita_a_confirmacao(): void
     {
         $plano = $this->plano();
         $tokenEmail = $this->verificarEmail('dona@nova.com');
@@ -308,7 +310,102 @@ class OnboardingTest extends TestCase
         $this->postJson('/api/onboarding/register', $this->payload([
             'saasPlanId' => $plano->id, 'verificationToken' => $this->verificarTelefone('11988887777'), 'emailVerificationToken' => $tokenEmail,
             'owner' => ['telefone' => '11988887777'], 'barbearia' => ['subdomain' => 'outra-barbearia'],
-        ]))->assertStatus(422)->assertJsonValidationErrorFor('emailVerificationToken');
+        ]))->assertStatus(422)->assertJsonValidationErrors(['owner.email' => CadastroDuplicado::MENSAGEM_EMAIL]);
+        $this->assertNull(Tenant::where('subdomain', 'outra-barbearia')->first());
+    }
+
+    // --- Um responsável, uma barbearia ---
+
+    public function test_checagens_recusam_email_e_celular_ja_usados(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+
+        $this->postJson('/api/onboarding/email/check', ['email' => 'DONA@nova.com'])
+            ->assertStatus(422)->assertJsonValidationErrors(['email' => CadastroDuplicado::MENSAGEM_EMAIL]);
+        $this->postJson('/api/onboarding/phone/check', ['telefone' => '(11) 99999-0000'])
+            ->assertStatus(422)->assertJsonValidationErrors(['telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
+
+        $this->postJson('/api/onboarding/email/check', ['email' => 'outra@nova.com'])->assertOk();
+        $this->postJson('/api/onboarding/phone/check', ['telefone' => '11977776666'])->assertOk();
+    }
+
+    public function test_celular_ja_usado_e_recusado_no_cadastro(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano)->assertCreated();
+
+        $this->cadastrar($plano, ['owner' => ['email' => 'outra@nova.com'], 'barbearia' => ['subdomain' => 'segunda']])
+            ->assertStatus(422)->assertJsonValidationErrors(['owner.telefone' => CadastroDuplicado::MENSAGEM_TELEFONE]);
+    }
+
+    public function test_documento_ja_responsavel_por_outra_barbearia_e_recusado(): void
+    {
+        $plano = $this->plano();
+        $this->cadastrar($plano, ['billingType' => 'PIX', 'billingDocument' => '529.982.247-25'])->assertCreated();
+
+        $this->cadastrar($plano, [
+            'owner' => ['email' => 'outra@nova.com', 'telefone' => '11977776666'],
+            'barbearia' => ['subdomain' => 'segunda'],
+            'billingType' => 'PIX', 'billingDocument' => '52998224725',
+        ])->assertStatus(422)->assertJsonValidationErrors(['billingDocument' => CadastroDuplicado::MENSAGEM_DOCUMENTO]);
+    }
+
+    // --- Limite de requisições por rota ---
+
+    public function test_buscas_de_endereco_nao_gastam_o_limite_do_envio_do_codigo(): void
+    {
+        $this->withMiddleware();
+        Mail::fake();
+
+        // Digitar o endereço dispara várias checagens (antes dividiam o contador).
+        for ($i = 0; $i < 12; $i++) {
+            $this->postJson('/api/onboarding/subdomain/check', ['subdomain' => 'barbearia'.$i])->assertOk();
+            $this->postJson('/api/onboarding/email/check', ['email' => 'dona@nova.com'])->assertOk();
+        }
+
+        $this->postJson('/api/onboarding/email/send', ['email' => 'dona@nova.com'])->assertOk();
+    }
+
+    // --- Entrar no painel pela página da AW Code ---
+
+    public function test_busca_o_painel_pelo_endereco_da_barbearia(): void
+    {
+        $resposta = $this->cadastrar($this->plano())->assertCreated();
+        $sub = Tenant::where('subdomain', 'novabarbearia')->firstOrFail();
+        $sub->update(['status' => TenantStatus::Active]);
+
+        $this->getJson('/api/onboarding/barbearias/NovaBarbearia')->assertOk()
+            ->assertJsonPath('nome', 'Nova Barbearia')
+            ->assertJsonPath('loginUrl', app(TenantUrlGenerator::class)->frontend($sub->fresh(), '/admin/login'));
+        $this->getJson('/api/onboarding/barbearias/nao-existe')->assertNotFound();
+        $this->assertNotNull($resposta);
+    }
+
+    public function test_lembrete_de_acesso_nao_revela_se_o_email_existe(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+        Tenant::where('subdomain', 'novabarbearia')->update(['status' => TenantStatus::Active->value]);
+        Mail::fake();
+
+        $existe = $this->postJson('/api/onboarding/lembrar-acesso', ['email' => 'Dona@Nova.com'])->assertOk()->json('message');
+        $naoExiste = $this->postJson('/api/onboarding/lembrar-acesso', ['email' => 'ninguem@nova.com'])->assertOk()->json('message');
+
+        $this->assertSame($existe, $naoExiste);
+        Mail::assertSent(LembreteAcessoMail::class, fn (LembreteAcessoMail $m) => $m->hasTo('dona@nova.com')
+            && $m->barbearias[0]['nome'] === 'Nova Barbearia');
+        Mail::assertSentCount(1);
+    }
+
+    // --- Barbearia nova começa zerada e fora do ar ---
+
+    public function test_barbearia_nova_comeca_fechada_e_em_preparacao(): void
+    {
+        $this->cadastrar($this->plano())->assertCreated();
+        $tenant = Tenant::where('subdomain', 'novabarbearia')->firstOrFail();
+
+        $this->assertFalse(collect($tenant->horarios)->contains(fn ($d) => $d['aberto']));
+        $tenant->update(['status' => TenantStatus::Active]);
+        $this->getJson('http://novabarbearia.'.config('tenant.domain').'/api/barbearia')->assertOk()->assertJsonPath('pronto', false);
     }
 
     public function test_cadastro_rejeita_email_com_formato_invalido(): void

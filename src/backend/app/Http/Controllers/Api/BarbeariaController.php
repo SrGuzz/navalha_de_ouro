@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\Tenant\TenantAudit;
+use App\Support\Tenant\TenantReadinessService;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
 
@@ -92,6 +93,9 @@ class BarbeariaController extends Controller
                 fn (int $dia) => $barbearia->horarioDoDia($dia),
                 range(0, 6),
             ),
+            // O site público só abre quando há serviço, profissional e horário;
+            // antes disso mostra "em preparação" (nada de barbearia vazia no ar).
+            'pronto' => TenantReadinessService::for($barbearia)->isBookingReady(),
         ];
     }
 }

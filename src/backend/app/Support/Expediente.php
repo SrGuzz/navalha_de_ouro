@@ -32,6 +32,18 @@ final class Expediente
         ];
     }
 
+    /**
+     * Barbearia recém-criada: todos os dias fechados, com 8h–20h já sugerido
+     * para o dono só marcar os dias em que abre. Nada aparece como "aberto" no
+     * site antes de ele configurar.
+     *
+     * @return list<array{aberto: bool, inicioMin: int, fimMin: int}>
+     */
+    public static function horariosFechados(): array
+    {
+        return array_map(fn (array $dia) => ['aberto' => false] + $dia, self::horariosPadrao());
+    }
+
     /** Ex.: 540 → "9h"; 1170 → "19h30". */
     public static function formatarMinutos(int $minutos): string
     {

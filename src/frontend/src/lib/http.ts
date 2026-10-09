@@ -66,8 +66,15 @@ export function mensagemErro(error: unknown): string {
         return 'Isto conflita com o estado atual. Atualize e tente de novo.'
       case 422:
         return error.message || 'Alguns dados são inválidos.'
-      case 429:
-        return 'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.'
+      case 429: {
+        // Mensagem própria do backend (ex.: "Aguarde 42 segundos para pedir
+        // outro código.") é mais útil que o genérico; o texto padrão do
+        // framework ("Too Many Attempts.") não.
+        const doBackend = mensagemDoBackend(error)
+        return doBackend && !/too many attempts/i.test(doBackend)
+          ? doBackend
+          : 'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.'
+      }
       case 503:
         // O backend usa 503 para "recurso não configurado" com mensagem
         // específica e segura (ex.: "A barbearia ainda não configurou uma conta

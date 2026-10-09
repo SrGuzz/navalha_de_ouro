@@ -48,10 +48,15 @@ describe('LandingPage (domínio raiz)', () => {
     expect(screen.getAllByText(/Navalha de Ouro/).length).toBeGreaterThan(0)
   })
 
-  it('mantém o acesso à plataforma e o cadastro no app.<domínio>', () => {
+  it('leva o dono ao painel da barbearia e o cadastro ao app.<domínio>', () => {
     renderLanding()
-    for (const link of screen.getAllByRole('link', { name: 'Acessar plataforma' })) {
-      expect(link).toHaveAttribute('href', '/platform/login')
+    const entradas = [
+      ...screen.getAllByRole('link', { name: 'Entrar' }),
+      ...screen.getAllByRole('link', { name: 'Entrar na minha barbearia' }),
+    ]
+    expect(entradas.length).toBeGreaterThan(0)
+    for (const link of entradas) {
+      expect(link).toHaveAttribute('href', '/entrar')
     }
     expect(screen.getAllByRole('link', { name: /começar agora/i })[0]).toHaveAttribute('href', '/cadastrar-barbearia')
   })

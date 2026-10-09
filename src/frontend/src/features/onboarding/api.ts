@@ -135,3 +135,18 @@ export function fetchProvisioningStatus(token: string) {
 export function exchangeHandoff(code: string) {
   return apiPost<{ token: string; user: AdminUser }>('/api/onboarding/handoff', { code })
 }
+
+/** Endereço da barbearia → link do login do painel (404 quando não existe). */
+export function buscarBarbearia(subdomain: string) {
+  return apiGet<{ nome: string; loginUrl: string }>(`/api/onboarding/barbearias/${encodeURIComponent(subdomain)}`)
+}
+
+/** Envia por e-mail o link do painel das barbearias desse e-mail (resposta sempre igual). */
+export function lembrarAcesso(email: string) {
+  return apiPost<{ message: string }>('/api/onboarding/lembrar-acesso', { email })
+}
+
+/** Celular já usado por outra barbearia? 422 com a mensagem quando sim. */
+export function checkPhone(telefone: string) {
+  return apiPost<{ valid: boolean }>('/api/onboarding/phone/check', { telefone })
+}

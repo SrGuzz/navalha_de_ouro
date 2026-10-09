@@ -23,7 +23,7 @@ function json(body: unknown) {
   })
 }
 
-function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; servicos?: unknown[]; maisUsados?: string[] }) {
+function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; servicos?: unknown[]; maisUsados?: string[]; pronto?: boolean; destaques?: unknown[] }) {
   const fetchMock = vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/barbearia'))
@@ -32,7 +32,9 @@ function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; s
         nome: 'Navalha de Ouro',
         endereco: '',
         horarios: [],
+        pronto: responses?.pronto ?? true,
       })
+    if (url.includes('/api/avaliacoes')) return json(responses?.destaques ?? [])
     if (url.includes('/api/servicos/mais-usados')) return json({ ids: responses?.maisUsados ?? [] })
     if (url.includes('/api/servicos')) return json(responses?.servicos ?? [])
     if (url.includes('/api/planos')) return json(responses?.planos ?? [])
@@ -206,5 +208,16 @@ describe('SitePage', () => {
 
     await user.click(links[0])
     expect(await screen.findByText('página de serviços')).toBeInTheDocument()
+  })
+  it('barbearia ainda não configurada mostra "em preparação" em vez da vitrine', async () => {
+    renderPage({ pronto: false })
+    expect(await screen.findByText('Estamos preparando tudo para você agendar online. Volte em breve.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Agendar horário/ })).not.toBeInTheDocument()
+  })
+
+  it('sem avaliações reais, não mostra depoimentos de exemplo', async () => {
+    renderPage()
+    expect((await screen.findAllByText('Navalha de Ouro')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('O que dizem os clientes')).not.toBeInTheDocument()
   })
 })

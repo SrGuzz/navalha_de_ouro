@@ -29,6 +29,7 @@ import { formatarDocumento, somenteDigitos, validarDocumento } from "@/lib/docum
 import { criarPhoneVerifier, mascararTelefone, rotuloCanal, type PhoneCarrier } from "@/lib/phoneVerification";
 import {
   checkEmail,
+  checkPhone,
   checkSubdomain,
   fetchPhoneConfig,
   fetchPlans,
@@ -147,6 +148,7 @@ export function OnboardingPage() {
   const [emailToken, setEmailToken] = useState<string | null>(null);
   const [codigoEmailEnviado, setCodigoEmailEnviado] = useState<{ email: string; em: number } | null>(null);
   const [checagemEmail, setChecagemEmail] = useState<ChecagemEmail | null>(null);
+  const [checagemTelefone, setChecagemTelefone] = useState<ChecagemEmail | null>(null);
 
   const [tocados, setTocados] = useState<Set<CampoCadastro>>(() => new Set());
   const [tentou, setTentou] = useState<Set<number>>(() => new Set());
@@ -233,13 +235,41 @@ export function OnboardingPage() {
 
   const chkEmail = checagemEmail?.valor === form.email.trim() ? checagemEmail : null;
 
+  // Celular: com o formato ok, o servidor diz se já é de outra barbearia.
+  useEffect(() => {
+    const valor = form.telefone;
+    if (validarTelefone(valor)) {
+      setChecagemTelefone(null);
+      return;
+    }
+    let cancelado = false;
+    const id = setTimeout(() => {
+      checkPhone(valor)
+        .then(() => {
+          if (!cancelado) setChecagemTelefone({ valor, status: "ok" });
+        })
+        .catch((e) => {
+          if (cancelado) return;
+          const mensagem = e instanceof ApiError && e.status === 422 ? e.errors?.telefone?.[0] : undefined;
+          // Falha de rede/limite não bloqueia: o cadastro revalida no servidor.
+          setChecagemTelefone(mensagem ? { valor, status: "invalido", mensagem } : { valor, status: "falhou" });
+        });
+    }, 500);
+    return () => {
+      cancelado = true;
+      clearTimeout(id);
+    };
+  }, [form.telefone]);
+
+  const chkTelefone = checagemTelefone?.valor === form.telefone ? checagemTelefone : null;
+
   // Plano pago: a recorrência é criada já no cadastro (1ª cobrança no fim do teste).
   const planoPago = Number(planos?.find((p) => p.id === planoId)?.preco ?? 0) > 0;
 
   const errosLocais: Record<CampoCadastro, string | null> = {
     nome: validarNome(form.nome),
     email: validarEmail(form.email) ?? (chkEmail?.status === "invalido" ? chkEmail.mensagem : null),
-    telefone: validarTelefone(form.telefone),
+    telefone: validarTelefone(form.telefone) ?? (chkTelefone?.status === "invalido" ? chkTelefone.mensagem : null),
     password: validarSenha(form.password),
     confirm: validarConfirmacao(form.password, form.confirm),
     barbeariaNome: validarNomeBarbearia(form.barbeariaNome),
@@ -269,6 +299,7 @@ export function OnboardingPage() {
     if (campo === "subdomain" && disp?.status === "indisponivel") return local;
     if (campo === "subdomain" && disp?.status === "verificando") return null;
     if (campo === "email" && chkEmail?.status === "invalido") return local;
+    if (campo === "telefone" && chkTelefone?.status === "invalido") return local;
     return tocados.has(campo) || tentou.has(passoDoCampo(campo)) ? local : null;
   }
   const valido = (campo: CampoCadastro) => !errosServidor[campo] && !errosLocais[campo];
@@ -386,6 +417,11 @@ export function OnboardingPage() {
   const alternativas = disp?.status === "indisponivel" ? alternativasSubdominio(form.subdomain) : [];
   const verificandoSub = passo === 1 && disp?.status === "verificando";
   const verificandoEmail = passo === 0 && chkEmail?.status === "verificando";
+  // Passo obrigatório incompleto: "Continuar" fica desabilitado e diz o que falta
+  // (a dica embaixo do botão só aparece quando o erro ainda não está no campo).
+  const campoPendente = CAMPOS_DO_PASSO[passo].find((c) => errosServidor[c] || errosLocais[c]) ?? null;
+  const pendencia = campoPendente ? (errosServidor[campoPendente] || errosLocais[campoPendente]) : null;
+  const dicaPendencia = campoPendente && !erroDe(campoPendente) ? pendencia : null;
   const planoEscolhido = planos?.find((p) => p.id === planoId);
   const ocupado = enviando || telefoneOcupado;
 
@@ -837,7 +873,7 @@ export function OnboardingPage() {
                 )}
                 <Button
                   type="submit"
-                  disabled={ocupado || verificandoSub || verificandoEmail}
+                  disabled={ocupado || verificandoSub || verificandoEmail || !!pendencia}
                   aria-busy={enviando || verificandoSub || verificandoEmail || undefined}
                   className="h-10 flex-1 bg-gold text-primary-foreground hover:bg-gold-hover"
                 >
@@ -861,12 +897,17 @@ export function OnboardingPage() {
                   )}
                 </Button>
               </div>
+              {dicaPendencia && !ocupado && !verificandoSub && !verificandoEmail && (
+                <p role="status" className="mt-2.5 text-center text-[12.5px] text-muted-foreground">
+                  {dicaPendencia}
+                </p>
+              )}
             </form>
           </motion.div>
 
           <p className="mt-5 text-center text-[13px] text-muted-foreground">
             Já tem conta?{" "}
-            <a href="/admin/login" className="text-gold hover:underline">
+            <a href="/entrar" className="text-gold hover:underline">
               Entrar
             </a>
           </p>

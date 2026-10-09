@@ -36,7 +36,7 @@ export function LandingFooter({ loginUrl, startUrl }: { loginUrl: string; startU
             </li>
             <li>
               <a href={loginUrl} className={LINK}>
-                Acessar plataforma
+                Entrar na minha barbearia
               </a>
             </li>
             <li>
