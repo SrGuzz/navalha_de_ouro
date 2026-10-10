@@ -61,12 +61,12 @@ class BarbeiroController extends Controller
         $limites = UsageLimitManager::for($tenant);
         if (! $limites->canCreate('barbers')) {
             throw ValidationException::withMessages([
-                'plano' => 'Limite de barbeiros do seu plano atingido. Faça upgrade para adicionar mais.',
+                'plano' => $limites->motivoTrocaAgendada('barbers') ?? 'Limite de barbeiros do seu plano atingido. Faça upgrade para adicionar mais.',
             ]);
         }
         if ($criarAcesso && ! $limites->canCreate('users')) {
             throw ValidationException::withMessages([
-                'plano' => 'Limite de usuários do seu plano atingido. Faça upgrade para dar acesso a mais pessoas.',
+                'plano' => $limites->motivoTrocaAgendada('users') ?? 'Limite de usuários do seu plano atingido. Faça upgrade para dar acesso a mais pessoas.',
             ]);
         }
 
@@ -121,9 +121,10 @@ class BarbeiroController extends Controller
         // Reativar um desligado volta a ocupar vaga — barra quando o limite de
         // ativos do plano já está no teto (senão daria para exceder reativando).
         $reativando = ($data['ativo'] ?? true) === true && ! $barbeiro->ativo;
-        if ($reativando && ! UsageLimitManager::for(app(CurrentTenant::class)->getOrFail())->canCreate('barbers')) {
+        $limites = UsageLimitManager::for(app(CurrentTenant::class)->getOrFail());
+        if ($reativando && ! $limites->canCreate('barbers')) {
             throw ValidationException::withMessages([
-                'ativo' => 'Limite de barbeiros ativos do seu plano atingido. Faça upgrade ou desative outro antes de reativar.',
+                'ativo' => $limites->motivoTrocaAgendada('barbers') ?? 'Limite de barbeiros ativos do seu plano atingido. Faça upgrade ou desative outro antes de reativar.',
             ]);
         }
 

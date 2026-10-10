@@ -31,6 +31,8 @@ class RegrasPublicasBarbeariaTest extends TestCase
             'cancellationLimitHours' => 24,
             'cancelamentoTardio' => 'reter_sinal',
             'whatsappAtivo' => false,
+            // Sem plano da plataforma com pagamento online, não vende planos pelo app.
+            'vendePlanos' => false,
         ]);
         // As configurações completas continuam só para o dono.
         $this->getJson('/api/configuracoes/agendamento')->assertForbidden();

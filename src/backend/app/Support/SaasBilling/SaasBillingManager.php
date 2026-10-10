@@ -145,6 +145,8 @@ class SaasBillingManager
         $planoAnterior = $anterior ? SaasPlan::find($anterior) : null;
         $eraGratis = $planoAnterior === null || (float) $planoAnterior->preco <= 0;
         $viraGratis = (float) $novoPlano->preco <= 0;
+        // Valor menor: as cobranças já emitidas também baixam (sem mais um mês no valor antigo).
+        $baixouValor = ! $eraGratis && ! $viraGratis && (float) $novoPlano->preco < (float) $planoAnterior->preco;
         $recorrenciaEncerrada = false;
 
         // 1) Provider primeiro (quando há assinatura remota). Valor do plano.
@@ -155,6 +157,7 @@ class SaasBillingManager
                     $sub->provider_subscription_id,
                     (int) round(((float) $novoPlano->preco) * 100),
                     $novoPlano->billingInterval()->asaasCycle(),
+                    atualizarPendentes: $baixouValor,
                 );
             $recorrenciaEncerrada = $viraGratis;
 
@@ -166,7 +169,8 @@ class SaasBillingManager
 
         // 2) Local só após confirmação remota.
         $agora = now();
-        $mudancas = ['saas_plan_id' => $novoPlano->id];
+        // Troca imediata substitui qualquer rebaixamento agendado.
+        $mudancas = ['saas_plan_id' => $novoPlano->id, 'pending_saas_plan_id' => null, 'pending_plan_effective_at' => null];
         if ($viraGratis) {
             $mudancas += [
                 'provider_subscription_id' => null,
@@ -198,14 +202,11 @@ class SaasBillingManager
             $this->ensureRemoteSubscription($tenant, $novoPlano, $sub);
         }
 
-        // Cobranças em aberto da recorrência encerrada já não existem no provider:
-        // espelha localmente (mesma transição do webhook PAYMENT_DELETED, idempotente).
         if ($recorrenciaEncerrada) {
-            $synchronizer = app(SaasSubscriptionSynchronizer::class);
-            SaasInvoice::where('saas_subscription_id', $sub->id)
-                ->whereIn('status', [SaasInvoiceStatus::Pending->value, SaasInvoiceStatus::Expired->value])
-                ->pluck('id')
-                ->each(fn (string $id) => $synchronizer->syncInvoice($id, SaasInvoiceStatus::Cancelled));
+            $this->cancelarFaturasEmAberto($sub);
+        }
+        if ($baixouValor && $sub->provider_subscription_id) {
+            $this->espelharValorPendente($sub, $novoPlano);
         }
 
         // 3) Auditoria e evento só na mudança efetivamente aceita.
@@ -216,6 +217,150 @@ class SaasBillingManager
         event(new SaasPlanChanged($tenant->id, $sub->id, $anterior, $novoPlano->id));
 
         return $sub->fresh();
+    }
+
+    /**
+     * Rebaixamento com período já pago em curso: o plano atual continua valendo
+     * até o fim do período e o novo passa a valer depois. O provider recebe o
+     * valor novo AGORA (remote-first), inclusive nas cobranças já emitidas para
+     * o próximo período; plano grátis encerra a recorrência (o Asaas remove as
+     * cobranças em aberto). Nada muda localmente se o provider recusar.
+     */
+    public function scheduleDowngrade(Tenant $tenant, SaasPlan $novoPlano, string $actorType = 'system', ?string $actorId = null): SaasSubscription
+    {
+        $sub = $this->assinaturaVigente($tenant);
+        if (! $sub || ! $sub->current_period_end?->isFuture()) {
+            throw new \RuntimeException('Tenant não possui período pago em curso para agendar a troca.');
+        }
+
+        $viraGratis = (float) $novoPlano->preco <= 0;
+        if ($sub->provider_subscription_id) {
+            $resultado = $viraGratis
+                ? $this->provider()->cancelSubscription($sub->provider_subscription_id)
+                : $this->provider()->updateSubscription(
+                    $sub->provider_subscription_id,
+                    (int) round(((float) $novoPlano->preco) * 100),
+                    $novoPlano->billingInterval()->asaasCycle(),
+                    atualizarPendentes: true,
+                );
+            if (! $resultado->success) {
+                SaasAudit::log('plan_change_failed', $tenant->id, $sub->id, ['to' => $novoPlano->id, 'code' => $resultado->errorCode, 'scheduled' => true], $actorType, $actorId);
+                throw new \RuntimeException('Falha ao agendar o plano no provider: '.($resultado->errorCode ?? 'desconhecido'));
+            }
+        }
+
+        $encerrou = $viraGratis && $sub->provider_subscription_id;
+        $sub->update(array_merge(
+            ['pending_saas_plan_id' => $novoPlano->id, 'pending_plan_effective_at' => $sub->current_period_end],
+            $encerrou ? ['provider_subscription_id' => null, 'remote_setup_error' => null] : [],
+        ));
+
+        if ($encerrou) {
+            $this->cancelarFaturasEmAberto($sub);
+        } elseif ($sub->provider_subscription_id) {
+            $this->espelharValorPendente($sub, $novoPlano);
+        }
+
+        SaasAudit::log('plan_change_scheduled', $tenant->id, $sub->id, [
+            'from' => $sub->saas_plan_id, 'to' => $novoPlano->id,
+            'effective_at' => $sub->current_period_end->toIso8601String(), 'remote_cancelled' => (bool) $encerrou,
+        ], $actorType, $actorId);
+
+        return $sub->fresh();
+    }
+
+    /**
+     * Desiste do rebaixamento agendado: o valor do plano atual volta ao provider
+     * (inclusive nas cobranças já emitidas) ou, se a recorrência tinha sido
+     * encerrada para o plano grátis, ela é recriada a partir do fim do período.
+     */
+    public function cancelScheduledChange(Tenant $tenant, string $actorType = 'system', ?string $actorId = null): SaasSubscription
+    {
+        $sub = $this->assinaturaVigente($tenant);
+        if (! $sub || ! $sub->pending_saas_plan_id) {
+            throw new \RuntimeException('Não há troca de plano agendada.');
+        }
+
+        $atual = SaasPlan::findOrFail($sub->saas_plan_id);
+        if ($sub->provider_subscription_id) {
+            $resultado = $this->provider()->updateSubscription(
+                $sub->provider_subscription_id,
+                (int) round(((float) $atual->preco) * 100),
+                $atual->billingInterval()->asaasCycle(),
+                atualizarPendentes: true,
+            );
+            if (! $resultado->success) {
+                SaasAudit::log('plan_change_schedule_cancel_failed', $tenant->id, $sub->id, ['code' => $resultado->errorCode], $actorType, $actorId);
+                throw new \RuntimeException('Falha ao restaurar o plano no provider: '.($resultado->errorCode ?? 'desconhecido'));
+            }
+        }
+
+        $agendado = $sub->pending_saas_plan_id;
+        $sub->update(['pending_saas_plan_id' => null, 'pending_plan_effective_at' => null]);
+
+        if ($sub->provider_subscription_id) {
+            $this->espelharValorPendente($sub, $atual);
+        } elseif ((float) $atual->preco > 0) {
+            // Recorrência encerrada para o grátis: volta a cobrar no fim do período pago.
+            $this->ensureRemoteSubscription($tenant, $atual, $sub);
+        }
+
+        SaasAudit::log('plan_change_schedule_cancelled', $tenant->id, $sub->id, ['kept' => $atual->id, 'dropped' => $agendado], $actorType, $actorId);
+
+        return $sub->fresh();
+    }
+
+    /**
+     * Aplica um rebaixamento agendado cuja data chegou (ciclo de vida). O
+     * provider já está no valor novo desde o agendamento; aqui muda o plano local.
+     */
+    public function applyScheduledChange(SaasSubscription $sub): bool
+    {
+        if (! $sub->pending_saas_plan_id || $sub->pending_plan_effective_at?->isFuture() !== false) {
+            return false;
+        }
+        $novo = SaasPlan::find($sub->pending_saas_plan_id);
+        if (! $novo) {
+            return false;
+        }
+
+        $anterior = $sub->saas_plan_id;
+        $agora = now();
+        $sub->update(array_merge(
+            ['saas_plan_id' => $novo->id, 'pending_saas_plan_id' => null, 'pending_plan_effective_at' => null],
+            (float) $novo->preco <= 0 ? [
+                'status' => SaasSubscriptionStatus::Active, 'grace_period_ends_at' => null,
+                'current_period_start' => $agora, 'current_period_end' => $novo->billingInterval()->advance($agora),
+            ] : [],
+        ));
+
+        SaasAudit::log('plan_changed', $sub->tenant_id, $sub->id, ['from' => $anterior, 'to' => $novo->id, 'effective_at' => 'scheduled']);
+        event(new SaasPlanChanged($sub->tenant_id, $sub->id, $anterior, $novo->id));
+
+        return true;
+    }
+
+    /** Cobranças em aberto da recorrência encerrada: espelha localmente (mesma transição do webhook PAYMENT_DELETED, idempotente). */
+    private function cancelarFaturasEmAberto(SaasSubscription $sub): void
+    {
+        $synchronizer = app(SaasSubscriptionSynchronizer::class);
+        SaasInvoice::where('saas_subscription_id', $sub->id)
+            ->whereIn('status', [SaasInvoiceStatus::Pending->value, SaasInvoiceStatus::Expired->value])
+            ->pluck('id')
+            ->each(fn (string $id) => $synchronizer->syncInvoice($id, SaasInvoiceStatus::Cancelled));
+    }
+
+    /** O provider atualizou as cobranças pendentes: a fatura local mostra o mesmo valor. */
+    private function espelharValorPendente(SaasSubscription $sub, SaasPlan $plano): void
+    {
+        $valor = number_format((float) $plano->preco, 2, '.', '');
+        $n = SaasInvoice::where('saas_subscription_id', $sub->id)
+            ->where('status', SaasInvoiceStatus::Pending->value)
+            ->where('amount', '!=', $valor)
+            ->update(['amount' => $valor]);
+        if ($n > 0) {
+            SaasAudit::log('pending_invoices_amount_updated', $sub->tenant_id, $sub->id, ['amount' => $valor, 'invoices' => $n]);
+        }
     }
 
     /**
@@ -230,7 +375,8 @@ class SaasBillingManager
             return false;
         }
 
-        $plan = SaasPlan::find($sub->saas_plan_id);
+        // Com rebaixamento agendado o provider já cobra o valor do plano agendado.
+        $plan = SaasPlan::find($sub->pending_saas_plan_id ?? $sub->saas_plan_id);
         if (! $plan) {
             return false;
         }

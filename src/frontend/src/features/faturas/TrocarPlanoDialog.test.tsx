@@ -7,19 +7,21 @@ import { TrocarPlanoDialog } from './TrocarPlanoDialog'
 const h = vi.hoisted(() => ({
   dados: null as unknown,
   trocar: vi.fn(),
+  cancelar: vi.fn(),
   refetch: vi.fn(),
 }))
 
 vi.mock('./api', () => ({
   useBillingPlans: () => ({ data: h.dados, isLoading: false, error: null, refetch: h.refetch }),
   useChangePlan: () => ({ mutate: h.trocar, isPending: false }),
+  useCancelScheduledPlan: () => ({ mutate: h.cancelar, isPending: false }),
 }))
 
 function plano(o: Partial<PlanOption>): PlanOption {
   return {
     id: 'x', nome: 'X', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly',
     maxBarbers: 8, maxUsers: 15, maxClients: null, maxWhatsappMessages: 2000, features: [],
-    current: false, blockers: [], losses: [], notices: [], effect: '', ...o,
+    current: false, schedules: false, blockers: [], losses: [], notices: [], effect: '', ...o,
   }
 }
 
@@ -28,6 +30,7 @@ function opcoes(o: Partial<PlanOptions> = {}): PlanOptions {
     currentPlanId: 'pro',
     blocked: null,
     billingComplete: true,
+    scheduled: null,
     plans: [
       plano({ id: 'start', nome: 'Start', preco: '0.00', maxBarbers: 2, maxUsers: 3, maxWhatsappMessages: 0,
         losses: ['online_payments', 'advanced_reports'], effect: 'Vale na hora: a cobrança recorrente é encerrada e as mensalidades em aberto são canceladas.',
@@ -97,6 +100,27 @@ describe('TrocarPlanoDialog — o servidor decide, a tela mostra antes de confir
     fireEvent.click(screen.getByRole('button', { name: 'Completar dados de cobrança' }))
     expect(completar).toHaveBeenCalled()
     expect(h.trocar).not.toHaveBeenCalled()
+  })
+
+  it('rebaixar com mês pago agenda a troca; com troca agendada, dá para cancelar', () => {
+    h.dados = opcoes({
+      plans: [
+        plano({ id: 'start', nome: 'Start', preco: '0.00', schedules: true, effect: 'Você continua no plano Pro até 09/11/2026 (período já pago).' }),
+        plano({ id: 'pro', nome: 'Pro', current: true }),
+      ],
+    })
+    const { unmount } = render(<TrocarPlanoDialog open onOpenChange={vi.fn()} onCompletarDados={vi.fn()} />)
+    fireEvent.click(screen.getByRole('radio', { name: /Start/ }))
+    expect(screen.getByText(/continua no plano Pro até 09\/11\/2026/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Agendar troca para Start' }))
+    expect(h.trocar).toHaveBeenCalledWith('start', expect.anything())
+    unmount()
+
+    h.dados = opcoes({ scheduled: { planId: 'start', nome: 'Start', effectiveAt: '2026-11-09T12:00:00-03:00' } })
+    abrir()
+    expect(screen.getByRole('status')).toHaveTextContent('Troca para o plano Start agendada para 09/11/2026.')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar troca agendada' }))
+    expect(h.cancelar).toHaveBeenCalled()
   })
 
   it('mensalidade em atraso: explica e não deixa escolher', () => {

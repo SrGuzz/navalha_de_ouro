@@ -45,6 +45,12 @@ class AssinanteController extends Controller
         if ($plano === null || ! $plano->ativo) {
             throw ValidationException::withMessages(['planoId' => 'Este plano não está mais disponível.']);
         }
+        // Venda de planos é recurso do plano da plataforma (pagamento online).
+        // Quem já assina continua podendo trocar de plano, cartão ou cancelar.
+        $jaAssina = Assinatura::where('cliente_id', $cliente->id)->whereIn('status', ['ativo', 'inadimplente'])->exists();
+        if (! $jaAssina && ! app(CurrentTenant::class)->getOrFail()->hasFeature('online_payments')) {
+            throw ValidationException::withMessages(['planoId' => 'Esta barbearia não está vendendo planos pelo app no momento.']);
+        }
         $savedCard = null;
         $payload = null;
 

@@ -8,6 +8,7 @@ use App\Events\SaasSubscriptionSuspended;
 use App\Jobs\PrepareSaasRecurrence;
 use App\Models\SaasSubscription;
 use App\Support\SaasBilling\SaasAudit;
+use App\Support\SaasBilling\SaasBillingManager;
 use Illuminate\Console\Command;
 
 /**
@@ -18,6 +19,7 @@ use Illuminate\Console\Command;
  *     é emitida depois do trial (vencimento = hoje).
  *   past_due (grace vencido)                → suspended
  *   cancelada (período encerrado)           → ended
+ *   rebaixamento agendado (data chegou)     → plano novo gravado
  */
 class ProcessSaasSubscriptionLifecycle extends Command
 {
@@ -25,10 +27,15 @@ class ProcessSaasSubscriptionLifecycle extends Command
 
     protected $description = 'Aplica transições de assinatura SaaS por tempo (trial, grace, término).';
 
-    public function handle(): int
+    public function handle(SaasBillingManager $billing): int
     {
         $agora = now();
         $graceDias = (int) config('saas_billing.grace_days', 7);
+
+        // Rebaixamento agendado para o fim do período pago: grava o plano novo.
+        SaasSubscription::whereNotNull('pending_saas_plan_id')
+            ->where('pending_plan_effective_at', '<=', $agora)->get()
+            ->each(fn (SaasSubscription $sub) => $billing->applyScheduledChange($sub));
 
         // Trial vencido e ainda sem pagamento (senão já estaria active) → past_due.
         SaasSubscription::where('status', SaasSubscriptionStatus::Trialing->value)

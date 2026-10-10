@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipManager;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
 use App\Support\Tenant\TenantReadinessService;
@@ -107,6 +108,8 @@ class BarbeariaController extends Controller
                 'cancellationLimitHours' => (int) $barbearia->cancellation_limit_hours,
                 'cancelamentoTardio' => ProtecaoFaltas::for($barbearia)->retemSinalNoCancelamentoTardio() ? 'reter_sinal' : 'bloquear',
                 'whatsappAtivo' => WhatsAppStatus::configurado($barbearia),
+                // Venda de planos de assinatura pelo app (plano da plataforma + cartão na conta).
+                'vendePlanos' => MembershipManager::vendaAberta($barbearia),
             ],
         ];
     }

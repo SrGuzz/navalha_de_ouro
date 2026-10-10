@@ -36,8 +36,12 @@ interface SaasBillingProvider
      */
     public function listSubscriptionPayments(string $subscriptionId): SaasBillingResult;
 
-    /** Atualiza uma assinatura existente (ex.: valor/ciclo na troca de plano). */
-    public function updateSubscription(string $subscriptionId, int $amountCents, string $cycle): SaasBillingResult;
+    /**
+     * Atualiza uma assinatura existente (ex.: valor/ciclo na troca de plano).
+     * `$atualizarPendentes` leva o novo valor também às cobranças já emitidas e
+     * ainda não pagas (usado quando o valor diminui).
+     */
+    public function updateSubscription(string $subscriptionId, int $amountCents, string $cycle, bool $atualizarPendentes = false): SaasBillingResult;
 
     public function cancelSubscription(string $subscriptionId): SaasBillingResult;
 

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost, apiPut } from '@/lib/http'
+import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/http'
 
 /** Mensalidade barbearia → plataforma (cobrança do SaaS, não é nota fiscal). */
 
@@ -106,6 +106,8 @@ export interface BillingOverview {
     nextDueAt: string | null
     recurrenceReady: boolean
     setupIssue: 'pending' | 'missing_billing_data' | 'provider_error' | null
+    /** Rebaixamento agendado para o fim do período pago. */
+    scheduledChange?: { planId: string; planName: string | null; effectiveAt: string | null } | null
   } | null
   plan: { id: string; nome: string; preco: string; billingInterval: 'monthly' | 'yearly'; free: boolean } | null
   paymentMethod: PaymentMethod
@@ -176,6 +178,8 @@ export interface PlanOption {
   /** Recursos do plano (online_payments, custom_whatsapp, advanced_reports…). */
   features: string[]
   current: boolean
+  /** Escolher este plano agenda a troca para o fim do período já pago. */
+  schedules: boolean
   blockers: PlanBlocker[]
   /** Recursos do plano atual que este não tem. */
   losses: string[]
@@ -189,6 +193,8 @@ export interface PlanOptions {
   /** Troca indisponível agora (mensalidade em atraso, suspensa…). */
   blocked: { reason: string; message: string } | null
   billingComplete: boolean
+  /** Rebaixamento já agendado (só dá para cancelar antes de escolher outro). */
+  scheduled: { planId: string; nome: string; effectiveAt: string } | null
   plans: PlanOption[]
 }
 
@@ -263,8 +269,18 @@ export function useBillingPlans(enabled: boolean) {
 export function useChangePlan() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (saasPlanId: string) => apiPost<{ message: string; effect: string }>('/api/billing/plan', { saasPlanId }),
+    mutationFn: (saasPlanId: string) =>
+      apiPost<{ message: string; effect: string; scheduled: boolean }>('/api/billing/plan', { saasPlanId }),
     meta: { erroTratado: true },
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+/** Desiste do rebaixamento agendado (o plano atual continua). */
+export function useCancelScheduledPlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiDelete('/api/billing/plan/scheduled'),
     onSuccess: () => qc.invalidateQueries(),
   })
 }

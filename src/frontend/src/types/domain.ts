@@ -60,6 +60,8 @@ export interface RegrasBarbearia {
   cancelamentoTardio: 'bloquear' | 'reter_sinal'
   /** O envio de WhatsApp está configurado (não garante entrega). */
   whatsappAtivo: boolean
+  /** Vende planos de assinatura pelo app (recurso do plano da plataforma). */
+  vendePlanos?: boolean
 }
 
 export interface Barbeiro {

@@ -31,6 +31,21 @@ class MembershipManager
         return new self($tenant);
     }
 
+    /**
+     * A barbearia vende planos de assinatura pelo app? O plano da plataforma
+     * precisa incluir pagamento online e a conta de recebimento precisa aceitar
+     * cartão (a recorrência é no cartão). Quem já assina não depende disto.
+     */
+    public static function vendaAberta(Tenant $tenant): bool
+    {
+        if (! $tenant->hasFeature('online_payments')) {
+            return false;
+        }
+
+        return app(CurrentTenant::class)->run($tenant, fn () => PaymentAccount::where('status', 'active')
+            ->where('credit_card_enabled', true)->exists());
+    }
+
     /** @param array<string, mixed>|null $cardData */
     public function subscribe(
         Cliente $cliente,

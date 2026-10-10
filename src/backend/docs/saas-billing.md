@@ -210,12 +210,30 @@ reinicia o período em hoje: a 1ª mensalidade vence no dia e o pagamento confir
 estende o período. No trial, a troca mantém o teste e a recorrência nasce no fim
 dele com o preço do plano novo.
 
+**Rebaixamento agendado:** rebaixar (valor menor) com período pago em curso
+(`active`, plano atual pago, `current_period_end` futuro) não vale na hora:
+`SaasBillingManager::scheduleDowngrade` grava `pending_saas_plan_id` +
+`pending_plan_effective_at` (= fim do período) e já leva o valor novo ao Asaas com
+`updatePendingPayments=true` — a mensalidade já emitida para o próximo período
+baixa junto (a fatura local espelha o valor). Para plano grátis, a recorrência é
+encerrada no agendamento (o Asaas remove as cobranças em aberto). Até a data, o
+plano atual continua valendo; a partir dela `PlanFeatureManager` já usa o plano
+agendado e o `saas:process-subscription-lifecycle` grava a troca
+(`applyScheduledChange`). `cancelScheduledChange` (Faturas › "Manter o plano",
+`DELETE /api/billing/plan/scheduled`) devolve o valor ao Asaas (pendentes
+inclusive) ou recria a recorrência a partir do fim do período. Com troca agendada,
+`reconcilePlan` espera o valor do plano agendado, outro plano só depois de cancelar
+(`scheduled`) e novos profissionais/acessos respeitam o menor limite entre os dois
+planos (`UsageLimitManager::motivoTrocaAgendada`). Fora desse caso, valor menor
+numa troca imediata também atualiza as cobranças pendentes.
+
 **Autoatendimento do dono (Faturas › Trocar plano):** `GET /api/billing/plans` e
 `POST /api/billing/plan { saasPlanId }` (só dono; `SaasPlanChangeService`). A lista
 traz, calculado no servidor, o efeito na cobrança, os recursos perdidos, avisos e
 bloqueios. Regras: só com a mensalidade em dia (trial/ativa e sem fatura vencida —
-senão `overdue`); o uso atual de profissionais ativos, acessos e clientes precisa
-caber nos limites do plano novo (`over_limit`); plano pago cobrado na hora exige
+senão `overdue`); o uso atual de profissionais ativos e acessos precisa caber nos
+limites do plano novo (`over_limit`) — clientes acima do limite só geram aviso (os
+atuais continuam; novos cadastros ficam bloqueados); plano pago cobrado na hora exige
 dados de cobrança completos (`missing_billing_data`); planos sob consulta são
 contratados com a AW Code (`price_on_request`). Lock por tenant contra clique
 duplo; erro do provider vira mensagem genérica (`provider_error`, 503) e nada muda.

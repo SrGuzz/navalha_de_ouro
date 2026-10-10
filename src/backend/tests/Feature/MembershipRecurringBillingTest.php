@@ -30,6 +30,8 @@ class MembershipRecurringBillingTest extends TestCase
         config()->set('payments.asaas.environment', 'sandbox');
         config()->set('payments.asaas.api_key', 'sandbox-key');
         config()->set('payments.asaas.webhook_token', 'webhook-key');
+        // Venda de planos é recurso do plano da plataforma (pagamento online).
+        $this->planoSaas();
 
         PaymentAccount::create([
             'provider' => 'asaas',

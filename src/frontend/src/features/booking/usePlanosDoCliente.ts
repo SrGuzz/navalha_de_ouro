@@ -1,13 +1,18 @@
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
+import { useBarbearia } from '@/features/configuracoes/api'
 import { useAuthStore } from '@/store/auth-store'
 
 /**
  * Planos à venda do ponto de vista do cliente: qual é o plano atual dele, se
- * já assina algo (os demais viram "trocar") e qual é o mais popular.
+ * já assina algo (os demais viram "trocar") e qual é o mais popular. Sem venda
+ * pelo app (plano da plataforma sem pagamento online), só quem já assina vê os
+ * planos — para acompanhar a própria assinatura.
  */
 export function usePlanosDoCliente() {
-  const { data: planos = [], isLoading, error, refetch } = usePlanos()
+  const { data: catalogo = [], isLoading, error, refetch } = usePlanos()
+  const { data: barbearia } = useBarbearia()
+  const vendaFechada = barbearia?.regras?.vendePlanos === false
   const cliente = useAuthStore((s) => s.cliente)
   const { data: assinaturas = [], isLoading: carregandoAssinatura } = useAssinantes({ enabled: !!cliente })
 
@@ -19,6 +24,7 @@ export function usePlanosDoCliente() {
   const planoAtualId = assinaturaAtual?.planoId ?? cliente?.planoId
   const temAssinaturaAtual = !!assinaturaAtual || !!cliente?.planoId
   const verificandoAssinatura = !!cliente && carregandoAssinatura && !planoAtualId
+  const planos = vendaFechada && !temAssinaturaAtual ? [] : catalogo
 
   // "Mais popular" é o plano com mais assinantes ativos — só quando há um
   // líder claro (sem assinantes ou empate, nenhum recebe o selo).
@@ -29,5 +35,5 @@ export function usePlanosDoCliente() {
       ? lider.id
       : undefined
 
-  return { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId }
+  return { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada }
 }

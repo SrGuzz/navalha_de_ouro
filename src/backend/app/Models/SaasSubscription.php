@@ -16,7 +16,7 @@ class SaasSubscription extends Model
     protected $table = 'saas_subscriptions';
 
     protected $fillable = [
-        'id', 'tenant_id', 'saas_plan_id', 'provider', 'provider_customer_id',
+        'id', 'tenant_id', 'saas_plan_id', 'pending_saas_plan_id', 'pending_plan_effective_at', 'provider', 'provider_customer_id',
         'provider_subscription_id', 'status', 'starts_at', 'trial_ends_at',
         'current_period_start', 'current_period_end', 'grace_period_ends_at',
         'cancelled_at', 'ended_at', 'billing_anchor_day', 'suspension_reason', 'remote_setup_error',
@@ -32,6 +32,7 @@ class SaasSubscription extends Model
         'cancelled_at' => 'datetime',
         'ended_at' => 'datetime',
         'billing_anchor_day' => 'integer',
+        'pending_plan_effective_at' => 'datetime',
     ];
 
     public function tenant(): BelongsTo
@@ -42,6 +43,18 @@ class SaasSubscription extends Model
     public function saasPlan(): BelongsTo
     {
         return $this->belongsTo(SaasPlan::class);
+    }
+
+    /** Plano que passa a valer no fim do período já pago (rebaixamento agendado). */
+    public function pendingPlan(): BelongsTo
+    {
+        return $this->belongsTo(SaasPlan::class, 'pending_saas_plan_id');
+    }
+
+    /** Há rebaixamento agendado que ainda não chegou à data? */
+    public function trocaAgendada(): bool
+    {
+        return $this->pending_saas_plan_id !== null && $this->pending_plan_effective_at?->isFuture() === true;
     }
 
     public function invoices(): HasMany

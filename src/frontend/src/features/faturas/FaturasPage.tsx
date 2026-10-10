@@ -6,7 +6,8 @@ import { QueryError } from '@/components/shared/QueryError'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useBillingOverview, useInvoices, type BillingOverview, type Invoice } from './api'
+import { toast } from 'sonner'
+import { useBillingOverview, useCancelScheduledPlan, useInvoices, type BillingOverview, type Invoice } from './api'
 import { DadosCobrancaDialog } from './DadosCobrancaDialog'
 import { FaturaDialog } from './FaturaDialog'
 import { FormaPagamentoDialog } from './FormaPagamentoDialog'
@@ -202,6 +203,7 @@ export function FaturasPage() {
   const [formaAberta, setFormaAberta] = useState(false)
   const [dadosAberto, setDadosAberto] = useState(false)
   const [planoAberto, setPlanoAberto] = useState(false)
+  const cancelarTroca = useCancelScheduledPlan()
 
   if (isLoading) {
     return (
@@ -258,6 +260,21 @@ export function FaturasPage() {
                 {sub.currentPeriodEnd && sub.status !== 'trialing' && <Item rotulo="Período atual até">{formatarData(sub.currentPeriodEnd)}</Item>}
                 {sub.gracePeriodEndsAt && sub.status === 'past_due' && <Item rotulo="Tolerância até">{formatarData(sub.gracePeriodEndsAt)}</Item>}
               </div>
+              {sub.scheduledChange && (
+                <div role="status" className="mt-2 rounded-xl border border-gold/40 bg-gold/5 p-3 text-[12.5px] text-foreground/90">
+                  Troca para o plano <b className="text-ink">{sub.scheduledChange.planName}</b> agendada para{' '}
+                  {formatarData(sub.scheduledChange.effectiveAt)}. Até lá, tudo do {plano.nome} continua valendo.
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    disabled={cancelarTroca.isPending}
+                    onClick={() => cancelarTroca.mutate(undefined, { onSuccess: () => toast.success(`Troca cancelada: você continua no ${plano.nome}.`) })}
+                  >
+                    Manter o {plano.nome}
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[13px] text-muted-foreground">Sua barbearia não tem assinatura de plataforma registrada.</p>

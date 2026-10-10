@@ -80,6 +80,12 @@ class BillingController extends Controller
                 'gracePeriodEndsAt' => $sub->grace_period_ends_at?->toIso8601String(),
                 'cancelledAt' => $sub->cancelled_at?->toIso8601String(),
                 'nextDueAt' => $proximoVencimento?->toIso8601String(),
+                // Rebaixamento agendado para o fim do período pago.
+                'scheduledChange' => $sub->trocaAgendada() ? [
+                    'planId' => $sub->pending_saas_plan_id,
+                    'planName' => SaasPlan::find($sub->pending_saas_plan_id)?->nome,
+                    'effectiveAt' => $sub->pending_plan_effective_at?->toIso8601String(),
+                ] : null,
                 'recurrenceReady' => ! $pago || filled($sub->provider_subscription_id),
                 'setupIssue' => $pago && ! $sub->provider_subscription_id ? $this->problemaConfiguracao($sub->remote_setup_error) : null,
             ] : null,
@@ -179,6 +185,16 @@ class BillingController extends Controller
 
         return $this->executar(fn () => response()->json(
             $this->planos->trocar($tenant, $plano, (string) $request->user()?->id)
+        ));
+    }
+
+    /** Desiste do rebaixamento agendado e continua no plano atual. */
+    public function cancelScheduledPlan(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+
+        return $this->executar(fn () => response()->json(
+            $this->planos->cancelarAgendamento($tenant, (string) $request->user()?->id)
         ));
     }
 

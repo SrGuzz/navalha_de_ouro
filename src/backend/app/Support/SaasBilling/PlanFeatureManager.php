@@ -37,7 +37,20 @@ class PlanFeatureManager
     {
         $sub = $this->tenant->currentSaasSubscription();
         $planId = $sub?->saas_plan_id ?? $this->tenant->saas_plan_id;
+        // Rebaixamento agendado vale a partir da data, mesmo antes do ciclo de
+        // vida gravar a troca (o fim do período pago é exato).
+        if ($sub?->pending_saas_plan_id && $sub->pending_plan_effective_at?->isFuture() === false) {
+            $planId = $sub->pending_saas_plan_id;
+        }
 
         return $planId ? SaasPlan::find($planId) : null;
+    }
+
+    /** Plano de um rebaixamento agendado que ainda não chegou à data. */
+    public function scheduledPlan(): ?SaasPlan
+    {
+        $sub = $this->tenant->currentSaasSubscription();
+
+        return $sub?->trocaAgendada() ? SaasPlan::find($sub->pending_saas_plan_id) : null;
     }
 }

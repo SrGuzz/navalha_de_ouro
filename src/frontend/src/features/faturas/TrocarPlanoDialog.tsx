@@ -7,8 +7,8 @@ import { QueryError } from '@/components/shared/QueryError'
 import { mensagemErro } from '@/lib/http'
 import { cn } from '@/lib/utils'
 import { franquiaWhatsapp, limiteClientes, RECURSOS_DO_PLANO } from '@/features/landing/content'
-import { useBillingPlans, useChangePlan, type PlanOption } from './api'
-import { formatarValor } from './rotulos'
+import { useBillingPlans, useCancelScheduledPlan, useChangePlan, type PlanOption } from './api'
+import { formatarData, formatarValor } from './rotulos'
 
 function preco(p: PlanOption): string {
   if (p.priceOnRequest || p.preco === null) return 'Sob consulta'
@@ -45,6 +45,7 @@ export function TrocarPlanoDialog({
 }) {
   const { data, isLoading, error, refetch } = useBillingPlans(open)
   const trocar = useChangePlan()
+  const cancelarTroca = useCancelScheduledPlan()
   const enviando = useRef(false)
   const [escolhido, setEscolhido] = useState<string | null>(null)
   const [erroGeral, setErroGeral] = useState<string | null>(null)
@@ -57,7 +58,7 @@ export function TrocarPlanoDialog({
   }, [open])
 
   const plano = data?.plans.find((p) => p.id === escolhido) ?? null
-  const pendente = trocar.isPending
+  const pendente = trocar.isPending || cancelarTroca.isPending
   const podeTrocar = !!plano && !plano.current && plano.blockers.length === 0 && !data?.blocked && !pendente
 
   function enviar(e: FormEvent) {
@@ -96,6 +97,30 @@ export function TrocarPlanoDialog({
           <QueryError error={error} onRetry={() => void refetch()} />
         ) : (
           <form noValidate onSubmit={enviar} className="flex flex-col gap-4" aria-busy={pendente || undefined}>
+            {data.scheduled && (
+              <div role="status" className="flex flex-col gap-2 rounded-xl border border-gold/40 bg-gold/5 p-3 text-[13px] text-foreground/90">
+                <span>
+                  Troca para o plano <b className="text-ink">{data.scheduled.nome}</b> agendada para {formatarData(data.scheduled.effectiveAt)}.
+                  Para escolher outro plano, cancele o agendamento.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  disabled={pendente}
+                  onClick={() =>
+                    cancelarTroca.mutate(undefined, {
+                      onSuccess: () => toast.success('Troca cancelada: você continua no plano atual.'),
+                      onError: (err) => setErroGeral(mensagemErro(err)),
+                    })
+                  }
+                >
+                  Cancelar troca agendada
+                </Button>
+              </div>
+            )}
+
             {data.blocked && (
               <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-gold/40 bg-gold/5 p-3 text-[13px] text-foreground/90">
                 <AlertTriangle className="mt-0.5 size-4 flex-none text-gold" />
@@ -188,7 +213,11 @@ export function TrocarPlanoDialog({
               </Button>
               <Button type="submit" disabled={!podeTrocar} aria-busy={pendente || undefined} className="bg-gold text-primary-foreground hover:bg-gold-hover">
                 {pendente && <Loader2 className="size-4 animate-spin" />}
-                {pendente ? 'Trocando…' : plano && !plano.current ? `Trocar para ${plano.nome}` : 'Escolha um plano'}
+                {pendente
+                  ? 'Trocando…'
+                  : plano && !plano.current
+                    ? `${plano.schedules ? 'Agendar troca para' : 'Trocar para'} ${plano.nome}`
+                    : 'Escolha um plano'}
               </Button>
             </DialogFooter>
           </form>

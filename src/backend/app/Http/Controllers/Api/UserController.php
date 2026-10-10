@@ -38,9 +38,10 @@ class UserController extends Controller
 
         // Limite do plano SaaS (max_users) — checagem central.
         $tenant = app(CurrentTenant::class)->getOrFail();
-        if (! UsageLimitManager::for($tenant)->canCreate('users')) {
+        $limites = UsageLimitManager::for($tenant);
+        if (! $limites->canCreate('users')) {
             throw ValidationException::withMessages([
-                'plano' => 'Limite de usuários do seu plano atingido. Faça upgrade para adicionar mais.',
+                'plano' => $limites->motivoTrocaAgendada('users') ?? 'Limite de usuários do seu plano atingido. Faça upgrade para adicionar mais.',
             ]);
         }
 

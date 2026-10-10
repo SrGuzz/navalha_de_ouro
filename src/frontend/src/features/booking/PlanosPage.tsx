@@ -14,7 +14,7 @@ import { usePlanosDoCliente } from './usePlanosDoCliente'
 export function PlanosPage() {
   const navigate = useNavigate()
   const cliente = useAuthStore((s) => s.cliente)
-  const { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId } = usePlanosDoCliente()
+  const { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada } = usePlanosDoCliente()
 
   const ordenados = [...planos].sort((a, b) => Number(b.id === planoAtualId) - Number(a.id === planoAtualId))
 
@@ -41,7 +41,11 @@ export function PlanosPage() {
       ) : error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : ordenados.length === 0 ? (
-        <EmptyState icon={Crown} title="Nenhum plano disponível" description="Esta barbearia ainda não oferece planos de assinatura." />
+        <EmptyState
+          icon={Crown}
+          title="Nenhum plano disponível"
+          description={vendaFechada ? 'Esta barbearia não está vendendo planos pelo app no momento.' : 'Esta barbearia ainda não oferece planos de assinatura.'}
+        />
       ) : (
         <div className="flex flex-col gap-4 pt-1 md:grid md:auto-rows-fr md:grid-cols-2 lg:grid-cols-3">
           {ordenados.map((p) => (

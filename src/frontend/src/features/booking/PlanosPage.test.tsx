@@ -22,7 +22,7 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 }
 
-function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unknown[] }) {
+function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unknown[]; vendePlanos?: boolean }) {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/planos')) {
@@ -30,6 +30,7 @@ function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unkno
       return json(responses.planos)
     }
     if (url.includes('/api/assinantes')) return json(responses.assinaturas ?? [])
+    if (url.includes('/api/barbearia')) return json({ nome: 'Barbearia', regras: { vendePlanos: responses.vendePlanos ?? true } })
     return json([])
   }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -106,5 +107,15 @@ describe('PlanosPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
     expect(screen.queryByText('Nenhum plano disponível')).not.toBeInTheDocument()
+  })
+  it('sem venda de planos pelo app, quem não assina vê o aviso; quem assina continua vendo o seu plano', async () => {
+    const { unmount } = renderPage({ planos: [plano('p1', 'Plano Ouro', 89.9)], vendePlanos: false })
+    expect(await screen.findByText('Esta barbearia não está vendendo planos pelo app no momento.')).toBeInTheDocument()
+    expect(screen.queryByText('Plano Ouro')).not.toBeInTheDocument()
+    unmount()
+
+    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, planoId: 'p1' } as never })
+    renderPage({ planos: [plano('p1', 'Plano Ouro', 89.9)], vendePlanos: false })
+    expect(await screen.findByText('Plano Ouro')).toBeInTheDocument()
   })
 })

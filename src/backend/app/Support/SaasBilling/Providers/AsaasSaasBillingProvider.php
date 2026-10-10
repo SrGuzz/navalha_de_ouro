@@ -128,15 +128,17 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
         }
     }
 
-    public function updateSubscription(string $subscriptionId, int $amountCents, string $cycle): SaasBillingResult
+    public function updateSubscription(string $subscriptionId, int $amountCents, string $cycle, bool $atualizarPendentes = false): SaasBillingResult
     {
         try {
             // Asaas atualiza assinatura via POST /subscriptions/{id}. Política "vale
-            // no próximo ciclo": não mexe nas cobranças já geradas (updatePendingPayments=false).
+            // no próximo ciclo": por padrão não mexe nas cobranças já geradas; quando
+            // o valor diminui, as pendentes também baixam (o dono não paga mais um
+            // mês no valor antigo).
             $resp = $this->client->request()->post("/subscriptions/{$subscriptionId}", [
                 'value' => round($amountCents / 100, 2),
                 'cycle' => $cycle,
-                'updatePendingPayments' => false,
+                'updatePendingPayments' => $atualizarPendentes,
             ]);
 
             return $resp->successful()
