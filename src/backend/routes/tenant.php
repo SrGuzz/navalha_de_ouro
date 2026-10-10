@@ -248,6 +248,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     // regularizar mesmo com assinatura suspensa).
     Route::get('/billing', [BillingController::class, 'show']);
     Route::get('/billing/invoices', [BillingController::class, 'invoices']);
+    Route::get('/billing/plans', [BillingController::class, 'plans']);
+    Route::post('/billing/plan', [BillingController::class, 'changePlan'])->middleware('throttle:6,1');
     Route::get('/billing/invoices/{invoice}', [BillingController::class, 'invoice'])->middleware('throttle:30,1');
     Route::put('/billing/profile', [BillingController::class, 'updateProfile'])->middleware('throttle:10,1');
     Route::post('/billing/payment-method', [BillingController::class, 'updatePaymentMethod'])->middleware('throttle:6,1');

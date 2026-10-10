@@ -4,6 +4,7 @@ namespace App\Support\SaasBilling;
 
 use App\Enums\BillingInterval;
 use App\Enums\SaasBillingType;
+use App\Enums\SaasInvoiceStatus;
 use App\Enums\SaasSubscriptionStatus;
 use App\Events\SaasPlanChanged;
 use App\Events\SaasSubscriptionActivated;
@@ -116,6 +117,11 @@ class SaasBillingManager
      * o evento NÃO é emitido. Se o remoto for atualizado mas o local falhar,
      * registra `subscription_plan_desync` para reconciliação (não esconde a
      * inconsistência).
+     *
+     * Plano grátis não tem recorrência: ir para ele ENCERRA a assinatura no
+     * provider (o Asaas remove junto as cobranças pendentes/vencidas) e passa a
+     * valer na hora. Sair do grátis para um pago fora do teste cobra a partir de
+     * hoje (o período do grátis não é um período pago).
      */
     public function changePlan(Tenant $tenant, SaasPlan $novoPlano, string $actorType = 'system', ?string $actorId = null): SaasSubscription
     {
@@ -136,13 +142,21 @@ class SaasBillingManager
             return $sub->fresh();
         }
 
+        $planoAnterior = $anterior ? SaasPlan::find($anterior) : null;
+        $eraGratis = $planoAnterior === null || (float) $planoAnterior->preco <= 0;
+        $viraGratis = (float) $novoPlano->preco <= 0;
+        $recorrenciaEncerrada = false;
+
         // 1) Provider primeiro (quando há assinatura remota). Valor do plano.
         if ($sub->provider_subscription_id) {
-            $resultado = $this->provider()->updateSubscription(
-                $sub->provider_subscription_id,
-                (int) round(((float) $novoPlano->preco) * 100),
-                $novoPlano->billingInterval()->asaasCycle(),
-            );
+            $resultado = $viraGratis
+                ? $this->provider()->cancelSubscription($sub->provider_subscription_id)
+                : $this->provider()->updateSubscription(
+                    $sub->provider_subscription_id,
+                    (int) round(((float) $novoPlano->preco) * 100),
+                    $novoPlano->billingInterval()->asaasCycle(),
+                );
+            $recorrenciaEncerrada = $viraGratis;
 
             if (! $resultado->success) {
                 SaasAudit::log('plan_change_failed', $tenant->id, $sub->id, ['to' => $novoPlano->id, 'code' => $resultado->errorCode], $actorType, $actorId);
@@ -151,8 +165,23 @@ class SaasBillingManager
         }
 
         // 2) Local só após confirmação remota.
+        $agora = now();
+        $mudancas = ['saas_plan_id' => $novoPlano->id];
+        if ($viraGratis) {
+            $mudancas += [
+                'provider_subscription_id' => null,
+                'remote_setup_error' => null,
+                'status' => SaasSubscriptionStatus::Active,
+                'grace_period_ends_at' => null,
+                'current_period_start' => $agora,
+                'current_period_end' => $novoPlano->billingInterval()->advance($agora),
+            ];
+        } elseif ($eraGratis && ! $this->trialEmAndamento($sub)) {
+            // 1ª mensalidade vence hoje; o pagamento confirmado estende o período.
+            $mudancas += ['current_period_start' => $agora, 'current_period_end' => $agora];
+        }
         try {
-            $sub->update(['saas_plan_id' => $novoPlano->id]);
+            $sub->update($mudancas);
         } catch (\Throwable $e) {
             // Remoto atualizado + local falhou → registra para reconciliação.
             SaasAudit::log('subscription_plan_desync', $tenant->id, $sub->id, [
@@ -169,10 +198,21 @@ class SaasBillingManager
             $this->ensureRemoteSubscription($tenant, $novoPlano, $sub);
         }
 
+        // Cobranças em aberto da recorrência encerrada já não existem no provider:
+        // espelha localmente (mesma transição do webhook PAYMENT_DELETED, idempotente).
+        if ($recorrenciaEncerrada) {
+            $synchronizer = app(SaasSubscriptionSynchronizer::class);
+            SaasInvoice::where('saas_subscription_id', $sub->id)
+                ->whereIn('status', [SaasInvoiceStatus::Pending->value, SaasInvoiceStatus::Expired->value])
+                ->pluck('id')
+                ->each(fn (string $id) => $synchronizer->syncInvoice($id, SaasInvoiceStatus::Cancelled));
+        }
+
         // 3) Auditoria e evento só na mudança efetivamente aceita.
-        SaasAudit::log('plan_changed', $tenant->id, $sub->id, [
-            'from' => $anterior, 'to' => $novoPlano->id, 'effective_at' => 'next_cycle',
-        ], $actorType, $actorId);
+        SaasAudit::log('plan_changed', $tenant->id, $sub->id, array_filter([
+            'from' => $anterior, 'to' => $novoPlano->id, 'effective_at' => $viraGratis ? 'immediate' : 'next_cycle',
+            'remote_cancelled' => $recorrenciaEncerrada ?: null,
+        ]), $actorType, $actorId);
         event(new SaasPlanChanged($tenant->id, $sub->id, $anterior, $novoPlano->id));
 
         return $sub->fresh();

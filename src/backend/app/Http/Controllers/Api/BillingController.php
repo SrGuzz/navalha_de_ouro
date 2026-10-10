@@ -18,6 +18,7 @@ use App\Support\SaasBilling\SaasBillingActionException;
 use App\Support\SaasBilling\SaasBillingSelfService;
 use App\Support\SaasBilling\SaasInvoicePaymentService;
 use App\Support\SaasBilling\SaasInvoicePresenter;
+use App\Support\SaasBilling\SaasPlanChangeService;
 use App\Support\SaasBilling\SubscriptionGate;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\WhatsApp\PhoneNumber;
@@ -41,6 +42,7 @@ class BillingController extends Controller
     public function __construct(
         private readonly SaasBillingSelfService $self,
         private readonly SaasInvoicePaymentService $pagamentos,
+        private readonly SaasPlanChangeService $planos,
     ) {}
 
     public function show()
@@ -156,6 +158,28 @@ class BillingController extends Controller
             'instructions' => $instrucoes,
             'history' => SaasInvoicePaymentService::historico($fatura),
         ]);
+    }
+
+    /** Planos que o dono pode contratar, com o efeito e os bloqueios calculados no servidor. */
+    public function plans()
+    {
+        return response()->json($this->planos->opcoes(app(CurrentTenant::class)->getOrFail()));
+    }
+
+    /** Troca o plano da plataforma (mesma regra do painel da plataforma). */
+    public function changePlan(Request $request)
+    {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        $dados = $request->validate([
+            'saasPlanId' => ['required', 'string', Rule::exists('saas_plans', 'id')->where('ativo', true)],
+        ], [
+            'saasPlanId.exists' => 'Este plano não está disponível.',
+        ]);
+        $plano = SaasPlan::findOrFail($dados['saasPlanId']);
+
+        return $this->executar(fn () => response()->json(
+            $this->planos->trocar($tenant, $plano, (string) $request->user()?->id)
+        ));
     }
 
     public function updateProfile(Request $request)

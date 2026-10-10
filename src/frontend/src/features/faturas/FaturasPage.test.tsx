@@ -60,6 +60,19 @@ const LISTA = {
   meta: { currentPage: 1, lastPage: 1, perPage: 10, total: 4 },
 }
 
+const PLANOS = {
+  currentPlanId: 'p',
+  blocked: null,
+  billingComplete: true,
+  plans: [
+    { id: 'p', nome: 'Pro', preco: '129.90', priceOnRequest: false, billingInterval: 'monthly', maxBarbers: 8, maxUsers: 15, maxClients: null,
+      maxWhatsappMessages: 2000, features: [], current: true, blockers: [], losses: [], notices: [], effect: '' },
+    { id: 'premium', nome: 'Premium', preco: '299.90', priceOnRequest: false, billingInterval: 'monthly', maxBarbers: null, maxUsers: null,
+      maxClients: null, maxWhatsappMessages: null, features: ['custom_whatsapp'], current: false, blockers: [], losses: [], notices: [],
+      effect: 'Os recursos mudam na hora; o novo valor (R$ 299,90/mês) entra nas próximas mensalidades.' },
+  ],
+}
+
 /** O valor vem formatado com espaço não separável (pt-BR). */
 const PAGAR = /^Pagar R\$\s129,90$/
 
@@ -89,7 +102,9 @@ function stubFetch() {
         posts.push({ url, body })
         if (url.endsWith('/payment-method')) return respostaForma()
         if (url.endsWith('/pay')) return respostaPagar(body)
+        if (url.endsWith('/api/billing/plan')) return json({ message: 'Plano alterado para Premium.', effect: 'Os recursos mudam na hora.' })
       }
+      if (url.includes('/api/billing/plans')) return json(PLANOS)
       if (url.includes('/api/billing/invoices/f-aberta')) return json(detalheAberta())
       if (url.includes('/api/billing/invoices/f-verif')) return json({ ...LISTA.data[1], instructions: { available: true, pix: null, boleto: null } })
       if (url.includes('/api/billing/invoices/f-antiga')) {
@@ -282,5 +297,18 @@ describe('FaturasPage', () => {
     expect(posts.filter((p) => p.url.endsWith('/payment-method'))).toHaveLength(1)
     expect(screen.getByLabelText('Nome impresso no cartão')).toHaveValue('DONO TESTE')
     expect(screen.getByLabelText('CVV')).toHaveValue('')
+  })
+  it('o dono troca o plano pela própria tela de Faturas', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Trocar plano' }))
+    const dialogo = await screen.findByRole('dialog')
+    await user.click(await within(dialogo).findByRole('radio', { name: /Premium/ }))
+    expect(within(dialogo).getByText(/entra nas próximas mensalidades/)).toBeInTheDocument()
+    await user.click(within(dialogo).getByRole('button', { name: 'Trocar para Premium' }))
+
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith('/api/billing/plan'))).toBe(true))
+    expect(posts.find((p) => p.url.endsWith('/api/billing/plan'))?.body).toEqual({ saasPlanId: 'premium' })
   })
 })

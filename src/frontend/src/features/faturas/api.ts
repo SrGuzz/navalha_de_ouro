@@ -155,9 +155,47 @@ export interface PayResult {
   invoice: Invoice
 }
 
+/** Bloqueio da troca de plano decidido pelo servidor (código + texto para o dono). */
+export interface PlanBlocker {
+  code: 'price_on_request' | 'over_limit' | 'missing_billing_data' | string
+  message: string
+}
+
+/** Plano oferecido na troca, com o efeito calculado para esta barbearia. */
+export interface PlanOption {
+  id: string
+  nome: string
+  /** null = sob consulta. */
+  preco: string | null
+  priceOnRequest: boolean
+  billingInterval: 'monthly' | 'yearly'
+  maxBarbers: number | null
+  maxUsers: number | null
+  maxClients: number | null
+  maxWhatsappMessages: number | null
+  /** Recursos do plano (online_payments, custom_whatsapp, advanced_reports…). */
+  features: string[]
+  current: boolean
+  blockers: PlanBlocker[]
+  /** Recursos do plano atual que este não tem. */
+  losses: string[]
+  notices: string[]
+  /** Quando a troca vale e como fica a cobrança. */
+  effect: string
+}
+
+export interface PlanOptions {
+  currentPlanId: string | null
+  /** Troca indisponível agora (mensalidade em atraso, suspensa…). */
+  blocked: { reason: string; message: string } | null
+  billingComplete: boolean
+  plans: PlanOption[]
+}
+
 export const billingKeys = {
   status: ['billing-status'] as const,
   overview: ['billing'] as const,
+  plans: ['billing-plans'] as const,
   invoices: (page: number) => ['billing-invoices', page] as const,
   invoice: (id: string) => ['billing-invoice', id] as const,
 }
@@ -205,6 +243,29 @@ export function useInvoice(id: string | null, acompanhar: boolean) {
       const st = q.state.data?.status
       return acompanhar && (st === 'pending' || st === 'expired') ? 10_000 : false
     },
+  })
+}
+
+/** Planos para a troca: só busca com o diálogo aberto (o efeito depende do uso atual). */
+export function useBillingPlans(enabled: boolean) {
+  return useQuery({
+    queryKey: billingKeys.plans,
+    queryFn: () => apiGet<PlanOptions>('/api/billing/plans'),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+/**
+ * Troca o plano da plataforma. Recursos e limites do plano afetam várias telas
+ * (pagamento online, WhatsApp, equipe, relatórios): recarrega tudo.
+ */
+export function useChangePlan() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (saasPlanId: string) => apiPost<{ message: string; effect: string }>('/api/billing/plan', { saasPlanId }),
+    meta: { erroTratado: true },
+    onSuccess: () => qc.invalidateQueries(),
   })
 }
 

@@ -10,6 +10,7 @@ import { useBillingOverview, useInvoices, type BillingOverview, type Invoice } f
 import { DadosCobrancaDialog } from './DadosCobrancaDialog'
 import { FaturaDialog } from './FaturaDialog'
 import { FormaPagamentoDialog } from './FormaPagamentoDialog'
+import { TrocarPlanoDialog } from './TrocarPlanoDialog'
 import { aberta, formatarData, formatarValor, mensagemRestricao, rotuloForma, STATUS_ASSINATURA, statusExibido } from './rotulos'
 
 const ICONE_FORMA = { PIX: QrCode, BOLETO: Barcode, CREDIT_CARD: CreditCard } as const
@@ -200,6 +201,7 @@ export function FaturasPage() {
   const [faturaAberta, setFaturaAberta] = useState<string | null>(null)
   const [formaAberta, setFormaAberta] = useState(false)
   const [dadosAberto, setDadosAberto] = useState(false)
+  const [planoAberto, setPlanoAberto] = useState(false)
 
   if (isLoading) {
     return (
@@ -234,7 +236,11 @@ export function FaturasPage() {
       )}
 
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
-        <Cartao titulo="Assinatura" icone={Receipt}>
+        <Cartao
+          titulo="Assinatura"
+          icone={Receipt}
+          acao={sub ? <Button size="sm" variant="outline" onClick={() => setPlanoAberto(true)}>Trocar plano</Button> : undefined}
+        >
           {sub && plano ? (
             <div className="divide-y divide-border/50">
               <div className="flex items-center justify-between gap-2 pb-2.5">
@@ -329,6 +335,14 @@ export function FaturasPage() {
         }}
       />
       <DadosCobrancaDialog open={dadosAberto} onOpenChange={setDadosAberto} perfil={data.billingProfile} />
+      <TrocarPlanoDialog
+        open={planoAberto}
+        onOpenChange={setPlanoAberto}
+        onCompletarDados={() => {
+          setPlanoAberto(false)
+          setDadosAberto(true)
+        }}
+      />
     </div>
   )
 }

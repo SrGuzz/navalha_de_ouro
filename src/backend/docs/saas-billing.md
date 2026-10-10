@@ -185,7 +185,8 @@ Webhook e reconciliação compartilham **`SaasSubscriptionSynchronizer`**:
   — aplicado em `BarbeiroController`/`UserController`. `max_whatsapp_messages`
   exposto como uso (`342 / 500`) para política futura. Limite null = ilimitado.
 - **Downgrade nunca apaga dados**: só troca o plano; criações novas é que ficam
-  bloqueadas se excederem o novo limite.
+  bloqueadas se excederem o novo limite. No autoatendimento do dono, o
+  rebaixamento só passa com o uso já dentro dos limites do plano novo.
 
 ## Troca de plano (sincronizada com o provider)
 
@@ -199,6 +200,26 @@ e emite `SaasPlanChanged`. Se o provider recusar → nada muda localmente e o
 evento não é emitido. Se o remoto atualizar mas o local falhar → registra
 `subscription_plan_desync` (não esconde a inconsistência). Assinaturas sem
 `provider_subscription_id` (planos grátis) trocam só localmente.
+
+**Grátis ↔ pago:** ir para um plano grátis **encerra** a recorrência no Asaas
+(`DELETE /subscriptions/{id}`, que remove junto as cobranças pendentes/vencidas;
+as faturas locais em aberto viram `cancelled` pelo mesmo synchronizer do webhook)
+e vale na hora: a assinatura fica `active`, sem id remoto (também no trial, para o
+fim do teste não a deixar em atraso). Sair do grátis para um pago fora do trial
+reinicia o período em hoje: a 1ª mensalidade vence no dia e o pagamento confirmado
+estende o período. No trial, a troca mantém o teste e a recorrência nasce no fim
+dele com o preço do plano novo.
+
+**Autoatendimento do dono (Faturas › Trocar plano):** `GET /api/billing/plans` e
+`POST /api/billing/plan { saasPlanId }` (só dono; `SaasPlanChangeService`). A lista
+traz, calculado no servidor, o efeito na cobrança, os recursos perdidos, avisos e
+bloqueios. Regras: só com a mensalidade em dia (trial/ativa e sem fatura vencida —
+senão `overdue`); o uso atual de profissionais ativos, acessos e clientes precisa
+caber nos limites do plano novo (`over_limit`); plano pago cobrado na hora exige
+dados de cobrança completos (`missing_billing_data`); planos sob consulta são
+contratados com a AW Code (`price_on_request`). Lock por tenant contra clique
+duplo; erro do provider vira mensagem genérica (`provider_error`, 503) e nada muda.
+Auditoria `plan_changed` com `actor_type=tenant_owner`.
 
 **Reconciliação de divergência:** `SaasBillingManager::reconcilePlan($sub)`
 compara o `value` remoto com o preço do plano local (fonte da verdade) e, se
