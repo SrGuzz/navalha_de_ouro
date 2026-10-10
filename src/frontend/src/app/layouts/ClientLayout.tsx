@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutDashboard } from 'lucide-react'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LayoutDashboard, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CLIENT_TAB_PATHS, ClientTabBar } from '@/features/booking/ClientTabBar'
 import { ClientTopNav } from '@/features/booking/ClientTopNav'
+import { useEmPreparacao } from '@/features/booking/useEmPreparacao'
 import { useAuthStore } from '@/store/auth-store'
 import { meAdminComToken } from '@/features/auth/api'
 
@@ -16,9 +17,12 @@ export function ClientLayout() {
   const clearAdmin = useAuthStore((s) => s.clearAdmin)
   const [adminValido, setAdminValido] = useState(false)
   const mostrarRetornoAdmin = Boolean(clienteToken && admin && adminToken && adminValido)
+  // Barbearia em preparação: só o Início (com o aviso) fica acessível.
+  const { emPreparacao, carregando } = useEmPreparacao()
+  const naHome = location.pathname === '/'
   // Barra inferior só nas telas principais (Início/Agendamentos/Planos/Perfil); nos
   // fluxos (wizard, PIX, checkout) ela sai do caminho.
-  const mostrarTabs = CLIENT_TAB_PATHS.includes(location.pathname)
+  const mostrarTabs = CLIENT_TAB_PATHS.includes(location.pathname) && !emPreparacao
   // Desktop (>= 768px): a vitrine usa a largura toda, as demais telas de
   // navegação um container largo, e os fluxos (agendar, PIX, cartão,
   // checkout, assinaturas) uma coluna central. --client-col alinha as barras
@@ -51,6 +55,8 @@ export function ClientLayout() {
     }
   }, [admin, adminToken, clienteToken, clearAdmin])
 
+  if (emPreparacao && !naHome) return <Navigate to="/" replace />
+
   return (
     <div className="min-h-screen bg-[#0b0b0b]">
       <ClientTopNav />
@@ -73,7 +79,14 @@ export function ClientLayout() {
           mostrarTabs && 'pb-20 md:pb-0',
         )}
       >
-        <Outlet />
+        {carregando && !naHome ? (
+          // Até saber se a barbearia está pronta, nenhuma tela do fluxo aparece vazia.
+          <div className="flex items-center justify-center py-24 text-muted-foreground" role="status" aria-label="Carregando">
+            <Loader2 className="size-5 animate-spin" />
+          </div>
+        ) : (
+          <Outlet />
+        )}
         {mostrarTabs && <ClientTabBar />}
       </div>
     </div>

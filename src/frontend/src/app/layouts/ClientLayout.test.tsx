@@ -5,18 +5,25 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth-store'
 import { ClientLayout } from './ClientLayout'
 
+const h = vi.hoisted(() => ({ emPreparacao: false, carregando: false }))
+vi.mock('@/features/booking/useEmPreparacao', () => ({
+  useEmPreparacao: () => ({ emPreparacao: h.emPreparacao, carregando: h.carregando }),
+}))
+
 function limpar() {
   act(() => {
     useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
   })
 }
 
-function renderLayout() {
+function renderLayout(inicio = '/') {
   return render(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[inicio]}>
       <Routes>
         <Route element={<ClientLayout />}>
           <Route path="/" element={<div>PÁGINA_PÚBLICA</div>} />
+          <Route path="/agendar" element={<div>WIZARD</div>} />
+          <Route path="/conta" element={<div>CONTA</div>} />
         </Route>
         <Route path="/admin/login" element={<div>LOGIN_ADMIN</div>} />
         <Route path="/admin" element={<div>PAINEL_ADMIN</div>} />
@@ -30,6 +37,32 @@ describe('ClientLayout', () => {
   afterEach(() => {
     limpar()
     vi.unstubAllGlobals()
+    h.emPreparacao = false
+    h.carregando = false
+  })
+
+  it('barbearia em preparação: qualquer tela do cliente volta para o Início', () => {
+    h.emPreparacao = true
+    const { unmount } = renderLayout('/agendar')
+    expect(screen.getByText('PÁGINA_PÚBLICA')).toBeInTheDocument()
+    expect(screen.queryByText('WIZARD')).not.toBeInTheDocument()
+    unmount()
+
+    renderLayout('/conta')
+    expect(screen.getByText('PÁGINA_PÚBLICA')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agendar horário' })).not.toBeInTheDocument()
+  })
+
+  it('enquanto não sabe se a barbearia está pronta, não mostra o fluxo vazio', () => {
+    h.carregando = true
+    renderLayout('/agendar')
+    expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
+    expect(screen.queryByText('WIZARD')).not.toBeInTheDocument()
+  })
+
+  it('barbearia pronta segue para a tela pedida', () => {
+    renderLayout('/agendar')
+    expect(screen.getByText('WIZARD')).toBeInTheDocument()
   })
 
   it('não exibe acesso administrativo na visão pública do cliente', () => {

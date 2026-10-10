@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Store } from 'lucide-react'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { ApiError } from '@/lib/http'
+import { useEmPreparacao } from '@/features/booking/useEmPreparacao'
 
 /**
  * Barbearia suspensa/inativa: o backend responde 403 a toda a API do tenant.
@@ -11,6 +13,17 @@ import { ApiError } from '@/lib/http'
 export function GuardaBarbearia({ children }: { children: ReactNode }) {
   const { error } = useBarbearia()
   if (error instanceof ApiError && error.status === 403) return <BarbeariaIndisponivel />
+  return <>{children}</>
+}
+
+/**
+ * Telas do cliente fora do layout do site (entrar, cadastrar, recuperar senha):
+ * com a barbearia em preparação, voltam para o Início. Redefinir senha e o
+ * painel continuam abertos — o dono precisa deles para configurar.
+ */
+export function ExigeSiteNoAr({ children }: { children: ReactNode }) {
+  const { emPreparacao } = useEmPreparacao()
+  if (emPreparacao) return <Navigate to="/" replace />
   return <>{children}</>
 }
 

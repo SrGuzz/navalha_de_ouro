@@ -56,7 +56,7 @@ import { RelatoriosPage } from "@/features/relatorios/RelatoriosPage";
 import { ConfiguracoesPage } from "@/features/configuracoes/ConfiguracoesPage";
 import { FaturasPage } from "@/features/faturas/FaturasPage";
 import { RequireDono } from "./guards/RequireDono";
-import { GuardaBarbearia } from "./GuardaBarbearia";
+import { ExigeSiteNoAr, GuardaBarbearia } from "./GuardaBarbearia";
 import {
   DataDeletionPage,
   PrivacyPolicyPage,
@@ -79,11 +79,11 @@ function RootRoute() {
 
 export const router = createBrowserRouter([
   // Telas de login (rotas distintas: cliente x painel).
-  { path: "/login", element: <ClienteLoginPage /> },
+  { path: "/login", element: <ExigeSiteNoAr><ClienteLoginPage /></ExigeSiteNoAr> },
   { path: "/login/google", element: <GoogleCallbackPage /> },
-  { path: "/cadastrar", element: <ClienteRegisterPage /> },
+  { path: "/cadastrar", element: <ExigeSiteNoAr><ClienteRegisterPage /></ExigeSiteNoAr> },
   // "Esqueci a senha": pedido (cliente/painel) e a tela de nova senha (link do e-mail).
-  { path: "/recuperar-senha", element: <ForgotPasswordPage tipo="cliente" /> },
+  { path: "/recuperar-senha", element: <ExigeSiteNoAr><ForgotPasswordPage tipo="cliente" /></ExigeSiteNoAr> },
   { path: "/admin/recuperar-senha", element: <ForgotPasswordPage tipo="admin" /> },
   { path: "/redefinir-senha", element: <ResetPasswordPage /> },
   { path: "/admin/login", element: <AdminLoginPage /> },

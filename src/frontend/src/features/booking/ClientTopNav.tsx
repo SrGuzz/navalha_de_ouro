@@ -5,6 +5,7 @@ import { initials } from '@/lib/format'
 import { useAuthStore } from '@/store/auth-store'
 import { usePwa } from '@/pwa/context'
 import { useBookingStore } from './store'
+import { useEmPreparacao } from './useEmPreparacao'
 
 const LINKS = [
   { to: '/', label: 'Início', exato: true, logado: false },
@@ -34,6 +35,8 @@ export function ClientTopNav() {
   const navigate = useNavigate()
   const cliente = useAuthStore((s) => s.cliente)
   const reset = useBookingStore((s) => s.reset)
+  // Em preparação só o Início existe: sem menu, agendamento nem conta.
+  const { emPreparacao } = useEmPreparacao()
   // Nome da barbearia vem do contexto da PWA (já buscado para o título da aba).
   const { nomeApp } = usePwa()
   const nome = nomeApp?.trim() ?? ''
@@ -74,7 +77,7 @@ export function ClientTopNav() {
         </NavLink>
 
         <nav aria-label="Navegação principal" className="flex items-center gap-1">
-          {LINKS.filter((l) => !l.logado || cliente).map((l) => (
+          {LINKS.filter((l) => (emPreparacao ? l.to === '/' : !l.logado || cliente)).map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
@@ -91,38 +94,40 @@ export function ClientTopNav() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2.5">
-          <button
-            onClick={agendar}
-            className="rounded-lg bg-gold px-4 py-2 text-[13.5px] font-bold whitespace-nowrap text-primary-foreground hover:bg-gold-hover"
-          >
-            Agendar horário
-          </button>
-          {cliente ? (
-            <NavLink
-              to="/conta"
-              aria-label="Minha conta"
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-2 rounded-full border p-1 text-[13px] font-semibold whitespace-nowrap transition-colors lg:pr-3',
-                  isActive ? 'border-gold text-gold' : 'border-border text-foreground/85 hover:border-gold',
-                )
-              }
+        {!emPreparacao && (
+          <div className="ml-auto flex items-center gap-2.5">
+            <button
+              onClick={agendar}
+              className="rounded-lg bg-gold px-4 py-2 text-[13.5px] font-bold whitespace-nowrap text-primary-foreground hover:bg-gold-hover"
             >
-              <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] text-[10.5px] font-bold text-gold">
-                {initials(cliente.nome)}
-              </span>
-              <span className="hidden lg:inline">Minha conta</span>
-            </NavLink>
-          ) : (
-            <NavLink
-              to="/login"
-              className="rounded-lg border border-border px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-foreground/85 hover:border-gold hover:text-gold"
-            >
-              Entrar
-            </NavLink>
-          )}
-        </div>
+              Agendar horário
+            </button>
+            {cliente ? (
+              <NavLink
+                to="/conta"
+                aria-label="Minha conta"
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-2 rounded-full border p-1 text-[13px] font-semibold whitespace-nowrap transition-colors lg:pr-3',
+                    isActive ? 'border-gold text-gold' : 'border-border text-foreground/85 hover:border-gold',
+                  )
+                }
+              >
+                <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] text-[10.5px] font-bold text-gold">
+                  {initials(cliente.nome)}
+                </span>
+                <span className="hidden lg:inline">Minha conta</span>
+              </NavLink>
+            ) : (
+              <NavLink
+                to="/login"
+                className="rounded-lg border border-border px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-foreground/85 hover:border-gold hover:text-gold"
+              >
+                Entrar
+              </NavLink>
+            )}
+          </div>
+        )}
       </div>
     </header>
   )
