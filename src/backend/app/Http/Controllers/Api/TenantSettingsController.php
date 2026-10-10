@@ -10,6 +10,9 @@ use App\Models\Tenant;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppMessage;
 use App\Support\CurrentTenant;
+use App\Support\Payments\AsaasAccountConnector;
+use App\Support\Payments\AsaasConnectionException;
+use App\Support\Payments\PaymentCredentials;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
@@ -189,6 +192,60 @@ class TenantSettingsController extends Controller
         return response()->json($this->payloadPagamento($tenant->fresh()));
     }
 
+    /**
+     * O dono conecta (ou troca) a própria conta Asaas colando a chave de API.
+     * A chave é validada no Asaas e o webhook da barbearia é cadastrado antes
+     * de qualquer gravação; a chave nunca volta na resposta.
+     */
+    public function conectarConta(Request $request, AsaasAccountConnector $connector)
+    {
+        $data = $request->validate([
+            'apiKey' => ['required', 'string', 'min:20', 'max:300'],
+        ], [
+            'apiKey.required' => 'Cole a chave de API da sua conta Asaas.',
+            'apiKey.min' => 'Esta chave está incompleta. Copie a chave inteira no Asaas.',
+            'apiKey.max' => 'Esta não parece uma chave de API do Asaas.',
+        ]);
+
+        $tenant = $this->tenant();
+        if (! $tenant->hasFeature('online_payments')) {
+            throw ValidationException::withMessages([
+                'apiKey' => 'Pagamentos online não estão incluídos no plano da sua barbearia. Altere o plano para habilitar.',
+            ]);
+        }
+
+        try {
+            $connector->conectar($tenant, $data['apiKey'], $request->user());
+        } catch (AsaasConnectionException $e) {
+            throw ValidationException::withMessages(['apiKey' => $e->getMessage()]);
+        }
+
+        return response()->json($this->payloadPagamento($tenant->fresh()));
+    }
+
+    /** Formas aceitas na conta conectada (PIX / cartão). */
+    public function atualizarConta(Request $request, AsaasAccountConnector $connector)
+    {
+        $data = $request->validate([
+            'pix' => ['sometimes', 'boolean'],
+            'cartao' => ['sometimes', 'boolean'],
+        ]);
+
+        $tenant = $this->tenant();
+        $conta = PaymentAccount::where('status', 'active')->first();
+        if (! $conta) {
+            throw ValidationException::withMessages(['conta' => 'Conecte sua conta Asaas primeiro.']);
+        }
+
+        try {
+            $connector->atualizarMetodos($tenant, $conta, $data);
+        } catch (AsaasConnectionException $e) {
+            throw ValidationException::withMessages([array_key_exists('pix', $data) ? 'pix' : 'cartao' => $e->getMessage()]);
+        }
+
+        return response()->json($this->payloadPagamento($tenant->fresh()));
+    }
+
     // -- WhatsApp ------------------------------------------------------------
 
     public function whatsapp()
@@ -279,6 +336,8 @@ class TenantSettingsController extends Controller
      */
     private function payloadPagamento(Tenant $tenant): array
     {
+        $conta = PaymentAccount::where('status', 'active')->first();
+
         return [
             'onlinePaymentEnabled' => (bool) $tenant->online_payment_enabled,
             // O plano SaaS inclui pagamento online? (sem ele, a cobrança não vale)
@@ -289,7 +348,21 @@ class TenantSettingsController extends Controller
             'autoConfirmAfterPayment' => (bool) $tenant->auto_confirm_after_payment,
             'paymentExpirationMinutes' => (int) ($tenant->payment_expiration_minutes ?: 30),
             // Estado da conta de recebimento — sem NENHUM segredo.
-            'hasActiveAccount' => $this->temContaPagamentoAtiva(),
+            'hasActiveAccount' => $conta !== null,
+            // Ambiente do Asaas desta instalação (sandbox em homologação): diz ao
+            // dono de qual conta tirar a chave.
+            'asaasEnvironment' => PaymentCredentials::ambienteAsaas(),
+            'account' => $conta ? [
+                'provider' => $conta->provider,
+                'name' => $conta->account_name,
+                'email' => $conta->account_email,
+                'environment' => $conta->environment,
+                'pix' => (bool) $conta->pix_enabled,
+                'cartao' => (bool) $conta->credit_card_enabled,
+                // Aviso automático de pagamento cadastrado na conta da barbearia.
+                'webhook' => filled($conta->webhook_id),
+                'connectedAt' => $conta->connected_at?->toIso8601String(),
+            ] : null,
             'membershipPlanChangePolicy' => $tenant->membership_plan_change_policy ?: 'preserve_existing',
         ];
     }

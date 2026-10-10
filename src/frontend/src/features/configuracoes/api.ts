@@ -131,6 +131,22 @@ export interface PaymentSettings {
   /** Estado da conta de recebimento — sem nenhum segredo. */
   hasActiveAccount: boolean
   membershipPlanChangePolicy: 'preserve_existing' | 'update_existing'
+  /** Ambiente do Asaas desta instalação: de qual conta tirar a chave. */
+  asaasEnvironment?: 'sandbox' | 'production'
+  /** Conta Asaas conectada (só dados para o dono reconhecê-la). */
+  account?: PaymentAccountInfo | null
+}
+
+export interface PaymentAccountInfo {
+  provider: string
+  name: string | null
+  email: string | null
+  environment: 'sandbox' | 'production' | null
+  pix: boolean
+  cartao: boolean
+  /** Aviso automático de pagamento cadastrado na conta da barbearia. */
+  webhook: boolean
+  connectedAt: string | null
 }
 
 export function usePaymentSettings() {
@@ -148,6 +164,31 @@ export function useUpdatePaymentSettings() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['config-pagamento'] })
       qc.invalidateQueries({ queryKey: ['tenant-readiness'] })
+    },
+  })
+}
+
+/** Conecta (ou troca) a conta Asaas do dono. O diálogo mostra o erro no campo. */
+export function useConnectPaymentAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (apiKey: string) => apiPost<PaymentSettings>('/api/configuracoes/pagamento/conta', { apiKey }),
+    meta: { erroTratado: true },
+    onSuccess: (dados) => {
+      qc.setQueryData(['config-pagamento'], dados)
+      qc.invalidateQueries({ queryKey: ['tenant-readiness'] })
+    },
+  })
+}
+
+/** Formas aceitas na conta conectada. */
+export function useUpdatePaymentAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: { pix?: boolean; cartao?: boolean }) =>
+      apiPatch<PaymentSettings>('/api/configuracoes/pagamento/conta', patch),
+    onSuccess: (dados) => {
+      qc.setQueryData(['config-pagamento'], dados)
     },
   })
 }

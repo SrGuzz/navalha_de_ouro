@@ -229,6 +229,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/configuracoes/fidelidade', [TenantSettingsController::class, 'atualizarFidelidade']);
     Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);
     Route::patch('/configuracoes/pagamento', [TenantSettingsController::class, 'atualizarPagamento']);
+    // Conta Asaas do dono: conectar/trocar (valida a chave e cadastra o webhook) e formas aceitas.
+    Route::post('/configuracoes/pagamento/conta', [TenantSettingsController::class, 'conectarConta'])->middleware('throttle:10,1');
+    Route::patch('/configuracoes/pagamento/conta', [TenantSettingsController::class, 'atualizarConta']);
     Route::get('/configuracoes/whatsapp', [TenantSettingsController::class, 'whatsapp']);
     Route::patch('/configuracoes/whatsapp', [TenantSettingsController::class, 'atualizarWhatsapp']);
 

@@ -82,9 +82,9 @@ class PasswordResetService
      * de ser criada), então o e-mail é sempre enviado. Reaproveita a tela de
      * "redefinir senha" — definir a primeira senha é o mesmo fluxo.
      */
-    public function enviarConvite(Tenant $tenant, User $user): void
+    public function enviarConvite(Tenant $tenant, User $user, bool $dono = false): void
     {
-        app(CurrentTenant::class)->run($tenant, function () use ($tenant, $user) {
+        app(CurrentTenant::class)->run($tenant, function () use ($tenant, $user, $dono) {
             $email = mb_strtolower(trim((string) $user->email));
 
             // Um convite novo invalida convites/resets anteriores pendentes.
@@ -112,6 +112,7 @@ class PasswordResetService
                 barbearia: (string) $tenant->nome,
                 conviteUrl: $url,
                 validadeDias: (int) max(1, round($minutos / (60 * 24))),
+                dono: $dono,
             ));
         });
     }
@@ -122,7 +123,7 @@ class PasswordResetService
      */
     public function reset(Tenant $tenant, string $guard, string $email, string $token, string $novaSenha): void
     {
-        app(CurrentTenant::class)->run($tenant, function () use ($guard, $email, $token, $novaSenha) {
+        app(CurrentTenant::class)->run($tenant, function () use ($tenant, $guard, $email, $token, $novaSenha) {
             $email = mb_strtolower(trim($email));
 
             $reset = PasswordReset::where('guard', $guard)->where('email', $email)
@@ -143,6 +144,11 @@ class PasswordResetService
 
             $conta->forceFill(['password' => $novaSenha])->save(); // cast 'hashed'
             $reset->update(['consumed_at' => now()]);
+
+            // Dono convidado pela plataforma: definir a senha conclui o cadastro.
+            if ($conta instanceof User && $tenant->onboarding_completed_at === null && $conta->hasRole('dono')) {
+                $tenant->forceFill(['onboarding_completed_at' => now()])->save();
+            }
 
             // Redefinir a senha derruba as sessões abertas (tokens Sanctum).
             if (method_exists($conta, 'tokens')) {

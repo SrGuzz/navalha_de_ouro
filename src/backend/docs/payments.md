@@ -23,6 +23,36 @@ Agendamento → Tenant → PaymentManager → PaymentAccount → PaymentProvider
   `platform_fee`/`net_amount` já preveem split. Status via enum `PaymentStatus`
   (`pending|paid|failed|cancelled|expired|refunded`).
 
+## Conexão da conta pelo dono
+
+O próprio dono conecta a conta Asaas em **Configurações › Integrações** (só o
+dono; o plano SaaS precisa incluir pagamento online):
+
+```
+POST  /api/configuracoes/pagamento/conta   { apiKey }        → conectar / trocar
+PATCH /api/configuracoes/pagamento/conta   { pix?, cartao? } → formas aceitas
+```
+
+`AsaasAccountConnector` (chamadas em `Providers/AsaasAccountApi`):
+
+1. confere o ambiente pelo prefixo da chave (`_hmlg_` = Sandbox, `_prod_` =
+   produção) e valida a chave em `GET /wallets` (401/403 → mensagem para o dono);
+2. lê nome/e-mail da conta (`/myAccount/commercialInfo`) e se há chave Pix ativa
+   (`/pix/addressKeys`) — sem chave Pix, o PIX nasce desligado;
+3. cria (ou atualiza, se já existir para a mesma URL) o **webhook da conta**:
+   `POST {APP_URL}/api/webhooks/payments/asaas/{payment_account_id}` com um
+   `authToken` aleatório só desta conta (`payment_accounts.webhook_token`, cifrado);
+4. só então grava a conta como `active`. Qualquer falha antes disso não grava nada.
+
+Mesma conta (mesmo `walletId`) → atualiza o registro. Conta diferente → registro
+novo; a anterior fica `inactive` e **mantém a chave**, porque pagamentos, clientes,
+cartões e recorrências dela continuam ligados a ela (estorno e conferência). A
+resposta nunca traz a chave nem o token. Cartão também habilita a venda dos planos
+de assinatura (`MembershipManager` exige `credit_card_enabled`).
+
+`APP_URL` precisa ser a origem pública HTTPS do ambiente: é ela que vai para o
+webhook cadastrado no Asaas.
+
 ## Sinal de reserva (por tenant)
 
 Colunas em `tenants`: `online_payment_enabled`, `require_deposit`, `deposit_type`
@@ -45,7 +75,13 @@ com `auto_confirm_after_payment`, para `confirmado`. O estado financeiro vive em
 
 ## Webhook (fonte da verdade)
 
-- Rota **global** (fora do ResolveTenant): `POST /api/webhooks/payments/asaas`.
+- Conta conectada pelo dono: `POST /api/webhooks/payments/asaas/{conta}`, header
+  `asaas-access-token` == token **daquela conta** (`VerifyAsaasAccountWebhook`,
+  fail-closed). O evento só alcança pagamentos e recorrências do tenant dono da
+  conta, e a deduplicação é separada por conta — o token de uma barbearia não mexe
+  em nada de outra.
+- Rota **global** (fora do ResolveTenant): `POST /api/webhooks/payments/asaas`
+  (conta da plataforma / contas antigas, token `ASAAS_WEBHOOK_TOKEN`).
 - O tenant é resolvido pelo **próprio pagamento** (`provider_payment_id` →
   `Payment` → `tenant_id`), nunca por subdomínio.
 - Controller enxuto → `AsaasWebhookHandler`.
@@ -125,8 +161,9 @@ PAYMENT_RECONCILIATION_WINDOW_HOURS=24   # janela da reconciliação ativa de PI
 > **Operação:** a reconciliação exige o **cron** (`schedule:run`) e um **queue
 > worker** rodando — ver [deployment.md](deployment.md).
 
-Nenhuma credencial é commitada. Em produção, configure o webhook do Asaas
-apontando para `POST /api/webhooks/payments/asaas` com o mesmo token.
+Nenhuma credencial é commitada. Contas conectadas pelo dono recebem o webhook
+automaticamente; só a conta da plataforma (fallback `ASAAS_API_KEY`) precisa do
+webhook global `POST /api/webhooks/payments/asaas` com o mesmo token.
 
 ## Extrato do cliente (`GET /api/cliente/extrato`)
 

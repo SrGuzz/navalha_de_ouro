@@ -4,6 +4,7 @@ namespace App\Support\Payments;
 
 use App\Models\Assinatura;
 use App\Models\Payment;
+use App\Models\PaymentAccount;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Scopes\TenantScope;
 use App\Support\Memberships\MembershipChargeRecorder;
@@ -14,6 +15,10 @@ use Illuminate\Support\Carbon;
  * PRÓPRIO pagamento (provider_payment_id → Payment → tenant_id). Idempotente no
  * nível do EVENTO (payment_webhook_events) e delega a transição de status ao
  * PaymentStatusSynchronizer — a MESMA regra usada pela reconciliação.
+ *
+ * Webhook de conta (conectada pelo dono): o evento só alcança pagamentos e
+ * recorrências da barbearia dona da conta — o token de uma barbearia não mexe
+ * em nada de outra.
  */
 class AsaasWebhookHandler
 {
@@ -25,7 +30,7 @@ class AsaasWebhookHandler
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function handle(array $payload): void
+    public function handle(array $payload, ?PaymentAccount $conta = null): void
     {
         $evento = data_get($payload, 'event');
         $providerPaymentId = data_get($payload, 'payment.id');
@@ -47,6 +52,11 @@ class AsaasWebhookHandler
 
         // Chave de deduplicação: id do evento (se houver) ou hash do conteúdo.
         $dedupKey = $providerEventId ?: hash('sha256', "asaas|{$evento}|{$providerPaymentId}|{$providerStatus}");
+        if ($conta) {
+            // Por conta: um evento enviado à URL de uma barbearia não "gasta" a
+            // deduplicação do mesmo evento na URL de outra.
+            $dedupKey = hash('sha256', "conta|{$conta->id}|{$dedupKey}");
+        }
 
         $registro = PaymentWebhookEvent::firstOrCreate(
             ['provider' => 'asaas', 'dedup_key' => $dedupKey],
@@ -62,6 +72,7 @@ class AsaasWebhookHandler
         $payment = Payment::withoutGlobalScope(TenantScope::class)
             ->where('provider', 'asaas')
             ->where('provider_payment_id', $providerPaymentId)
+            ->when($conta, fn ($q) => $q->where('tenant_id', $conta->tenant_id))
             ->first();
 
         if ($payment) {
@@ -75,6 +86,9 @@ class AsaasWebhookHandler
         // assinatura sem depender do host/ResolveTenant.
         if (! $payment && $providerSubscriptionId) {
             $subscription = MembershipChargeRecorder::assinaturaDaRecorrencia((string) $providerSubscriptionId);
+            if ($subscription && $conta && $subscription->tenant_id !== $conta->tenant_id) {
+                $subscription = null;
+            }
 
             if ($subscription) {
                 $this->cobrancas->registrar(

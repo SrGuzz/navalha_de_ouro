@@ -1,10 +1,19 @@
 <x-mail::message>
+@if ($dono)
+# Sua barbearia está pronta!
+
+Olá, {{ $nome }}!
+
+O painel da **{{ $barbearia }}** foi criado para você. Clique no botão abaixo para
+definir sua senha e entrar como dono.
+@else
 # Bem-vindo à equipe!
 
 Olá, {{ $nome }}!
 
 Você foi adicionado à equipe da **{{ $barbearia }}** e já tem acesso ao painel de
 gestão. Clique no botão abaixo para definir sua senha e entrar.
+@endif
 
 <x-mail::button :url="$conviteUrl">
 Definir minha senha

@@ -1,8 +1,12 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { ConectarAsaasDialog } from './ConectarAsaasDialog'
 import {
   usePaymentSettings,
+  useUpdatePaymentAccount,
   useUpdatePaymentSettings,
   useWhatsAppSettings,
   useUpdateWhatsAppSettings,
@@ -30,6 +34,20 @@ export function IntegracoesTab() {
   // Campo ausente (backend antigo) = sem restrição de plano.
   const planoPermite = pagamento?.onlinePaymentAllowedByPlan !== false
   const salvarWhatsapp = useUpdateWhatsAppSettings()
+  const salvarConta = useUpdatePaymentAccount()
+  const [conectarAberto, setConectarAberto] = useState(false)
+  const conta = pagamento?.account ?? null
+  // Número próprio só aparece quando a AW Code já ligou uma conta à barbearia
+  // (ou ela já usa): ainda não há como o dono conectar o número sozinho.
+  const mostrarNumeroProprio = whatsapp?.mode === 'tenant' || whatsapp?.account?.status === 'active'
+
+  function toggleMetodo(metodo: 'pix' | 'cartao', ligar: boolean) {
+    const nome = metodo === 'pix' ? 'PIX' : 'Cartão'
+    salvarConta.mutate(
+      { [metodo]: ligar },
+      { onSuccess: () => toast.success(ligar ? `${nome} habilitado` : `${nome} desativado`) },
+    )
+  }
 
   function togglePagamento(ligar: boolean) {
     salvarPagamento.mutate(
@@ -92,17 +110,26 @@ export function IntegracoesTab() {
             )}
           </div>
         )}
-        <label className="flex items-center justify-between">
-          <span className="text-[12.5px] text-muted-foreground">
-            Usar meu próprio número {whatsapp && !whatsapp.canUseCustom && '(requer upgrade)'}
-          </span>
-          <Switch
-            aria-label="Usar WhatsApp próprio"
-            disabled={!whatsapp?.canUseCustom || salvarWhatsapp.isPending}
-            checked={whatsapp?.mode === 'tenant'}
-            onCheckedChange={toggleWhatsapp}
-          />
-        </label>
+        {mostrarNumeroProprio ? (
+          <label className="flex items-center justify-between">
+            <span className="text-[12.5px] text-muted-foreground">
+              Usar meu próprio número {whatsapp && !whatsapp.canUseCustom && '(requer upgrade)'}
+            </span>
+            <Switch
+              aria-label="Usar WhatsApp próprio"
+              disabled={!whatsapp?.canUseCustom || salvarWhatsapp.isPending}
+              checked={whatsapp?.mode === 'tenant'}
+              onCheckedChange={toggleWhatsapp}
+            />
+          </label>
+        ) : (
+          whatsapp && (
+            <div className="text-[11.5px] leading-relaxed text-muted-2">
+              As mensagens saem pelo número central da AW Code. Enviar pelo número da barbearia ainda não está
+              disponível.
+            </div>
+          )
+        )}
       </div>
 
       {/* Pagamentos */}
@@ -114,18 +141,63 @@ export function IntegracoesTab() {
           </Badge>
         </div>
         <div className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">
-          Receba sinais e pagamentos via PIX no ato do agendamento. Repasse conforme o provedor.
+          Receba sinais e pagamentos no ato do agendamento, direto na sua conta Asaas.
         </div>
         {!planoPermite ? (
           <div className="mb-3 rounded-lg border border-gold/30 bg-gold/8 px-3 py-2 text-[11.5px] leading-relaxed text-ink-gold">
             Pagamentos online não estão incluídos no plano da sua barbearia. Altere o plano para habilitar.
           </div>
+        ) : conta ? (
+          <div className="mb-3 rounded-lg border border-border px-3 py-2 text-[11.5px] leading-relaxed">
+            <div className="font-semibold text-foreground">{conta.name ?? 'Conta Asaas'}</div>
+            {conta.email && <div className="text-muted-2">{conta.email}</div>}
+            <div className={conta.webhook ? 'text-green-soft' : 'text-ink-gold'}>
+              {conta.webhook
+                ? 'Confirmação automática dos pagamentos ativa'
+                : 'Confirmação automática pendente: conecte a conta de novo para ativar'}
+            </div>
+          </div>
         ) : (
           !pagamento?.hasActiveAccount && (
             <div className="mb-3 text-[11.5px] text-muted-2">
-              Conecte uma conta de recebimento para habilitar o pagamento online.
+              Conecte sua conta Asaas para receber os pagamentos direto nela.
             </div>
           )
+        )}
+        {planoPermite && pagamento && (
+          <Button
+            type="button"
+            size="sm"
+            variant={pagamento.hasActiveAccount ? 'outline' : 'default'}
+            className="mb-3"
+            onClick={() => setConectarAberto(true)}
+          >
+            {pagamento.hasActiveAccount ? 'Trocar conta Asaas' : 'Conectar conta Asaas'}
+          </Button>
+        )}
+        {planoPermite && conta && (
+          <div className="mb-2 flex flex-col gap-2 border-b border-border pb-2.5">
+            <label className="flex items-center justify-between">
+              <span className="text-[12.5px] text-muted-foreground">Aceitar PIX</span>
+              <Switch
+                aria-label="Aceitar PIX"
+                disabled={salvarConta.isPending}
+                checked={conta.pix}
+                onCheckedChange={(v) => toggleMetodo('pix', v)}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-[12.5px] text-muted-foreground">
+                Aceitar cartão <span className="text-muted-2">(também vale para as assinaturas dos planos)</span>
+              </span>
+              <Switch
+                aria-label="Aceitar cartão"
+                disabled={salvarConta.isPending}
+                checked={conta.cartao}
+                onCheckedChange={(v) => toggleMetodo('cartao', v)}
+              />
+            </label>
+          </div>
         )}
         <label className="flex items-center justify-between">
           <span className="text-[12.5px] text-muted-foreground">Cobrar pagamento online</span>
@@ -179,6 +251,13 @@ export function IntegracoesTab() {
           </button>
         </div>
       </div>
+
+      <ConectarAsaasDialog
+        open={conectarAberto}
+        onOpenChange={setConectarAberto}
+        ambiente={pagamento?.asaasEnvironment ?? 'sandbox'}
+        trocar={!!pagamento?.hasActiveAccount}
+      />
     </div>
   )
 }

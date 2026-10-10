@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProvisionTenantDomain;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
+use App\Rules\Subdomain;
 use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\TenantProvisioningService;
@@ -81,13 +82,27 @@ class TenantController extends Controller
         $data = $request->validate([
             'id' => ['required', 'string', 'max:60', Rule::unique('tenants', 'id')],
             'nome' => ['required', 'string', 'min:3', 'max:120'],
-            'subdomain' => ['required', 'string', 'max:60', 'regex:/^[a-z0-9-]+$/', Rule::unique('tenants', 'subdomain')],
+            // Mesmas regras do cadastro público: formato e nomes reservados (app, www...).
+            'subdomain' => ['required', 'string', new Subdomain, Rule::unique('tenants', 'subdomain')],
             'slug' => ['nullable', 'string', 'max:60'],
             'timezone' => ['nullable', 'string', 'max:60'],
             'saasPlanId' => ['nullable', 'string', Rule::exists('saas_plans', 'id')],
+            // Sem dono, a barbearia nasceria sem ninguém para entrar no painel.
+            'owner' => ['required', 'array'],
+            'owner.nome' => ['required', 'string', 'min:3', 'max:120'],
+            'owner.email' => ['required', 'email', 'max:120'],
+            'owner.telefone' => ['nullable', 'string', 'max:20'],
         ], [
-            'subdomain.regex' => 'Subdomínio deve conter apenas letras minúsculas, números e hífen.',
+            'subdomain.unique' => 'Este subdomínio já está em uso.',
+            'owner.required' => 'Informe o dono da barbearia (nome e e-mail).',
+            'owner.nome.required' => 'Informe o nome do dono.',
+            'owner.email.required' => 'Informe o e-mail do dono.',
         ]);
+
+        // O dono define a própria senha pelo convite (a plataforma nunca escolhe
+        // nem vê a senha): até lá a conta fica com uma senha aleatória.
+        $data['owner']['password'] = Str::random(48);
+        $data['owner']['convite'] = true;
 
         // Criação centralizada (a mesma do onboarding público).
         $tenant = $provisioning->provision($data)->tenant;
@@ -102,8 +117,22 @@ class TenantController extends Controller
         $data = $request->validate([
             'nome' => ['sometimes', 'string', 'min:3', 'max:120'],
             'timezone' => ['sometimes', 'string', 'max:60'],
-            'subdomain' => ['sometimes', 'string', 'max:60', 'regex:/^[a-z0-9-]+$/', Rule::unique('tenants', 'subdomain')->ignore($tenant->id)],
+            'subdomain' => ['sometimes', 'string', new Subdomain, Rule::unique('tenants', 'subdomain')->ignore($tenant->id)],
+        ], [
+            'subdomain.unique' => 'Este subdomínio já está em uso.',
         ]);
+
+        $anterior = $tenant->subdomain;
+        $trocaEndereco = isset($data['subdomain']) && $data['subdomain'] !== $anterior;
+        // Endereço já criado no Northflank/Cloudflare: trocar só o campo deixaria
+        // a barbearia fora do ar (DNS, certificado e links dos e-mails apontam
+        // para o endereço antigo). A troca coordenada ainda não existe.
+        if ($trocaEndereco && $tenant->domainProvisioning !== null) {
+            return response()->json([
+                'message' => 'Este endereço já está configurado (DNS e certificado). Trocar por aqui deixaria a barbearia fora do ar; a troca ainda precisa ser feita manualmente.',
+                'errors' => ['subdomain' => ['Este endereço já está configurado (DNS e certificado) e não pode ser trocado por aqui.']],
+            ], 422);
+        }
 
         $tenant->update(array_filter([
             'nome' => $data['nome'] ?? null,
@@ -111,7 +140,8 @@ class TenantController extends Controller
             'subdomain' => $data['subdomain'] ?? null,
         ], fn ($v) => $v !== null));
 
-        PlatformAudit::log($request->user()->id, 'tenant_updated', 'tenant', $tenant->id);
+        PlatformAudit::log($request->user()->id, 'tenant_updated', 'tenant', $tenant->id,
+            $trocaEndereco ? ['subdomain' => ['from' => $anterior, 'to' => $data['subdomain']]] : []);
 
         return response()->json($this->resumo($tenant->fresh()));
     }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { ApiError } from '@/lib/http'
 import { IntegracoesTab } from './IntegracoesTab'
 
 const h = vi.hoisted(() => ({
@@ -7,6 +8,8 @@ const h = vi.hoisted(() => ({
   pay: null as unknown,
   saveWa: vi.fn(),
   savePay: vi.fn(),
+  saveConta: vi.fn(),
+  conectar: vi.fn(),
 }))
 
 vi.mock('./api', () => ({
@@ -14,7 +17,14 @@ vi.mock('./api', () => ({
   useUpdateWhatsAppSettings: () => ({ mutate: h.saveWa, isPending: false }),
   usePaymentSettings: () => ({ data: h.pay }),
   useUpdatePaymentSettings: () => ({ mutate: h.savePay, isPending: false }),
+  useUpdatePaymentAccount: () => ({ mutate: h.saveConta, isPending: false }),
+  useConnectPaymentAccount: () => ({ mutate: h.conectar, isPending: false }),
 }))
+
+const contaConectada = {
+  provider: 'asaas', name: 'Barbearia do Zé', email: 'ze@exemplo.com', environment: 'sandbox',
+  pix: true, cartao: false, webhook: true, connectedAt: '2026-10-09T10:00:00-03:00',
+}
 
 function wa(over: Record<string, unknown> = {}) {
   return { mode: 'platform', configured: true, canUseCustom: true, account: null, usage: { used: 12, limit: 100 }, recentErrors: 0, ...over }
@@ -93,8 +103,17 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.queryByText(/não estão incluídos no plano/)).toBeNull()
   })
 
-  it('sem a feature de número próprio, o toggle fica desabilitado (requer upgrade)', () => {
-    h.wa = wa({ canUseCustom: false })
+  it('sem número conectado pela AW Code, a opção de número próprio não aparece', () => {
+    h.wa = wa({ canUseCustom: true, account: null })
+    h.pay = pay()
+    render(<IntegracoesTab />)
+
+    expect(screen.queryByRole('switch', { name: 'Usar WhatsApp próprio' })).toBeNull()
+    expect(screen.getByText(/número central da AW Code/)).toBeInTheDocument()
+  })
+
+  it('com número já ligado mas sem a feature, o toggle fica desabilitado (requer upgrade)', () => {
+    h.wa = wa({ canUseCustom: false, account: { status: 'active', phoneNumber: '+5511999990000', displayName: 'Zé' } })
     h.pay = pay()
     render(<IntegracoesTab />)
 
@@ -102,14 +121,46 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByRole('switch', { name: 'Usar WhatsApp próprio' })).toBeDisabled()
   })
 
-  it('sem conta de recebimento, o pagamento online fica desabilitado com aviso', () => {
+  it('sem conta de recebimento, o pagamento online fica desabilitado e o dono pode conectar', () => {
     h.wa = wa()
-    h.pay = pay({ hasActiveAccount: false })
+    h.pay = pay({ hasActiveAccount: false, onlinePaymentAllowedByPlan: true, account: null })
     render(<IntegracoesTab />)
 
     expect(screen.getByText('SEM CONTA')).toBeInTheDocument()
-    expect(screen.getByText(/Conecte uma conta de recebimento/)).toBeInTheDocument()
+    expect(screen.getByText(/Conecte sua conta Asaas para receber/)).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Habilitar pagamento online' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Conectar conta Asaas' })).toBeInTheDocument()
+  })
+
+  it('conectar: cola a chave, envia sem espaços e mostra o motivo da recusa no campo', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: false, onlinePaymentAllowedByPlan: true, account: null, asaasEnvironment: 'sandbox' })
+    h.conectar.mockImplementation((_chave: string, opts?: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(new ApiError(422, 'O Asaas não aceitou esta chave.')),
+    )
+    render(<IntegracoesTab />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar conta Asaas' }))
+    expect(screen.getByText('sandbox.asaas.com')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Chave de API do Asaas'), { target: { value: '  $aact_hmlg_abcdefghijklmnopqrstuvwxyz  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar' }))
+
+    expect(h.conectar).toHaveBeenCalledWith('$aact_hmlg_abcdefghijklmnopqrstuvwxyz', expect.anything())
+    expect(screen.getByRole('alert')).toHaveTextContent('O Asaas não aceitou esta chave.')
+  })
+
+  it('conta conectada: mostra qual é, a confirmação automática e as formas aceitas', () => {
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: true, onlinePaymentAllowedByPlan: true, account: contaConectada })
+    render(<IntegracoesTab />)
+
+    expect(screen.getByText('Barbearia do Zé')).toBeInTheDocument()
+    expect(screen.getByText('Confirmação automática dos pagamentos ativa')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Aceitar PIX' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Trocar conta Asaas' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Aceitar cartão' }))
+    expect(h.saveConta).toHaveBeenCalledWith({ cartao: true }, expect.objectContaining({ onSuccess: expect.any(Function) }))
   })
 
   it('permite escolher se a edição do plano atualiza assinaturas existentes', () => {

@@ -23,6 +23,8 @@ class TeamInviteMail extends Mailable implements ShouldQueue
         public string $barbearia,
         public string $conviteUrl,
         public int $validadeDias,
+        // Dono da barbearia criada pela plataforma (texto de boas-vindas, não de equipe).
+        public bool $dono = false,
     ) {
         // Pela fila e só depois do commit: falha do provedor de e-mail não
         // derruba a requisição (nem desfaz o cadastro); a fila tenta de novo.
@@ -32,7 +34,7 @@ class TeamInviteMail extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Seu acesso à '.$this->barbearia,
+            subject: $this->dono ? 'Sua barbearia '.$this->barbearia.' está pronta' : 'Seu acesso à '.$this->barbearia,
         );
     }
 
@@ -45,6 +47,7 @@ class TeamInviteMail extends Mailable implements ShouldQueue
                 'barbearia' => $this->barbearia,
                 'conviteUrl' => $this->conviteUrl,
                 'validadeDias' => $this->validadeDias,
+                'dono' => $this->dono,
             ],
         );
     }

@@ -107,6 +107,14 @@ const paymentSettings = {
   autoConfirmAfterPayment: false,
   paymentExpirationMinutes: 30,
   hasActiveAccount: true, // demo: já há conta conectada
+  asaasEnvironment: 'sandbox' as 'sandbox' | 'production',
+  account: {
+    provider: 'asaas', name: 'Navalha de Ouro (demo)', email: 'financeiro@navalha.demo', environment: 'sandbox',
+    pix: true, cartao: true, webhook: true, connectedAt: '2026-10-01T12:00:00-03:00',
+  } as null | {
+    provider: string; name: string | null; email: string | null; environment: 'sandbox' | 'production' | null
+    pix: boolean; cartao: boolean; webhook: boolean; connectedAt: string | null
+  },
 }
 
 const whatsappSettings = {
@@ -656,6 +664,28 @@ export const handlers = [
       return erro422('Conecte uma conta de recebimento ativa antes de habilitar pagamento online.')
     }
     Object.assign(paymentSettings, body)
+    return HttpResponse.json(paymentSettings)
+  }),
+
+  // Conta Asaas do dono: a demo aceita qualquer chave com cara de chave.
+  http.post('/api/configuracoes/pagamento/conta', async ({ request }) => {
+    await delay()
+    const { apiKey } = (await request.json()) as { apiKey?: string }
+    if (!apiKey || apiKey.trim().length < 20) {
+      return erro422('Esta chave está incompleta. Copie a chave inteira no Asaas.')
+    }
+    paymentSettings.hasActiveAccount = true
+    paymentSettings.account = {
+      provider: 'asaas', name: 'Conta Asaas (demo)', email: null, environment: 'sandbox',
+      pix: true, cartao: false, webhook: true, connectedAt: new Date().toISOString(),
+    }
+    return HttpResponse.json(paymentSettings)
+  }),
+  http.patch('/api/configuracoes/pagamento/conta', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as { pix?: boolean; cartao?: boolean }
+    if (!paymentSettings.account) return erro422('Conecte sua conta Asaas primeiro.')
+    Object.assign(paymentSettings.account, body)
     return HttpResponse.json(paymentSettings)
   }),
 

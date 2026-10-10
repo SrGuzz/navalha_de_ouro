@@ -12,6 +12,7 @@ use App\Models\SaasPlan;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
+use App\Support\Auth\PasswordResetService;
 use App\Support\CurrentTenant;
 use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Expediente;
@@ -56,7 +57,9 @@ class TenantProvisioningService
                 'accepted_terms_at' => $data['terms']['acceptedAt'] ?? null,
                 'terms_version' => $data['terms']['termsVersion'] ?? null,
                 'privacy_version' => $data['terms']['privacyVersion'] ?? null,
-                'onboarding_completed_at' => empty($data['owner']) ? null : now(),
+                // Concluído = o dono já tem acesso. Dono convidado pela plataforma
+                // só conclui ao definir a senha pelo link do convite.
+                'onboarding_completed_at' => empty($data['owner']) || ! empty($data['owner']['convite']) ? null : now(),
             ]);
 
             $owner = empty($data['owner']) ? null : $this->criarProprietario($tenant, $data['owner']);
@@ -95,6 +98,10 @@ class TenantProvisioningService
             ProvisionTenantDomain::dispatch($result->tenant->id);
             // Único momento em que o token existe em claro: manda o link ao dono.
             app(ProvisioningTracking::class)->enviarParaDono($result->tenant, $result->provisioningToken);
+        } elseif ($result->owner !== null && ! empty($data['owner']['convite'])) {
+            // Endereço já no ar: o convite para definir a senha sai agora. Com o
+            // provisionamento, sai quando o domínio fica pronto (SendTenantReadyEmail).
+            app(PasswordResetService::class)->enviarConvite($result->tenant, $result->owner, dono: true);
         }
 
         return $result;

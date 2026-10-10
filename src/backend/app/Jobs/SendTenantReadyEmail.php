@@ -7,6 +7,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Models\User;
+use App\Support\Auth\PasswordResetService;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,13 +52,19 @@ class SendTenantReadyEmail implements ShouldQueue
             return;
         }
 
-        $loginUrl = app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login');
-        Mail::to($owner->email)->send(new TenantReadyMail([
-            'nome' => $owner->name,
-            'barbearia' => $tenant->nome,
-            'email' => $owner->email,
-            'loginUrl' => $loginUrl,
-        ]));
+        if ($tenant->onboarding_completed_at === null) {
+            // Dono criado pela plataforma: ainda não tem senha. O convite leva à
+            // tela de definir a senha, já no endereço pronto da barbearia.
+            app(PasswordResetService::class)->enviarConvite($tenant, $owner, dono: true);
+        } else {
+            $loginUrl = app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login');
+            Mail::to($owner->email)->send(new TenantReadyMail([
+                'nome' => $owner->name,
+                'barbearia' => $tenant->nome,
+                'email' => $owner->email,
+                'loginUrl' => $loginUrl,
+            ]));
+        }
 
         $provisioning->forceFill(['notification_sent_at' => now()])->save();
     }

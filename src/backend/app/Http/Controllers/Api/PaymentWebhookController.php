@@ -20,4 +20,12 @@ class PaymentWebhookController extends Controller
         // 200 rápido: o Asaas reenvia em caso de erro/timeout.
         return response('', 200);
     }
+
+    /** Webhook da conta conectada pelo dono (conta já validada pelo middleware). */
+    public function asaasConta(Request $request, AsaasWebhookHandler $handler): Response
+    {
+        $handler->handle($request->all(), $request->attributes->get('payment_account'));
+
+        return response('', 200);
+    }
 }

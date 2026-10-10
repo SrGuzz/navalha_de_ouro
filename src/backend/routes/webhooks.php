@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\SaasBillingWebhookController;
 use App\Http\Controllers\Api\WhatsAppWebhookController;
+use App\Http\Middleware\VerifyAsaasAccountWebhook;
 use App\Http\Middleware\VerifyAsaasSaasWebhook;
 use App\Http\Middleware\VerifyAsaasWebhook;
 use App\Http\Middleware\VerifyWhatsAppSignature;
@@ -30,6 +31,12 @@ Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
 // Autenticado pelo header asaas-access-token (fonte da verdade do status).
 Route::post('/webhooks/payments/asaas', [PaymentWebhookController::class, 'asaas'])
     ->middleware([VerifyAsaasWebhook::class, 'throttle:webhook']);
+
+// Conta Asaas conectada pelo dono: URL e token próprios da conta, cadastrados
+// automaticamente na conexão (AsaasAccountConnector). O evento só alcança a
+// barbearia dona da conta.
+Route::post('/webhooks/payments/asaas/{conta}', [PaymentWebhookController::class, 'asaasConta'])
+    ->middleware([VerifyAsaasAccountWebhook::class, 'throttle:webhook']);
 
 // Webhook de BILLING SaaS (conta Asaas da plataforma) — domínio SEPARADO do
 // webhook de pagamentos das barbearias. Entidade resolvida pelo payload.

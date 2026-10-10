@@ -432,18 +432,13 @@ class PaymentManager
 
     private function credenciais(PaymentAccount $conta): PaymentCredentials
     {
-        $env = config('payments.asaas.environment', 'sandbox');
-        $baseUrl = config('payments.asaas.base_url') ?: ($env === 'production'
-            ? 'https://api.asaas.com/v3'
-            : 'https://sandbox.asaas.com/api/v3');
-
         // Chave do tenant (cifrada) ou fallback de plataforma (subconta/split futuro).
         $apiKey = $conta->access_token ?: config('payments.asaas.api_key');
         if (empty($apiKey)) {
             throw new PaymentNotConfiguredException('Conta de recebimento sem credencial (ASAAS_API_KEY / token do tenant).');
         }
 
-        return new PaymentCredentials($conta->provider, $env, $baseUrl, $apiKey, $conta->provider_account_id);
+        return PaymentCredentials::asaas($apiKey, $conta->provider_account_id);
     }
 
     /** Registro central de providers — único lugar que "conhece" cada provider. */
