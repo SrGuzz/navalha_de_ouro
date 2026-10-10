@@ -6,6 +6,8 @@ import { KpiCard } from '@/components/shared/KpiCard'
 import { Button } from '@/components/ui/button'
 import { formatBRL } from '@/lib/format'
 import { usePlanos } from '@/features/catalogo/api'
+import { usePaymentSettings } from '@/features/configuracoes/api'
+import { AvisoVendaPlanos } from './AvisoVendaPlanos'
 import { useAssinantes, useDeletePlano, useUpdateAssinante, useUpdatePlano } from './api'
 import { PlanoDialog } from './PlanoDialog'
 import type { PlanoAssinatura, StatusAssinante } from '@/types/domain'
@@ -25,6 +27,9 @@ const STATUS_LABEL: Record<StatusAssinante, string> = {
 export function AssinaturasPage() {
   const { data: planos = [] } = usePlanos()
   const { data: assinantes = [] } = useAssinantes()
+  const { data: pagamento } = usePaymentSettings()
+  // Com plano ativo cadastrado, avisa por que ele não aparece para os clientes.
+  const motivoVendaFechada = planos.some((p) => p.ativo !== false) ? pagamento?.planSales?.reason : null
   const atualizarAssinante = useUpdateAssinante()
   const atualizarPlano = useUpdatePlano()
   const excluirPlano = useDeletePlano()
@@ -77,6 +82,8 @@ export function AssinaturasPage() {
         subtitle="Receita recorrente do clube de assinantes"
         actions={<Button onClick={abrirNovo}>+ Novo plano</Button>}
       />
+
+      {motivoVendaFechada && <AvisoVendaPlanos motivo={motivoVendaFechada} />}
 
       <div className="mb-3.5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <KpiCard label="MRR" value={formatBRL(mrr)} valueTone="gold" />

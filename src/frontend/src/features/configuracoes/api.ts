@@ -135,6 +135,11 @@ export interface PaymentSettings {
   asaasEnvironment?: 'sandbox' | 'production'
   /** Conta Asaas conectada (só dados para o dono reconhecê-la). */
   account?: PaymentAccountInfo | null
+  /**
+   * Venda de planos de assinatura pelo app e, fechada, o motivo: o plano da
+   * plataforma sem pagamento online, sem conta conectada ou sem cartão.
+   */
+  planSales?: { open: boolean; reason: 'plan' | 'no_account' | 'no_card' | null }
 }
 
 export interface PaymentAccountInfo {

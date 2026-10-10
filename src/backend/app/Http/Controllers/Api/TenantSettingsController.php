@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\WhatsAppAccount;
 use App\Models\WhatsAppMessage;
 use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipManager;
 use App\Support\Payments\AsaasAccountConnector;
 use App\Support\Payments\AsaasConnectionException;
 use App\Support\Payments\PaymentCredentials;
@@ -364,6 +365,12 @@ class TenantSettingsController extends Controller
                 'connectedAt' => $conta->connected_at?->toIso8601String(),
             ] : null,
             'membershipPlanChangePolicy' => $tenant->membership_plan_change_policy ?: 'preserve_existing',
+            // Venda de planos de assinatura pelo app (a mesma regra que esconde os
+            // planos do cliente) e o motivo, para o aviso na tela de Assinaturas.
+            'planSales' => [
+                'open' => ($motivo = MembershipManager::motivoVendaFechada($tenant)) === null,
+                'reason' => $motivo,
+            ],
         ];
     }
 

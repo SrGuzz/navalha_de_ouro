@@ -57,6 +57,25 @@ class VendaPlanosRecursoTest extends TestCase
         $this->assertNotSame('Esta barbearia não está vendendo planos pelo app no momento.', $resp->json('errors.planoId.0'));
     }
 
+    public function test_dono_ve_por_que_os_planos_nao_aparecem(): void
+    {
+        $this->atuarComoDono();
+        $motivo = fn () => $this->getJson('/api/configuracoes/pagamento')->assertOk()->json('planSales');
+
+        $this->planoSaas(['allow_online_payments' => false]);
+        $this->assertSame(['open' => false, 'reason' => 'plan'], $motivo());
+
+        $this->planoSaas();
+        PaymentAccount::first()->update(['credit_card_enabled' => false]);
+        $this->assertSame(['open' => false, 'reason' => 'no_card'], $motivo());
+
+        PaymentAccount::first()->update(['status' => 'inactive']);
+        $this->assertSame(['open' => false, 'reason' => 'no_account'], $motivo());
+
+        PaymentAccount::first()->update(['status' => 'active', 'credit_card_enabled' => true]);
+        $this->assertSame(['open' => true, 'reason' => null], $motivo());
+    }
+
     public function test_com_pagamento_online_no_plano_e_cartao_na_conta_vende(): void
     {
         $this->planoSaas();

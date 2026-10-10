@@ -38,12 +38,27 @@ class MembershipManager
      */
     public static function vendaAberta(Tenant $tenant): bool
     {
+        return self::motivoVendaFechada($tenant) === null;
+    }
+
+    /**
+     * Por que os planos não aparecem para os clientes (para o aviso do dono):
+     * `plan` = o plano da plataforma não inclui pagamento online; `no_account` =
+     * sem conta de recebimento conectada; `no_card` = a conta não aceita cartão.
+     * null = venda aberta.
+     */
+    public static function motivoVendaFechada(Tenant $tenant): ?string
+    {
         if (! $tenant->hasFeature('online_payments')) {
-            return false;
+            return 'plan';
         }
 
-        return app(CurrentTenant::class)->run($tenant, fn () => PaymentAccount::where('status', 'active')
-            ->where('credit_card_enabled', true)->exists());
+        $conta = app(CurrentTenant::class)->run($tenant, fn () => PaymentAccount::where('status', 'active')->first());
+        if ($conta === null) {
+            return 'no_account';
+        }
+
+        return $conta->credit_card_enabled ? null : 'no_card';
     }
 
     /** @param array<string, mixed>|null $cardData */
