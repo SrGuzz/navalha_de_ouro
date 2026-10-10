@@ -13,7 +13,7 @@
 # =============================================================================
 
 # ---- Stage 1: build do SPA (React/Vite) ------------------------------------
-FROM node:22-bookworm-slim AS spa
+FROM node:25-bookworm-slim AS spa
 WORKDIR /spa
 COPY src/frontend/package*.json ./
 RUN npm ci
