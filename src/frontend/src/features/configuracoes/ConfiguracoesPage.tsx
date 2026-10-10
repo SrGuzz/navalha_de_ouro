@@ -23,6 +23,9 @@ import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
 import { errosDosHorarios, horariosIguais, opcoesDeHora } from './horarios'
+import { EnderecoForm } from './EnderecoForm'
+import { ApiError } from '@/lib/http'
+import { ENDERECO_VAZIO, enderecoVazio, errosDoEndereco, type EnderecoDetalhado } from '@/lib/endereco'
 
 /** Opções de meia em meia hora, das 6h às 23h. */
 const TABS = [
@@ -92,21 +95,49 @@ export function ConfiguracoesPage() {
 
   // Dados cadastrais: mesmo padrão de rascunho dos horários. O endereço daqui é
   // o que alimenta o mapa exibido na página de agendamento do cliente.
-  const [dados, setDados] = useState<{ nome: string; cnpj: string; whatsapp: string; endereco: string } | null>(null)
+  const [dados, setDados] = useState<{ nome: string; cnpj: string; whatsapp: string; endereco: EnderecoDetalhado } | null>(null)
   const dadosEditaveis = dados ?? {
     nome: barbearia?.nome ?? '',
     cnpj: barbearia?.cnpj ?? '',
     whatsapp: barbearia?.whatsapp ?? '',
-    endereco: barbearia?.endereco ?? '',
+    endereco: barbearia?.enderecoDetalhado
+      ? { ...barbearia.enderecoDetalhado, complemento: barbearia.enderecoDetalhado.complemento ?? '' }
+      : ENDERECO_VAZIO,
+  }
+  // Endereço antigo em texto livre (antes do formulário com CEP): continua
+  // valendo até o dono preencher o novo.
+  const enderecoLivre = !barbearia?.enderecoDetalhado ? barbearia?.endereco?.trim() || null : null
+  const [errosEndereco, setErrosEndereco] = useState<Partial<Record<keyof EnderecoDetalhado, string>>>({})
+
+  function alterarDado(campo: 'nome' | 'cnpj' | 'whatsapp', valor: string) {
+    setDados({ ...dadosEditaveis, [campo]: valor })
   }
 
-  function alterarDado(campo: keyof typeof dadosEditaveis, valor: string) {
-    setDados({ ...dadosEditaveis, [campo]: valor })
+  function alterarEndereco(endereco: EnderecoDetalhado) {
+    setErrosEndereco({})
+    setDados((atual) => ({ ...(atual ?? dadosEditaveis), endereco }))
+  }
+
+  /** O que mandar do endereço: as partes, null para limpar ou nada (mantém o texto antigo). */
+  function enderecoParaEnviar(): { enderecoDetalhado?: EnderecoDetalhado | null } | 'invalido' {
+    const e = dadosEditaveis.endereco
+    if (enderecoVazio(e)) return barbearia?.enderecoDetalhado ? { enderecoDetalhado: null } : {}
+    const erros = errosDoEndereco(e)
+    if (Object.keys(erros).length > 0) {
+      setErrosEndereco(erros)
+      return 'invalido'
+    }
+    return { enderecoDetalhado: { ...e, complemento: e.complemento?.trim() || null } }
   }
 
   function salvarDados() {
     if (dadosEditaveis.whatsapp.trim() && !telefoneValido(dadosEditaveis.whatsapp)) {
       toast.error('WhatsApp inválido. Informe um DDD e número válidos.')
+      return
+    }
+    const endereco = enderecoParaEnviar()
+    if (endereco === 'invalido') {
+      toast.error('Complete o endereço para salvar.')
       return
     }
 
@@ -115,14 +146,25 @@ export function ConfiguracoesPage() {
         nome: dadosEditaveis.nome,
         cnpj: dadosEditaveis.cnpj || null,
         whatsapp: dadosEditaveis.whatsapp || null,
-        endereco: dadosEditaveis.endereco || null,
+        ...endereco,
       },
       {
         onSuccess: () => {
           toast.success('Dados da barbearia salvos')
           setDados(null) // volta a espelhar o servidor
+          setErrosEndereco({})
         },
-        onError: () => {},
+        // Erros do endereço vindos do servidor aparecem nos próprios campos; o
+        // rascunho fica para corrigir e tentar de novo.
+        onError: (err) => {
+          if (!(err instanceof ApiError) || !err.errors) return
+          const doServidor: Partial<Record<keyof EnderecoDetalhado, string>> = {}
+          for (const [chave, mensagens] of Object.entries(err.errors)) {
+            const campo = chave.replace('enderecoDetalhado.', '') as keyof EnderecoDetalhado
+            if (chave.startsWith('enderecoDetalhado.') && mensagens[0]) doServidor[campo] = mensagens[0]
+          }
+          setErrosEndereco(doServidor)
+        },
       },
     )
   }
@@ -197,22 +239,29 @@ export function ConfiguracoesPage() {
                 maxLength={PHONE_MAX_LENGTH}
               />
             </div>
-            <div className="sm:col-span-2">
-              <Label htmlFor="barbearia-endereco" className="mb-1.5 text-xs font-semibold">
-                Endereço
-              </Label>
-              <Input
-                id="barbearia-endereco"
-                value={dadosEditaveis.endereco}
-                onChange={(e) => alterarDado('endereco', e.target.value)}
-                placeholder="Rua, número — bairro, cidade/UF"
-              />
-              <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-                Este endereço aparece e localiza o mapa na página de agendamento do cliente.
-              </p>
-            </div>
           </div>
-          <Button className="mt-4.5" onClick={salvarDados} disabled={salvarBarbearia.isPending}>
+          <section aria-labelledby="titulo-endereco" className="mt-5 border-t border-border pt-4">
+            <h2 id="titulo-endereco" className="text-[14px] font-bold">
+              Endereço
+            </h2>
+            <p className="mt-1 mb-3.5 text-[12.5px] text-muted-foreground">
+              Digite o CEP para preencher rua, bairro e cidade. Depois, informe o número e confira no mapa.
+            </p>
+            {enderecoLivre && enderecoVazio(dadosEditaveis.endereco) && (
+              <div role="status" className="mb-3.5 rounded-lg border border-gold/40 bg-gold/5 px-3 py-2.5 text-[12.5px] text-foreground/90">
+                Endereço atual: <b className="text-ink">{enderecoLivre}</b>. Preencha o CEP para organizá-lo e deixar o
+                mapa mais preciso — até lá, este continua aparecendo no site.
+              </div>
+            )}
+            <EnderecoForm
+              valor={dadosEditaveis.endereco}
+              onChange={alterarEndereco}
+              erros={errosEndereco}
+              desabilitado={salvarBarbearia.isPending}
+            />
+          </section>
+          <Button className="mt-4.5" onClick={salvarDados} disabled={salvarBarbearia.isPending} aria-busy={salvarBarbearia.isPending || undefined}>
+            {salvarBarbearia.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
             Salvar alterações
           </Button>
         </div>

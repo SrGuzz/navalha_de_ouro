@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\BarbeariaController;
 use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\CaixaController;
+use App\Http\Controllers\Api\CepController;
 use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\ClienteEmailVerificationController;
@@ -220,6 +221,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/barbearia', [BarbeariaController::class, 'update']);
+    // Busca de CEP para o formulário de endereço (ViaCEP pelo servidor).
+    Route::get('/cep/{cep}', [CepController::class, 'show'])->middleware('throttle:30,1');
 
     Route::get('/configuracoes/agendamento', [TenantSettingsController::class, 'agendamento']);
     Route::patch('/configuracoes/agendamento', [TenantSettingsController::class, 'atualizarAgendamento']);

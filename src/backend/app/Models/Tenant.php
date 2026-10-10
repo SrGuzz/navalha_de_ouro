@@ -7,6 +7,7 @@ use App\Enums\DepositType;
 use App\Enums\TenantStatus;
 use App\Enums\WhatsAppMode;
 use App\Models\Concerns\HasStringId;
+use App\Support\Endereco\Endereco;
 use App\Support\Expediente;
 use App\Support\Payments\TenantPaymentPolicy;
 use App\Support\SaasBilling\PlanFeatureManager;
@@ -39,7 +40,31 @@ class Tenant extends Model
         'fidelidade_ativa', 'fidelidade_meta',
         'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
         'tema_site', 'cor_destaque',
+        'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf',
     ];
+
+    /**
+     * Endereço em partes (formulário com CEP). null = só há o endereço em texto
+     * livre de antes, ou nenhum.
+     *
+     * @return array{cep: string, logradouro: string, numero: string, complemento: ?string, bairro: string, cidade: string, uf: string}|null
+     */
+    public function enderecoEstruturado(): ?array
+    {
+        if (blank($this->cep) || blank($this->logradouro)) {
+            return null;
+        }
+
+        return [
+            'cep' => Endereco::formatarCep((string) $this->cep),
+            'logradouro' => (string) $this->logradouro,
+            'numero' => (string) $this->numero,
+            'complemento' => $this->complemento ?: null,
+            'bairro' => (string) $this->bairro,
+            'cidade' => (string) $this->cidade,
+            'uf' => (string) $this->uf,
+        ];
+    }
 
     /** Temas do site: escuro (padrão), claro ou automático (segue o celular do visitante). */
     public const TEMAS_SITE = ['escuro', 'claro', 'automatico'];

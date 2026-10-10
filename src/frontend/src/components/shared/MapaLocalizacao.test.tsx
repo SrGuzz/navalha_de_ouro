@@ -13,10 +13,10 @@ describe('helpers de mapa', () => {
     expect(src).not.toContain(' ')
   })
 
-  it('monta a URL de "como chegar"', () => {
+  it('monta a URL de "como chegar" com a rota até a barbearia', () => {
     const url = mapsDirectionsUrl(ENDERECO)
-    expect(url).toContain('/maps/search/')
-    expect(url).toContain(encodeURIComponent(ENDERECO))
+    expect(url).toContain('/maps/dir/?api=1')
+    expect(url).toContain(`destination=${encodeURIComponent(ENDERECO)}`)
   })
 })
 

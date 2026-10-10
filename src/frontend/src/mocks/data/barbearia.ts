@@ -7,7 +7,11 @@ export const barbearia: Barbearia = {
   nome: 'Barbearia Navalha de Ouro',
   cnpj: '23.481.902/0001-77',
   whatsapp: '(11) 97430-8821',
-  endereco: 'Rua dos Pinheiros, 742 — Pinheiros, São Paulo/SP',
+  endereco: 'Rua dos Pinheiros, 742 - Pinheiros, São Paulo - SP, 05422-001',
+  enderecoDetalhado: {
+    cep: '05422-001', logradouro: 'Rua dos Pinheiros', numero: '742', complemento: null,
+    bairro: 'Pinheiros', cidade: 'São Paulo', uf: 'SP',
+  },
   fidelidade: { ativa: true, meta: 10 },
   regras: {
     allowNoPreference: true,

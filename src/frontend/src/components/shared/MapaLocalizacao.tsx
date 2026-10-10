@@ -5,9 +5,9 @@ export function mapsEmbedSrc(endereco: string): string {
   return `https://www.google.com/maps?q=${encodeURIComponent(endereco)}&output=embed`
 }
 
-/** URL para abrir a rota "como chegar" no app/site do Google Maps. */
+/** URL que abre a rota "como chegar" até o endereço no app/site do Google Maps. */
 export function mapsDirectionsUrl(endereco: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(endereco)}`
 }
 
 /**

@@ -6,10 +6,18 @@ export function useBarbearia(enabled = true) {
   return useQuery({ queryKey: ['barbearia'], queryFn: () => apiGet<Barbearia>('/api/barbearia'), enabled })
 }
 
+/** Busca de CEP (ViaCEP pelo servidor): rua, bairro, cidade e UF. */
+export function buscarCep(cep: string) {
+  return apiGet<{ cep: string; logradouro: string; bairro: string; cidade: string; uf: string }>(
+    `/api/cep/${cep.replace(/\D/g, '')}`,
+  )
+}
+
 export function useUpdateBarbearia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: Partial<Barbearia>) => apiPatch<Barbearia>('/api/barbearia', patch),
+    // O formulário de dados mostra os erros do endereço nos próprios campos.
     onSuccess: (dados) => {
       if (dados) qc.setQueryData(['barbearia'], dados)
       return qc.invalidateQueries({ queryKey: ['barbearia'] })

@@ -560,8 +560,26 @@ export const handlers = [
       }
       barbearia.horarios = body.horarios.map((h) => ({ ...h }))
     }
+    // Endereço em partes: a demo monta a linha como o backend.
+    if ('enderecoDetalhado' in body) {
+      const e = body.enderecoDetalhado
+      body.endereco = e
+        ? `${e.logradouro}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''} - ${e.bairro}, ${e.cidade} - ${e.uf}, ${e.cep}`
+        : null
+    }
     Object.assign(barbearia, { ...body, horarios: barbearia.horarios })
     return HttpResponse.json(barbearia)
+  }),
+
+  // CEP (no backend real, o ViaCEP é consultado pelo servidor).
+  http.get('/api/cep/:cep', async ({ params }) => {
+    await delay()
+    const cep = String(params.cep)
+    if (!/^\d{8}$/.test(cep)) return HttpResponse.json({ message: 'CEP inválido. Use os 8 números do CEP.', code: 'invalid' }, { status: 422 })
+    if (cep.startsWith('9')) {
+      return HttpResponse.json({ message: 'CEP não encontrado. Confira o número ou preencha o endereço manualmente.', code: 'not_found' }, { status: 404 })
+    }
+    return HttpResponse.json({ cep: `${cep.slice(0, 5)}-${cep.slice(5)}`, logradouro: 'Rua de Demonstração', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' })
   }),
 
   // Prontidão do tenant — derivada do estado atual dos dados (Fase I).

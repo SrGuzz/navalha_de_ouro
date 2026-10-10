@@ -8,6 +8,8 @@ import { useAgendamentosDoCliente, useUpdateAgendamento } from '@/features/agend
 import { useBarbeiros } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
+import { enderecoDoMapa } from '@/lib/endereco'
 import { cn } from '@/lib/utils'
 import { formatMinutesToTime } from '@/lib/format'
 import { avisoCancelamento, confirmacaoCancelamento } from '@/lib/politica'
@@ -69,12 +71,12 @@ export function AgendamentosPage() {
   }
 
   function verLocal() {
-    const end = barbearia?.endereco?.trim()
+    const end = enderecoDoMapa(barbearia)
     if (!end) {
       toast.info('Endereço da barbearia ainda não cadastrado.')
       return
     }
-    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}`, '_blank', 'noopener')
+    window.open(mapsDirectionsUrl(end), '_blank', 'noopener')
   }
 
   function reagendar(a: Agendamento) {

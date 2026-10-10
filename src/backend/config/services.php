@@ -18,6 +18,12 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    // Consulta de CEP (público, sem chave). Só a URL e o tempo limite são configuráveis.
+    'viacep' => [
+        'url' => env('VIACEP_URL', 'https://viacep.com.br/ws'),
+        'timeout' => (int) env('VIACEP_TIMEOUT', 5),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

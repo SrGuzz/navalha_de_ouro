@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
+use App\Support\Endereco\Endereco;
 use App\Support\Memberships\MembershipManager;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
@@ -13,6 +14,7 @@ use App\Support\Tenant\TenantReadinessService;
 use App\Support\WhatsApp\PhoneNumber;
 use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class BarbeariaController extends Controller
 {
@@ -32,6 +34,15 @@ class BarbeariaController extends Controller
             'cnpj' => ['sometimes', 'nullable', 'string', 'max:20'],
             'whatsapp' => ['sometimes', 'nullable', 'string', 'max:20', new BrazilianPhone],
             'endereco' => ['sometimes', 'nullable', 'string', 'max:200'],
+            // Endereço em partes (formulário com CEP); null limpa o endereço.
+            'enderecoDetalhado' => ['sometimes', 'nullable', 'array'],
+            'enderecoDetalhado.cep' => ['required_with:enderecoDetalhado', 'string', 'regex:/^\d{5}-?\d{3}$/'],
+            'enderecoDetalhado.logradouro' => ['required_with:enderecoDetalhado', 'string', 'max:160'],
+            'enderecoDetalhado.numero' => ['required_with:enderecoDetalhado', 'string', 'max:20'],
+            'enderecoDetalhado.complemento' => ['nullable', 'string', 'max:80'],
+            'enderecoDetalhado.bairro' => ['required_with:enderecoDetalhado', 'string', 'max:80'],
+            'enderecoDetalhado.cidade' => ['required_with:enderecoDetalhado', 'string', 'max:80'],
+            'enderecoDetalhado.uf' => ['required_with:enderecoDetalhado', Rule::in(Endereco::UFS)],
             // Sempre os 7 dias, na ordem — o índice é o dia da semana.
             'horarios' => ['sometimes', 'array', 'size:7'],
             'horarios.*.aberto' => ['required', 'boolean'],
@@ -40,6 +51,14 @@ class BarbeariaController extends Controller
         ], [
             'horarios.size' => 'Os horários devem cobrir os 7 dias da semana.',
             'horarios.*.fimMin.gt' => 'O fechamento deve ser depois da abertura.',
+            'enderecoDetalhado.cep.required_with' => 'Informe o CEP.',
+            'enderecoDetalhado.cep.regex' => 'CEP inválido: use os 8 números.',
+            'enderecoDetalhado.logradouro.required_with' => 'Informe a rua.',
+            'enderecoDetalhado.numero.required_with' => 'Informe o número (ou S/N).',
+            'enderecoDetalhado.bairro.required_with' => 'Informe o bairro.',
+            'enderecoDetalhado.cidade.required_with' => 'Informe a cidade.',
+            'enderecoDetalhado.uf.required_with' => 'Escolha o estado (UF).',
+            'enderecoDetalhado.uf.in' => 'Escolha o estado (UF).',
         ]);
 
         $barbearia = $this->barbearia();
@@ -48,9 +67,15 @@ class BarbeariaController extends Controller
             'nome' => $data['nome'] ?? null,
             'cnpj' => $data['cnpj'] ?? null,
             'whatsapp' => $data['whatsapp'] ?? null,
-            'endereco' => $data['endereco'] ?? null,
             'horarios' => isset($data['horarios']) ? $this->normalizarHorarios($data['horarios']) : null,
         ], fn ($v) => $v !== null));
+
+        if (array_key_exists('enderecoDetalhado', $data)) {
+            $barbearia->update($this->enderecoParaSalvar($data['enderecoDetalhado']));
+        } elseif (array_key_exists('endereco', $data)) {
+            // Endereço em texto livre (fluxo antigo): as partes deixam de valer.
+            $barbearia->update(['endereco' => $data['endereco'], ...array_fill_keys(self::PARTES, null)]);
+        }
 
         // Mudança de horário de funcionamento é sensível (afeta disponibilidade).
         if (isset($data['horarios'])) {
@@ -58,6 +83,33 @@ class BarbeariaController extends Controller
         }
 
         return response()->json($this->payload($barbearia->fresh()));
+    }
+
+    private const PARTES = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+
+    /**
+     * Partes do endereço + a linha completa que o site mostra e o mapa localiza.
+     *
+     * @param  array<string, mixed>|null  $partes
+     * @return array<string, ?string>
+     */
+    private function enderecoParaSalvar(?array $partes): array
+    {
+        if ($partes === null) {
+            return ['endereco' => null, ...array_fill_keys(self::PARTES, null)];
+        }
+
+        $limpo = [
+            'cep' => preg_replace('/\D/', '', (string) $partes['cep']),
+            'logradouro' => trim((string) $partes['logradouro']),
+            'numero' => trim((string) $partes['numero']),
+            'complemento' => filled($partes['complemento'] ?? null) ? trim((string) $partes['complemento']) : null,
+            'bairro' => trim((string) $partes['bairro']),
+            'cidade' => trim((string) $partes['cidade']),
+            'uf' => strtoupper((string) $partes['uf']),
+        ];
+
+        return [...$limpo, 'endereco' => Endereco::linha($limpo)];
     }
 
     /** Perfil = o tenant do contexto atual (resolvido pelo subdomínio). */
@@ -90,6 +142,8 @@ class BarbeariaController extends Controller
             'cnpj' => $barbearia->cnpj,
             'whatsapp' => $barbearia->whatsapp,
             'endereco' => $barbearia->endereco,
+            // Partes do endereço (null = só texto livre antigo ou nenhum).
+            'enderecoDetalhado' => $barbearia->enderecoEstruturado(),
             // Público: a área do cliente mostra (ou esconde) o cartão de selos.
             'fidelidade' => $barbearia->fidelidade(),
             'horarios' => array_map(

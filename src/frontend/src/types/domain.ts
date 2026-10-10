@@ -50,6 +50,8 @@ export interface Barbearia {
   regras?: RegrasBarbearia
   /** Tema e cor de destaque do site (padrão: escuro + dourado). */
   aparencia?: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
+  /** Endereço em partes (null = só o texto livre de antes, ou nenhum). */
+  enderecoDetalhado?: import('@/lib/endereco').EnderecoDetalhado | null
 }
 
 export interface RegrasBarbearia {
