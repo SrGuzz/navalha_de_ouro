@@ -210,7 +210,7 @@ export function ContaPage() {
       {/* Desktop: cartões em duas colunas (fluxo de alvenaria). */}
       <div className="md:columns-2 md:gap-4 md:[&>*]:break-inside-avoid">
       {telefonePendente && (
-        <div className="mb-3.5 rounded-2xl border border-[#3a2626] bg-red/8 p-4">
+        <div className="mb-3.5 rounded-2xl border border-red/30 bg-red/8 p-4">
           <div className="text-[13.5px] font-bold text-red-soft">
             {semTelefone ? 'Cadastre seu telefone' : 'Confirme seu telefone'}
           </div>
@@ -439,7 +439,7 @@ export function ContaPage() {
           <div className="mb-3 flex gap-1.5">
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} onClick={() => setStars(n)}>
-                <Star className={`size-6.5 ${n <= stars ? 'fill-gold text-gold' : 'text-[#33333a]'}`} />
+                <Star className={`size-6.5 ${n <= stars ? 'fill-gold text-gold' : 'text-line-strong'}`} />
               </button>
             ))}
           </div>
@@ -472,7 +472,7 @@ export function ContaPage() {
             resetBooking()
             navigate('/agendar')
           }}
-          className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground shadow-[0_8px_30px_rgba(201,162,39,.25)] hover:bg-gold-hover md:w-auto md:px-10"
+          className="w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground shadow-[0_8px_30px_color-mix(in_srgb,var(--gold)_25%,transparent)] hover:bg-gold-hover md:w-auto md:px-10"
         >
           {telefonePendente ? 'Confirme seu telefone para agendar' : 'Agendar novo horário'}
         </button>

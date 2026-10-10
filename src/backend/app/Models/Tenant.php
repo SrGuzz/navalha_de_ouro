@@ -38,7 +38,30 @@ class Tenant extends Model
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
         'fidelidade_ativa', 'fidelidade_meta',
         'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
+        'tema_site', 'cor_destaque',
     ];
+
+    /** Temas do site: escuro (padrão), claro ou automático (segue o celular do visitante). */
+    public const TEMAS_SITE = ['escuro', 'claro', 'automatico'];
+
+    /**
+     * Aparência que o site usa de fato: a escolhida pela barbearia quando o plano
+     * inclui `custom_branding`; senão o visual padrão (escuro + dourado). A
+     * escolha fica guardada para quando o plano voltar a incluir o recurso.
+     *
+     * @return array{tema: string, corDestaque: ?string}
+     */
+    public function aparenciaDoSite(): array
+    {
+        if (! $this->hasFeature('custom_branding')) {
+            return ['tema' => 'escuro', 'corDestaque' => null];
+        }
+
+        return [
+            'tema' => in_array($this->tema_site, self::TEMAS_SITE, true) ? $this->tema_site : 'escuro',
+            'corDestaque' => $this->cor_destaque ?: null,
+        ];
+    }
 
     protected $casts = [
         'horarios' => 'array',

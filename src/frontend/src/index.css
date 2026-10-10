@@ -41,6 +41,15 @@
   --color-gold-hover: var(--gold-hover);
   --color-gold-soft: var(--gold-soft);
   --color-gold-text: var(--gold-text);
+  /* Site do cliente (tema escuro aqui; claro e cores vêm de lib/tema.ts) */
+  --color-site-backdrop: var(--site-backdrop);
+  --color-site-surface: var(--site-surface);
+  --color-site-line: var(--site-line);
+  --color-line-strong: var(--line-strong);
+  --color-scrim: var(--scrim);
+  --color-scrim-soft: var(--scrim-soft);
+  --color-highlight: var(--highlight);
+  --color-highlight-soft: var(--highlight-soft);
   --color-blue: var(--blue);
   --color-blue-soft: var(--blue-soft);
   --color-green: var(--green);
@@ -168,6 +177,18 @@
   --border: #2e2e2e;
   --input: #2e2e2e;
   --ring: var(--gold);
+
+  /* site do cliente */
+  --site-backdrop: #0b0b0b;
+  --site-surface: #121212;
+  --site-line: #222222;
+  --line-strong: #3a3a3a;
+  --hero-a: #181613;
+  --hero-b: #1d1a15;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --scrim-soft: rgba(0, 0, 0, 0.3);
+  --highlight: rgba(255, 255, 255, 0.1);
+  --highlight-soft: rgba(255, 255, 255, 0.05);
 
   --status-agendado-bg: #26262a;
   --status-agendado-border: #63636d;

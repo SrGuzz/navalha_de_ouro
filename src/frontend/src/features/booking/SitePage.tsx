@@ -81,10 +81,10 @@ export function SitePage() {
     <div className={cn('pb-24 md:pb-12', cliente && 'pb-36')}>
       <section
         aria-label={nomeBarbearia || 'Barbearia'}
-        className="relative flex h-57.5 items-end overflow-hidden bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)] md:h-auto md:items-center"
+        className="relative flex h-57.5 items-end overflow-hidden bg-[repeating-linear-gradient(135deg,var(--hero-a)_0_14px,var(--hero-b)_14px_28px)] md:h-auto md:items-center"
       >
         {/* Brilho dourado e monograma gigante de fundo (só decoração, no desktop). */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(55%_90%_at_85%_40%,rgba(201,162,39,0.16),transparent_70%)] md:block" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(55%_90%_at_85%_40%,color-mix(in_srgb,var(--gold)_16%,transparent),transparent_70%)] md:block" />
         <motion.div
           aria-hidden
           initial={{ opacity: 0, scale: 0.92 }}
@@ -99,9 +99,9 @@ export function SitePage() {
         {cliente ? (
           <button
             onClick={() => navigate('/conta')}
-            className="absolute top-4 right-4 z-10 flex items-center md:hidden gap-2 rounded-full border border-gold/50 bg-black/40 py-1 pr-3 pl-1 backdrop-blur-sm hover:border-gold"
+            className="absolute top-4 right-4 z-10 flex items-center md:hidden gap-2 rounded-full border border-gold/50 bg-scrim py-1 pr-3 pl-1 backdrop-blur-sm hover:border-gold"
           >
-            <span className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] text-[11px] font-bold text-gold">
+            <span className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 text-[11px] font-bold text-gold">
               {initials(cliente.nome)}
             </span>
             <span className="text-[12.5px] font-semibold text-ink">Minha conta</span>
@@ -109,18 +109,18 @@ export function SitePage() {
         ) : (
           <button
             onClick={() => navigate('/login')}
-            className="absolute top-4 right-4 z-10 rounded-full md:hidden border border-border bg-black/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-foreground/85 backdrop-blur-sm hover:border-gold hover:text-gold"
+            className="absolute top-4 right-4 z-10 rounded-full md:hidden border border-border bg-scrim px-3.5 py-1.5 text-[12.5px] font-semibold text-foreground/85 backdrop-blur-sm hover:border-gold hover:text-gold"
           >
             Entrar
           </button>
         )}
 
         {/* Celular: monograma + nome (aqui não há barra superior). */}
-        <div className="w-full bg-[linear-gradient(transparent,rgba(10,10,10,.92))] px-5 py-4 md:hidden">
+        <div className="w-full bg-[linear-gradient(transparent,color-mix(in_srgb,var(--site-surface)_92%,transparent))] px-5 py-4 md:hidden">
           <div className="flex items-center gap-3">
             <div
               aria-hidden
-              className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-2xl text-gold"
+              className="flex size-13 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 font-display text-2xl text-gold"
             >
               {inicial}
             </div>
@@ -128,7 +128,7 @@ export function SitePage() {
               {nomeBarbearia ? (
                 <h1 className="line-clamp-2 font-display text-xl leading-tight tracking-wide break-words text-ink uppercase">{nomeBarbearia}</h1>
               ) : (
-                <div className="h-6 w-40 animate-pulse rounded bg-white/10" aria-label="Carregando barbearia" />
+                <div className="h-6 w-40 animate-pulse rounded bg-highlight" aria-label="Carregando barbearia" />
               )}
               <ResumoDaCasa status={status} nota={nota} className="mt-0.5 text-xs" />
             </div>
@@ -147,7 +147,7 @@ export function SitePage() {
               <span
                 className={cn(
                   'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[12px] font-medium',
-                  status.aberto ? 'border-green/40 bg-green/10 text-green' : 'border-border bg-black/30 text-muted-foreground',
+                  status.aberto ? 'border-green/40 bg-green/10 text-green' : 'border-border bg-scrim-soft text-muted-foreground',
                 )}
               >
                 <span className="relative flex size-2">
@@ -162,7 +162,7 @@ export function SitePage() {
                 {nomeBarbearia}
               </h1>
             ) : (
-              <div className="mt-4 h-12 w-96 animate-pulse rounded bg-white/10" aria-label="Carregando barbearia" />
+              <div className="mt-4 h-12 w-96 animate-pulse rounded bg-highlight" aria-label="Carregando barbearia" />
             )}
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px] text-foreground/80">
               {nota && (
@@ -185,14 +185,14 @@ export function SitePage() {
             <div className="mt-7 flex flex-wrap gap-3">
               <button
                 onClick={iniciarAgendamento}
-                className="group inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 text-[14.5px] font-bold text-primary-foreground shadow-[0_10px_30px_-10px_rgba(201,162,39,.6)] transition hover:bg-gold-hover"
+                className="group inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 text-[14.5px] font-bold text-primary-foreground shadow-[0_10px_30px_-10px_color-mix(in_srgb,var(--gold)_60%,transparent)] transition hover:bg-gold-hover"
               >
                 Agendar horário
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </button>
               <button
                 onClick={() => navigate('/servicos')}
-                className="rounded-xl border border-border bg-black/30 px-6 py-3 text-[14.5px] font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-gold hover:text-gold"
+                className="rounded-xl border border-border bg-scrim-soft px-6 py-3 text-[14.5px] font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-gold hover:text-gold"
               >
                 Ver serviços
               </button>
@@ -200,7 +200,7 @@ export function SitePage() {
           </div>
         </motion.div>
       </section>
-      <div className="border-b border-[#222] px-5 py-3.5 text-[12.5px] text-muted-foreground md:hidden">
+      <div className="border-b border-site-line px-5 py-3.5 text-[12.5px] text-muted-foreground md:hidden">
         {endereco || 'Endereço não informado'}
         {endereco && (
           <>
@@ -301,7 +301,7 @@ export function SitePage() {
                 <span className="font-semibold">{r.nome}</span>
                 <span className="text-gold">{r.stars}</span>
               </div>
-              <div className="mt-1.5 text-[12.5px] leading-relaxed text-[#a9a9a4]">{r.txt}</div>
+              <div className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">{r.txt}</div>
             </div>
           ))}
         </div>
@@ -349,13 +349,13 @@ export function SitePage() {
 
       <div
         className={cn(
-          'fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4 md:hidden',
+          'fixed left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 bg-[linear-gradient(transparent,var(--site-surface)_30%)] px-4 pt-3 pb-4 md:hidden',
           cliente ? 'bottom-16' : 'bottom-0',
         )}
       >
         <button
           onClick={iniciarAgendamento}
-          className="w-full rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground shadow-[0_8px_30px_rgba(201,162,39,.25)] hover:bg-gold-hover"
+          className="w-full rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground shadow-[0_8px_30px_color-mix(in_srgb,var(--gold)_25%,transparent)] hover:bg-gold-hover"
         >
           Agendar horário
         </button>

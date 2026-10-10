@@ -225,6 +225,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/configuracoes/agendamento', [TenantSettingsController::class, 'atualizarAgendamento']);
     Route::get('/configuracoes/protecao', [TenantSettingsController::class, 'protecao']);
     Route::patch('/configuracoes/protecao', [TenantSettingsController::class, 'atualizarProtecao']);
+    Route::get('/configuracoes/aparencia', [TenantSettingsController::class, 'aparencia']);
+    Route::patch('/configuracoes/aparencia', [TenantSettingsController::class, 'atualizarAparencia']);
     Route::get('/configuracoes/fidelidade', [TenantSettingsController::class, 'fidelidade']);
     Route::patch('/configuracoes/fidelidade', [TenantSettingsController::class, 'atualizarFidelidade']);
     Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);

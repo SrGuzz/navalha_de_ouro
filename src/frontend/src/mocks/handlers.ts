@@ -30,7 +30,9 @@ import type { PedidoEspera, PeriodoEspera, StatusEspera } from '@/features/lista
 
 // mutable in-memory copies so writes persist for the session
 const barbeiros = barbeirosSeed.map((b) => ({ ...b }))
-const barbearia = { ...barbeariaSeed, horarios: barbeariaSeed.horarios.map((h) => ({ ...h })) }
+// Aparência do site na demo (o site lê de /api/barbearia).
+const aparenciaDemo: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null } = { tema: 'escuro', corDestaque: null }
+const barbearia = { ...barbeariaSeed, horarios: barbeariaSeed.horarios.map((h) => ({ ...h })), aparencia: aparenciaDemo }
 const clientes = [...clientesSeed]
 const agendamentos = [...agendamentosSeed]
 const servicos = servicosSeed.map((s) => ({ ...s }))
@@ -630,6 +632,18 @@ export const handlers = [
       bloqueioMotivo: bloqueado ? motivo || 'Bloqueado pela barbearia.' : undefined,
     }
     return HttpResponse.json(clientes[idx])
+  }),
+
+  // Aparência do site (demo com o recurso liberado).
+  http.get('/api/configuracoes/aparencia', async () => {
+    await delay()
+    return HttpResponse.json({ ...aparenciaDemo, permitido: true })
+  }),
+  http.patch('/api/configuracoes/aparencia', async ({ request }) => {
+    await delay()
+    const body = (await request.json()) as { tema?: 'escuro' | 'claro' | 'automatico'; corDestaque?: string | null }
+    Object.assign(aparenciaDemo, body)
+    return HttpResponse.json({ ...aparenciaDemo, permitido: true })
   }),
 
   http.get('/api/configuracoes/fidelidade', async () => {

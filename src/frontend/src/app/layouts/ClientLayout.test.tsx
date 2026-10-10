@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({ emPreparacao: false, carregando: false }))
 vi.mock('@/features/booking/useEmPreparacao', () => ({
   useEmPreparacao: () => ({ emPreparacao: h.emPreparacao, carregando: h.carregando }),
 }))
+vi.mock('@/features/booking/AparenciaDoSite', () => ({ AparenciaDoSite: () => null }))
 
 function limpar() {
   act(() => {

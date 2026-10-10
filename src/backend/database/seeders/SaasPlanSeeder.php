@@ -23,14 +23,14 @@ class SaasPlanSeeder extends Seeder
                 'billing_interval' => 'monthly', 'trial_days' => 14,
                 'max_barbers' => 8, 'max_users' => 15, 'max_whatsapp_messages' => 2000,
                 'allow_custom_whatsapp' => false, 'allow_online_payments' => true,
-                'features' => ['advanced_reports'],
+                'features' => ['advanced_reports', 'custom_branding'],
             ],
             [
                 'id' => 'saas-premium', 'nome' => 'Premium', 'slug' => 'premium', 'preco' => 299.90,
                 'billing_interval' => 'monthly', 'trial_days' => 14,
                 'max_barbers' => null, 'max_users' => null, 'max_whatsapp_messages' => null,
                 'allow_custom_whatsapp' => true, 'allow_online_payments' => true,
-                'features' => ['advanced_reports'],
+                'features' => ['advanced_reports', 'custom_branding'],
             ],
         ];
 

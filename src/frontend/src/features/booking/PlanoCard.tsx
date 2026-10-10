@@ -57,7 +57,7 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
             ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
             : popular
               ? 'bg-gold text-primary-foreground hover:bg-gold-hover'
-              : 'border border-[#3a3a3a] text-foreground/85 hover:border-gold hover:text-gold',
+              : 'border border-line-strong text-foreground/85 hover:border-gold hover:text-gold',
         )}
       >
         {atual

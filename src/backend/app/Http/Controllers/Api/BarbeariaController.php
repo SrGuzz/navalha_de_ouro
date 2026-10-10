@@ -101,6 +101,8 @@ class BarbeariaController extends Controller
             'pronto' => TenantReadinessService::for($barbearia)->isBookingReady(),
             // Regras que o cliente precisa ver (agendamento e cancelamento). As
             // configurações completas continuam só para o dono.
+            // Tema e cor de destaque do site (o visual padrão sem o recurso no plano).
+            'aparencia' => $barbearia->aparenciaDoSite(),
             'regras' => [
                 'allowNoPreference' => (bool) $barbearia->allow_no_preference,
                 'allowReschedule' => (bool) $barbearia->allow_reschedule,

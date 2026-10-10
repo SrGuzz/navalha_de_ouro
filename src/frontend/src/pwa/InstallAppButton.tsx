@@ -33,7 +33,7 @@ export function InstallAppButton({
   }
 
   const estilos: Record<Variante, string> = {
-    menu: 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] text-foreground/80 transition-colors hover:bg-white/5',
+    menu: 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] text-foreground/80 transition-colors hover:bg-highlight-soft',
     linha: 'flex w-full items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3.5 text-left text-sm font-semibold text-ink hover:border-gold',
     botao: 'inline-flex items-center gap-2 rounded-lg bg-gold px-3.5 py-2 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover',
   }

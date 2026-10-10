@@ -288,6 +288,7 @@ export const RECURSOS_DO_PLANO: Record<string, string> = {
   online_payments: 'Pagamentos online (PIX e cartão)',
   custom_whatsapp: 'WhatsApp com número próprio',
   advanced_reports: 'Relatórios avançados',
+  custom_branding: 'Cores e tema do site da barbearia',
   multiple_locations: 'Mais de uma unidade',
   api_access: 'Acesso à API',
 }

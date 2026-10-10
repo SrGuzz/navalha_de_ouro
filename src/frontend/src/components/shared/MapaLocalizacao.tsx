@@ -28,7 +28,7 @@ export function MapaLocalizacao({
     return (
       <div
         className={cn(
-          'flex h-40 items-center justify-center rounded-xl border border-border bg-[repeating-linear-gradient(45deg,#171717_0_10px,#1c1c1c_10px_20px)] font-mono text-[10px] text-[#5d574a]',
+          'flex h-40 items-center justify-center rounded-xl border border-border bg-[repeating-linear-gradient(45deg,var(--surface-1)_0_10px,var(--surface-3)_10px_20px)] font-mono text-[10px] text-muted-2',
           className,
         )}
       >

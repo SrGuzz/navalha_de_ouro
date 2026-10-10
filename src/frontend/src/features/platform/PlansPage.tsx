@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 interface FormState {
   nome: string; preco: string; priceOnRequest: boolean; billingInterval: string; trialDays: string
   maxUsers: string; maxBarbers: string; maxClients: string; maxWhatsappMessages: string
-  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean; advancedReports: boolean
+  allowCustomWhatsapp: boolean; allowOnlinePayments: boolean; advancedReports: boolean; customBranding: boolean
   /** Recursos gravados no plano — preservados ao salvar (só alternamos os do formulário). */
   features: string[]
 }
@@ -24,7 +24,7 @@ interface FormState {
 
 const VAZIO: FormState = {
   nome: '', preco: '0', priceOnRequest: false, billingInterval: 'monthly', trialDays: '0',
-  maxUsers: '', maxBarbers: '', maxClients: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, advancedReports: false, features: [],
+  maxUsers: '', maxBarbers: '', maxClients: '', maxWhatsappMessages: '', allowCustomWhatsapp: false, allowOnlinePayments: false, advancedReports: false, customBranding: false, features: [],
 }
 
 function toBody(f: FormState) {
@@ -33,7 +33,11 @@ function toBody(f: FormState) {
     nome: f.nome, preco: Number(f.preco), priceOnRequest: f.priceOnRequest, billingInterval: f.billingInterval, trialDays: Number(f.trialDays),
     maxUsers: num(f.maxUsers), maxBarbers: num(f.maxBarbers), maxClients: num(f.maxClients), maxWhatsappMessages: num(f.maxWhatsappMessages),
     allowCustomWhatsapp: f.allowCustomWhatsapp, allowOnlinePayments: f.allowOnlinePayments,
-    features: [...f.features.filter((x) => x !== 'advanced_reports'), ...(f.advancedReports ? ['advanced_reports'] : [])],
+    features: [
+      ...f.features.filter((x) => x !== 'advanced_reports' && x !== 'custom_branding'),
+      ...(f.advancedReports ? ['advanced_reports'] : []),
+      ...(f.customBranding ? ['custom_branding'] : []),
+    ],
   }
 }
 
@@ -60,7 +64,7 @@ export function PlansPage() {
       maxUsers: p.maxUsers?.toString() ?? '', maxBarbers: p.maxBarbers?.toString() ?? '', maxClients: p.maxClients?.toString() ?? '',
       maxWhatsappMessages: p.maxWhatsappMessages?.toString() ?? '',
       allowCustomWhatsapp: p.allowCustomWhatsapp, allowOnlinePayments: p.allowOnlinePayments,
-      advancedReports: p.features.includes('advanced_reports'), features: p.features,
+      advancedReports: p.features.includes('advanced_reports'), customBranding: p.features.includes('custom_branding'), features: p.features,
     })
     setAberto(true)
   }
@@ -122,6 +126,7 @@ export function PlansPage() {
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowCustomWhatsapp} onCheckedChange={(v) => set('allowCustomWhatsapp', v)} /> WhatsApp próprio</label>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.allowOnlinePayments} onCheckedChange={(v) => set('allowOnlinePayments', v)} /> Pagamentos online</label>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.advancedReports} onCheckedChange={(v) => set('advancedReports', v)} /> Relatórios avançados</label>
+            <label className="flex items-center gap-2 text-sm"><Switch checked={form.customBranding} onCheckedChange={(v) => set('customBranding', v)} /> Cores e tema do site</label>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAberto(false)}>Cancelar</Button>
@@ -133,16 +138,23 @@ export function PlansPage() {
   )
 }
 
-const RECURSOS_DO_CARD: { chave: 'allowCustomWhatsapp' | 'allowOnlinePayments' | 'advancedReports'; label: string }[] = [
+const RECURSOS_DO_CARD: { chave: 'allowCustomWhatsapp' | 'allowOnlinePayments' | 'advancedReports' | 'customBranding'; label: string }[] = [
   { chave: 'allowOnlinePayments', label: 'Pagamentos online' },
   { chave: 'allowCustomWhatsapp', label: 'WhatsApp próprio' },
   { chave: 'advancedReports', label: 'Relatórios avançados' },
+  { chave: 'customBranding', label: 'Cores e tema do site' },
 ]
+
+/** Recursos do array `features` mostrados como chave do formulário. */
+const FEATURE_DO_CARD: Partial<Record<(typeof RECURSOS_DO_CARD)[number]['chave'], string>> = {
+  advancedReports: 'advanced_reports',
+  customBranding: 'custom_branding',
+}
 
 function CardPlano({ plano: p, onEditar, onAlternar }: { plano: PlanRow; onEditar: () => void; onAlternar: () => void }) {
   const periodo = p.billingInterval === 'yearly' ? '/ano' : '/mês'
   const recursos = RECURSOS_DO_CARD.filter(({ chave }) =>
-    chave === 'advancedReports' ? p.features.includes('advanced_reports') : p[chave],
+    FEATURE_DO_CARD[chave] ? p.features.includes(FEATURE_DO_CARD[chave] as string) : p[chave as 'allowCustomWhatsapp' | 'allowOnlinePayments'],
   )
   const limites = [
     { label: 'Usuários', valor: p.maxUsers },

@@ -15,6 +15,7 @@ import { RegrasAgendamentoTab } from './RegrasAgendamentoTab'
 import { IntegracoesTab } from './IntegracoesTab'
 import { FidelidadeTab } from './FidelidadeTab'
 import { DivulgacaoTab } from './DivulgacaoTab'
+import { AparenciaTab } from './AparenciaTab'
 import { ProtecaoFaltasTab } from './ProtecaoFaltasTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
@@ -27,6 +28,7 @@ const TABS = [
   { id: 'dados', label: 'Dados da barbearia' },
   { id: 'horarios', label: 'Horários' },
   { id: 'divulgacao', label: 'Divulgação' },
+  { id: 'aparencia', label: 'Aparência do site' },
   { id: 'regras', label: 'Regras de agendamento' },
   { id: 'protecao', label: 'Proteção contra faltas' },
   { id: 'fidelidade', label: 'Fidelidade' },
@@ -269,6 +271,8 @@ export function ConfiguracoesPage() {
       )}
 
       {tab === 'divulgacao' && <DivulgacaoTab />}
+
+      {tab === 'aparencia' && <AparenciaTab />}
 
       {tab === 'regras' && <RegrasAgendamentoTab />}
 

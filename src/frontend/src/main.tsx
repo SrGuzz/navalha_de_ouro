@@ -5,6 +5,10 @@ import './index.css'
 import { router } from '@/app/router'
 import { AppProviders } from '@/app/providers'
 import { setCurrentPath } from '@/pwa/route-store'
+import { aplicarAparenciaLembrada } from '@/lib/aparencia'
+
+// Tema/cor da barbearia antes do primeiro desenho (sem piscar o escuro no site claro).
+aplicarAparenciaLembrada(window.location.pathname)
 
 // MSW (API mockada) só roda no dev server e apenas quando NÃO há backend real.
 // Em build de produção (import.meta.env.PROD) nunca mocka — mesmo com

@@ -5,6 +5,7 @@ import { Store } from 'lucide-react'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { ApiError } from '@/lib/http'
 import { useEmPreparacao } from '@/features/booking/useEmPreparacao'
+import { AparenciaDoSite } from '@/features/booking/AparenciaDoSite'
 
 /**
  * Barbearia suspensa/inativa: o backend responde 403 a toda a API do tenant.
@@ -24,12 +25,17 @@ export function GuardaBarbearia({ children }: { children: ReactNode }) {
 export function ExigeSiteNoAr({ children }: { children: ReactNode }) {
   const { emPreparacao } = useEmPreparacao()
   if (emPreparacao) return <Navigate to="/" replace />
-  return <>{children}</>
+  return (
+    <>
+      <AparenciaDoSite />
+      {children}
+    </>
+  )
 }
 
 function BarbeariaIndisponivel() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[repeating-linear-gradient(135deg,#181613_0_14px,#1d1a15_14px_28px)] px-6">
+    <div className="flex min-h-screen items-center justify-center bg-[repeating-linear-gradient(135deg,var(--hero-a)_0_14px,var(--hero-b)_14px_28px)] px-6">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}

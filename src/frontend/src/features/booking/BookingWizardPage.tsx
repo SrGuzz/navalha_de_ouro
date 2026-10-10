@@ -370,7 +370,7 @@ export function BookingWizardPage() {
                   <div
                     className={cn(
                       'flex size-5 flex-none items-center justify-center rounded-full border-[1.5px]',
-                      on ? 'border-gold' : 'border-[#4a4a4a]',
+                      on ? 'border-gold' : 'border-line-strong',
                     )}
                   >
                     {on && <div className="size-2.5 rounded-full bg-gold" />}
@@ -459,7 +459,7 @@ export function BookingWizardPage() {
                       on ? 'border-gold bg-gold' : 'border-border bg-surface-2',
                     )}
                   >
-                    <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-[#5c4c10]' : 'text-muted-2')}>
+                    <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-primary-foreground/70' : 'text-muted-2')}>
                       {d.weekday}
                     </div>
                     <div className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}>
@@ -484,7 +484,7 @@ export function BookingWizardPage() {
                   className={cn(
                     'rounded-lg border-[1.5px] py-2.5 text-center text-[13px] font-semibold',
                     s.ocupado
-                      ? 'cursor-default border-[#1f1f1f] bg-[#161616] text-[#4a4a4a] line-through'
+                      ? 'cursor-default border-surface-3 bg-surface-1 text-faint line-through'
                       : on
                         ? 'border-gold bg-gold text-primary-foreground'
                         : 'border-border bg-surface-2 text-foreground/85',
@@ -654,7 +654,7 @@ export function BookingWizardPage() {
                     navigate('/agendar/cartao')
                   }}
                   className={cn(
-                    'flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5',
+                    'flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5',
                     cartaoDisponivel ? 'hover:border-gold/60' : 'cursor-not-allowed opacity-55',
                   )}
                 >
@@ -679,7 +679,7 @@ export function BookingWizardPage() {
                   onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
                   disabled={processandoPagamento || !online}
                   aria-busy={acaoEmCurso === 'local'}
-                  className="flex items-center gap-3 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3.5 hover:border-[#3f3f3f] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
                     <Store className="size-4 text-foreground/80" strokeWidth={1.8} />
@@ -700,7 +700,7 @@ export function BookingWizardPage() {
       )}
 
       {step < 4 && (
-        <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-(--client-col) -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
+        <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-(--client-col) -translate-x-1/2 bg-[linear-gradient(transparent,var(--site-surface)_30%)] px-4 pt-3 pb-4">
           <button
             disabled={!canNext}
             onClick={avancar}

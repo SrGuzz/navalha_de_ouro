@@ -17,11 +17,11 @@ import type { Agendamento } from '@/types/domain'
 
 const STATUS: Record<string, { label: string; classes: string }> = {
   agendado: { label: 'Agendado', classes: 'border-border text-foreground/80' },
-  aguardando_pagamento: { label: 'Aguardando pagamento', classes: 'border-[#3a3320] bg-amber-warn/10 text-amber-warn' },
+  aguardando_pagamento: { label: 'Aguardando pagamento', classes: 'border-amber/40 bg-amber/10 text-amber' },
   confirmado: { label: 'Confirmado', classes: 'border-green/40 bg-green/10 text-green-soft' },
   andamento: { label: 'Em atendimento', classes: 'border-blue/40 bg-blue/10 text-blue-soft' },
   concluido: { label: 'Concluído', classes: 'border-green/40 bg-green/10 text-green-soft' },
-  noshow: { label: 'Falta', classes: 'border-[#3a2626] bg-red/10 text-red-soft' },
+  noshow: { label: 'Falta', classes: 'border-red/30 bg-red/10 text-red-soft' },
   cancelado: { label: 'Cancelado', classes: 'border-border text-muted-foreground' },
 }
 
@@ -167,7 +167,7 @@ export function AgendamentosPage() {
               </button>
               <button
                 onClick={() => setACancelar(a)}
-                className="flex-1 rounded-lg border border-[#3a2626] py-2 text-[12.5px] font-semibold text-red-soft hover:bg-red/8"
+                className="flex-1 rounded-lg border border-red/30 py-2 text-[12.5px] font-semibold text-red-soft hover:bg-red/8"
               >
                 Cancelar
               </button>
@@ -239,7 +239,7 @@ export function AgendamentosPage() {
         cancelLabel="Manter horário"
         onConfirm={cancelar}
       >
-        <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-[#d8c98a]">
+        <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-ink-gold">
           {aCancelar ? avisoCancelamento(aCancelar, barbearia?.regras) : ''}
         </div>
       </ConfirmDialog>

@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\TenantStatus;
+use App\Models\SaasPlan;
+use App\Models\Tenant;
 use App\Support\Pwa\WebManifestBuilder;
 use App\Support\Tenant\HostContext;
 use App\Support\Tenant\TenantHostResolver;
@@ -38,6 +40,19 @@ class WebManifestTest extends TestCase
     private function manifesto(string $host): TestResponse
     {
         return $this->get("https://{$host}/manifest.webmanifest");
+    }
+
+    public function test_tema_claro_do_site_pinta_a_barra_do_app_instalado(): void
+    {
+        $plano = SaasPlan::create([
+            'nome' => 'Pro', 'slug' => 'pro-tema', 'preco' => 99, 'billing_interval' => 'monthly', 'trial_days' => 0,
+            'allow_online_payments' => true, 'allow_custom_whatsapp' => false, 'features' => ['custom_branding'], 'ativo' => true,
+        ]);
+        Tenant::find('t-studio')->update(['saas_plan_id' => $plano->id, 'tema_site' => 'claro']);
+
+        $this->manifesto('studio.awcode.test')->assertOk()->assertJson(['theme_color' => '#f7f6f2', 'background_color' => '#f7f6f2']);
+        // Sem o recurso no plano (ou tema escuro), fica a cor padrão.
+        $this->manifesto('navalha.awcode.test')->assertOk()->assertJsonPath('theme_color', config('pwa.theme_color'));
     }
 
     public function test_tenant_recebe_manifesto_com_o_proprio_nome(): void

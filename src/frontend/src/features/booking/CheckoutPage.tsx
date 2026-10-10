@@ -350,7 +350,7 @@ export function CheckoutPage() {
           <button
             onClick={assinar}
             disabled={criarAssinatura.isPending || carregandoCartoes || !online}
-            className="mt-4.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground transition hover:-translate-y-0.5 hover:bg-gold-hover hover:shadow-[0_10px_30px_rgba(201,162,39,0.2)] disabled:pointer-events-none disabled:opacity-60"
+            className="mt-4.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gold py-3.5 text-[15px] font-bold text-primary-foreground transition hover:-translate-y-0.5 hover:bg-gold-hover hover:shadow-[0_10px_30px_color-mix(in_srgb,var(--gold)_20%,transparent)] disabled:pointer-events-none disabled:opacity-60"
           >
             {criarAssinatura.isPending ? (
               trocandoPlano ? (

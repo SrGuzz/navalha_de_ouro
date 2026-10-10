@@ -87,6 +87,36 @@ export function useAppointmentSettings() {
   })
 }
 
+// -- Aparência do site ---------------------------------------------------------
+
+export interface AparenciaConfig {
+  tema: 'escuro' | 'claro' | 'automatico'
+  /** null = dourado padrão. */
+  corDestaque: string | null
+  /** O plano da barbearia inclui personalizar o visual (Pro). */
+  permitido: boolean
+}
+
+export function useAparencia() {
+  return useQuery({
+    queryKey: ['config-aparencia'],
+    queryFn: () => apiGet<AparenciaConfig>('/api/configuracoes/aparencia'),
+  })
+}
+
+export function useUpdateAparencia() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<Pick<AparenciaConfig, 'tema' | 'corDestaque'>>) =>
+      apiPatch<AparenciaConfig>('/api/configuracoes/aparencia', patch),
+    onSuccess: (dados) => {
+      qc.setQueryData(['config-aparencia'], dados)
+      // O site lê a aparência de /api/barbearia.
+      qc.invalidateQueries({ queryKey: ['barbearia'] })
+    },
+  })
+}
+
 export function useFidelidadeSettings() {
   return useQuery({
     queryKey: ['config-fidelidade'],

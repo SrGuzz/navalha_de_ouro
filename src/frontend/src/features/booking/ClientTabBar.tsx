@@ -22,7 +22,7 @@ export function ClientTabBar() {
   if (!cliente) return null
 
   return (
-    <nav className="fixed bottom-0 left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 border-t border-[#222] bg-[#121212]/95 backdrop-blur md:hidden">
+    <nav className="fixed bottom-0 left-1/2 z-50 w-full max-w-[430px] -translate-x-1/2 border-t border-site-line bg-site-surface/95 backdrop-blur md:hidden">
       <div className="flex">
         {TABS.map(({ to, label, Icon, exact }) => (
           <NavLink

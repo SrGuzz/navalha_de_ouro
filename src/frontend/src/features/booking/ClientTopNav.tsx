@@ -52,12 +52,12 @@ export function ClientTopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-50 hidden border-b border-[#222] bg-[#121212]/95 backdrop-blur md:block">
+    <header className="sticky top-0 z-50 hidden border-b border-site-line bg-site-surface/95 backdrop-blur md:block">
       <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-3 px-6 lg:gap-6">
         <NavLink to="/" className="flex min-w-0 items-center gap-2.5" aria-label={nome ? `${nome} — início` : 'Início'}>
           <span
             aria-hidden
-            className="flex size-9 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] font-display text-base text-gold"
+            className="flex size-9 flex-none items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 font-display text-base text-gold"
           >
             {inicial}
           </span>
@@ -72,7 +72,7 @@ export function ClientTopNav() {
               {nome}
             </span>
           ) : (
-            <span className="hidden h-4 w-36 animate-pulse rounded bg-white/10 lg:block" aria-hidden />
+            <span className="hidden h-4 w-36 animate-pulse rounded bg-highlight lg:block" aria-hidden />
           )}
         </NavLink>
 
@@ -113,7 +113,7 @@ export function ClientTopNav() {
                   )
                 }
               >
-                <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-gold bg-[#141414] text-[10.5px] font-bold text-gold">
+                <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 text-[10.5px] font-bold text-gold">
                   {initials(cliente.nome)}
                 </span>
                 <span className="hidden lg:inline">Minha conta</span>

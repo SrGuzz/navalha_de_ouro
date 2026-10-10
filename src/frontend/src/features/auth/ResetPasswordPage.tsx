@@ -57,7 +57,7 @@ export function ResetPasswordPage() {
 
       {linkInvalido ? (
         <div>
-          <div className="mt-5 rounded-2xl border border-[#3a2626] bg-red/8 p-4 text-[13px] leading-relaxed text-red-soft">
+          <div className="mt-5 rounded-2xl border border-red/30 bg-red/8 p-4 text-[13px] leading-relaxed text-red-soft">
             Link inválido ou incompleto. Solicite uma nova redefinição de senha.
           </div>
           <Button
@@ -70,7 +70,7 @@ export function ResetPasswordPage() {
         </div>
       ) : ok ? (
         <div>
-          <div className="mt-5 rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-[#d8c98a]">
+          <div className="mt-5 rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-ink-gold">
             Senha redefinida com sucesso. Você já pode entrar com a nova senha.
           </div>
           <Button

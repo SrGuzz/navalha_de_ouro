@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { CLIENT_TAB_PATHS, ClientTabBar } from '@/features/booking/ClientTabBar'
 import { ClientTopNav } from '@/features/booking/ClientTopNav'
 import { useEmPreparacao } from '@/features/booking/useEmPreparacao'
+import { AparenciaDoSite } from '@/features/booking/AparenciaDoSite'
 import { useAuthStore } from '@/store/auth-store'
 import { meAdminComToken } from '@/features/auth/api'
 
@@ -58,7 +59,8 @@ export function ClientLayout() {
   if (emPreparacao && !naHome) return <Navigate to="/" replace />
 
   return (
-    <div className="min-h-screen bg-[#0b0b0b]">
+    <div className="min-h-screen bg-site-backdrop">
+      <AparenciaDoSite />
       <ClientTopNav />
       {mostrarRetornoAdmin && (
         <button
@@ -71,7 +73,7 @@ export function ClientLayout() {
       )}
       <div
         className={cn(
-          'relative mx-auto min-h-screen w-full max-w-[430px] border-r border-l border-[#222] bg-[#121212] [--client-col:430px]',
+          'relative mx-auto min-h-screen w-full max-w-[430px] border-r border-l border-site-line bg-site-surface [--client-col:430px]',
           largura === 'total' && 'md:max-w-none md:border-x-0 md:[--client-col:100%]',
           largura === 'larga' && 'md:max-w-[1180px] md:border-x-0 md:bg-transparent md:[--client-col:1180px]',
           largura === 'coluna' && 'md:max-w-[640px] md:[--client-col:640px]',

@@ -48,6 +48,8 @@ export interface Barbearia {
   pronto?: boolean
   /** Regras públicas de agendamento e cancelamento (o cliente também vê). */
   regras?: RegrasBarbearia
+  /** Tema e cor de destaque do site (padrão: escuro + dourado). */
+  aparencia?: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
 }
 
 export interface RegrasBarbearia {

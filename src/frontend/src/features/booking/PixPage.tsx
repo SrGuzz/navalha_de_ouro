@@ -133,7 +133,7 @@ export function PixPage() {
               <div className="rounded bg-white p-1.5 font-mono text-[8px] text-[#666]">[ QR PIX · demo ]</div>
             </div>
           </div>
-          <div className="flex w-full items-center gap-2 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3">
+          <div className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface-2 p-3">
             <div className="flex-1 truncate text-left font-mono text-[10.5px] text-muted-foreground">{CODIGO_DEMO}</div>
             <button onClick={() => copiar(CODIGO_DEMO)} className="flex-none rounded-md bg-gold px-3 py-1.5 text-xs font-bold text-primary-foreground">
               Copiar
@@ -199,7 +199,7 @@ export function PixPage() {
             <img src={qrSrc} alt="QR Code do PIX" className="size-47.5" />
           </div>
           {atual.pixPayload && (
-            <div className="flex w-full items-center gap-2 rounded-xl border border-[#2a2a2a] bg-surface-2 p-3">
+            <div className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface-2 p-3">
               <div className="flex-1 truncate text-left font-mono text-[10.5px] text-muted-foreground">{atual.pixPayload}</div>
               <button
                 onClick={() => copiar(atual.pixPayload as string)}
@@ -231,7 +231,7 @@ export function PixPage() {
       {demo && (
         <button
           onClick={() => navigate('/agendar/sucesso')}
-          className="mt-6.5 w-full rounded-xl border border-dashed border-[#33333a] p-3 text-xs text-muted-2 hover:border-green hover:text-green-soft"
+          className="mt-6.5 w-full rounded-xl border border-dashed border-line-strong p-3 text-xs text-muted-2 hover:border-green hover:text-green-soft"
         >
           ▸ simular pagamento confirmado (demo)
         </button>

@@ -22,8 +22,10 @@ class WebManifestBuilder
     public function forTenant(Tenant $tenant): array
     {
         $nome = trim((string) $tenant->nome) ?: 'Barbearia';
+        // Barra do app instalado na cor do fundo do site (claro ou escuro).
+        $claro = $tenant->aparenciaDoSite()['tema'] === 'claro';
 
-        return $this->base([
+        return $this->base(array_merge($claro ? ['theme_color' => self::FUNDO_CLARO, 'background_color' => self::FUNDO_CLARO] : [], [
             'id' => '/',
             'name' => $nome,
             'short_name' => $this->shortName($nome),
@@ -35,8 +37,11 @@ class WebManifestBuilder
                 $this->shortcut('Meus agendamentos', 'Ver meus agendamentos', '/agendamentos'),
                 $this->shortcut('Minha conta', 'Abrir minha conta', '/conta'),
             ],
-        ]);
+        ]));
     }
+
+    /** Fundo do site no tema claro (mesmo valor de --site-surface no front). */
+    private const FUNDO_CLARO = '#f7f6f2';
 
     /** @return array<string, mixed> */
     public function forPlatform(): array

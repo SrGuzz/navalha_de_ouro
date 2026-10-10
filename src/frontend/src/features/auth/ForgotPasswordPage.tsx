@@ -42,7 +42,7 @@ export function ForgotPasswordPage({ tipo }: { tipo: 'cliente' | 'admin' }) {
 
       {enviado ? (
         <div>
-          <div className="mt-5 rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-[#d8c98a]">
+          <div className="mt-5 rounded-2xl border border-gold/35 bg-gold-soft p-4 text-[13px] leading-relaxed text-ink-gold">
             Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha. Confira sua caixa de entrada (e
             o spam).
           </div>

@@ -6,7 +6,7 @@ export function ServicoItem({ servico, onEscolher }: { servico: Servico; onEscol
   return (
     <button
       onClick={() => onEscolher(servico.id)}
-      className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 text-left hover:border-[#3a3a3a]"
+      className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 text-left hover:border-line-strong"
     >
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">
