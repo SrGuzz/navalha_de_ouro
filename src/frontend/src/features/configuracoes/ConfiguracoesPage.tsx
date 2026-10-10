@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Check, Loader2 } from 'lucide-react'
+import { AvisoAlteracoesNaoSalvas } from '@/components/shared/AvisoAlteracoesNaoSalvas'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -20,10 +22,9 @@ import { ProtecaoFaltasTab } from './ProtecaoFaltasTab'
 import { PERFIL_STYLE } from './data'
 import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
+import { errosDosHorarios, horariosIguais, opcoesDeHora } from './horarios'
 
 /** Opções de meia em meia hora, das 6h às 23h. */
-const OPCOES_HORA = Array.from({ length: 35 }, (_, i) => 360 + i * 30)
-
 const TABS = [
   { id: 'dados', label: 'Dados da barbearia' },
   { id: 'horarios', label: 'Horários' },
@@ -46,23 +47,45 @@ export function ConfiguracoesPage() {
   const { data: barbearia } = useBarbearia()
   const salvarBarbearia = useUpdateBarbearia()
 
-  // Rascunho local: o usuário mexe nos toggles e salva de uma vez.
+  // Rascunho local: o usuário mexe nos toggles e salva de uma vez. A comparação
+  // é sempre com o que veio do banco (barbearia.horarios).
   const [horarios, setHorarios] = useState<HorarioFuncionamento[] | null>(null)
-  const horariosEditaveis = horarios ?? barbearia?.horarios ?? []
+  const horariosSalvos = barbearia?.horarios ?? []
+  const horariosEditaveis = horarios ?? horariosSalvos
+  const horariosAlterados = horarios !== null && !horariosIguais(horarios, horariosSalvos)
+  const errosHorarios = errosDosHorarios(horariosEditaveis)
+  const horariosValidos = errosHorarios.every((e) => e === null)
+  const salvandoHorarios = useRef(false)
+  const [horariosSalvosAgora, setHorariosSalvosAgora] = useState(false)
+
+  // "Horários salvos" some depois de alguns segundos ou ao mexer de novo.
+  useEffect(() => {
+    if (!horariosSalvosAgora) return
+    const t = window.setTimeout(() => setHorariosSalvosAgora(false), 4000)
+    return () => window.clearTimeout(t)
+  }, [horariosSalvosAgora])
 
   function alterarDia(indice: number, mudanca: Partial<HorarioFuncionamento>) {
+    setHorariosSalvosAgora(false)
     setHorarios(horariosEditaveis.map((h, i) => (i === indice ? { ...h, ...mudanca } : h)))
   }
 
   function salvarHorarios() {
+    if (!horariosAlterados || !horariosValidos || salvandoHorarios.current) return
+    salvandoHorarios.current = true
     salvarBarbearia.mutate(
       { horarios: horariosEditaveis },
       {
         onSuccess: () => {
           toast.success('Horário de funcionamento atualizado')
-          setHorarios(null) // volta a espelhar o servidor
+          setHorarios(null) // volta a espelhar o servidor (já com o que foi gravado)
+          setHorariosSalvosAgora(true)
         },
+        // Erro: o rascunho fica como está para tentar de novo (a mensagem vem do aviso global).
         onError: () => {},
+        onSettled: () => {
+          salvandoHorarios.current = false
+        },
       },
     )
   }
@@ -209,66 +232,107 @@ export function ConfiguracoesPage() {
             <div className="text-right">Abre neste dia?</div>
           </div>
 
-          {horariosEditaveis.map((h, idx) => (
-            <div
-              key={idx}
-              className="grid grid-cols-[110px_1fr_128px] items-center gap-3 border-b border-[#222] py-2.5 last:border-0"
-            >
-              <div className={cn('text-[13px] font-semibold', h.aberto ? 'text-foreground' : 'text-muted-2')}>
-                {DIAS_LONGOS[idx]}
-              </div>
-              {h.aberto ? (
-                <div className="flex items-center gap-1.5 text-[13px]">
+          {horariosEditaveis.map((h, idx) => {
+            const erro = errosHorarios[idx]
+            const idErro = `horario-erro-${idx}`
+            return (
+              <div
+                key={idx}
+                className="grid grid-cols-[110px_1fr_128px] items-center gap-x-3 gap-y-1 border-b border-[#222] py-2.5 last:border-0"
+              >
+                <div className={cn('text-[13px] font-semibold', h.aberto ? 'text-foreground' : 'text-muted-2')}>
+                  {DIAS_LONGOS[idx]}
+                </div>
+                {/* Dia fechado: os campos ficam desabilitados, mas o horário é
+                    guardado para quando o dia voltar a abrir. */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
                   <select
                     aria-label={`Abertura ${DIAS_LONGOS[idx]}`}
                     value={h.inicioMin}
+                    disabled={!h.aberto || salvarBarbearia.isPending}
+                    aria-invalid={!!erro || undefined}
+                    aria-describedby={erro ? idErro : undefined}
                     onChange={(e) => alterarDia(idx, { inicioMin: Number(e.target.value) })}
-                    className="rounded-md border border-border bg-surface-3 px-2 py-1 outline-none focus:border-gold"
+                    className={cn(
+                      'rounded-md border bg-surface-3 px-2 py-1 outline-none focus:border-gold disabled:cursor-not-allowed disabled:opacity-45',
+                      erro ? 'border-red' : 'border-border',
+                    )}
                   >
-                    {OPCOES_HORA.map((m) => (
+                    {opcoesDeHora(h.inicioMin).map((m) => (
                       <option key={m} value={m}>
                         {formatarMinutos(m)}
                       </option>
                     ))}
                   </select>
-                  <span className="text-muted-2">até</span>
+                  <span className={cn('text-muted-2', !h.aberto && 'opacity-45')}>até</span>
                   <select
                     aria-label={`Fechamento ${DIAS_LONGOS[idx]}`}
                     value={h.fimMin}
+                    disabled={!h.aberto || salvarBarbearia.isPending}
+                    aria-invalid={!!erro || undefined}
+                    aria-describedby={erro ? idErro : undefined}
                     onChange={(e) => alterarDia(idx, { fimMin: Number(e.target.value) })}
-                    className="rounded-md border border-border bg-surface-3 px-2 py-1 outline-none focus:border-gold"
+                    className={cn(
+                      'rounded-md border bg-surface-3 px-2 py-1 outline-none focus:border-gold disabled:cursor-not-allowed disabled:opacity-45',
+                      erro ? 'border-red' : 'border-border',
+                    )}
                   >
-                    {OPCOES_HORA.filter((m) => m > h.inicioMin).map((m) => (
+                    {opcoesDeHora(h.fimMin).map((m) => (
                       <option key={m} value={m}>
                         {formatarMinutos(m)}
                       </option>
                     ))}
                   </select>
+                  {!h.aberto && <span className="text-[12px] text-muted-2">Não atende neste dia</span>}
                 </div>
-              ) : (
-                <div className="text-[13px] text-muted-2">Não atende neste dia</div>
-              )}
-              {/* O estado vem escrito ao lado do switch: sozinho, um toggle não
-                  diz se o que está ligado é "aberto" ou outra coisa. */}
-              <label className="flex cursor-pointer items-center justify-end gap-2">
-                <span
-                  className={cn('text-[12.5px] font-semibold', h.aberto ? 'text-green-soft' : 'text-muted-2')}
-                >
-                  {h.aberto ? 'Aberto' : 'Fechado'}
-                </span>
-                <Switch
-                  aria-label={`Abrir ${DIAS_LONGOS[idx]}`}
-                  checked={h.aberto}
-                  onCheckedChange={(v) => alterarDia(idx, { aberto: v })}
-                />
-              </label>
-            </div>
-          ))}
-          <Button className="mt-4.5" onClick={salvarHorarios} disabled={salvarBarbearia.isPending}>
-            Salvar horários
-          </Button>
+                {/* O estado vem escrito ao lado do switch: sozinho, um toggle não
+                    diz se o que está ligado é "aberto" ou outra coisa. */}
+                <label className="flex cursor-pointer items-center justify-end gap-2">
+                  <span
+                    className={cn('text-[12.5px] font-semibold', h.aberto ? 'text-green-soft' : 'text-muted-2')}
+                  >
+                    {h.aberto ? 'Aberto' : 'Fechado'}
+                  </span>
+                  <Switch
+                    aria-label={`Abrir ${DIAS_LONGOS[idx]}`}
+                    checked={h.aberto}
+                    disabled={salvarBarbearia.isPending}
+                    onCheckedChange={(v) => alterarDia(idx, { aberto: v })}
+                  />
+                </label>
+                {erro && (
+                  <p id={idErro} role="alert" className="col-start-2 col-end-4 text-[12px] text-red-soft">
+                    {erro}
+                  </p>
+                )}
+              </div>
+              )
+          })}
+          <div className="mt-4.5 flex flex-wrap items-center gap-3">
+            <Button
+              onClick={salvarHorarios}
+              disabled={!horariosAlterados || !horariosValidos || salvarBarbearia.isPending}
+              aria-busy={salvarBarbearia.isPending || undefined}
+            >
+              {salvarBarbearia.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {salvarBarbearia.isPending ? 'Salvando…' : 'Salvar horários'}
+            </Button>
+            {horariosSalvosAgora && !horariosAlterados && (
+              <span role="status" className="flex items-center gap-1 text-[12.5px] font-semibold text-green-soft">
+                <Check className="size-4" aria-hidden /> Horários salvos
+              </span>
+            )}
+            {horariosAlterados && !salvarBarbearia.isPending && (
+              <span className="text-[12px] text-muted-foreground">Alterações não salvas</span>
+            )}
+          </div>
         </div>
       )}
+
+      <AvisoAlteracoesNaoSalvas
+        ativo={horariosAlterados}
+        mensagem="Você alterou os horários de funcionamento e ainda não salvou. Se sair agora, as alterações serão perdidas."
+      />
 
       {tab === 'divulgacao' && <DivulgacaoTab />}
 

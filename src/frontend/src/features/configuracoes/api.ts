@@ -10,7 +10,10 @@ export function useUpdateBarbearia() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: Partial<Barbearia>) => apiPatch<Barbearia>('/api/barbearia', patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['barbearia'] }),
+    onSuccess: (dados) => {
+      if (dados) qc.setQueryData(['barbearia'], dados)
+      return qc.invalidateQueries({ queryKey: ['barbearia'] })
+    },
   })
 }
 
