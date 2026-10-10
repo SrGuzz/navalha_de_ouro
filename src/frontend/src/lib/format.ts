@@ -18,6 +18,11 @@ export function formatDateShort(date: Date | number): string {
   return format(date, 'dd/MM/yyyy', { locale: ptBR })
 }
 
+/** Nota de avaliação com uma casa decimal, no formato brasileiro (5,0 · 4,9). */
+export function formatNota(nota: number | null | undefined): string {
+  return Number(nota ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
 export function formatMinutesToTime(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60

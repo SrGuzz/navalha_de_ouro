@@ -7,7 +7,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
 import { useAuthStore } from '@/store/auth-store'
 import { useAvaliacoesDestaque } from '@/features/avaliacoes/api'
-import { initials } from '@/lib/format'
+import { formatNota, initials } from '@/lib/format'
 import { notaGeral, resumoHorarios, statusFuncionamento } from './funcionamento'
 import { useBookingStore } from './store'
 import { PlanoCard } from './PlanoCard'
@@ -252,7 +252,7 @@ export function SitePage() {
                 {b.iniciais}
               </div>
               <div className="text-[12.5px] font-semibold">{b.nome}</div>
-              <div className="mt-0.5 text-[10.5px] text-gold">★ {b.notaMedia}</div>
+              <div className="mt-0.5 text-[10.5px] text-gold">★ {formatNota(b.notaMedia)}</div>
               <div className="mt-0.5 text-[10px] leading-tight text-muted-2">{b.especialidades}</div>
             </div>
           ))}

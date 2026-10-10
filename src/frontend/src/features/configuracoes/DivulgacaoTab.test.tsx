@@ -48,6 +48,11 @@ describe('DivulgacaoTab — link, QR Code e Instagram', () => {
     expect(whats.getAttribute('href')).toContain('https://wa.me/?text=')
     expect(decodeURIComponent(whats.getAttribute('href') ?? '')).toContain('Navalha de Ouro')
     expect(screen.getByText(/links da bio/i)).toBeInTheDocument()
+
+    // Prévia da mensagem e "Copiar mensagem" (para a saudação do WhatsApp Business).
+    expect(screen.getByLabelText('Prévia da mensagem')).toHaveTextContent('Navalha de Ouro agora tem agendamento online!')
+    fireEvent.click(screen.getByRole('button', { name: /copiar mensagem/i }))
+    await waitFor(() => expect(h.writeText).toHaveBeenLastCalledWith(expect.stringContaining('Agende em poucos toques')))
   })
 
   it('avisa quando o site ainda está em preparação', async () => {

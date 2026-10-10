@@ -80,7 +80,7 @@ class SeedDemoTenants extends Command
                         'iniciais' => 'B'.$n,
                         'cor' => '#C9A227',
                         'especialidades' => 'Corte',
-                        'nota_media' => 0,
+                        'nota_media' => 5,
                         'avaliacoes' => 0,
                         'horario' => 'Ter–Sáb',
                         'ativo' => true,

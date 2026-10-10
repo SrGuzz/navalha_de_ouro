@@ -35,7 +35,11 @@ const TABS = [
 ]
 
 export function ConfiguracoesPage() {
-  const [tab, setTab] = useState('dados')
+  // ?aba=divulgacao (ex.: notificação de boas-vindas) abre direto na aba.
+  const [tab, setTab] = useState(() => {
+    const aba = new URLSearchParams(window.location.search).get('aba')
+    return TABS.some((t) => t.id === aba) ? (aba as string) : 'dados'
+  })
 
   const { data: barbearia } = useBarbearia()
   const salvarBarbearia = useUpdateBarbearia()

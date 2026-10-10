@@ -82,8 +82,9 @@ class BarbeiroController extends Controller
                 'especialidades' => $data['especialidades'],
                 ...$this->escala($data),
                 'ativo' => $data['ativo'] ?? true,
-                // Reputação nasce zerada e só cresce por avaliações reais.
-                'nota_media' => 0,
+                // Começa com 5 estrelas; a 1ª avaliação real passa a ser a nota
+                // (média corrida com 0 avaliações = a própria avaliação).
+                'nota_media' => 5,
                 'avaliacoes' => 0,
             ]);
 

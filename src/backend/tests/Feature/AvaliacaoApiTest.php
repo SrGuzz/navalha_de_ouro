@@ -58,6 +58,18 @@ class AvaliacaoApiTest extends TestCase
         $this->assertEquals(4.1, round($barbeiro->nota_media, 1));
     }
 
+    public function test_primeira_avaliacao_substitui_as_cinco_estrelas_iniciais(): void
+    {
+        // Barbeiro novo: 5 estrelas de partida, nenhuma avaliação.
+        Barbeiro::find('b1')->update(['nota_media' => 5, 'avaliacoes' => 0]);
+
+        $this->postJson('/api/avaliacoes', ['clienteId' => 'c1', 'agendamentoId' => 'ag1', 'estrelas' => 3])->assertCreated();
+
+        $barbeiro = Barbeiro::find('b1');
+        $this->assertEquals(1, $barbeiro->avaliacoes);
+        $this->assertEquals(3.0, round($barbeiro->nota_media, 1));
+    }
+
     public function test_recusa_avaliar_atendimento_nao_concluido(): void
     {
         $this->postJson('/api/avaliacoes', [

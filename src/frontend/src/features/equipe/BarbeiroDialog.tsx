@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Loader2 } from 'lucide-react'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -449,11 +450,12 @@ export function BarbeiroDialog({
           )}
 
           <DialogFooter className="mt-1">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={salvando}>
-              {editando ? 'Salvar alterações' : 'Adicionar'}
+            <Button type="submit" disabled={salvando} aria-busy={salvando || undefined}>
+              {salvando && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {salvando ? (editando ? 'Salvando…' : 'Adicionando…') : editando ? 'Salvar alterações' : 'Adicionar'}
             </Button>
           </DialogFooter>
         </form>

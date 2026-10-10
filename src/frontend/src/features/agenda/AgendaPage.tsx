@@ -19,7 +19,7 @@ import { useAgendamentos, useAgendamentosIntervalo, useAgendamentosSemana } from
 import { useBarbeiros } from '@/features/catalogo/api'
 import { useSessionStore } from '@/store/session-store'
 import { useAuthStore } from '@/store/auth-store'
-import { formatDateLong } from '@/lib/format'
+import { formatDateLong, formatNota } from '@/lib/format'
 import { distribuirEmFaixas, gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
 import { NewAppointmentDialog } from './NewAppointmentDialog'
 import { AppointmentSidePanel } from './AppointmentSidePanel'
@@ -284,7 +284,7 @@ export function AgendaPage() {
                   <div className="min-w-0">
                     <div className="truncate text-[13px] font-semibold">{b.nome}</div>
                     <div className="text-[11px] text-muted-2">
-                      {n} atendimentos · ★ {b.notaMedia}
+                      {n} atendimentos · ★ {formatNota(b.notaMedia)}
                     </div>
                   </div>
                 </div>

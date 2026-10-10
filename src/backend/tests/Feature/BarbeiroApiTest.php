@@ -142,11 +142,11 @@ class BarbeiroApiTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_reputacao_de_barbeiro_novo_comeca_zerada(): void
+    public function test_barbeiro_novo_comeca_com_cinco_estrelas_e_sem_avaliacoes(): void
     {
         $this->postJson('/api/barbeiros', $this->payload())
             ->assertCreated()
-            ->assertJsonFragment(['notaMedia' => 0, 'avaliacoes' => 0]);
+            ->assertJsonFragment(['notaMedia' => 5, 'avaliacoes' => 0]);
     }
 
     public function test_deriva_iniciais_do_nome_quando_em_branco(): void

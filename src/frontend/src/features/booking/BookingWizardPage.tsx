@@ -22,7 +22,7 @@ import { useMetodosPagamento } from './payment-api'
 import { ApiError } from '@/lib/http'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
 import { EntrarListaEspera } from '@/features/lista-espera/EntrarListaEspera'
-import { formatBRL } from '@/lib/format'
+import { formatBRL, formatNota } from '@/lib/format'
 import { MAX_ADICIONAIS, montarSelecao } from './selecao'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
@@ -392,7 +392,7 @@ export function BookingWizardPage() {
                     {b.iniciais}
                   </div>
                   <div className="text-[13.5px] font-semibold">{b.nome}</div>
-                  <div className="mt-0.5 text-[11px] text-gold">{b.notaMedia ? `★ ${b.notaMedia}` : 'mais horários'}</div>
+                  <div className="mt-0.5 text-[11px] text-gold">{b.notaMedia ? `★ ${formatNota(b.notaMedia)}` : 'mais horários'}</div>
                   <div className="mt-0.5 text-[10.5px] leading-tight text-muted-2">{b.especialidades}</div>
                 </button>
               )

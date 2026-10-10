@@ -53,6 +53,23 @@ class NotificacaoApiTest extends TestCase
         ]);
     }
 
+    public function test_dono_recebe_boas_vindas_nos_primeiros_dias(): void
+    {
+        $dono = $this->atuarComoDono();
+
+        $boasVindas = collect($this->getJson('/api/notificacoes')->assertOk()->json())->firstWhere('tipo', 'boas_vindas');
+        $this->assertSame('boas-vindas:'.$dono->id, $boasVindas['id']);
+        $this->assertStringStartsWith('Boas-vindas à AW Code!', $boasVindas['texto']);
+        $this->assertSame('/admin/primeiros-passos', $boasVindas['link']); // ainda sem serviço/horário
+
+        // Equipe não recebe; depois de 30 dias, o dono também não.
+        $this->atuarComo('gerente');
+        $this->assertNotContains('boas_vindas', array_column($this->getJson('/api/notificacoes')->json(), 'tipo'));
+        $this->travelTo(now()->addDays(31));
+        $this->actingAs($dono, 'sanctum');
+        $this->assertNotContains('boas_vindas', array_column($this->getJson('/api/notificacoes')->json(), 'tipo'));
+    }
+
     public function test_dono_ve_agendamento_estoque_e_inadimplencia(): void
     {
         $this->atuarComoDono();

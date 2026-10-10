@@ -4,7 +4,7 @@ import { ptBR } from 'date-fns/locale'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { KpiCard } from '@/components/shared/KpiCard'
-import { formatBRL } from '@/lib/format'
+import { formatBRL, formatNota } from '@/lib/format'
 import { useBarbeiros, useBarbeirosTodos } from '@/features/catalogo/api'
 import { useSessionStore } from '@/store/session-store'
 import { useAuthStore } from '@/store/auth-store'
@@ -69,7 +69,7 @@ export function EquipePage() {
           <KpiCard label="Atendimentos concluídos no mês" value={String(minhaComissao.atendimentos)} />
           <KpiCard
             label="Avaliação média"
-            value={meuBarbeiro && meuBarbeiro.avaliacoes > 0 ? `★ ${meuBarbeiro.notaMedia}` : '—'}
+            value={meuBarbeiro ? `★ ${formatNota(meuBarbeiro.notaMedia)}` : '—'}
             delta={meuBarbeiro ? `${meuBarbeiro.avaliacoes} avaliação(ões)` : undefined}
           />
         </div>
@@ -95,7 +95,7 @@ export function EquipePage() {
               </div>
               <div className="text-[14.5px] font-bold">{b.nome}</div>
               {b.ativo ? (
-                <div className="mt-1 text-xs text-gold">★ {b.notaMedia}</div>
+                <div className="mt-1 text-xs text-gold">★ {formatNota(b.notaMedia)}</div>
               ) : (
                 <div className="mt-1 text-xs text-muted-2">Desligado</div>
               )}

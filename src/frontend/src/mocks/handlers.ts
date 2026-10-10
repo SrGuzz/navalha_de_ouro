@@ -733,7 +733,8 @@ export const handlers = [
       // Derivado, nunca vindo do cliente — igual ao backend.
       horario: rotuloEscala(dias, body.inicioMin ?? 540, body.fimMin ?? 1140),
       ativo: body.ativo ?? true,
-      notaMedia: 0,
+      // Igual ao backend: começa com 5 estrelas até a 1ª avaliação.
+      notaMedia: 5,
       avaliacoes: 0,
     }
     barbeiros.push(novo)

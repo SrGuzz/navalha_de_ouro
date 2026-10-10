@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\WhatsAppMode;
 use App\Http\Controllers\Controller;
 use App\Models\Agendamento;
 use App\Models\Assinatura;
 use App\Models\Produto;
-use App\Enums\WhatsAppMode;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\TenantReadinessService;
 use Illuminate\Http\Request;
 
 /**
@@ -95,6 +96,26 @@ class NotificacaoController extends Controller
             }
         }
 
+        // 5) Boas-vindas ao dono nos primeiros 30 dias da conta. Barbearia ainda
+        // sem serviço/profissional/horário → primeiros passos; pronta → divulgar.
+        if ($user->hasRole('dono') && $user->created_at?->gt(now()->subDays(self::DIAS_BOAS_VINDAS))) {
+            $tenant = app(CurrentTenant::class)->getOrFail();
+            $pronta = TenantReadinessService::for($tenant)->isBookingReady();
+            $notes[] = [
+                'id' => 'boas-vindas:'.$user->id,
+                'tipo' => 'boas_vindas',
+                'nivel' => 'info',
+                'texto' => 'Boas-vindas à AW Code! '.($pronta
+                    ? "A {$tenant->nome} já recebe agendamentos online: compartilhe o link com seus clientes em Configurações › Divulgação."
+                    : "Siga os primeiros passos para deixar a {$tenant->nome} pronta para receber agendamentos online."),
+                'quando' => $user->created_at->toIso8601String(),
+                'link' => $pronta ? '/admin/configuracoes?aba=divulgacao' : '/admin/primeiros-passos',
+            ];
+        }
+
         return response()->json($notes);
     }
+
+    /** Por quantos dias a conta nova do dono vê a mensagem de boas-vindas. */
+    private const DIAS_BOAS_VINDAS = 30;
 }

@@ -4,6 +4,7 @@ import { Camera, Copy, Download, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useBarbearia } from './api'
+import { mensagemDeDivulgacao } from './divulgacao'
 
 /** Endereço público da barbearia (o painel roda no mesmo endereço). */
 function linkDaBarbearia(): string {
@@ -43,16 +44,22 @@ export function DivulgacaoTab() {
     }
   }, [link])
 
-  async function copiar() {
+  async function copiar(texto = link, aviso = 'Link copiado.') {
     try {
-      await navigator.clipboard.writeText(link)
-      toast.success('Link copiado.')
+      await navigator.clipboard.writeText(texto)
+      toast.success(aviso)
     } catch {
-      toast.error('Não foi possível copiar. Selecione o link e copie manualmente.')
+      toast.error('Não foi possível copiar. Selecione o texto e copie manualmente.')
     }
   }
 
-  const mensagemWhats = `Agende seu horário na ${nome} pelo celular: ${link}`
+  const mensagemWhats = mensagemDeDivulgacao({
+    nome,
+    link,
+    whatsappAtivo: barbearia?.regras?.whatsappAtivo,
+    vendePlanos: barbearia?.regras?.vendePlanos,
+    endereco: barbearia?.endereco,
+  })
 
   return (
     <div className="space-y-4">
@@ -70,7 +77,7 @@ export function DivulgacaoTab() {
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface-3 px-3 py-2 text-[13px]">{link}</code>
-          <Button type="button" variant="outline" onClick={copiar}>
+          <Button type="button" variant="outline" onClick={() => void copiar()}>
             <Copy className="size-4" />
             Copiar link
           </Button>
@@ -113,11 +120,22 @@ export function DivulgacaoTab() {
               <p className="mt-1 text-[12.5px] text-muted-foreground">
                 Envie para seus clientes ou deixe na mensagem de saudação do WhatsApp Business.
               </p>
-              <Button asChild variant="outline" size="sm" className="mt-2">
-                <a href={`https://wa.me/?text=${encodeURIComponent(mensagemWhats)}`} target="_blank" rel="noopener noreferrer">
-                  Compartilhar no WhatsApp
-                </a>
-              </Button>
+              <p
+                aria-label="Prévia da mensagem"
+                className="mt-2 rounded-lg border border-border bg-surface-3 px-3 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-line text-foreground/85"
+              >
+                {mensagemWhats.replace(/\*/g, '')}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <a href={`https://wa.me/?text=${encodeURIComponent(mensagemWhats)}`} target="_blank" rel="noopener noreferrer">
+                    Compartilhar no WhatsApp
+                  </a>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => void copiar(mensagemWhats, 'Mensagem copiada.')}>
+                  <Copy className="size-3.5" aria-hidden /> Copiar mensagem
+                </Button>
+              </div>
             </div>
           </div>
         </section>

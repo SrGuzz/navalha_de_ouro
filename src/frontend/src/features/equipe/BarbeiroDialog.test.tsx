@@ -69,6 +69,32 @@ describe('BarbeiroDialog', () => {
     expect(escritas).toHaveLength(0)
   })
 
+  it('enquanto salva, o botão mostra o carregando e não aceita outro clique', async () => {
+    let responder: (() => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        if ((init?.method ?? 'GET') === 'GET') return Promise.resolve(new Response('[]', { headers: { 'Content-Type': 'application/json' } }))
+        escritas.push({ method: init?.method ?? 'POST', url: input, body: JSON.parse(String(init?.body ?? '{}')) })
+        return new Promise<Response>((ok) => {
+          responder = () => ok(new Response(JSON.stringify({ id: 'b9' }), { headers: { 'Content-Type': 'application/json' } }))
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome'), 'Caio Martins')
+    await user.type(screen.getByLabelText('Especialidades'), 'Corte clássico')
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    const botao = await screen.findByRole('button', { name: 'Adicionando…' })
+    expect(botao).toBeDisabled()
+    await user.click(botao)
+    expect(escritas).toHaveLength(1)
+    responder?.()
+  })
+
   it('deriva a prévia das iniciais a partir do nome', async () => {
     const user = userEvent.setup()
     renderDialog(null)
