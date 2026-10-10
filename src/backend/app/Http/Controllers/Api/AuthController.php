@@ -48,11 +48,9 @@ class AuthController extends Controller
             'email.email' => 'E-mail inválido.',
         ]);
 
-        $reset->request(app(CurrentTenant::class)->getOrFail(), PasswordResetService::GUARD_USER, $data['email']);
-
-        return response()->json([
-            'message' => 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.',
-        ]);
+        return response()->json(
+            $reset->request(app(CurrentTenant::class)->getOrFail(), PasswordResetService::GUARD_USER, $data['email']),
+        );
     }
 
     /** Redefine a senha do painel a partir do token do e-mail. */

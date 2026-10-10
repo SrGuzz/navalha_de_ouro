@@ -210,7 +210,20 @@ describe('PWA — conexão', () => {
   })
 })
 
-describe('PWA — atualização', () => {
+describe('PWA — atualização no navegador', () => {
+  it('sem aviso: a versão nova é ativada em silêncio, sem recarregar a página', async () => {
+    renderPwa()
+    await waitFor(() => expect(h.onNovaVersao).not.toBeNull())
+
+    act(() => h.onNovaVersao!())
+    expect(screen.queryByText('Nova versão disponível')).not.toBeInTheDocument()
+    await waitFor(() => expect(h.atualizar).toHaveBeenCalledWith(false))
+  })
+})
+
+describe('PWA — atualização no app instalado', () => {
+  beforeEach(() => definirStandalone(true))
+
   it('avisa da nova versão sem recarregar e só atualiza após confirmação', async () => {
     const user = userEvent.setup()
     renderPwa()

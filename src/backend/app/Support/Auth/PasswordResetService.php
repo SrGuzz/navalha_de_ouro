@@ -12,10 +12,13 @@ use App\Support\CurrentTenant;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
 
 /**
  * "Esqueci a senha" por e-mail, escopado ao tenant. Atende dois públicos:
@@ -36,19 +39,42 @@ class PasswordResetService
     /**
      * Solicita a redefinição. Sempre "sucede" do ponto de vista do chamador
      * (não vaza se a conta existe): se não houver conta, nada é enviado.
+     *
+     * Redefinição em andamento: pedir de novo antes do intervalo não manda
+     * outro e-mail — o link já enviado continua valendo. O intervalo conta por
+     * e-mail, exista ou não a conta, para a resposta ser igual nos dois casos.
+     *
+     * @return array{message: string, jaEnviado: bool, reenviarEm: int} resposta do endpoint; reenviarEm em segundos
      */
-    public function request(Tenant $tenant, string $guard, string $email): void
+    public function request(Tenant $tenant, string $guard, string $email): array
     {
+        $email = mb_strtolower(trim($email));
+        $chave = 'password-reset:'.$tenant->getKey().':'.$guard.':'.hash('sha256', $email);
+
+        if (RateLimiter::tooManyAttempts($chave, 1)) {
+            return [
+                'message' => 'Se existe uma conta com esse e-mail, o link já foi enviado há pouco e continua valendo. Confira a caixa de entrada e o spam.',
+                'jaEnviado' => true,
+                'reenviarEm' => max(1, RateLimiter::availableIn($chave)),
+            ];
+        }
+        $intervalo = max(1, (int) config('auth.tenant_password_reset.resend_seconds', 120));
+        RateLimiter::hit($chave, $intervalo);
+
         app(CurrentTenant::class)->run($tenant, function () use ($tenant, $guard, $email) {
-            $email = mb_strtolower(trim($email));
             $conta = $this->encontrarConta($guard, $email);
             if (! $conta) {
                 return; // silêncio proposital — não revela ausência da conta
             }
 
-            // Um pedido novo invalida os anteriores ainda pendentes da mesma conta.
-            PasswordReset::where('guard', $guard)->where('email', $email)
-                ->whereNull('consumed_at')->delete();
+            // O link anterior ainda válido continua valendo (o e-mail pode chegar
+            // fora de ordem); os mais antigos que ele são descartados.
+            $manter = PasswordReset::where('guard', $guard)->where('email', $email)
+                ->whereNull('consumed_at')->where('expires_at', '>', now())
+                ->orderByDesc('created_at')->orderByDesc('id')->value('id');
+            PasswordReset::where('guard', $guard)->where('email', $email)->whereNull('consumed_at')
+                ->when($manter, fn ($q) => $q->where('id', '!=', $manter))
+                ->delete();
 
             $token = Str::random(64);
             $minutos = (int) config('auth.tenant_password_reset.ttl_minutes', 60);
@@ -73,6 +99,12 @@ class PasswordResetService
                 minutos: $minutos,
             ));
         });
+
+        return [
+            'message' => 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.',
+            'jaEnviado' => false,
+            'reenviarEm' => $intervalo,
+        ];
     }
 
     /**
@@ -120,41 +152,70 @@ class PasswordResetService
     /**
      * Redefine a senha a partir de um token válido. Lança ValidationException
      * (422) quando o link é inválido/expirado/já usado.
+     *
+     * Tudo ou nada: se algo falhar no meio, a senha não muda e o link continua
+     * valendo para tentar de novo. Repetir o envio (clique duplo, resposta
+     * perdida) com o mesmo link e a mesma senha logo depois responde sucesso.
      */
     public function reset(Tenant $tenant, string $guard, string $email, string $token, string $novaSenha): void
     {
         app(CurrentTenant::class)->run($tenant, function () use ($tenant, $guard, $email, $token, $novaSenha) {
             $email = mb_strtolower(trim($email));
 
-            $reset = PasswordReset::where('guard', $guard)->where('email', $email)
-                ->whereNull('consumed_at')->latest()->first();
+            DB::transaction(function () use ($tenant, $guard, $email, $token, $novaSenha) {
+                $reset = PasswordReset::where('guard', $guard)->where('email', $email)
+                    ->whereNull('consumed_at')->where('expires_at', '>', now())
+                    ->orderByDesc('created_at')->lockForUpdate()->get()
+                    ->first(fn (PasswordReset $pedido) => Hash::check($token, $pedido->token_hash));
+                $conta = $this->encontrarConta($guard, $email);
 
-            if (! $reset || $reset->expires_at->isPast() || ! Hash::check($token, $reset->token_hash)) {
-                throw ValidationException::withMessages([
-                    'email' => 'Link inválido ou expirado. Solicite um novo.',
-                ]);
-            }
+                if (! $reset && $conta && $this->acabouDeRedefinir($guard, $email, $token, $novaSenha, $conta)) {
+                    return;
+                }
+                if (! $reset || ! $conta) {
+                    throw ValidationException::withMessages([
+                        'email' => 'Link inválido ou expirado. Solicite um novo.',
+                    ]);
+                }
 
-            $conta = $this->encontrarConta($guard, $email);
-            if (! $conta) {
-                throw ValidationException::withMessages([
-                    'email' => 'Link inválido ou expirado. Solicite um novo.',
-                ]);
-            }
+                $conta->forceFill(['password' => $novaSenha])->save(); // cast 'hashed'
+                $reset->update(['consumed_at' => now()]);
+                // Usar um link encerra os outros pendentes da mesma conta.
+                PasswordReset::where('guard', $guard)->where('email', $email)->whereNull('consumed_at')->delete();
 
-            $conta->forceFill(['password' => $novaSenha])->save(); // cast 'hashed'
-            $reset->update(['consumed_at' => now()]);
+                // Dono convidado pela plataforma: definir a senha conclui o cadastro.
+                if ($conta instanceof User && $tenant->onboarding_completed_at === null && $conta->hasRole('dono')) {
+                    $tenant->forceFill(['onboarding_completed_at' => now()])->save();
+                }
 
-            // Dono convidado pela plataforma: definir a senha conclui o cadastro.
-            if ($conta instanceof User && $tenant->onboarding_completed_at === null && $conta->hasRole('dono')) {
-                $tenant->forceFill(['onboarding_completed_at' => now()])->save();
-            }
-
-            // Redefinir a senha derruba as sessões abertas (tokens Sanctum).
-            if (method_exists($conta, 'tokens')) {
-                $conta->tokens()->delete();
-            }
+                $this->encerrarSessoes($conta);
+            });
         });
+    }
+
+    /** O mesmo link foi usado há pouco, com esta mesma senha: a troca já está feita. */
+    private function acabouDeRedefinir(string $guard, string $email, string $token, string $novaSenha, Authenticatable $conta): bool
+    {
+        $usado = PasswordReset::where('guard', $guard)->where('email', $email)
+            ->where('consumed_at', '>=', now()->subMinutes(15))
+            ->orderByDesc('consumed_at')->first();
+
+        return $usado !== null
+            && Hash::check($token, $usado->token_hash)
+            && Hash::check($novaSenha, (string) $conta->getAuthPassword());
+    }
+
+    /**
+     * Redefinir a senha derruba as sessões abertas (tokens Sanctum). O id vai
+     * como texto: tokenable_id é string (o cliente usa ULID) e o id do User é
+     * inteiro — no PostgreSQL com prepares emulados, `texto = 5` dá erro.
+     */
+    private function encerrarSessoes(Model $conta): void
+    {
+        Sanctum::personalAccessTokenModel()::query()
+            ->where('tokenable_type', $conta->getMorphClass())
+            ->where('tokenable_id', (string) $conta->getKey())
+            ->delete();
     }
 
     /** Conta do guard, por e-mail (case-insensitive), já escopada ao tenant. */

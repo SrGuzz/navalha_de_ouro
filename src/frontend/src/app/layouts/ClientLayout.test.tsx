@@ -52,6 +52,9 @@ describe('ClientLayout', () => {
     renderLayout('/conta')
     expect(screen.getByText('PÁGINA_PÚBLICA')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Agendar horário' })).not.toBeInTheDocument()
+    // Só o aviso: sem logo nem menu no topo.
+    expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
   })
 
   it('enquanto não sabe se a barbearia está pronta, não mostra o fluxo vazio', () => {

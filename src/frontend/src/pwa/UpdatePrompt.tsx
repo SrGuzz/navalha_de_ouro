@@ -3,9 +3,10 @@ import { usePwa } from './context'
 import { isTransactionalPath, useCurrentPath } from './route-store'
 
 /**
- * "Nova versão disponível". Nunca recarrega sozinho: a troca só acontece em
- * "Atualizar agora". Durante agendamento, PIX, cartão, checkout, cadastros e
- * edição da conta o aviso espera a pessoa sair do fluxo.
+ * "Nova versão disponível" — só no app instalado (no navegador a versão nova
+ * entra sozinha no próximo carregamento). Nunca recarrega sozinho: a troca só
+ * acontece em "Atualizar agora". Durante agendamento, PIX, cartão, checkout,
+ * cadastros e edição da conta o aviso espera a pessoa sair do fluxo.
  */
 export function UpdatePrompt() {
   const { novaVersao, atualizarAgora, adiarAtualizacao } = usePwa()

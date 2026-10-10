@@ -110,9 +110,20 @@ export interface RedefinirSenhaPayload {
   password: string
 }
 
+/**
+ * Resposta do "esqueci a senha" (igual exista ou não a conta). `jaEnviado`:
+ * pedido repetido antes do intervalo, nenhum e-mail novo saiu e o link anterior
+ * continua valendo. `reenviarEm`: segundos até poder pedir outro.
+ */
+export interface RespostaPedidoReset {
+  message: string
+  jaEnviado?: boolean
+  reenviarEm?: number
+}
+
 /** "Esqueci a senha" — cliente: envia o link de redefinição por e-mail. */
 export function solicitarResetSenhaCliente(email: string) {
-  return apiPost<{ message: string }>('/api/auth/cliente/password/forgot', { email })
+  return apiPost<RespostaPedidoReset>('/api/auth/cliente/password/forgot', { email })
 }
 
 /** "Esqueci a senha" — cliente: define a nova senha a partir do token do e-mail. */
@@ -122,7 +133,7 @@ export function redefinirSenhaCliente(payload: RedefinirSenhaPayload) {
 
 /** "Esqueci a senha" — painel (dono/equipe): envia o link por e-mail. */
 export function solicitarResetSenhaAdmin(email: string) {
-  return apiPost<{ message: string }>('/api/auth/password/forgot', { email })
+  return apiPost<RespostaPedidoReset>('/api/auth/password/forgot', { email })
 }
 
 /** "Esqueci a senha" — painel: define a nova senha a partir do token do e-mail. */

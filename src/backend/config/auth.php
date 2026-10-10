@@ -109,6 +109,9 @@ return [
     */
     'tenant_password_reset' => [
         'ttl_minutes' => (int) env('PASSWORD_RESET_TTL_MINUTES', 60),
+        // Intervalo mínimo entre pedidos de link para o mesmo e-mail: antes dele,
+        // o link já enviado continua valendo e nenhum e-mail novo sai.
+        'resend_seconds' => (int) env('PASSWORD_RESET_RESEND_SECONDS', 120),
         // Convite de primeiro acesso da equipe: validade maior que o reset comum,
         // pois a pessoa pode demorar a abrir o e-mail (padrão: 7 dias).
         'invite_ttl_minutes' => (int) env('TEAM_INVITE_TTL_MINUTES', 60 * 24 * 7),

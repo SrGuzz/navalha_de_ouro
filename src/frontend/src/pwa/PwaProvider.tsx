@@ -22,6 +22,25 @@ function useConexao(): boolean {
   )
 }
 
+const CHAVE_RECARGA = 'navalha-recarga-versao'
+
+/** Evita recarregar em laço se o chunk continuar faltando. */
+function recarregouHaPouco(): boolean {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(CHAVE_RECARGA) ?? 0) < 30_000
+  } catch {
+    return false
+  }
+}
+
+function marcarRecarga(): void {
+  try {
+    sessionStorage.setItem(CHAVE_RECARGA, String(Date.now()))
+  } catch {
+    // sem armazenamento: recarrega mesmo assim (uma vez por falha)
+  }
+}
+
 function assinarModoExibicao(avisar: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {}
   const mql = window.matchMedia('(display-mode: standalone)')
@@ -55,6 +74,11 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [atualizacaoAdiada, setAtualizacaoAdiada] = useState(false)
   const atualizarSw = useRef<AtualizarSw | null>(null)
   const versaoVeioDoSw = useRef(false)
+  // No navegador comum não há aviso de atualização: a versão nova é ativada em
+  // silêncio e vale no próximo carregamento. O aviso fica para o app instalado.
+  const standaloneRef = useRef(standalone)
+  standaloneRef.current = standalone
+  const ativarEmSilencio = useRef(false)
 
   useEffect(() => {
     aplicarHead(contexto, pwaHabilitadaNoBuild())
@@ -93,10 +117,20 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       onNovaVersao: () => {
         if (!ativo) return
         versaoVeioDoSw.current = true
+        if (!standaloneRef.current) {
+          // Ativa o worker novo sem recarregar a página aberta.
+          if (atualizarSw.current) void atualizarSw.current(false)
+          else ativarEmSilencio.current = true
+          return
+        }
         setNovaVersao(true)
       },
     }).then((fn) => {
       atualizarSw.current = fn
+      if (fn && ativarEmSilencio.current) {
+        ativarEmSilencio.current = false
+        void fn(false)
+      }
     })
     return () => {
       ativo = false
@@ -104,11 +138,18 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   }, [instalavel])
 
   // Deploy novo com a aba aberta: um chunk antigo pode não existir mais. Em vez
-  // de quebrar a tela, oferece a atualização (sem recarregar sozinho).
+  // de quebrar a tela: no app instalado, oferece a atualização; no navegador,
+  // recarrega uma vez para buscar a versão nova (a tela não abriria mesmo).
   useEffect(() => {
     const aoFalharChunk = (e: Event) => {
       e.preventDefault()
-      setNovaVersao(true)
+      if (standaloneRef.current) {
+        setNovaVersao(true)
+        return
+      }
+      if (recarregouHaPouco()) return
+      marcarRecarga()
+      window.location.reload()
     }
     window.addEventListener('vite:preloadError', aoFalharChunk)
     return () => window.removeEventListener('vite:preloadError', aoFalharChunk)
@@ -149,7 +190,8 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     standalone,
     instalado,
     online,
-    novaVersao: novaVersao && !atualizacaoAdiada,
+    // Aviso só no app instalado (no navegador a versão nova entra sozinha).
+    novaVersao: standalone && novaVersao && !atualizacaoAdiada,
     instalar,
     atualizarAgora,
     adiarAtualizacao,

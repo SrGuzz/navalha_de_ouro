@@ -471,11 +471,11 @@ export const handlers = [
   // redefinição só valida o mínimo da senha.
   http.post('/api/auth/cliente/password/forgot', async () => {
     await delay()
-    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.' })
+    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.', jaEnviado: false, reenviarEm: 120 })
   }),
   http.post('/api/auth/password/forgot', async () => {
     await delay()
-    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.' })
+    return HttpResponse.json({ message: 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.', jaEnviado: false, reenviarEm: 120 })
   }),
   http.post('/api/auth/cliente/password/reset', async ({ request }) => {
     await delay()

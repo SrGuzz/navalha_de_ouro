@@ -19,7 +19,10 @@ function stubFetch(status = 200) {
         return new Response(JSON.stringify({ id: 't1', nome: 'Barbearia Teste', horarios: [] }), { headers: { 'Content-Type': 'application/json' } })
       }
       chamadas.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) })
-      const body = status === 200 ? { message: 'Senha redefinida. Você já pode entrar com a nova senha.' } : { message: 'Link inválido ou expirado. Solicite um novo.' }
+      const body =
+        status === 200
+          ? { message: 'Senha redefinida. Você já pode entrar com a nova senha.' }
+          : { message: 'Link inválido ou expirado. Solicite um novo.', errors: { email: ['Link inválido ou expirado. Solicite um novo.'] } }
       return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     }),
   )
@@ -99,6 +102,40 @@ describe('ResetPasswordPage', () => {
     expect(await screen.findByText(/senha redefinida com sucesso/i)).toBeInTheDocument()
     expect(chamadas[0].url).toContain('/api/auth/password/reset')
     expect(chamadas[0].url).not.toContain('/cliente/')
+  })
+
+  it('mostra a força da senha enquanto digita e recusa senha sem número', async () => {
+    stubFetch()
+    const user = userEvent.setup()
+    renderPage('?token=tok&email=a%40b.com&tipo=admin')
+
+    await user.type(screen.getByLabelText('Nova senha'), 'abc')
+    expect(screen.getByText('Fraca')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Requisitos da senha' })).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Nova senha'))
+    await user.type(screen.getByLabelText('Nova senha'), 'somenteletras')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'somenteletras')
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    expect(await screen.findByText('Use letras e números na senha.')).toBeInTheDocument()
+    expect(chamadas).toHaveLength(0)
+
+    await user.clear(screen.getByLabelText('Nova senha'))
+    await user.type(screen.getByLabelText('Nova senha'), 'Senha#Forte2026')
+    expect(screen.getByText('Forte')).toBeInTheDocument()
+  })
+
+  it('link recusado pelo backend oferece pedir um novo', async () => {
+    stubFetch(422)
+    const user = userEvent.setup()
+    renderPage('?token=velho&email=dono%40b.com&tipo=admin')
+
+    await user.type(screen.getByLabelText('Nova senha'), 'senhaNova123')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'senhaNova123')
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+
+    expect(await screen.findByRole('button', { name: 'Pedir novo link' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
   })
 
   it('erro do backend (token inválido) mostra a mensagem e não confirma', async () => {

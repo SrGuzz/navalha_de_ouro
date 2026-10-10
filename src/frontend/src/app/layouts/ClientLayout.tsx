@@ -61,7 +61,8 @@ export function ClientLayout() {
   return (
     <div className="min-h-screen bg-site-backdrop">
       <AparenciaDoSite />
-      <ClientTopNav />
+      {/* Em preparação a página inicial é só o aviso: sem logo nem menu. */}
+      {!emPreparacao && <ClientTopNav />}
       {mostrarRetornoAdmin && (
         <button
           onClick={() => navigate('/admin')}

@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
-import { mensagemErro } from '@/lib/http'
+import { ApiError, mensagemErro } from '@/lib/http'
+import { ForcaSenha } from '@/features/onboarding/cadastro/ForcaSenha'
+import { validarSenha } from '@/features/onboarding/cadastro/validacao'
 import { redefinirSenhaAdmin, redefinirSenhaCliente } from './api'
 import { AuthLayout } from './AuthLayout'
 
@@ -20,19 +23,24 @@ export function ResetPasswordPage() {
   const email = params.get('email') ?? ''
   const admin = params.get('tipo') === 'admin'
   const loginPath = admin ? '/admin/login' : '/login'
-  const linkInvalido = !token || !email
+  const recuperarPath = admin ? '/admin/recuperar-senha' : '/recuperar-senha'
+  const linkIncompleto = !token || !email
 
   const [senha, setSenha] = useState('')
   const [confirma, setConfirma] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [ok, setOk] = useState(false)
+  // O backend recusou o link (expirou, já foi usado ou foi trocado por um novo).
+  const [linkRecusado, setLinkRecusado] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (enviando) return
     setErro(null)
-    if (senha.length < 8) {
-      setErro('A senha deve ter ao menos 8 caracteres.')
+    const erroSenha = validarSenha(senha)
+    if (erroSenha) {
+      setErro(erroSenha)
       return
     }
     if (senha !== confirma) {
@@ -45,7 +53,8 @@ export function ResetPasswordPage() {
       await fn({ email, token, password: senha })
       setOk(true)
     } catch (err) {
-      setErro(mensagemErro(err))
+      if (err instanceof ApiError && err.status === 422 && err.errors?.email) setLinkRecusado(true)
+      else setErro(mensagemErro(err))
     } finally {
       setEnviando(false)
     }
@@ -55,18 +64,25 @@ export function ResetPasswordPage() {
     <AuthLayout arteSubtitulo="Definir nova senha">
       <div className="font-display text-[26px] text-ink">Nova senha</div>
 
-      {linkInvalido ? (
+      {linkIncompleto || linkRecusado ? (
         <div>
           <div className="mt-5 rounded-2xl border border-red/30 bg-red/8 p-4 text-[13px] leading-relaxed text-red-soft">
-            Link inválido ou incompleto. Solicite uma nova redefinição de senha.
+            {linkIncompleto
+              ? 'Link inválido ou incompleto. Solicite uma nova redefinição de senha.'
+              : 'Link inválido ou expirado: ele já foi usado ou passou do prazo. Peça um novo link para continuar.'}
           </div>
           <Button
             type="button"
-            onClick={() => navigate(loginPath)}
+            onClick={() => navigate(recuperarPath)}
             className="mt-5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
           >
-            Voltar ao login
+            Pedir novo link
           </Button>
+          <p className="mt-4 text-center text-[12.5px] text-muted-foreground">
+            <Link to={loginPath} className="font-semibold text-gold">
+              Voltar ao login
+            </Link>
+          </p>
         </div>
       ) : ok ? (
         <div>
@@ -95,9 +111,10 @@ export function ResetPasswordPage() {
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
             autoComplete="new-password"
-            placeholder="Ao menos 8 caracteres"
+            placeholder="Ao menos 8 caracteres, com letras e números"
             className="h-11"
           />
+          <ForcaSenha senha={senha} />
 
           <Label htmlFor="confirma" className="mt-4 mb-1.5 text-xs font-semibold text-foreground/80">
             Confirmar nova senha
@@ -109,12 +126,22 @@ export function ResetPasswordPage() {
             autoComplete="new-password"
             className="h-11"
           />
+          {confirma && confirma === senha && !validarSenha(senha) && (
+            <p className="flex items-center gap-1 pt-1.5 text-[12px] text-green">
+              <Check className="size-3.5" strokeWidth={3} aria-hidden /> As senhas conferem
+            </p>
+          )}
 
-          {erro && <p className="mt-3 text-[12.5px] text-red-soft">{erro}</p>}
+          {erro && (
+            <p role="alert" className="mt-3 text-[12.5px] text-red-soft">
+              {erro}
+            </p>
+          )}
 
           <Button
             type="submit"
             disabled={enviando}
+            aria-busy={enviando || undefined}
             className="mt-5.5 h-11.5 w-full bg-gold text-primary-foreground hover:bg-gold-hover"
           >
             {enviando ? 'Salvando…' : 'Redefinir senha'}
