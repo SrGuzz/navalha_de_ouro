@@ -21,21 +21,26 @@ const CORES = [
 ]
 const MODOS: ModoTema[] = ['escuro', 'claro']
 
-const fundosDoModo = (modo: ModoTema) => FUNDOS[modo]
-const menor = (cor: string, modo: ModoTema) => Math.min(...fundosDoModo(modo).map((f) => contraste(cor, f)))
+const menor = (cor: string, modo: ModoTema, extras: string[] = []) => Math.min(...[...FUNDOS[modo], ...extras].map((f) => contraste(cor, f)))
 
 describe('cor de destaque: nunca ilegível', () => {
   for (const modo of MODOS) {
     for (const cor of CORES) {
       it(`${cor} no tema ${modo}`, () => {
         const { vars } = derivarDestaque(cor, modo)
-        // Destaque usado como texto (★ 5,0, links) e como botão.
-        expect(menor(vars['--gold'], modo)).toBeGreaterThanOrEqual(4.5)
+        const faixas = [vars['--hero-a'], vars['--hero-b']]
+        // Destaque usado como texto (★ 5,0, links) e como botão — também sobre as faixas do topo.
+        expect(menor(vars['--gold'], modo, faixas)).toBeGreaterThanOrEqual(4.5)
         // Texto sobre o botão/dia selecionado.
         expect(contraste(vars['--primary-foreground'], vars['--gold'])).toBeGreaterThanOrEqual(4.5)
         // Títulos em tom de destaque e o texto suave.
-        expect(menor(vars['--ink-gold'], modo)).toBeGreaterThanOrEqual(7)
-        expect(menor(vars['--gold-text'], modo)).toBeGreaterThanOrEqual(4.5)
+        expect(menor(vars['--ink-gold'], modo, faixas)).toBeGreaterThanOrEqual(7)
+        expect(menor(vars['--gold-text'], modo, faixas)).toBeGreaterThanOrEqual(4.5)
+        // Textos do tema sobre as faixas do topo.
+        const textoPrincipal = modo === 'escuro' ? '#f3eedf' : TEMA_CLARO['--ink']
+        const textoSecundario = modo === 'escuro' ? '#8d8d88' : TEMA_CLARO['--muted-foreground']
+        expect(Math.min(...faixas.map((f) => contraste(textoPrincipal, f)))).toBeGreaterThanOrEqual(7)
+        expect(Math.min(...faixas.map((f) => contraste(textoSecundario, f)))).toBeGreaterThanOrEqual(4.5)
         expect(menor(vars['--status-confirmado-text'], modo)).toBeGreaterThanOrEqual(4.5)
       })
     }
@@ -48,6 +53,31 @@ describe('tema claro: textos legíveis em todas as superfícies', () => {
       expect(menor(TEMA_CLARO[nome], 'claro')).toBeGreaterThanOrEqual(4.5)
     })
   }
+})
+
+describe('faixas do topo seguem a cor', () => {
+  const canais = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+  it('verde no escuro: faixas esverdeadas, quase pretas como as de hoje', () => {
+    const { vars } = derivarDestaque('#2f9e5f', 'escuro')
+    for (const faixa of [vars['--hero-a'], vars['--hero-b']]) {
+      const [r, g, b] = canais(faixa)
+      expect(g).toBeGreaterThan(r)
+      expect(g).toBeGreaterThan(b)
+      expect(contraste(faixa, '#000000')).toBeLessThan(1.4)
+    }
+  })
+
+  it('dourado reproduz as faixas atuais (diferença mínima)', () => {
+    const { vars } = derivarDestaque(COR_PADRAO, 'escuro')
+    expect(contraste(vars['--hero-a'], '#181613')).toBeLessThan(1.05)
+    expect(contraste(vars['--hero-b'], '#1d1a15')).toBeLessThan(1.05)
+  })
+
+  it('cinza/prata dá faixas neutras', () => {
+    const [r, g, b] = canais(derivarDestaque('#808080', 'escuro').vars['--hero-a'])
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(1)
+  })
 })
 
 describe('paletaDoSite', () => {

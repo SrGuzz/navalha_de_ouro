@@ -191,8 +191,20 @@ function ajustarAte(cor: string, modo: ModoTema, ok: (c: string) => boolean): st
   return ok(atual) ? atual : modo === 'escuro' ? '#ffffff' : '#000000'
 }
 
-function menorContraste(cor: string, modo: ModoTema): number {
-  return Math.min(...FUNDOS[modo].map((f) => contraste(cor, f)))
+function menorContraste(cor: string, modo: ModoTema, extras: string[] = []): number {
+  return Math.min(...[...FUNDOS[modo], ...extras].map((f) => contraste(cor, f)))
+}
+
+/**
+ * Faixas diagonais do topo do site no tom da cor escolhida: mesmo matiz, pouca
+ * saturação e a luminosidade de sempre (o dourado padrão dá #181613/#1d1a15 no
+ * escuro), para o que fica por cima continuar legível.
+ */
+function faixasDoTopo(cor: string, modo: ModoTema): [string, string] {
+  const [h, s] = paraHsl(rgb(cor))
+  return modo === 'escuro'
+    ? [hex(deHsl([h, Math.min(s, 0.16), 0.084])), hex(deHsl([h, Math.min(s, 0.2), 0.098]))]
+    : [hex(deHsl([h, Math.min(s, 0.3), 0.92])), hex(deHsl([h, Math.min(s, 0.34), 0.885]))]
 }
 
 /* --------------------------- derivação --------------------------- */
@@ -209,16 +221,18 @@ export interface PaletaDoSite {
 /** Papéis da cor de destaque derivados para o tema. */
 export function derivarDestaque(cor: string, modo: ModoTema): { vars: Record<string, string>; corAplicada: string } {
   const base = normalizarCor(cor) ?? COR_PADRAO
+  // As faixas do topo seguem o matiz da cor e entram na conta dos fundos.
+  const faixas = faixasDoTopo(base, modo)
   // Destaque legível como TEXTO sobre todos os fundos — e, portanto, também
   // como preenchimento de botão/selecionado.
-  const destaque = ajustarAte(base, modo, (c) => menorContraste(c, modo) >= MIN_TEXTO)
+  const destaque = ajustarAte(base, modo, (c) => menorContraste(c, modo, faixas) >= MIN_TEXTO)
   // Texto sobre o destaque: o oposto do fundo (escuro no tema escuro, branco no claro).
   const sobre = [modo === 'escuro' ? '#141310' : '#ffffff', modo === 'escuro' ? '#ffffff' : '#141310'].sort(
     (a, b) => contraste(destaque, b) - contraste(destaque, a),
   )[0]
   const hover = luz(destaque, modo === 'escuro' ? 6 : -6)
-  const titulo = ajustarAte(misturar(destaque, modo === 'escuro' ? '#ffffff' : '#000000', modo === 'escuro' ? 0.7 : 0.55), modo, (c) => menorContraste(c, modo) >= MIN_TITULO)
-  const suave = ajustarAte(misturar(destaque, modo === 'escuro' ? '#8d8d88' : '#58564f', 0.45), modo, (c) => menorContraste(c, modo) >= MIN_TEXTO)
+  const titulo = ajustarAte(misturar(destaque, modo === 'escuro' ? '#ffffff' : '#000000', modo === 'escuro' ? 0.7 : 0.55), modo, (c) => menorContraste(c, modo, faixas) >= MIN_TITULO)
+  const suave = ajustarAte(misturar(destaque, modo === 'escuro' ? '#8d8d88' : '#58564f', 0.45), modo, (c) => menorContraste(c, modo, faixas) >= MIN_TEXTO)
   const fundoBase = modo === 'escuro' ? '#101010' : '#ffffff'
 
   return {
@@ -237,6 +251,8 @@ export function derivarDestaque(cor: string, modo: ModoTema): { vars: Record<str
       '--status-confirmado-bg': rgba(destaque, 0.13),
       '--status-confirmado-border': destaque,
       '--status-confirmado-text': titulo,
+      '--hero-a': faixas[0],
+      '--hero-b': faixas[1],
     },
   }
 }
