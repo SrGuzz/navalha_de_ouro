@@ -106,6 +106,10 @@ class BarbeariaController extends Controller
                 'allowReschedule' => (bool) $barbearia->allow_reschedule,
                 'allowCancellation' => (bool) $barbearia->allow_cancellation,
                 'cancellationLimitHours' => (int) $barbearia->cancellation_limit_hours,
+                // Janela de agendamento: o site oferece só o que a API aceita.
+                'maxAdvanceDays' => (int) $barbearia->max_advance_days,
+                'minAdvanceMinutes' => (int) $barbearia->min_advance_minutes,
+                'slotMinutes' => max(5, (int) ($barbearia->slot_minutes ?: 30)),
                 'cancelamentoTardio' => ProtecaoFaltas::for($barbearia)->retemSinalNoCancelamentoTardio() ? 'reter_sinal' : 'bloquear',
                 'whatsappAtivo' => WhatsAppStatus::configurado($barbearia),
                 // Venda de planos de assinatura pelo app (plano da plataforma + cartão na conta).

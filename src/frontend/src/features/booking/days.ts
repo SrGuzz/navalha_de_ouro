@@ -7,7 +7,13 @@ export interface DiaDisponivel {
   key: string
   weekday: string
   num: string
+  /** Mês abreviado ("out") — a faixa marca onde cada mês começa. */
+  mes: string
 }
+
+/** Padrões quando a barbearia ainda não informou as regras (mesmos do backend). */
+export const JANELA_PADRAO_DIAS = 60
+export const PASSO_PADRAO_MIN = 30
 
 /**
  * Próximos dias em que dá para agendar.
@@ -17,22 +23,21 @@ export interface DiaDisponivel {
  * escolhido, também a escala dele — assim o wizard não oferece um dia que a API
  * recusaria.
  *
- * `janelaMaxDias` limita a varredura para não girar infinito caso a barbearia
- * esteja com todos os dias fechados.
+ * Cobre a janela inteira configurada pela barbearia (Regras › Janela de
+ * agendamento): de hoje até hoje + `maxAdvanceDays`, como o backend aceita.
+ * Antes eram só os 6 primeiros dias com horário, qualquer que fosse a janela.
  */
-export function gerarDiasDisponiveis(
-  barbearia?: Barbearia,
-  barbeiro?: Barbeiro,
-  duracaoMin = 30,
-  count = 6,
-  janelaMaxDias = 60,
-): DiaDisponivel[] {
+export function gerarDiasDisponiveis(barbearia?: Barbearia, barbeiro?: Barbeiro, duracaoMin = 30, agora = new Date()): DiaDisponivel[] {
+  const regras = barbearia?.regras
+  const janelaDias = regras?.maxAdvanceDays && regras.maxAdvanceDays > 0 ? regras.maxAdvanceDays : JANELA_PADRAO_DIAS
+  const passo = regras?.slotMinutes || PASSO_PADRAO_MIN
+  const antecedencia = regras?.minAdvanceMinutes ?? 0
   const dias: DiaDisponivel[] = []
-  const cursor = new Date()
-  const agora = new Date()
+  const cursor = new Date(agora)
   let percorridos = 0
 
-  while (dias.length < count && percorridos < janelaMaxDias) {
+  // Hoje + janelaDias, inclusive (o backend recusa só depois disso).
+  while (percorridos <= janelaDias) {
     const janela = janelaDoDia(cursor.getDay(), barbearia, barbeiro)
     // Hoje só entra se ainda houver horário por vir; nos demais dias, "agora"
     // não corta nada.
@@ -41,13 +46,14 @@ export function gerarDiasDisponiveis(
       cursor.getMonth() === agora.getMonth() &&
       cursor.getDate() === agora.getDate()
     const temHorario =
-      !!janela && slotsDaJanela(janela, duracaoMin, 30, ehHoje ? minutosAgora(agora) : 0).length > 0
+      !!janela && slotsDaJanela(janela, duracaoMin, passo, ehHoje ? minutosAgora(agora) + antecedencia : 0).length > 0
 
     if (temHorario) {
       dias.push({
         key: format(cursor, 'yyyy-MM-dd'),
         weekday: format(cursor, 'EEE', { locale: ptBR }).replace('.', '').toUpperCase(),
         num: String(cursor.getDate()),
+        mes: format(cursor, 'MMM', { locale: ptBR }).replace('.', ''),
       })
     }
     cursor.setDate(cursor.getDate() + 1)

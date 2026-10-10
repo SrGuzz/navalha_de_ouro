@@ -24,8 +24,10 @@ export function calcularSlots(
   duracaoMin = 30,
   /** Minuto mínimo de início — passe `minutosAgora()` quando o dia for hoje. */
   minInicioMin = 0,
+  /** Intervalo entre os horários (Regras › Intervalo entre horários). */
+  passoMin = 30,
 ): SlotDisponibilidade[] {
-  const slots = slotsDaJanela(janela, duracaoMin, 30, minInicioMin)
+  const slots = slotsDaJanela(janela, duracaoMin, passoMin, minInicioMin)
 
   // Sem barbeiro escolhido ("qualquer disponível"), ainda não dá para saber
   // qual agenda consultar — mostramos a janela inteira como livre.
@@ -60,13 +62,14 @@ export function calcularSlotsQualquer(
   diaSemanaISO: number,
   duracaoMin = 30,
   minInicioMin = 0,
+  passoMin = 30,
 ): SlotDisponibilidade[] {
   const livrePorHora = new Map<string, boolean>()
 
   for (const b of barbeiros) {
     if (!b.ativo) continue
     const janela = janelaDoDia(diaSemanaISO, barbearia, b)
-    for (const s of calcularSlots(b.id, agendamentosDoDia, janela, duracaoMin, minInicioMin)) {
+    for (const s of calcularSlots(b.id, agendamentosDoDia, janela, duracaoMin, minInicioMin, passoMin)) {
       livrePorHora.set(s.hora, (livrePorHora.get(s.hora) ?? false) || !s.ocupado)
     }
   }

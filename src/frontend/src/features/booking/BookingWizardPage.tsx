@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useOnline } from '@/pwa/context'
 import { useNavigate } from 'react-router-dom'
 import { CreditCard, Loader2, Store } from 'lucide-react'
@@ -89,7 +89,9 @@ export function BookingWizardPage() {
   const janela = diaSelecionado ? janelaDoDia(diaDaSemanaISO(diaSelecionado), barbearia, barbeiro) : null
   // No dia de hoje, não oferece horário que já passou.
   const ehHoje = diaSelecionado === format(new Date(), 'yyyy-MM-dd')
-  const minInicio = ehHoje ? minutosAgora() : 0
+  // Hoje: só a partir de agora + a antecedência mínima configurada.
+  const minInicio = ehHoje ? minutosAgora() + (barbearia?.regras?.minAdvanceMinutes ?? 0) : 0
+  const passo = barbearia?.regras?.slotMinutes || 30
   const duracao = selecao.duracaoMin || 30
   // "Sem preferência" une a disponibilidade de todos os barbeiros; um profissional
   // específico usa a janela (barbearia ∩ escala) dele.
@@ -99,8 +101,8 @@ export function BookingWizardPage() {
   const livresNoServidor = Array.isArray(disponibilidade?.slots) ? new Set(disponibilidade.slots.map((s) => s.hora)) : null
   const slots = (
     barbeiroId === 'any'
-      ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio)
-      : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio)
+      ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio, passo)
+      : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio, passo)
   ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado)
@@ -403,25 +405,35 @@ export function BookingWizardPage() {
 
       {step === 3 && (
         <div className="p-5">
-          <div className="mb-3.5 flex gap-2 overflow-x-auto pb-1">
-            {dias.map((d) => {
+          <div className="mb-3.5 flex gap-2 overflow-x-auto pb-1" aria-label="Dias disponíveis">
+            {dias.map((d, i) => {
               const on = d.key === diaSelecionado
+              // A janela pode passar de um mês: marca onde cada mês começa.
+              const novoMes = i === 0 || dias[i - 1].mes !== d.mes
               return (
-                <button
-                  key={d.key}
-                  onClick={() => setDia(d.key)}
-                  className={cn(
-                    'w-15 flex-none rounded-xl border-[1.5px] py-2.5 text-center',
-                    on ? 'border-gold bg-gold' : 'border-border bg-surface-2',
+                <Fragment key={d.key}>
+                  {novoMes && (
+                    <div aria-hidden className="flex flex-none items-center pr-0.5 pl-1 text-[10.5px] font-bold tracking-wide text-gold uppercase [writing-mode:vertical-rl] rotate-180">
+                      {d.mes}
+                    </div>
                   )}
-                >
-                  <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-[#5c4c10]' : 'text-muted-2')}>
-                    {d.weekday}
-                  </div>
-                  <div className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}>
-                    {d.num}
-                  </div>
-                </button>
+                  <button
+                    onClick={() => setDia(d.key)}
+                    aria-label={formatarDiaLongo(d.key)}
+                    aria-pressed={on}
+                    className={cn(
+                      'w-15 flex-none rounded-xl border-[1.5px] py-2.5 text-center',
+                      on ? 'border-gold bg-gold' : 'border-border bg-surface-2',
+                    )}
+                  >
+                    <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-[#5c4c10]' : 'text-muted-2')}>
+                      {d.weekday}
+                    </div>
+                    <div className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}>
+                      {d.num}
+                    </div>
+                  </button>
+                </Fragment>
               )
             })}
           </div>

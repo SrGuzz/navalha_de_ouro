@@ -29,6 +29,9 @@ class RegrasPublicasBarbeariaTest extends TestCase
             'allowReschedule' => false,
             'allowCancellation' => true,
             'cancellationLimitHours' => 24,
+            'maxAdvanceDays' => 60,
+            'minAdvanceMinutes' => 0,
+            'slotMinutes' => 30,
             'cancelamentoTardio' => 'reter_sinal',
             'whatsappAtivo' => false,
             // Sem plano da plataforma com pagamento online, não vende planos pelo app.

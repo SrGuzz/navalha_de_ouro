@@ -56,6 +56,12 @@ export interface RegrasBarbearia {
   allowCancellation: boolean
   /** Antecedência mínima para o cliente cancelar (0 = até a hora do atendimento). */
   cancellationLimitHours: number
+  /** Até quantos dias à frente o cliente pode marcar (contando a partir de hoje). */
+  maxAdvanceDays?: number
+  /** Antecedência mínima para marcar no próprio dia. */
+  minAdvanceMinutes?: number
+  /** Intervalo entre os horários oferecidos. */
+  slotMinutes?: number
   /** Depois do prazo: recusado ou permitido retendo o sinal pago. */
   cancelamentoTardio: 'bloquear' | 'reter_sinal'
   /** O envio de WhatsApp está configurado (não garante entrega). */
