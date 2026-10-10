@@ -46,6 +46,20 @@ export interface Barbearia {
   fidelidade?: FidelidadeConfig
   /** Serviço, profissional e horário configurados: o site público está no ar. */
   pronto?: boolean
+  /** Regras públicas de agendamento e cancelamento (o cliente também vê). */
+  regras?: RegrasBarbearia
+}
+
+export interface RegrasBarbearia {
+  allowNoPreference: boolean
+  allowReschedule: boolean
+  allowCancellation: boolean
+  /** Antecedência mínima para o cliente cancelar (0 = até a hora do atendimento). */
+  cancellationLimitHours: number
+  /** Depois do prazo: recusado ou permitido retendo o sinal pago. */
+  cancelamentoTardio: 'bloquear' | 'reter_sinal'
+  /** O envio de WhatsApp está configurado (não garante entrega). */
+  whatsappAtivo: boolean
 }
 
 export interface Barbeiro {

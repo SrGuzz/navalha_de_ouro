@@ -17,7 +17,8 @@ import { Button } from '@/components/ui/button'
 import { STATUS_META, contaComoAtendimento } from '@/components/shared/StatusPill'
 import { useAgendamentos, useAgendamentosIntervalo, useAgendamentosSemana } from './api'
 import { useBarbeiros } from '@/features/catalogo/api'
-import { useSessionStore, ROLE_INFO } from '@/store/session-store'
+import { useSessionStore } from '@/store/session-store'
+import { useAuthStore } from '@/store/auth-store'
 import { formatDateLong } from '@/lib/format'
 import { distribuirEmFaixas, gridHeight, heightFromDuration, horasMarcadas, topFromMinutes } from './constants'
 import { NewAppointmentDialog } from './NewAppointmentDialog'
@@ -66,8 +67,9 @@ export function AgendaPage() {
   // Folgas, férias e bloqueios do dia: explicam por que um horário não aparece livre.
   const { data: excecoesDoDia = [] } = useExcecoesAgenda(dataISO, dataISO)
 
-  const barbeiros =
-    perfil === 'barbeiro' ? barbeirosTodos.filter((b) => b.nome === ROLE_INFO.barbeiro.nome) : barbeirosTodos
+  // "Minha agenda": o profissional vinculado ao login do barbeiro.
+  const meuBarbeiroId = useAuthStore((s) => s.admin?.barbeiroId)
+  const barbeiros = perfil === 'barbeiro' ? barbeirosTodos.filter((b) => b.id === meuBarbeiroId) : barbeirosTodos
 
   // Semana (segunda a domingo) que contém a data atual.
   const diasSemana = useMemo(() => {

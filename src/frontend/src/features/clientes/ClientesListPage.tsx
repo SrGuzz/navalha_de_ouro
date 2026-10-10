@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { format } from 'date-fns'
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import { Search } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -24,7 +25,8 @@ export function ClientesListPage() {
   const { data: limite } = useLimiteClientes()
   const lotado = !!limite && limite.limit !== null && limite.used >= limite.limit
   const { data: planos = [] } = usePlanos()
-  const hoje = new Date().toISOString().slice(0, 10)
+  // Data local: em UTC, depois das 21h "hoje" virava amanhã.
+  const hoje = format(new Date(), 'yyyy-MM-dd')
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
   const [busca, setBusca] = useState('')
   const [apenasAssinantes, setApenasAssinantes] = useState(false)

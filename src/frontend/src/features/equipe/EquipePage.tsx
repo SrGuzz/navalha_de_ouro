@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { format, parseISO } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { formatBRL } from '@/lib/format'
 import { useBarbeiros, useBarbeirosTodos } from '@/features/catalogo/api'
-import { useSessionStore, ROLE_INFO } from '@/store/session-store'
+import { useSessionStore } from '@/store/session-store'
+import { useAuthStore } from '@/store/auth-store'
+import { QueryError } from '@/components/shared/QueryError'
 import { BarbeiroDialog } from './BarbeiroDialog'
 import { FolgasSection } from './FolgasSection'
-import { comissoes } from './data'
+import { useComissoes } from './comissoes-api'
 import type { Barbeiro } from '@/types/domain'
 
 export function EquipePage() {
@@ -30,9 +33,17 @@ export function EquipePage() {
   }
 
   const ativos = barbeiros.filter((b) => b.ativo)
-  const meuBarbeiro = barbeiros.find((b) => b.nome === ROLE_INFO.barbeiro.nome)
-  const minhaComissao = comissoes.find((c) => c.barbeiroId === meuBarbeiro?.id)
-  const linhas = isBarbeiro ? comissoes.filter((c) => c.barbeiroId === meuBarbeiro?.id) : comissoes
+  // O barbeiro logado é o profissional vinculado ao login (antes: nome fixo da demo).
+  const meuBarbeiroId = useAuthStore((s) => s.admin?.barbeiroId)
+  const meuBarbeiro = barbeiros.find((b) => b.id === meuBarbeiroId)
+  // Comissões do mês até hoje, calculadas no servidor (o barbeiro recebe só a dele).
+  const { data: comissoes, isLoading: carregandoComissoes, isError: erroComissoes, error, refetch } = useComissoes()
+  const linhas = comissoes?.barbeiros ?? []
+  const minhaComissao = isBarbeiro ? linhas[0] : undefined
+  const periodo = comissoes
+    ? `${format(parseISO(comissoes.periodo.de), 'dd/MM')} — ${format(parseISO(comissoes.periodo.ate), 'dd/MM')}`
+    : ''
+  const mes = comissoes ? format(parseISO(comissoes.periodo.ate), 'MMMM', { locale: ptBR }) : ''
 
   return (
     <div>
@@ -40,17 +51,27 @@ export function EquipePage() {
         title={isBarbeiro ? 'Minhas comissões' : 'Equipe'}
         subtitle={
           isBarbeiro
-            ? `${ROLE_INFO.barbeiro.nome} · fechamento mensal todo dia 31`
-            : `${ativos.length} barbeiros ativos · comissões do mês em aberto`
+            ? `${meuBarbeiro?.nome ?? 'Seu perfil'} · comissões do mês até hoje`
+            : `${ativos.length} barbeiro(s) ativo(s) · comissões do mês até hoje`
         }
         actions={!isBarbeiro && <Button onClick={() => abrirBarbeiro(null)}>+ Novo barbeiro</Button>}
       />
 
+      {isBarbeiro && !meuBarbeiroId && (
+        <div role="status" className="mb-3.5 rounded-xl border border-gold/40 bg-gold/5 p-3.5 text-[13px]">
+          Seu login ainda não está ligado a um profissional da equipe. Peça ao dono para editar seu cadastro em Equipe.
+        </div>
+      )}
+
       {isBarbeiro && minhaComissao && (
         <div className="mb-3.5 grid grid-cols-1 gap-3 md:grid-cols-3">
           <KpiCard label="Comissão acumulada no mês" value={formatBRL(minhaComissao.total)} valueTone="gold" />
-          <KpiCard label="Atendimentos no mês" value={String(minhaComissao.atendimentos)} delta="↑ 8 vs. mês anterior" deltaTone="positive" />
-          <KpiCard label="Avaliação média" value={`★ ${meuBarbeiro?.notaMedia}`} delta={`${meuBarbeiro?.avaliacoes} avaliações`} />
+          <KpiCard label="Atendimentos concluídos no mês" value={String(minhaComissao.atendimentos)} />
+          <KpiCard
+            label="Avaliação média"
+            value={meuBarbeiro && meuBarbeiro.avaliacoes > 0 ? `★ ${meuBarbeiro.notaMedia}` : '—'}
+            delta={meuBarbeiro ? `${meuBarbeiro.avaliacoes} avaliação(ões)` : undefined}
+          />
         </div>
       )}
 
@@ -90,16 +111,14 @@ export function EquipePage() {
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-4 py-3">
-          <div className="text-[13.5px] font-semibold">Comissões — julho (parcial)</div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground/80">01/07 — 03/07 ▾</div>
-            {!isBarbeiro && (
-              <Button size="sm" onClick={() => toast.success('Período fechado — comissões marcadas a pagar')}>
-                Fechar período
-              </Button>
-            )}
-          </div>
+          <div className="text-[13.5px] font-semibold">Comissões{mes ? ` — ${mes} (até hoje)` : ''}</div>
+          {periodo && <div className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground/80">{periodo}</div>}
         </div>
+        {erroComissoes && (
+          <div className="p-4">
+            <QueryError error={error} onRetry={() => refetch()} />
+          </div>
+        )}
         <table className="w-full text-[13px]">
           <thead>
             <tr className="bg-surface-2 text-[11px] font-semibold tracking-wide text-muted-2 uppercase">
@@ -112,13 +131,20 @@ export function EquipePage() {
             </tr>
           </thead>
           <tbody>
+            {!carregandoComissoes && !erroComissoes && linhas.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">
+                  Nenhum profissional com comissão no período.
+                </td>
+              </tr>
+            )}
             {linhas.map((c) => (
               <tr key={c.barbeiroId} className="border-b border-[#202020] last:border-0">
                 <td className="px-4 py-3 font-semibold">{c.nome}</td>
                 <td className="px-4 py-3 text-muted-foreground">{c.atendimentos}</td>
                 <td className="px-4 py-3">{formatBRL(c.avulso)}</td>
                 <td className="px-4 py-3 text-gold-text">{formatBRL(c.assinatura)}</td>
-                <td className="px-4 py-3 text-muted-foreground">{c.percentual}%</td>
+                <td className="px-4 py-3 text-muted-foreground">{String(c.percentual).replace('.', ',')}%</td>
                 <td className="px-4 py-3 font-bold text-gold">{formatBRL(c.total)}</td>
               </tr>
             ))}

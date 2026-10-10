@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { CreditCard, Loader2, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
-import { useAppointmentSettings, useBarbearia } from '@/features/configuracoes/api'
+import { useBarbearia } from '@/features/configuracoes/api'
 import { useAgendamentos, useCreateAgendamento, useDisponibilidade, useUpdateAgendamento } from '@/features/agenda/api'
 import { atualizarPerfilCliente } from '@/features/auth/api'
 import { Input } from '@/components/ui/input'
@@ -33,7 +33,6 @@ export function BookingWizardPage() {
   const { data: servicos = [] } = useServicos()
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia } = useBarbearia()
-  const { data: appointmentSettings } = useAppointmentSettings()
   const criar = useCreateAgendamento()
   const atualizar = useUpdateAgendamento()
   // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
@@ -352,7 +351,7 @@ export function BookingWizardPage() {
                     </div>
                     <div className="mt-0.5 text-[11.5px] text-muted-foreground">{s.duracaoMin} min</div>
                   </div>
-                  <div className="text-[14.5px] font-bold text-ink-gold">R$ {s.preco}</div>
+                  <div className="text-[14.5px] font-bold text-ink-gold">{formatBRL(Number(s.preco))}</div>
                 </button>
               )
             })}
@@ -371,7 +370,7 @@ export function BookingWizardPage() {
         <div className="grid grid-cols-2 gap-2.5 p-5">
           {[
             ...barbeiros,
-            ...(appointmentSettings?.allowNoPreference
+            ...(barbearia?.regras?.allowNoPreference
               ? [{ id: 'any', nome: 'Qualquer disponível', iniciais: '✦', especialidades: 'O primeiro barbeiro livre', cor: '#8d8d88', notaMedia: undefined as unknown as number }]
               : []),
           ].map(

@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
+use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
 use App\Support\Tenant\TenantReadinessService;
 use App\Support\WhatsApp\PhoneNumber;
+use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
 
 class BarbeariaController extends Controller
@@ -96,6 +98,16 @@ class BarbeariaController extends Controller
             // O site público só abre quando há serviço, profissional e horário;
             // antes disso mostra "em preparação" (nada de barbearia vazia no ar).
             'pronto' => TenantReadinessService::for($barbearia)->isBookingReady(),
+            // Regras que o cliente precisa ver (agendamento e cancelamento). As
+            // configurações completas continuam só para o dono.
+            'regras' => [
+                'allowNoPreference' => (bool) $barbearia->allow_no_preference,
+                'allowReschedule' => (bool) $barbearia->allow_reschedule,
+                'allowCancellation' => (bool) $barbearia->allow_cancellation,
+                'cancellationLimitHours' => (int) $barbearia->cancellation_limit_hours,
+                'cancelamentoTardio' => ProtecaoFaltas::for($barbearia)->retemSinalNoCancelamentoTardio() ? 'reter_sinal' : 'bloquear',
+                'whatsappAtivo' => WhatsAppStatus::configurado($barbearia),
+            ],
         ];
     }
 }

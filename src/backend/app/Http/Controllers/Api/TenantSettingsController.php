@@ -13,6 +13,7 @@ use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
+use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -302,11 +303,7 @@ class TenantSettingsController extends Controller
         $usoMensagens = UsageLimitManager::for($tenant)->usage('whatsapp_messages');
         $modo = $tenant->whatsapp_mode ?? WhatsAppMode::Platform;
 
-        // Mesma regra que o WhatsAppManager usa para enviar: central exige as
-        // credenciais da plataforma; número próprio exige conta ativa completa.
-        $configurado = $modo === WhatsAppMode::Tenant
-            ? $conta !== null && $conta->status === 'active' && filled($conta->access_token) && filled($conta->phone_number_id)
-            : filled(config('whatsapp.platform.phone_number_id')) && filled(config('whatsapp.platform.access_token'));
+        $configurado = WhatsAppStatus::configurado($tenant);
 
         return [
             'mode' => $modo->value,

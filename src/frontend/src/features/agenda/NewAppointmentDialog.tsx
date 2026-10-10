@@ -287,7 +287,7 @@ export function NewAppointmentDialog({
                         .filter((s) => s.ativo)
                         .map((s) => (
                           <SelectItem key={s.id} value={s.id}>
-                            {s.nome} — R$ {s.preco}
+                            {s.nome} — {formatBRL(Number(s.preco))}
                           </SelectItem>
                         ))}
                     </SelectContent>

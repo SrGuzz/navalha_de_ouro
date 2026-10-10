@@ -10,6 +10,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { cn } from '@/lib/utils'
 import { formatMinutesToTime } from '@/lib/format'
+import { avisoCancelamento, confirmacaoCancelamento } from '@/lib/politica'
 import { useAuthStore } from '@/store/auth-store'
 import { useBookingStore } from './store'
 import type { Agendamento } from '@/types/domain'
@@ -63,10 +64,8 @@ export function AgendamentosPage() {
 
   function cancelar() {
     if (!aCancelar) return
-    atualizar.mutate(
-      { id: aCancelar.id, patch: { status: 'cancelado' } },
-      { onSuccess: () => toast.success('Agendamento cancelado — crédito devolvido à sua conta') },
-    )
+    const mensagem = confirmacaoCancelamento(aCancelar, barbearia?.regras)
+    atualizar.mutate({ id: aCancelar.id, patch: { status: 'cancelado' } }, { onSuccess: () => toast.success(mensagem) })
   }
 
   function verLocal() {
@@ -241,7 +240,7 @@ export function AgendamentosPage() {
         onConfirm={cancelar}
       >
         <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-[#d8c98a]">
-          Cancelamento com +2h de antecedência: <b>crédito integral na sua conta</b>.
+          {aCancelar ? avisoCancelamento(aCancelar, barbearia?.regras) : ''}
         </div>
       </ConfirmDialog>
     </div>

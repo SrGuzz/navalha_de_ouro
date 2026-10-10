@@ -1,9 +1,12 @@
 import { useNavigate, useParams } from 'react-router-dom'
+import { format } from 'date-fns'
+import { montarSelecao } from '@/features/booking/selecao'
+import { rotuloFormaPagamento } from '@/lib/pagamento'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente } from './api'
 import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
-import { usePlanos } from '@/features/catalogo/api'
+import { usePlanos, useServicos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
 import { formatBRL, formatDateShort, initials } from '@/lib/format'
@@ -16,8 +19,10 @@ export function ClientePerfilPage() {
   const navigate = useNavigate()
   const { data: cliente, isLoading } = useCliente(id)
   const { data: planos = [] } = usePlanos()
+  const { data: servicos = [] } = useServicos()
   const { data: assinantes = [] } = useAssinantes()
-  const hoje = new Date().toISOString().slice(0, 10)
+  // Data local: em UTC, depois das 21h "hoje" virava amanhã.
+  const hoje = format(new Date(), 'yyyy-MM-dd')
   const { data: agendamentosHoje = [] } = useAgendamentos(hoje)
   // Dados financeiros: mesmos papéis do caixa (o backend aplica a mesma regra).
   const perfil = useAuthStore((s) => s.admin?.perfil)
@@ -37,8 +42,13 @@ export function ClientePerfilPage() {
       data: 'Hoje',
       item: a.servicoNome,
       cancelado: a.status === 'cancelado',
-      valor: a.status === 'cancelado' ? '—' : a.assinante ? 'R$ 0,00' : a.pago ? formatBRL(65) : '—',
-      tag: a.status === 'cancelado' ? 'Cancelado' : a.assinante ? 'Plano' : a.pago ? 'PIX' : 'Pendente',
+      valor:
+        a.status === 'cancelado'
+          ? '—'
+          : a.assinante
+            ? 'R$ 0,00'
+            : formatBRL(montarSelecao(servicos, a.servicoId, a.servicosAdicionais?.map((s) => s.servicoId)).preco),
+      tag: a.status === 'cancelado' ? 'Cancelado' : a.assinante ? 'Plano' : a.pago ? rotuloFormaPagamento(a.formaPagamento) : 'A pagar',
     }))
 
   const selos = selosNoCartao(cliente.fidelidadeSelos, configFidelidade.meta)
@@ -179,20 +189,6 @@ export function ClientePerfilPage() {
         <div className="flex flex-col gap-3 self-start">
         <NotasCliente cliente={cliente} />
         {veFinanceiro && <BloqueioCliente cliente={cliente} />}
-        <div className="rounded-xl border border-border bg-surface-2 p-4">
-          <div className="mb-3 text-[13px] font-semibold">Galeria de cortes</div>
-          <div className="grid grid-cols-2 gap-2">
-            {[45, 135, 45, 135].map((ang, i) => (
-              <div
-                key={i}
-                className="flex aspect-square items-end rounded-lg border border-border p-2 font-mono text-[9px] text-[#5d574a]"
-                style={{ background: `repeating-linear-gradient(${ang}deg,#1b1b1b 0 9px,#212121 9px 18px)` }}
-              >
-                [ corte ]
-              </div>
-            ))}
-          </div>
-        </div>
         </div>
       </div>
     </div>

@@ -10,6 +10,9 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useCliente } from '@/features/clientes/api'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { formatMinutesToTime, initials } from '@/lib/format'
+import { format, parseISO } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
+import { situacaoPagamento } from '@/lib/pagamento'
 import { useAppointmentRescheduleHistory, useUpdateAgendamento } from './api'
 import type { Agendamento } from '@/types/domain'
 
@@ -124,7 +127,10 @@ export function AppointmentSidePanel({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Horário</span>
                   <span>
-                    Hoje, {formatMinutesToTime(agendamento.inicioMin)} · {agendamento.duracaoMin} min
+                    {agendamento.data === format(new Date(), 'yyyy-MM-dd')
+                      ? 'Hoje'
+                      : format(parseISO(agendamento.data), "EEE, dd/MM", { locale: ptBR })}
+                    , {formatMinutesToTime(agendamento.inicioMin)} · {agendamento.duracaoMin} min
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -134,11 +140,7 @@ export function AppointmentSidePanel({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Pagamento</span>
                   <span className={agendamento.assinante ? 'text-gold' : agendamento.pago ? 'text-green-soft' : ''}>
-                    {agendamento.assinante
-                      ? 'Incluído no plano (assinante)'
-                      : agendamento.pago
-                        ? 'Pago antecipado — PIX'
-                        : 'A cobrar na comanda'}
+                    {situacaoPagamento(agendamento)}
                   </span>
                 </div>
               </div>

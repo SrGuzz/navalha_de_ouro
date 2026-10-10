@@ -15,6 +15,7 @@ const fx = vi.hoisted(() => ({
     id: 'x',
     nome: 'Teste',
     horarios: Array.from({ length: 7 }, () => ({ aberto: true, inicioMin: 540, fimMin: 1140 })),
+    regras: { allowNoPreference: true, allowReschedule: true, allowCancellation: true, cancellationLimitHours: 2, cancelamentoTardio: 'bloquear', whatsappAtivo: false },
   },
   barbeiro: {
     id: 'b1', nome: 'Bruno', iniciais: 'BR', cor: '#000', especialidades: 'Corte',
@@ -102,7 +103,7 @@ describe('BookingWizardPage', () => {
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
     fx.metodos = { pix: true, cartao: false }
-    fx.appointmentSettings.allowNoPreference = true
+    fx.barbearia.regras.allowNoPreference = true
     Object.assign(fx.membershipBenefit, {
       isSubscriber: false,
       subscriptionId: null,
@@ -198,7 +199,7 @@ describe('BookingWizardPage', () => {
   })
 
   it('não oferece "Qualquer disponível" quando a política da barbearia proíbe', async () => {
-    fx.appointmentSettings.allowNoPreference = false
+    fx.barbearia.regras.allowNoPreference = false
     const user = userEvent.setup()
     renderWizard()
 

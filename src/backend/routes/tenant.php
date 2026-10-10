@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\ClienteEmailVerificationController;
 use App\Http\Controllers\Api\ComandaController;
+use App\Http\Controllers\Api\ComissaoController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExtratoClienteController;
@@ -167,6 +168,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 | 3b) GESTÃO — DONO e GERENTE: dashboard, serviços, equipe, estoque, prontidão.
 |     (barbeiro/recepção não gerenciam isso, conforme a matriz de perfis.)
 */
+// Comissões: a gestão vê a equipe; o barbeiro vê só a própria.
+Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,barbeiro'])->get('/comissoes', [ComissaoController::class, 'index']);
+
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/relatorios', [RelatorioController::class, 'index']);

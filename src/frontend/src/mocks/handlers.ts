@@ -506,6 +506,35 @@ export const handlers = [
     return HttpResponse.json(clientes[0])
   }),
 
+  // Dashboard e comissões (dev): números de exemplo calculados dos dados em memória.
+  http.get('/api/dashboard', () => {
+    const hoje = new Date().toISOString().slice(0, 10)
+    const serie = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10)
+      return { data: d, avulso: 600 + ((i * 137) % 500), assinaturas: i % 7 === 0 ? 400 : 0 }
+    })
+    return HttpResponse.json({
+      kpis: {
+        faturamentoMes: 18450, faturamentoMesAnterior: 16900, mrr: 4280, assinantesAtivos: assinantes.length, novosAssinantesMes: 2,
+        agendamentosHoje: agendamentos.filter((a) => a.data === hoje && a.status !== 'cancelado').length, concluidosHoje: 0,
+        ocupacaoHoje: 68.5, taxaNoShow30d: 4.2, taxaNoShowAnterior: 5.3, ticketMedio: 74,
+      },
+      serie,
+      topServicos: servicos.slice(0, 4).map((s, i) => ({ nome: s.nome, qtd: 40 - i * 8 })),
+      alertas: [],
+    })
+  }),
+  http.get('/api/comissoes', () => {
+    const hoje = new Date()
+    const de = new Date(hoje.getFullYear(), hoje.getMonth(), 1).toISOString().slice(0, 10)
+    return HttpResponse.json({
+      periodo: { de, ate: hoje.toISOString().slice(0, 10) },
+      barbeiros: barbeiros.filter((b) => b.ativo).map((b, i) => ({
+        barbeiroId: b.id, nome: b.nome, atendimentos: 20 - i * 3, avulso: 1500 - i * 200, assinatura: 400, percentual: 45, total: (1900 - i * 200) * 0.45,
+      })),
+    })
+  }),
+
   http.get('/api/barbearia', async () => {
     await delay()
     return HttpResponse.json(barbearia)

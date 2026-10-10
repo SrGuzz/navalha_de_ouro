@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react'
 import { endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { QueryError } from '@/components/shared/QueryError'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { relatorios, type RelatorioTab } from './data'
@@ -52,7 +53,7 @@ export function RelatoriosPage() {
   const [tabId, setTabId] = useState(relatorios[0].id)
   const mes = meses.find((m) => m.key === mesKey)!
 
-  const { data: apiData } = useRelatorios(mes.de, mes.ate)
+  const { data: apiData, isError: falhou, error: erroRelatorio, refetch } = useRelatorios(mes.de, mes.ate)
 
   // Mescla os dados reais do backend sobre o exemplo estático (por aba). Aba
   // bloqueada pelo plano não mostra exemplo: mostra o que ela faz e como liberar.
@@ -110,7 +111,10 @@ export function RelatoriosPage() {
         ))}
       </div>
 
-      {tab.bloqueado ? (
+      {falhou ? (
+        // Falha da consulta não pode virar "dados de exemplo": diz que falhou.
+        <QueryError error={erroRelatorio} onRetry={() => refetch()} />
+      ) : tab.bloqueado ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-gold/30 bg-gold-soft px-6 py-12 text-center">
           <span className="flex size-12 items-center justify-center rounded-full border border-gold/40 text-gold">
             <Lock className="size-5" />

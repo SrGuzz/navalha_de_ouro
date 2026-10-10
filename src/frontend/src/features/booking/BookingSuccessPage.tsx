@@ -8,6 +8,7 @@ import { gerarLinkGoogleAgenda } from './calendar'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
 import { montarSelecao } from './selecao'
+import { resumoCancelamento } from '@/lib/politica'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
 
 export function BookingSuccessPage() {
@@ -43,12 +44,12 @@ export function BookingSuccessPage() {
       ? `Uso registrado no ${beneficio.planName ?? 'seu plano'} — benefício ilimitado neste ciclo.`
       : `Uso registrado no ${beneficio?.planName ?? 'seu plano'} — ${beneficio?.used ?? 1} de ${beneficio?.limit ?? '—'} uso(s) neste ciclo.`
     : isPago
-      ? 'Enviamos o comprovante e os detalhes por WhatsApp.'
-      : 'Você paga na barbearia. Cancelamentos com menos de 2h de antecedência podem gerar cobrança de sinal.'
+      ? `Seu horário está garantido.${barbearia?.regras?.whatsappAtivo ? ' Os detalhes também chegam no seu WhatsApp.' : ''} ${resumoCancelamento(barbearia?.regras)}`
+      : `Você paga na barbearia. ${resumoCancelamento(barbearia?.regras)}`
   const pagLabel = isPlano
     ? `Incluído no ${beneficio?.planName ?? 'plano'} — R$ 0,00`
     : isPago
-      ? 'PIX — pago'
+      ? `${formaPagamento === 'cartao' ? 'Cartão' : 'PIX'} — pago`
       : 'Na barbearia'
   const pagCor = isPlano ? 'text-gold' : isPago ? 'text-green-soft' : 'text-foreground/85'
 

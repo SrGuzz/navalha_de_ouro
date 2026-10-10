@@ -13,6 +13,7 @@ use App\Models\ComandaPagamento;
 use App\Models\Produto;
 use App\Models\Servico;
 use App\Support\CurrentTenant;
+use App\Support\Tenant\Comissoes;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -288,11 +289,11 @@ class RelatorioController extends Controller
     {
         $concluidos = Agendamento::where('status', 'concluido')
             ->whereBetween('data', [$de->toDateString(), $ate->toDateString()])->get();
-        $precos = Servico::withTrashed()->pluck('preco', 'id'); // histórico: inclui excluídos
-        $pcts = Servico::withTrashed()->pluck('comissao_pct', 'id');
+        $servicos = Servico::withTrashed()->get(['id', 'preco', 'comissao_pct'])->keyBy('id'); // histórico: inclui excluídos
         $nomes = Barbeiro::pluck('nome', 'id');
 
-        $comissaoDe = fn ($a) => (float) ($precos[$a->servico_id] ?? 0) * (float) ($pcts[$a->servico_id] ?? 0) / 100;
+        // Mesma regra da tela de Equipe (inclui os serviços adicionais do horário).
+        $comissaoDe = fn ($a) => Comissoes::valorEComissao($a, $servicos)[1];
 
         $porBarbeiro = [];
         foreach ($concluidos as $a) {
