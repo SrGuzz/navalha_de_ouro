@@ -24,6 +24,9 @@ const fx = vi.hoisted(() => ({
   },
   servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
   extras: [] as { id: string; nome: string; duracaoMin: number; preco: number; comissaoPct: number; tipo: string; ativo: boolean; cobrePorAssinatura: boolean }[],
+  /** Lista de profissionais já carregada (habilita pular o passo com um só). */
+  barbeirosCarregados: false,
+  outrosBarbeiros: [] as { id: string; nome: string; iniciais: string; cor: string; especialidades: string; notaMedia: number; avaliacoes: number; horario: string; diasTrabalho: number[]; inicioMin: number; fimMin: number; ativo: boolean }[],
   mutate: vi.fn(),
   updateMutate: vi.fn(),
   metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean; local?: boolean; bloqueado?: boolean },
@@ -49,7 +52,7 @@ const fx = vi.hoisted(() => ({
 
 vi.mock('@/features/catalogo/api', () => ({
   useServicos: () => ({ data: [fx.servico, ...fx.extras] }),
-  useBarbeiros: () => ({ data: [fx.barbeiro] }),
+  useBarbeiros: () => ({ data: [fx.barbeiro, ...fx.outrosBarbeiros], isSuccess: fx.barbeirosCarregados }),
 }))
 vi.mock('@/features/configuracoes/api', () => ({
   useBarbearia: () => ({ data: fx.barbearia }),
@@ -122,8 +125,41 @@ describe('BookingWizardPage', () => {
     })
     useBookingStore.getState().reset()
     useAuthStore.setState({ clienteToken: 't', cliente })
+    fx.barbeirosCarregados = false
+    fx.outrosBarbeiros = []
   })
   afterEach(() => vi.clearAllMocks())
+
+  it('com um só profissional, pula a escolha e vai direto à data e horário', async () => {
+    fx.barbeirosCarregados = true
+    const user = userEvent.setup()
+    renderWizard()
+
+    expect(screen.getByText('Passo 1 de 3')).toBeInTheDocument()
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Data e horário')).toBeInTheDocument()
+    expect(screen.getByText('Passo 2 de 3')).toBeInTheDocument()
+    expect(useBookingStore.getState().barbeiroId).toBe('b1')
+    expect(screen.queryByText('Escolha o profissional')).not.toBeInTheDocument()
+
+    // Voltar também pula o passo: retorna à escolha do serviço.
+    await user.click(screen.getAllByRole('button')[0])
+    expect(screen.getByText('Escolha o serviço')).toBeInTheDocument()
+  })
+
+  it('com mais de um profissional, mantém a escolha', async () => {
+    fx.barbeirosCarregados = true
+    fx.outrosBarbeiros = [{ ...fx.barbeiro, id: 'b2', nome: 'Caio', iniciais: 'CA' }]
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.getByText('Escolha o profissional')).toBeInTheDocument()
+    expect(screen.getByText('Passo 2 de 4')).toBeInTheDocument()
+  })
 
   it('conflito de concorrência (409) volta ao passo do horário, limpa o horário e preserva serviço/profissional', async () => {
     fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>

@@ -31,7 +31,10 @@ export function BookingWizardPage() {
   const navigate = useNavigate()
   const online = useOnline()
   const { data: servicos = [] } = useServicos()
-  const { data: barbeiros = [] } = useBarbeiros()
+  const { data: barbeiros = [], isSuccess: barbeirosCarregados } = useBarbeiros()
+  // Um só profissional ativo: não há o que escolher — o passo 2 é pulado e
+  // ele já vem selecionado (o resumo e os horários mostram o nome dele).
+  const unicoBarbeiro = barbeirosCarregados && barbeiros.length === 1 ? barbeiros[0] : null
   const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
   const atualizar = useUpdateAgendamento()
@@ -125,9 +128,32 @@ export function BookingWizardPage() {
       navigate('/agendamentos')
       return
     }
-    if (step > 1) setStep((step - 1) as 1 | 2 | 3)
+    if (step === 3 && unicoBarbeiro) setStep(1)
+    else if (step > 1) setStep((step - 1) as 1 | 2 | 3)
     else navigate('/')
   }
+
+  function avancar() {
+    if (!canNext) return
+    if (step === 1 && unicoBarbeiro) {
+      setBarbeiro(unicoBarbeiro.id)
+      setStep(3)
+      return
+    }
+    setStep((step + 1) as 2 | 3 | 4)
+  }
+
+  // Chegou ao passo 2 com um só profissional (ex.: voltou do resumo): segue direto.
+  useEffect(() => {
+    if (step === 2 && unicoBarbeiro) {
+      setBarbeiro(unicoBarbeiro.id)
+      setStep(3)
+    }
+  }, [step, unicoBarbeiro, setBarbeiro, setStep])
+
+  // Contador sem o passo pulado: "Passo 2 de 3" na data e horário.
+  const totalPassos = unicoBarbeiro && !reagendando ? 3 : 4
+  const passoExibido = totalPassos === 3 && step > 2 ? step - 1 : step
 
   // Concorrência (Fase 16): se o horário foi ocupado entre a escolha e o envio,
   // o backend responde conflito (409) ou validação de disponibilidade (422).
@@ -138,8 +164,13 @@ export function BookingWizardPage() {
     if (!(e instanceof ApiError)) return
 
     if (e.status === 422 && e.errors?.barbeiroId) {
-      setBarbeiro('')
       setHorario('')
+      // Com um só profissional não há outro a escolher: volta ao horário.
+      if (unicoBarbeiro) {
+        setStep(3)
+        return
+      }
+      setBarbeiro('')
       setStep(2)
       return
     }
@@ -310,12 +341,14 @@ export function BookingWizardPage() {
                   ? 'Confirme o reagendamento'
                   : TITULOS[step - 1]}
             </div>
-            <div className="text-[11.5px] text-muted-foreground">Passo {step} de 4</div>
+            <div className="text-[11.5px] text-muted-foreground">
+              Passo {passoExibido} de {totalPassos}
+            </div>
           </div>
           <div className="max-w-[120px] truncate font-display text-[13px] tracking-wide text-gold uppercase">{barbearia?.nome?.trim() ?? ''}</div>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-gold transition-[width] duration-300" style={{ width: `${step * 25}%` }} />
+          <div className="h-full rounded-full bg-gold transition-[width] duration-300" style={{ width: `${(passoExibido / totalPassos) * 100}%` }} />
         </div>
       </div>
 
@@ -670,7 +703,7 @@ export function BookingWizardPage() {
         <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-(--client-col) -translate-x-1/2 bg-[linear-gradient(transparent,#0f0f0f_30%)] px-4 pt-3 pb-4">
           <button
             disabled={!canNext}
-            onClick={() => canNext && setStep((step + 1) as 2 | 3 | 4)}
+            onClick={avancar}
             className={cn(
               'w-full rounded-xl py-3.5 text-[15px] font-bold',
               canNext ? 'cursor-pointer bg-gold text-primary-foreground' : 'cursor-default bg-surface-3 text-muted-2',
