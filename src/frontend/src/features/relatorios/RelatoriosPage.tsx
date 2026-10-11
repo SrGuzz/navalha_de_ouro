@@ -6,29 +6,26 @@ import { ptBR } from 'date-fns/locale'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { QueryError } from '@/components/shared/QueryError'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { baixarCsv } from '@/lib/csv'
 import { cn } from '@/lib/utils'
 import { relatorios, type RelatorioTab } from './data'
 import { useRelatorios, type RelatorioData, type RelatoriosResponse } from './api'
+import { RelatoriosClientes } from './clientes/RelatoriosClientes'
+import type { Csv } from './clientes/exportar'
 
 function exportarCsv(tab: RelatorioTab) {
-  const linhas = [tab.headers.join(','), ...tab.rows.map((r) => r.join(','))]
-  const blob = new Blob([linhas.join('\n')], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `relatorio_${tab.id}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  baixarCsv(`relatorio_${tab.id}.csv`, tab.headers, tab.rows)
   toast.success(`Relatório exportado — relatorio_${tab.id}.csv`)
 }
 
 /** O que cada relatório avançado entrega — mostrado no lugar dos dados quando bloqueado. */
 const DESCRICAO_AVANCADO: Record<string, string> = {
-  clientes: 'Veja quantos clientes são novos, quantos voltaram e quem parou de vir há mais de 45 dias — com a lista de quem chamar de volta.',
   assinaturas: 'Acompanhe a receita recorrente de cada plano e o movimento do mês: assinaturas novas, canceladas e inadimplentes.',
   produtos: 'Descubra os produtos mais vendidos e o lucro de cada um, descontado o custo.',
-  noshow: 'Acompanhe a taxa de faltas mês a mês e compare quem pagou sinal, quem assina e quem não pagou nada.',
 }
+
+/** "No-show" virou "Faltas e cancelamentos", dentro de Clientes. */
+const ABAS = relatorios.filter((t) => t.id !== 'noshow')
 
 function capitalizar(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -50,7 +47,9 @@ export function RelatoriosPage() {
   )
 
   const [mesKey, setMesKey] = useState(meses[0].key)
-  const [tabId, setTabId] = useState(relatorios[0].id)
+  const [tabId, setTabId] = useState(ABAS[0].id)
+  // Clientes: o CSV vem da subaba aberta (cada uma sabe o que exportar).
+  const [csvClientes, setCsvClientes] = useState<Csv | null>(null)
   const mes = meses.find((m) => m.key === mesKey)!
 
   const { data: apiData, isError: falhou, error: erroRelatorio, refetch } = useRelatorios(mes.de, mes.ate)
@@ -58,12 +57,21 @@ export function RelatoriosPage() {
   // Mescla os dados reais do backend sobre o exemplo estático (por aba). Aba
   // bloqueada pelo plano não mostra exemplo: mostra o que ela faz e como liberar.
   const bloqueados = apiData?.bloqueados ?? []
-  const tabs = relatorios.map((t) => {
+  const tabs = ABAS.map((t) => {
     const real = apiData?.[t.id as keyof RelatoriosResponse] as RelatorioData | undefined
     const bloqueado = bloqueados.includes(t.id)
     return real ? { ...t, ...real, real: true, bloqueado } : { ...t, real: false, bloqueado }
   })
   const tab = tabs.find((t) => t.id === tabId)!
+  const ehClientes = tab.id === 'clientes'
+  const podeExportar = ehClientes ? !tab.bloqueado && csvClientes !== null && csvClientes.linhas.length > 0 : !tab.bloqueado
+
+  function exportar() {
+    if (!ehClientes) return exportarCsv(tab)
+    if (!csvClientes) return
+    baixarCsv(`${csvClientes.nome}_${mes.key}.csv`, csvClientes.cabecalho, csvClientes.linhas)
+    toast.success(`Relatório exportado — ${csvClientes.nome}_${mes.key}.csv`)
+  }
 
   return (
     <div>
@@ -85,8 +93,8 @@ export function RelatoriosPage() {
                 </SelectContent>
               </Select>
               <button
-                onClick={() => exportarCsv(tab)}
-                disabled={tab.bloqueado}
+                onClick={exportar}
+                disabled={!podeExportar}
                 className="rounded-lg border border-border px-3.5 py-2 text-[12.5px] text-foreground/80 hover:border-gold hover:text-gold disabled:pointer-events-none disabled:opacity-40"
               >
                 ↓ Exportar CSV
@@ -111,7 +119,9 @@ export function RelatoriosPage() {
         ))}
       </div>
 
-      {falhou ? (
+      {ehClientes ? (
+        <RelatoriosClientes de={mes.de} ate={mes.ate} bloqueado={tab.bloqueado} onCsv={setCsvClientes} />
+      ) : falhou ? (
         // Falha da consulta não pode virar "dados de exemplo": diz que falhou.
         <QueryError error={erroRelatorio} onRetry={() => refetch()} />
       ) : tab.bloqueado ? (

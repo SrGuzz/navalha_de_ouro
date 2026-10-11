@@ -80,7 +80,8 @@ class PaymentStatusSynchronizer
                 ->whereKey($payment->agendamento_id)
                 ->where('tenant_id', $payment->tenant_id)
                 ->where('status', 'aguardando_pagamento')
-                ->update(['status' => 'cancelado']);
+                // Update direto não passa pelo evento do model: marca aqui a origem.
+                ->update(['status' => 'cancelado', 'cancelado_em' => now(), 'cancelado_de' => 'aguardando_pagamento']);
         }
 
         return false;

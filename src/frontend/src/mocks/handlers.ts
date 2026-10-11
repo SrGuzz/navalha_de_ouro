@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { billingHandlers } from './billing'
 import { extratoHandlers } from './extrato'
+import { relatoriosClientesHandlers } from './relatoriosClientes'
 import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
@@ -394,6 +395,7 @@ export const handlers = [
   ...billingHandlers,
   // Extrato do cliente.
   ...extratoHandlers,
+  ...relatoriosClientesHandlers,
 
   // Limite de clientes do plano (dev: sem limite).
   http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),

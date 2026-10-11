@@ -7,13 +7,15 @@ use App\Models\Concerns\HasStringId;
 use Database\Factories\AvaliacaoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Avaliacao extends Model
 {
+    use BelongsToTenant;
+
     /** @use HasFactory<AvaliacaoFactory> */
     use HasFactory;
 
-    use BelongsToTenant;
     use HasStringId;
 
     protected $table = 'avaliacoes';
@@ -25,4 +27,9 @@ class Avaliacao extends Model
     protected $casts = [
         'estrelas' => 'integer',
     ];
+
+    public function cliente(): BelongsTo
+    {
+        return $this->belongsTo(Cliente::class);
+    }
 }

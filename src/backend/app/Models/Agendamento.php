@@ -15,6 +15,7 @@ class Agendamento extends Model
 
     /** @use HasFactory<AgendamentoFactory> */
     use HasFactory;
+
     use HasStringId;
 
     protected $fillable = [
@@ -30,7 +31,28 @@ class Agendamento extends Model
         'pago' => 'boolean',
         'assinante' => 'boolean',
         'servicos_adicionais' => 'array',
+        'cancelado_em' => 'datetime',
     ];
+
+    /**
+     * Guarda quando e de qual status o horário foi cancelado (relatório de
+     * faltas e cancelamentos). Reabrir o horário limpa os dois campos.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Agendamento $agendamento) {
+            if (! $agendamento->isDirty('status')) {
+                return;
+            }
+            if ($agendamento->status === 'cancelado') {
+                $agendamento->cancelado_em ??= now();
+                $agendamento->cancelado_de ??= $agendamento->getOriginal('status');
+            } elseif ($agendamento->getOriginal('status') === 'cancelado') {
+                $agendamento->cancelado_em = null;
+                $agendamento->cancelado_de = null;
+            }
+        });
+    }
 
     public function cliente(): BelongsTo
     {
