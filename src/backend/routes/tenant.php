@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AvaliacaoController;
 use App\Http\Controllers\Api\BarbeariaController;
 use App\Http\Controllers\Api\BarbeiroController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\BuscaController;
 use App\Http\Controllers\Api\CaixaController;
 use App\Http\Controllers\Api\CepController;
 use App\Http\Controllers\Api\ClienteAuthController;
@@ -165,6 +166,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 
     // Notificações do painel (derivadas dos dados; filtradas por perfil dentro).
     Route::get('/notificacoes', [NotificacaoController::class, 'index']);
+
+    // Busca do topo do painel: clientes, agendamentos e comandas (filtrados por perfil dentro).
+    Route::get('/busca', [BuscaController::class, 'index'])->middleware('throttle:60,1');
 });
 
 /*

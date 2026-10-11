@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   addDays,
   addMonths,
@@ -7,6 +8,8 @@ import {
   endOfWeek,
   format,
   isSameDay,
+  isValid,
+  parseISO,
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
@@ -60,6 +63,30 @@ export function AgendaPage() {
   const { data: agendamentos = [] } = useAgendamentos(dataISO)
   const { data: barbeirosTodos = [] } = useBarbeiros()
   const [selecionado, setSelecionado] = useState<Agendamento | null>(null)
+
+  // Vindo da busca (?data=AAAA-MM-DD&agendamento=id): abre o dia e o atendimento.
+  const [params, setParams] = useSearchParams()
+  const dataDoLink = params.get('data')
+  const agendamentoDoLink = params.get('agendamento')
+  useEffect(() => {
+    const dia = dataDoLink ? parseISO(dataDoLink) : null
+    if (!dia || !isValid(dia)) return
+    setModo('dia')
+    setDataAtual(dia)
+  }, [dataDoLink])
+  useEffect(() => {
+    const alvo = agendamentoDoLink ? agendamentos.find((a) => a.id === agendamentoDoLink) : undefined
+    if (!alvo) return
+    setSelecionado(alvo)
+    setParams(
+      (atual) => {
+        atual.delete('data')
+        atual.delete('agendamento')
+        return atual
+      },
+      { replace: true },
+    )
+  }, [agendamentoDoLink, agendamentos, setParams])
   const [novoOpen, setNovoOpen] = useState(false)
   const [esperaOpen, setEsperaOpen] = useState(false)
   const { data: listaEspera = [] } = useListaEspera(dataISO)

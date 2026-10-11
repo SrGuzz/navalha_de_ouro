@@ -1335,6 +1335,64 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
+  // Busca do topo do painel (espelha o BuscaController: poucos de cada grupo).
+  http.get('/api/busca', async ({ request }) => {
+    await delay()
+    const termo = (new URL(request.url).searchParams.get('q') ?? '').trim()
+    const vazio = { termo, clientes: [], agendamentos: [], comandas: [] }
+    if (termo.length < 2) return HttpResponse.json(vazio)
+    const sem = (t: string | null | undefined) =>
+      (t ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+    const q = sem(termo)
+    const digitos = termo.replace(/\D/g, '')
+    const hoje = new Date().toISOString().slice(0, 10)
+    const nomeDoBarbeiro = (id?: string | null) => barbeiros.find((b) => b.id === id)?.nome ?? null
+    const achados = agendamentos
+      .filter((a) => sem(a.clienteNome).includes(q) || sem(a.servicoNome).includes(q))
+      .sort((x, y) => {
+        const fx = x.data >= hoje
+        const fy = y.data >= hoje
+        if (fx !== fy) return fx ? -1 : 1
+        const ordem = x.data === y.data ? x.inicioMin - y.inicioMin : x.data < y.data ? -1 : 1
+        return fx ? ordem : -ordem
+      })
+    return HttpResponse.json({
+      ...vazio,
+      clientes: clientes
+        .filter(
+          (c) =>
+            sem(c.nome).includes(q) || sem(c.email).includes(q) || (digitos.length >= 4 && (c.telefone ?? '').replace(/\D/g, '').includes(digitos)),
+        )
+        .slice(0, 5)
+        .map((c) => ({ id: c.id, nome: c.nome, telefone: c.telefone ?? null, email: c.email ?? null, bloqueado: !!c.bloqueadoEm })),
+      agendamentos: achados.slice(0, 5).map((a) => ({
+        id: a.id,
+        data: a.data,
+        inicioMin: a.inicioMin,
+        clienteNome: a.clienteNome,
+        servicoNome: a.servicoNome,
+        barbeiroNome: nomeDoBarbeiro(a.barbeiroId),
+        status: a.status,
+      })),
+      comandas: comandas
+        .filter((c) => sem(c.clienteNome).includes(q) || (digitos !== '' && c.numero.replace(/\D/g, '').replace(/^0+/, '') === digitos.replace(/^0+/, '')))
+        .sort((x, y) => (x.status === y.status ? 0 : x.status === 'aberta' ? -1 : 1))
+        .slice(0, 5)
+        .map((c) => ({
+          id: c.id,
+          numero: c.numero,
+          clienteId: c.clienteId ?? null,
+          clienteNome: c.clienteNome,
+          barbeiroNome: c.barbeiroNome ?? null,
+          status: c.status,
+          fechadaEm: null,
+        })),
+    })
+  }),
+
   // Notificações derivadas dos dados do mock (espelha o backend).
   http.get('/api/notificacoes', async () => {
     await delay()

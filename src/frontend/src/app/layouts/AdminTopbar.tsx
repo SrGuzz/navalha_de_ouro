@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Bell, Search, PanelLeft, ChevronDown, Check, Menu, Store } from 'lucide-react'
+import { Bell, PanelLeft, ChevronDown, Check, Menu, Store } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import {
@@ -18,6 +18,7 @@ import {
 import { ROLE_INFO, getNavItems, useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
 import { useAuthStore } from '@/store/auth-store'
+import { BuscaGlobal } from '@/features/busca/BuscaGlobal'
 import { useNotificacoes } from '@/features/notificacoes/api'
 import { logoutAdmin, salvarModoDoPainel } from '@/features/auth/api'
 import { mensagemErro } from '@/lib/http'
@@ -137,10 +138,7 @@ export function AdminTopbar() {
         {celular ? <Menu className="size-5" strokeWidth={1.8} /> : <PanelLeft className="size-4" strokeWidth={1.8} />}
       </button>
 
-      <div className="hidden max-w-[380px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface-3 px-3 py-2 text-muted-foreground md:flex">
-        <Search className="size-3.5" strokeWidth={2} />
-        <span className="text-[13px]">Buscar cliente, agendamento, comanda…</span>
-      </div>
+      <BuscaGlobal />
 
       <div className="flex-1" />
 

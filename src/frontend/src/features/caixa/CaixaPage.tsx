@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { Plus, Trash2, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -27,6 +28,21 @@ export function CaixaPage() {
   const { data: caixa } = useCaixa()
   const removerItem = useRemoveComandaItem()
   const [selecionadaId, setSelecionadaId] = useState<string | null>(null)
+
+  // Vindo da busca (?comanda=id): já deixa a comanda aberta selecionada.
+  const [params, setParams] = useSearchParams()
+  const comandaDoLink = params.get('comanda')
+  useEffect(() => {
+    if (!comandaDoLink || !comandas.some((c) => c.id === comandaDoLink)) return
+    setSelecionadaId(comandaDoLink)
+    setParams(
+      (atual) => {
+        atual.delete('comanda')
+        return atual
+      },
+      { replace: true },
+    )
+  }, [comandaDoLink, comandas, setParams])
   const [novaOpen, setNovaOpen] = useState(false)
   const [itemOpen, setItemOpen] = useState(false)
   const [pagamentoOpen, setPagamentoOpen] = useState(false)
