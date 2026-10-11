@@ -43,7 +43,7 @@ describe('ProtecaoFaltasTab', () => {
     h.salvarProtecao.mockResolvedValue({})
     h.salvarPagamento.mockResolvedValue({})
     render(<ProtecaoFaltasTab />)
-    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Salvar políticas' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('radio', { name: /só de quem já faltou/i }))
     fireEvent.change(screen.getByLabelText('Faltas para exigir sinal'), { target: { value: '2' } })
@@ -52,7 +52,7 @@ describe('ProtecaoFaltasTab', () => {
     fireEvent.change(screen.getByLabelText('Valor do sinal'), { target: { value: '30' } })
     fireEvent.click(screen.getByRole('radio', { name: /permitir e reter o sinal/i }))
     fireEvent.click(screen.getByRole('switch', { name: /bloquear automaticamente/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar políticas' }))
 
     await waitFor(() => expect(h.salvarProtecao).toHaveBeenCalled())
     expect(h.salvarPagamento).toHaveBeenCalledWith({ requireDeposit: true, depositType: 'percent', depositValue: '30' })

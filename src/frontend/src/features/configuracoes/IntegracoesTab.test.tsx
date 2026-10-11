@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '@/lib/http'
 import { IntegracoesTab } from './IntegracoesTab'
 
@@ -12,12 +12,13 @@ const h = vi.hoisted(() => ({
   conectar: vi.fn(),
 }))
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('./api', () => ({
   useWhatsAppSettings: () => ({ data: h.wa }),
-  useUpdateWhatsAppSettings: () => ({ mutate: h.saveWa, isPending: false }),
+  useUpdateWhatsAppSettings: () => ({ mutateAsync: h.saveWa, isPending: false }),
   usePaymentSettings: () => ({ data: h.pay }),
-  useUpdatePaymentSettings: () => ({ mutate: h.savePay, isPending: false }),
-  useUpdatePaymentAccount: () => ({ mutate: h.saveConta, isPending: false }),
+  useUpdatePaymentSettings: () => ({ mutateAsync: h.savePay, isPending: false }),
+  useUpdatePaymentAccount: () => ({ mutateAsync: h.saveConta, isPending: false }),
   useConnectPaymentAccount: () => ({ mutate: h.conectar, isPending: false }),
 }))
 
@@ -149,7 +150,7 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByRole('alert')).toHaveTextContent('O Asaas não aceitou esta chave.')
   })
 
-  it('conta conectada: mostra qual é, a confirmação automática e as formas aceitas', () => {
+  it('conta conectada: mostra qual é, a confirmação automática e as formas aceitas', async () => {
     h.wa = wa()
     h.pay = pay({ hasActiveAccount: true, onlinePaymentAllowedByPlan: true, account: contaConectada })
     render(<IntegracoesTab />)
@@ -159,20 +160,66 @@ describe('IntegracoesTab — reflete plano/conta e nunca expõe segredos', () =>
     expect(screen.getByRole('switch', { name: 'Aceitar PIX' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Trocar conta Asaas' })).toBeInTheDocument()
 
+    // O interruptor muda só o rascunho: grava ao salvar.
     fireEvent.click(screen.getByRole('switch', { name: 'Aceitar cartão' }))
-    expect(h.saveConta).toHaveBeenCalledWith({ cartao: true }, expect.objectContaining({ onSuccess: expect.any(Function) }))
+    expect(screen.getByRole('switch', { name: 'Aceitar cartão' })).toBeChecked()
+    expect(h.saveConta).not.toHaveBeenCalled()
+    expect(screen.getByText('Alterações não salvas')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+    await waitFor(() => expect(h.saveConta).toHaveBeenCalledWith({ cartao: true }))
+    expect(h.savePay).not.toHaveBeenCalled()
+    expect(h.saveWa).not.toHaveBeenCalled()
   })
 
-  it('permite escolher se a edição do plano atualiza assinaturas existentes', () => {
+  it('permite escolher se a edição do plano atualiza assinaturas existentes', async () => {
     h.wa = wa()
     h.pay = pay()
     render(<IntegracoesTab />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Atualizar assinantes atuais/ }))
+    const atualizar = screen.getByRole('radio', { name: /Atualizar assinantes atuais/ })
+    fireEvent.click(atualizar)
+    expect(atualizar).toHaveAttribute('aria-checked', 'true')
+    expect(h.savePay).not.toHaveBeenCalled()
 
-    expect(h.savePay).toHaveBeenCalledWith(
-      { membershipPlanChangePolicy: 'update_existing' },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+    await waitFor(() => expect(h.savePay).toHaveBeenCalledWith({ membershipPlanChangePolicy: 'update_existing' }))
+  })
+
+  it('salva de uma vez na ordem conta → pagamento online → WhatsApp', async () => {
+    const ordem: string[] = []
+    h.saveConta.mockImplementation(async () => void ordem.push('conta'))
+    h.savePay.mockImplementation(async () => void ordem.push('pagamento'))
+    h.saveWa.mockImplementation(async () => void ordem.push('whatsapp'))
+    h.wa = wa({ account: { status: 'active', phoneNumber: '+5511999990000', displayName: 'Zé' } })
+    h.pay = pay({ hasActiveAccount: true, onlinePaymentAllowedByPlan: true, account: contaConectada })
+    render(<IntegracoesTab />)
+
+    expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch', { name: 'Usar WhatsApp próprio' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Habilitar pagamento online' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Aceitar PIX' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+
+    await waitFor(() => expect(ordem).toEqual(['conta', 'pagamento', 'whatsapp']))
+    expect(h.saveConta).toHaveBeenCalledWith({ pix: false })
+    expect(h.savePay).toHaveBeenCalledWith({ onlinePaymentEnabled: true })
+    expect(h.saveWa).toHaveBeenCalledWith({ mode: 'tenant' })
+  })
+
+  it('erro ao salvar a conta: volta ao valor do servidor e não segue para as outras etapas', async () => {
+    h.saveConta.mockRejectedValue(new ApiError(422, 'Cadastre uma chave Pix na conta.'))
+    h.wa = wa()
+    h.pay = pay({ hasActiveAccount: true, onlinePaymentAllowedByPlan: true, account: { ...contaConectada, pix: false } })
+    render(<IntegracoesTab />)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Aceitar PIX' }))
+    fireEvent.click(screen.getByRole('radio', { name: /Atualizar assinantes atuais/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Aceitar PIX' })).not.toBeChecked())
+    expect(h.savePay).not.toHaveBeenCalled()
+    // A política continua no rascunho para tentar de novo.
+    expect(screen.getByRole('radio', { name: /Atualizar assinantes atuais/ })).toHaveAttribute('aria-checked', 'true')
   })
 })

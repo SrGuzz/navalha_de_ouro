@@ -101,4 +101,35 @@ describe('UsuarioDialog', () => {
       barbeiroId: null,
     })
   })
+
+  it('confere a confirmação e pede letras e números na senha', async () => {
+    const user = userEvent.setup()
+    renderDialog(null)
+
+    await user.type(screen.getByLabelText('Nome completo'), 'Paula Siqueira')
+    await user.type(screen.getByLabelText('E-mail de acesso'), 'paula@navalhadeouro.com.br')
+    await user.type(screen.getByLabelText('Senha de acesso'), 'somenteletras')
+    await user.click(screen.getByRole('button', { name: 'Cadastrar' }))
+    expect(await screen.findByText('Use letras e números na senha')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Senha de acesso'))
+    await user.type(screen.getByLabelText('Senha de acesso'), 'senha1234')
+    await user.type(screen.getByLabelText('Confirmar senha'), 'senha12345')
+    await user.click(screen.getByRole('button', { name: 'Cadastrar' }))
+    expect(await screen.findByText('As senhas não conferem')).toBeInTheDocument()
+    expect(escritas).toHaveLength(0)
+
+    await user.clear(screen.getByLabelText('Confirmar senha'))
+    await user.type(screen.getByLabelText('Confirmar senha'), 'senha1234')
+    await user.click(screen.getByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body).toMatchObject({ senha: 'senha1234' })
+  })
+
+  it('mostra o que o perfil escolhido acessa no painel', () => {
+    renderDialog(usuarioExistente)
+    expect(screen.getByText('O que este perfil acessa')).toBeInTheDocument()
+    expect(screen.getByText('Comandas / Caixa')).toBeInTheDocument()
+    expect(screen.queryByText('Relatórios')).not.toBeInTheDocument()
+  })
 })

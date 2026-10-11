@@ -124,7 +124,7 @@ describe('Configurações > Regras de agendamento (persistidas)', () => {
     // Após o 422: rascunho descartado (Salvar desabilitado) e o valor volta a 30.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar regras' })).toBeDisabled())
     // "30 min" existe no intervalo (1º) e na antecedência; o slot é o primeiro.
-    expect(screen.getAllByRole('button', { name: '30 min' })[0].className).toMatch(/border-gold/)
-    expect(screen.getByRole('button', { name: '20 min' }).className).not.toMatch(/border-gold/)
+    expect(screen.getAllByRole('button', { name: '30 min' })[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '20 min' })).toHaveAttribute('aria-pressed', 'false')
   })
 })

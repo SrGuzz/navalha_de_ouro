@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
@@ -72,8 +72,10 @@ describe('Configurações > Horários', () => {
   it('escreve o estado de cada dia ao lado do switch', async () => {
     await abrirAba()
 
-    await waitFor(() => expect(screen.getAllByText('Aberto')).toHaveLength(5))
-    expect(screen.getAllByText('Fechado')).toHaveLength(2)
+    // Conta só na lista de dias: o resumo lateral também diz "Fechado".
+    const lista = await screen.findByRole('region', { name: 'Horários de atendimento' })
+    await waitFor(() => expect(within(lista).getAllByText('Aberto')).toHaveLength(5))
+    expect(within(lista).getAllByText('Fechado')).toHaveLength(2)
   })
 
   it('dá nome acessível ao switch e cabeçalho à coluna', async () => {
@@ -224,5 +226,52 @@ describe('Configurações > Horários', () => {
     await act(() => router.navigate('/admin'))
     await user.click(await screen.findByRole('button', { name: 'Sair sem salvar' }))
     expect(await screen.findByText('PAINEL')).toBeInTheDocument()
+  })
+
+  it('copia o horário do primeiro dia aberto para segunda a sexta', async () => {
+    const user = await abrirAba()
+    await screen.findByLabelText('Abertura Terça')
+    await user.selectOptions(screen.getByLabelText('Abertura Terça'), '540')
+
+    await user.click(screen.getByRole('button', { name: /Copiar horários/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Abrir de segunda a sexta' }))
+
+    expect(screen.getByRole('switch', { name: 'Abrir Segunda' })).toBeChecked()
+    expect(screen.getByLabelText('Abertura Segunda')).toHaveValue('540')
+    expect(screen.getByLabelText('Abertura Sexta')).toHaveValue('540')
+    // Sábado e domingo ficam como estavam.
+    expect(screen.getByLabelText('Fechamento Sábado')).toHaveValue('1080')
+    expect(screen.getByRole('switch', { name: 'Abrir Domingo' })).not.toBeChecked()
+  })
+
+  it('resume a semana ao lado: dias abertos, faixa e horas', async () => {
+    await abrirAba()
+    const resumo = (await screen.findByRole('heading', { name: 'Resumo semanal' })).closest('section') as HTMLElement
+    await waitFor(() => expect(within(resumo).getByText('5 dias')).toBeInTheDocument())
+    expect(within(resumo).getByText('Terça a sábado')).toBeInTheDocument()
+    // 4 dias de 12h + sábado de 10h.
+    expect(within(resumo).getByText('58h')).toBeInTheDocument()
+  })
+
+  it('trocar de aba com alterações não salvas pede confirmação', async () => {
+    const user = await abrirAba()
+    await user.click(await screen.findByRole('switch', { name: 'Abrir Domingo' }))
+
+    await user.click(screen.getByRole('button', { name: 'Divulgação' }))
+    expect(await screen.findByText('Sair sem salvar?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continuar editando' }))
+    expect(screen.getByRole('switch', { name: 'Abrir Domingo' })).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Divulgação' }))
+    await user.click(await screen.findByRole('button', { name: 'Sair sem salvar' }))
+    await waitFor(() => expect(screen.queryByRole('switch', { name: 'Abrir Domingo' })).not.toBeInTheDocument())
+  })
+
+  it('sem alterações, troca de aba direto', async () => {
+    const user = await abrirAba()
+    await screen.findByRole('switch', { name: 'Abrir Domingo' })
+    await user.click(screen.getByRole('button', { name: 'Divulgação' }))
+    expect(screen.queryByText('Sair sem salvar?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Abrir Domingo' })).not.toBeInTheDocument()
   })
 })

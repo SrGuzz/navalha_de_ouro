@@ -136,7 +136,7 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   it('com 3 temas não oferece criar outro', () => {
     abrir(galeria({ temas: [PADRAO, AZUL, { ...AZUL, id: 't2', nome: 'Roxo' }] }))
     expect(screen.queryByRole('button', { name: 'Criar tema' })).not.toBeInTheDocument()
-    expect(screen.getByText('3 de 3')).toBeInTheDocument()
+    expect(screen.getByText('3 de 3 temas')).toBeInTheDocument()
   })
 
   it('automático mostra a prévia nos dois temas e cor muito clara avisa o ajuste de tom', () => {

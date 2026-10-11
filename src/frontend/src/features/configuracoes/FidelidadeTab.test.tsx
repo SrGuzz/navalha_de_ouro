@@ -32,7 +32,7 @@ describe('FidelidadeTab', () => {
     const interruptor = screen.getByRole('switch', { name: 'Oferecer cartão fidelidade' })
     expect(interruptor).toBeChecked()
     await user.click(interruptor)
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar fidelidade' }))
 
     expect(h.salvar).toHaveBeenCalledWith({ ativa: false, meta: 10 }, expect.anything())
   })
@@ -42,7 +42,7 @@ describe('FidelidadeTab', () => {
     renderTab()
 
     await user.click(screen.getByRole('button', { name: '5 selos' }))
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar fidelidade' }))
 
     expect(h.salvar).toHaveBeenCalledWith({ ativa: true, meta: 5 }, expect.anything())
   })
@@ -56,7 +56,7 @@ describe('FidelidadeTab', () => {
     await user.type(campo, '2')
 
     expect(screen.getByText('Use de 3 a 30 selos.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Salvar fidelidade' })).toBeDisabled()
   })
 
   it('aponta onde escolher os serviços que contam selo', () => {
