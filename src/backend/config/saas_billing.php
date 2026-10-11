@@ -13,6 +13,9 @@ return [
         'base_url' => env('SAAS_BILLING_ASAAS_BASE_URL'),
         'api_key' => env('SAAS_BILLING_ASAAS_API_KEY'),          // chave da conta da plataforma
         'webhook_token' => env('SAAS_BILLING_ASAAS_WEBHOOK_TOKEN'), // header asaas-access-token
+        // false (padrão): a plataforma desliga os avisos do Asaas por WhatsApp,
+        // SMS e ligação para o dono (o e-mail da fatura continua).
+        'message_notifications' => (bool) env('SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS', false),
     ],
 
     /*

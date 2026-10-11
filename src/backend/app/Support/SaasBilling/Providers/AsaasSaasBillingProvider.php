@@ -230,6 +230,50 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
         }
     }
 
+    /**
+     * O Asaas avisa cada cobrança também por WhatsApp, SMS e ligação (canais
+     * pagos e que o dono não pediu). Desliga esses três em todas as
+     * notificações do customer; o e-mail com o link da fatura continua.
+     */
+    public function disableMessageNotifications(string $customerId): SaasBillingResult
+    {
+        try {
+            $notificacoes = [];
+            $offset = 0;
+            do {
+                $lista = $this->client->request()->get("/customers/{$customerId}/notifications", ['offset' => $offset, 'limit' => 100]);
+                if (! $lista->successful()) {
+                    return $this->falha($lista);
+                }
+                $pagina = (array) data_get($lista->json(), 'data', []);
+                foreach ($pagina as $n) {
+                    if (filled($n['id'] ?? null)) {
+                        $notificacoes[] = [
+                            'id' => (string) $n['id'],
+                            'whatsappEnabledForCustomer' => false,
+                            'smsEnabledForCustomer' => false,
+                            'phoneCallEnabledForCustomer' => false,
+                        ];
+                    }
+                }
+                $offset += count($pagina);
+            } while (data_get($lista->json(), 'hasMore') === true && $pagina !== [] && $offset < 1000);
+
+            if ($notificacoes === []) {
+                return SaasBillingResult::ok($customerId);
+            }
+
+            $resp = $this->client->request()->put('/notifications/batch', [
+                'customer' => $customerId,
+                'notifications' => $notificacoes,
+            ]);
+
+            return $resp->successful() ? SaasBillingResult::ok($customerId) : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
     public function tokenizeCard(string $customerId, array $card, array $holder, string $remoteIp): SaasBillingResult
     {
         try {

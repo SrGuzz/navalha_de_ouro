@@ -43,6 +43,15 @@ barbearia). PAN/CVV nunca são persistidos nem logados.
 Contratos existentes: a migration cria o perfil com `PIX` (o mesmo `billingType`
 das remotas já criadas) e não chama o provider — nenhuma cobrança nova.
 
+**Avisos do Asaas ao dono:** logo depois de criar o customer (antes da 1ª
+cobrança), `SaasBillingManager::silenciarAvisosPorMensagem` desliga WhatsApp, SMS
+e ligação em todas as notificações dele (`GET /customers/{id}/notifications` +
+`PUT /notifications/batch`). O e-mail com o link da fatura continua, porque a
+plataforma não envia e-mail de fatura próprio. Se falhar, a cobrança segue e fica
+um aviso no log. Para customers criados antes: `php artisan
+saas:desligar-avisos-asaas` (idempotente). `SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS=true`
+deixa os avisos como o Asaas configura.
+
 ## Assinatura (ciclo de vida)
 
 `SaasSubscription.status` (enum): `trialing → active → past_due → suspended`,
@@ -269,6 +278,7 @@ SAAS_BILLING_ASAAS_WEBHOOK_TOKEN=      # header asaas-access-token do webhook Sa
 SAAS_BILLING_GRACE_DAYS=7
 SAAS_BILLING_HTTP_TIMEOUT=20           # segundos por chamada ao Asaas
 SAAS_BILLING_HTTP_CONNECT_TIMEOUT=5
+SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS=false  # false: desliga WhatsApp/SMS/ligação do Asaas ao dono
 ```
 
 > **Operação:** queue worker + `schedule:run` obrigatórios (lifecycle e

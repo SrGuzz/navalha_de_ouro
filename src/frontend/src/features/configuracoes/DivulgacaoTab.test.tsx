@@ -45,7 +45,9 @@ describe('DivulgacaoTab — link, QR Code e Instagram', () => {
     await waitFor(() => expect(h.writeText).toHaveBeenCalledWith(`${window.location.origin}/`))
 
     const whats = screen.getByRole('link', { name: /compartilhar no whatsapp/i })
-    expect(whats.getAttribute('href')).toContain('https://wa.me/?text=')
+    // api.whatsapp.com/send preserva os emojis (pelo wa.me chegavam como "�").
+    expect(whats.getAttribute('href')).toContain('https://api.whatsapp.com/send?text=')
+    expect(decodeURIComponent(whats.getAttribute('href')!.split('text=')[1])).toContain('💈')
     expect(decodeURIComponent(whats.getAttribute('href') ?? '')).toContain('Navalha de Ouro')
     expect(screen.getByText(/links da bio/i)).toBeInTheDocument()
 

@@ -21,3 +21,12 @@ export function situacaoPagamento(a: Pick<Agendamento, 'assinante' | 'pago' | 'f
   if (a.status === 'aguardando_pagamento' || a.formaPagamento === 'pix' || a.formaPagamento === 'antecipado') return 'Aguardando PIX'
   return 'A cobrar na comanda'
 }
+
+/** Contador do PIX: "14:59" e, acima de uma hora, "1:05:09". */
+export function formatarTempoRestante(segundos: number): string {
+  const total = Math.max(0, Math.floor(segundos))
+  const horas = Math.floor(total / 3600)
+  const minutos = Math.floor((total % 3600) / 60)
+  const seg = String(total % 60).padStart(2, '0')
+  return horas > 0 ? `${horas}:${String(minutos).padStart(2, '0')}:${seg}` : `${minutos}:${seg}`
+}

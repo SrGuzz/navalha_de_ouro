@@ -79,6 +79,36 @@ class PaymentManagerTest extends TestCase
             && $req->hasHeader('access_token', 'KEY_A'));
     }
 
+    public function test_prazo_do_pix_e_o_da_barbearia_e_nao_a_validade_do_qr(): void
+    {
+        // O QR do Asaas vale até 2030: o contador do cliente não pode virar "525660:48".
+        $this->freezeTime();
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($this->agendamentoComServico($this->tenant, '100.00'));
+
+        $minutos = now()->diffInMinutes($payment->expires_at);
+        $this->assertGreaterThan(0, $minutos);
+        $this->assertLessThanOrEqual(24 * 60, $minutos);
+    }
+
+    public function test_qr_que_vence_antes_do_prazo_da_barbearia_encurta_o_prazo(): void
+    {
+        $this->freezeTime();
+        $venceAntes = now()->addMinutes(5)->startOfSecond();
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/payments/*/pixQrCode' => Http::response(['payload' => 'PIX', 'encodedImage' => 'QR', 'expirationDate' => $venceAntes->format('Y-m-d H:i:s')], 200),
+            '*/payments' => Http::response(['id' => 'pay_1', 'status' => 'PENDING'], 200),
+        ]);
+        $this->conta($this->tenant, 'KEY_A');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($this->agendamentoComServico($this->tenant, '100.00'));
+
+        $this->assertTrue($payment->expires_at->equalTo($venceAntes));
+    }
+
     public function test_envia_o_cpf_do_cliente_ao_criar_o_customer(): void
     {
         $this->fakeAsaasOk();

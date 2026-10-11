@@ -38,6 +38,8 @@
         <env name="MAIL_MAILER" value="array"/>
         <!-- Sem rede nos testes: a checagem DNS do e-mail fica desligada (há teste próprio que a liga). -->
         <env name="ONBOARDING_EMAIL_DNS_CHECK" value="false"/>
+        <!-- Sem chamadas extras ao Asaas nos testes; AvisosAsaasSaasTest liga a etapa. -->
+        <env name="SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS" value="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

@@ -6,6 +6,7 @@ import { Loader2, TriangleAlert } from 'lucide-react'
 import { useServicos } from '@/features/catalogo/api'
 import { mensagemErro } from '@/lib/http'
 import { formatBRL } from '@/lib/format'
+import { formatarTempoRestante } from '@/lib/pagamento'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
 import { montarSelecao } from './selecao'
@@ -84,8 +85,7 @@ export function PixPage() {
   // Sem validade informada (demo), os 15 minutos padrão a partir da abertura.
   const expiraEm = atual?.expiresAt ? new Date(atual.expiresAt).getTime() : abertaEm + 15 * 60_000
   const segundos = Math.max(0, Math.floor((expiraEm - agora) / 1000))
-  const min = Math.floor(segundos / 60)
-  const seg = String(segundos % 60).padStart(2, '0')
+  const tempoRestante = formatarTempoRestante(segundos)
 
   // Chegou aqui sem um agendamento (link direto / reload) — não há o que cobrar.
   const semAgendamento = !demo && !agendamentoCriadoId
@@ -216,7 +216,7 @@ export function PixPage() {
       {(demo || (atual && !expirado && !erroCobranca)) && (
         <div className="mt-5 flex flex-col items-center gap-1.5">
           <div className={`text-3xl font-extrabold tabular-nums ${segundos < 120 ? 'text-red' : 'text-ink'}`}>
-            {min}:{seg}
+            {tempoRestante}
           </div>
           <div className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
             Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o pagamento, a

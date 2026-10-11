@@ -21,6 +21,7 @@ use App\Support\SaasBilling\Providers\AsaasSaasBillingProvider;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Serviço central do billing SaaS (plataforma → tenant). Único lugar que decide
@@ -795,11 +796,37 @@ class SaasBillingManager
             }
 
             $perfil->update(['provider_customer_id' => $resultado->id]);
+            // Antes da 1ª cobrança: senão o Asaas já avisa por WhatsApp/SMS.
+            $this->silenciarAvisosPorMensagem($provider, $resultado->id, $tenant->id);
 
             return $resultado->id;
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * O Asaas avisa o dono de cada mensalidade também por WhatsApp, SMS e
+     * ligação; a plataforma desliga esses canais (o e-mail com o link da fatura
+     * continua). Falha aqui não impede a cobrança. Com
+     * SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS=true, os avisos ficam como o
+     * Asaas configura.
+     */
+    public function silenciarAvisosPorMensagem(SaasBillingProvider $provider, string $customerId, string $tenantId): bool
+    {
+        if (config('saas_billing.asaas.message_notifications')) {
+            return true;
+        }
+
+        $resultado = $provider->disableMessageNotifications($customerId);
+        if (! $resultado->success) {
+            Log::warning('Não foi possível desligar os avisos do Asaas por WhatsApp/SMS', [
+                'tenant_id' => $tenantId,
+                'code' => $resultado->errorCode,
+            ]);
+        }
+
+        return $resultado->success;
     }
 
     /** Provider ativo do billing SaaS (fonte única). */

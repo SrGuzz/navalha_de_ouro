@@ -13,6 +13,14 @@ export interface DadosDivulgacao {
  * promete o que a barbearia oferece de fato: lembrete no WhatsApp quando o envio
  * está ativo, planos quando vende pelo app e o endereço quando está cadastrado.
  */
+/**
+ * Link que abre o WhatsApp com a mensagem pronta. `api.whatsapp.com/send` e não
+ * `wa.me`: pelo wa.me os emojis chegavam como "�" no WhatsApp.
+ */
+export function linkDeCompartilhamento(mensagem: string): string {
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(mensagem)}`
+}
+
 export function mensagemDeDivulgacao(d: DadosDivulgacao): string {
   const linhas = [
     `💈 *${d.nome}* agora tem agendamento online!`,

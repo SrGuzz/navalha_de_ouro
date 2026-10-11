@@ -4,7 +4,7 @@ import { Camera, Copy, Download, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useBarbearia } from './api'
-import { mensagemDeDivulgacao } from './divulgacao'
+import { linkDeCompartilhamento, mensagemDeDivulgacao } from './divulgacao'
 
 /** Endereço público da barbearia (o painel roda no mesmo endereço). */
 function linkDaBarbearia(): string {
@@ -128,7 +128,7 @@ export function DivulgacaoTab() {
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
-                  <a href={`https://wa.me/?text=${encodeURIComponent(mensagemWhats)}`} target="_blank" rel="noopener noreferrer">
+                  <a href={linkDeCompartilhamento(mensagemWhats)} target="_blank" rel="noopener noreferrer">
                     Compartilhar no WhatsApp
                   </a>
                 </Button>

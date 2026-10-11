@@ -57,6 +57,9 @@ interface SaasBillingProvider
     /** Atualiza os dados do customer da plataforma (titular da cobrança). */
     public function updateCustomer(string $customerId, SaasBillingCustomer $customer): SaasBillingResult;
 
+    /** Desliga os avisos do provider por WhatsApp, SMS e ligação para o customer (o e-mail continua). */
+    public function disableMessageNotifications(string $customerId): SaasBillingResult;
+
     /**
      * Tokeniza um cartão NA CONTA DA PLATAFORMA, vinculado ao customer do tenant.
      * id = token; data['brand'], data['last4']. Não cobra nada.

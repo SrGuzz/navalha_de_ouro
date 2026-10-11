@@ -149,7 +149,7 @@ class PaymentManager
                 'provider_payment_id' => $resultado->providerPaymentId,
                 'pix_payload' => $resultado->pixPayload,
                 'pix_qr_code' => $resultado->pixEncodedImage,
-                'expires_at' => $resultado->expiresAt ? Carbon::parse($resultado->expiresAt) : $payment->expires_at,
+                'expires_at' => $this->prazoDaReserva($payment->expires_at, $resultado->expiresAt),
             ], fn ($v) => $v !== null));
 
             PaymentCreated::dispatch($this->tenant->id, $payment->id);
@@ -322,6 +322,20 @@ class PaymentManager
     /* ------------------------------------------------------------------ */
 
     /** Falha ao iniciar o PIX não pode deixar o horário preso sem meio de pagar. */
+    /**
+     * Prazo da cobrança PIX (o contador que o cliente vê): o da política da
+     * barbearia. O QR do Asaas costuma valer meses; só conta se acabar antes.
+     */
+    private function prazoDaReserva(?Carbon $politica, ?string $validadeDoQr): ?Carbon
+    {
+        $qr = filled($validadeDoQr) ? Carbon::parse($validadeDoQr) : null;
+        if ($politica === null || ($qr !== null && $qr->lt($politica))) {
+            return $qr ?? $politica;
+        }
+
+        return $politica;
+    }
+
     private function falharELiberarReserva(Payment $payment, Agendamento $agendamento): Payment
     {
         DB::transaction(function () use ($payment, $agendamento) {
