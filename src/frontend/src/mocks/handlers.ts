@@ -32,6 +32,27 @@ import type { PedidoEspera, PeriodoEspera, StatusEspera } from '@/features/lista
 const barbeiros = barbeirosSeed.map((b) => ({ ...b }))
 // Aparência do site na demo (o site lê de /api/barbearia).
 const aparenciaDemo: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null } = { tema: 'escuro', corDestaque: null }
+type TemaDemo = { id: string; nome: string; tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
+// Galeria de temas da demo: salvar não publica; aplicar copia para aparenciaDemo (o que o site lê).
+const temasDemo: TemaDemo[] = []
+let temaAtivoDemo = 'padrao'
+function aplicarTemaDemo(id: string) {
+  const tema = temasDemo.find((t) => t.id === id)
+  temaAtivoDemo = tema ? tema.id : 'padrao'
+  Object.assign(aparenciaDemo, tema ? { tema: tema.tema, corDestaque: tema.corDestaque } : { tema: 'escuro', corDestaque: null })
+}
+function galeriaDemo() {
+  return {
+    ...aparenciaDemo,
+    permitido: true,
+    ativoId: temaAtivoDemo,
+    limite: 3,
+    temas: [
+      { id: 'padrao', nome: 'Tema padrão', tema: 'escuro', corDestaque: null, padrao: true },
+      ...temasDemo.map((t) => ({ ...t, padrao: false })),
+    ],
+  }
+}
 const barbearia = { ...barbeariaSeed, horarios: barbeariaSeed.horarios.map((h) => ({ ...h })), aparencia: aparenciaDemo }
 const clientes = [...clientesSeed]
 const agendamentos = [...agendamentosSeed]
@@ -654,16 +675,36 @@ export const handlers = [
     return HttpResponse.json(clientes[idx])
   }),
 
-  // Aparência do site (demo com o recurso liberado).
+  // Aparência do site: galeria de temas (demo com o recurso liberado).
   http.get('/api/configuracoes/aparencia', async () => {
     await delay()
-    return HttpResponse.json({ ...aparenciaDemo, permitido: true })
+    return HttpResponse.json(galeriaDemo())
   }),
-  http.patch('/api/configuracoes/aparencia', async ({ request }) => {
+  http.post('/api/configuracoes/aparencia/temas', async ({ request }) => {
     await delay()
-    const body = (await request.json()) as { tema?: 'escuro' | 'claro' | 'automatico'; corDestaque?: string | null }
-    Object.assign(aparenciaDemo, body)
-    return HttpResponse.json({ ...aparenciaDemo, permitido: true })
+    const body = (await request.json()) as Omit<TemaDemo, 'id'>
+    if (temasDemo.length >= 2) return erro422('Você já tem 3 temas (contando o Tema padrão). Exclua um para criar outro.')
+    const tema = { ...body, id: `tema-${Date.now()}` }
+    temasDemo.push(tema)
+    return HttpResponse.json({ ...galeriaDemo(), criadoId: tema.id }, { status: 201 })
+  }),
+  http.patch('/api/configuracoes/aparencia/temas/:id', async ({ params, request }) => {
+    await delay()
+    const tema = temasDemo.find((t) => t.id === params.id)
+    if (!tema) return HttpResponse.json({ message: 'Tema não encontrado.' }, { status: 404 })
+    Object.assign(tema, (await request.json()) as Partial<TemaDemo>)
+    return HttpResponse.json(galeriaDemo())
+  }),
+  http.delete('/api/configuracoes/aparencia/temas/:id', async ({ params }) => {
+    await delay()
+    temasDemo.splice(temasDemo.findIndex((t) => t.id === params.id), 1)
+    if (temaAtivoDemo === params.id) aplicarTemaDemo('padrao')
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.post('/api/configuracoes/aparencia/aplicar', async ({ request }) => {
+    await delay()
+    aplicarTemaDemo(((await request.json()) as { temaId: string }).temaId)
+    return HttpResponse.json(galeriaDemo())
   }),
 
   http.get('/api/configuracoes/fidelidade', async () => {

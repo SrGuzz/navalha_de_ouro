@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Barbearia, Usuario, FidelidadeConfig } from '@/types/domain'
 
 export function useBarbearia(enabled = true) {
@@ -100,13 +100,33 @@ export function useAppointmentSettings() {
 
 // -- Aparência do site ---------------------------------------------------------
 
+/** Tema da galeria (Configurações › Aparência do site). */
+export interface TemaDoSite {
+  id: string
+  nome: string
+  tema: 'escuro' | 'claro' | 'automatico'
+  /** null = dourado padrão. */
+  corDestaque: string | null
+  /** Tema padrão (o visual original): não edita nem exclui. */
+  padrao: boolean
+}
+
 export interface AparenciaConfig {
+  /** O que está publicado no site. */
   tema: 'escuro' | 'claro' | 'automatico'
   /** null = dourado padrão. */
   corDestaque: string | null
   /** O plano da barbearia inclui personalizar o visual (Pro). */
   permitido: boolean
+  /** Tema da galeria que está no site ('padrao' = Tema padrão). */
+  ativoId: string
+  /** Quantos temas cabem na galeria, contando o Tema padrão. */
+  limite: number
+  /** O Tema padrão primeiro, depois os personalizados. */
+  temas: TemaDoSite[]
 }
+
+export type DadosTema = Pick<TemaDoSite, 'nome' | 'tema' | 'corDestaque'>
 
 export function useAparencia() {
   return useQuery({
@@ -115,14 +135,44 @@ export function useAparencia() {
   })
 }
 
-export function useUpdateAparencia() {
+/** Toda ação da galeria devolve a galeria inteira; o site lê a aparência de /api/barbearia. */
+function useAcaoDaGaleria<V, R extends AparenciaConfig>(acao: (v: V) => Promise<R>) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (patch: Partial<Pick<AparenciaConfig, 'tema' | 'corDestaque'>>) =>
-      apiPatch<AparenciaConfig>('/api/configuracoes/aparencia', patch),
+    mutationFn: acao,
     onSuccess: (dados) => {
       qc.setQueryData(['config-aparencia'], dados)
-      // O site lê a aparência de /api/barbearia.
+      qc.invalidateQueries({ queryKey: ['barbearia'] })
+    },
+  })
+}
+
+/** Salva um tema novo (não aplica no site). */
+export function useCriarTema() {
+  return useAcaoDaGaleria((dados: DadosTema) =>
+    apiPost<AparenciaConfig & { criadoId: string }>('/api/configuracoes/aparencia/temas', dados),
+  )
+}
+
+/** Salva as mudanças de um tema (mesmo o ativo: o site só muda ao aplicar). */
+export function useSalvarTema() {
+  return useAcaoDaGaleria(({ id, ...dados }: DadosTema & { id: string }) =>
+    apiPatch<AparenciaConfig>(`/api/configuracoes/aparencia/temas/${id}`, dados),
+  )
+}
+
+/** Coloca o tema no site ('padrao' restaura o visual original). */
+export function useAplicarTema() {
+  return useAcaoDaGaleria((temaId: string) => apiPost<AparenciaConfig>('/api/configuracoes/aparencia/aplicar', { temaId }))
+}
+
+/** Exclui um tema; se estava no site, o site volta ao Tema padrão. */
+export function useExcluirTema() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/configuracoes/aparencia/temas/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['config-aparencia'] })
       qc.invalidateQueries({ queryKey: ['barbearia'] })
     },
   })

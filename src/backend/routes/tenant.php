@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\ScheduleExceptionController;
 use App\Http\Controllers\Api\ServicoController;
+use App\Http\Controllers\Api\TemaSiteController;
 use App\Http\Controllers\Api\TenantReadinessController;
 use App\Http\Controllers\Api\TenantSettingsController;
 use App\Http\Controllers\Api\UserController;
@@ -229,7 +230,11 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::get('/configuracoes/protecao', [TenantSettingsController::class, 'protecao']);
     Route::patch('/configuracoes/protecao', [TenantSettingsController::class, 'atualizarProtecao']);
     Route::get('/configuracoes/aparencia', [TenantSettingsController::class, 'aparencia']);
-    Route::patch('/configuracoes/aparencia', [TenantSettingsController::class, 'atualizarAparencia']);
+    // Galeria de temas do site: salvar não publica; "aplicar" coloca no ar.
+    Route::post('/configuracoes/aparencia/temas', [TemaSiteController::class, 'store']);
+    Route::patch('/configuracoes/aparencia/temas/{tema}', [TemaSiteController::class, 'update']);
+    Route::delete('/configuracoes/aparencia/temas/{tema}', [TemaSiteController::class, 'destroy']);
+    Route::post('/configuracoes/aparencia/aplicar', [TemaSiteController::class, 'aplicar']);
     Route::get('/configuracoes/fidelidade', [TenantSettingsController::class, 'fidelidade']);
     Route::patch('/configuracoes/fidelidade', [TenantSettingsController::class, 'atualizarFidelidade']);
     Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);

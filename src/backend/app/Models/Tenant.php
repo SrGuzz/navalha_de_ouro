@@ -39,7 +39,7 @@ class Tenant extends Model
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
         'fidelidade_ativa', 'fidelidade_meta',
         'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
-        'tema_site', 'cor_destaque',
+        'tema_site', 'cor_destaque', 'tema_site_id',
         'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf',
         'latitude', 'longitude',
     ];

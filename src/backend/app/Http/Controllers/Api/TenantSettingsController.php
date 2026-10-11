@@ -16,6 +16,7 @@ use App\Support\Payments\AsaasConnectionException;
 use App\Support\Payments\PaymentCredentials;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\ProtecaoFaltas;
+use App\Support\Tenant\TemasDoSite;
 use App\Support\Tenant\TenantAudit;
 use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
@@ -111,46 +112,10 @@ class TenantSettingsController extends Controller
 
     // -- Aparência do site ---------------------------------------------------
 
+    /** Aparência publicada + galeria de temas (criar/salvar/aplicar: TemaSiteController). */
     public function aparencia()
     {
-        return response()->json($this->payloadAparencia($this->tenant()));
-    }
-
-    /**
-     * Tema e cor de destaque do site. Recurso do plano Pro (`custom_branding`).
-     * A cor é livre: o site ajusta os tons sozinho para nada ficar ilegível.
-     */
-    public function atualizarAparencia(Request $request)
-    {
-        $data = $request->validate([
-            'tema' => ['sometimes', Rule::in(Tenant::TEMAS_SITE)],
-            'corDestaque' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-        ], [
-            'tema.in' => 'Escolha entre escuro, claro ou automático.',
-            'corDestaque.regex' => 'Informe a cor no formato #RRGGBB.',
-        ]);
-
-        $tenant = $this->tenant();
-        if (! $tenant->hasFeature('custom_branding')) {
-            throw ValidationException::withMessages([
-                'tema' => 'Personalizar as cores e o tema do site é um recurso do plano Pro. Altere o plano em Faturas para liberar.',
-            ]);
-        }
-
-        if (array_key_exists('tema', $data)) {
-            $tenant->tema_site = $data['tema'];
-        }
-        if (array_key_exists('corDestaque', $data)) {
-            $tenant->cor_destaque = $data['corDestaque'] !== null ? strtolower($data['corDestaque']) : null;
-        }
-        $tenant->save();
-
-        TenantAudit::log('site_appearance_changed', 'tenant', $tenant->id, [
-            'tema' => $tenant->tema_site,
-            'corDestaque' => $tenant->cor_destaque,
-        ]);
-
-        return response()->json($this->payloadAparencia($tenant->fresh()));
+        return response()->json(TemasDoSite::for($this->tenant())->payload());
     }
 
     // -- Fidelidade ----------------------------------------------------------
@@ -365,21 +330,6 @@ class TenantSettingsController extends Controller
             'allowReschedule' => (bool) $tenant->allow_reschedule,
             'allowNoPreference' => (bool) $tenant->allow_no_preference,
             'requireVerifiedPhone' => (bool) $tenant->require_verified_phone,
-        ];
-    }
-
-    /**
-     * Escolha salva (mesmo sem o recurso no plano, para não perder a escolha) e
-     * se o plano permite usá-la; o site usa Tenant::aparenciaDoSite().
-     *
-     * @return array<string, mixed>
-     */
-    private function payloadAparencia(Tenant $tenant): array
-    {
-        return [
-            'tema' => in_array($tenant->tema_site, Tenant::TEMAS_SITE, true) ? $tenant->tema_site : 'escuro',
-            'corDestaque' => $tenant->cor_destaque ?: null,
-            'permitido' => $tenant->hasFeature('custom_branding'),
         ];
     }
 
