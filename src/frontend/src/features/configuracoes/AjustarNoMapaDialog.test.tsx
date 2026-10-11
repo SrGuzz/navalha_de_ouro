@@ -60,6 +60,7 @@ class MarcadorFalso {
 }
 
 const API = {
+  RenderingType: { RASTER: 'RASTER', VECTOR: 'VECTOR' },
   Map: MapaFalso,
   AdvancedMarkerElement: MarcadorFalso,
   Geocoder: class {
@@ -97,6 +98,8 @@ describe('AjustarNoMapaDialog — o dono marca a entrada da barbearia', () => {
     // Sem o complemento, que atrapalha o Google a achar o lugar.
     expect(h.geocode).toHaveBeenCalledWith(expect.objectContaining({ address: 'Praça da Sé, 100 - Sé, São Paulo - SP, 01001-000' }))
     expect(h.mapas[0].opcoes).toMatchObject({ center: { lat: -23.5503, lng: -46.6339 }, zoom: 19, mapId: 'map-id-teste', mapTypeId: 'hybrid' })
+    // Satélite com nomes de rua e cidade: raster (o vetorial mostrava só a foto).
+    expect(h.mapas[0].opcoes).toMatchObject({ renderingType: 'RASTER', mapTypeControlOptions: { mapTypeIds: ['roadmap', 'hybrid'] } })
     expect(h.marcadores[0].opcoes).toMatchObject({ gmpDraggable: true })
 
     h.marcadores[0].position = { lat: -23.5507, lng: -46.6342 }

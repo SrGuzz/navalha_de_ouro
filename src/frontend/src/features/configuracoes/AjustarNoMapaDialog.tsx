@@ -90,8 +90,13 @@ function Seletor({
           center: centro,
           zoom,
           mapId: mapId(),
+          // Raster de propósito (vale mais que o tipo do Map ID): no vetorial o
+          // satélite aparecia sem nome de rua e de cidade.
+          renderingType: google.RenderingType?.RASTER ?? 'RASTER',
+          // Satélite sempre com os nomes (hybrid) ou o mapa comum.
           mapTypeId: 'hybrid',
           mapTypeControl: true,
+          mapTypeControlOptions: { mapTypeIds: ['roadmap', 'hybrid'] },
           streetViewControl: false,
           fullscreenControl: false,
           clickableIcons: false,

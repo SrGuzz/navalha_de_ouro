@@ -44,11 +44,11 @@ describe('carregador do Google Maps (só o painel)', () => {
     global.google = {
       maps: {
         importLibrary: async (nome: string) =>
-          ({ maps: { Map: 'Map' }, marker: { AdvancedMarkerElement: 'Marker' }, geocoding: { Geocoder: 'Geocoder' } })[nome],
+          ({ maps: { Map: 'Map', RenderingType: { RASTER: 'RASTER' } }, marker: { AdvancedMarkerElement: 'Marker' }, geocoding: { Geocoder: 'Geocoder' } })[nome],
       },
     }
     ;(global[url.searchParams.get('callback')!] as () => void)()
-    await expect(primeira).resolves.toEqual({ Map: 'Map', AdvancedMarkerElement: 'Marker', Geocoder: 'Geocoder' })
+    await expect(primeira).resolves.toEqual({ Map: 'Map', AdvancedMarkerElement: 'Marker', Geocoder: 'Geocoder', RenderingType: { RASTER: 'RASTER' } })
 
     // Chave recusada (restrição de site/API): o Google chama gm_authFailure.
     const recusada = vi.fn()

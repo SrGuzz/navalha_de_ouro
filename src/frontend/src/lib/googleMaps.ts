@@ -46,6 +46,7 @@ export interface GoogleMapsApi {
   Map: new (el: HTMLElement, opcoes: Record<string, unknown>) => MapaGoogle
   AdvancedMarkerElement: new (opcoes: Record<string, unknown>) => MarcadorGoogle
   Geocoder: new () => { geocode(pedido: Record<string, unknown>): Promise<{ results: ResultadoGeocode[] }> }
+  RenderingType?: { RASTER: string }
 }
 
 /** LatLng do Google (métodos) ou literal → { lat, lng }. */
@@ -102,6 +103,7 @@ export function carregarGoogleMaps(): Promise<GoogleMapsApi> {
       Map: mapas.Map,
       AdvancedMarkerElement: marcadores.AdvancedMarkerElement,
       Geocoder: geocodificacao.Geocoder,
+      RenderingType: mapas.RenderingType,
     } as GoogleMapsApi
   })
   carregamento.catch(() => {
