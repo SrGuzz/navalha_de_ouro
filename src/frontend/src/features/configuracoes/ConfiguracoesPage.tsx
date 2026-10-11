@@ -322,7 +322,7 @@ export function ConfiguracoesPage() {
             return (
               <div
                 key={idx}
-                className="grid grid-cols-[110px_1fr_128px] items-center gap-x-3 gap-y-1 border-b border-[#222] py-2.5 last:border-0"
+                className="grid grid-cols-[110px_1fr_128px] items-center gap-x-3 gap-y-1 border-b border-border/60 py-2.5 last:border-0"
               >
                 <div className={cn('text-[13px] font-semibold', h.aberto ? 'text-foreground' : 'text-muted-2')}>
                   {DIAS_LONGOS[idx]}
@@ -465,7 +465,7 @@ export function ConfiguracoesPage() {
                   </tr>
                 )}
                 {usuarios.map((u) => (
-                  <tr key={u.id} className="border-b border-[#202020] last:border-0">
+                  <tr key={u.id} className="border-b border-border/60 last:border-0">
                     <td className="px-4 py-3 font-semibold">{u.nome}</td>
                     <td className="px-4 py-3 text-[12.5px] text-muted-foreground">{u.email}</td>
                     <td className="px-4 py-3">

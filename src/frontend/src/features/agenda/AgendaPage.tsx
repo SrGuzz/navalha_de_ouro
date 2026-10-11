@@ -196,7 +196,7 @@ export function AgendaPage() {
             const quem = e.barbeiroId ? (barbeirosTodos.find((b) => b.id === e.barbeiroId)?.nome ?? 'Profissional') : 'Barbearia inteira'
             const quando = e.diaInteiro || e.inicioMin == null || e.fimMin == null ? 'dia inteiro' : `${formatarMinutos(e.inicioMin)}–${formatarMinutos(e.fimMin)}`
             return (
-              <span key={e.id} className="rounded-full border border-[#3a2626] bg-red/8 px-3 py-1 text-[12px] text-foreground/85">
+              <span key={e.id} className="rounded-full border border-red/30 bg-red/8 px-3 py-1 text-[12px] text-foreground/85">
                 <b className="font-semibold">{ROTULO_EXCECAO[e.tipo] ?? 'Bloqueio'}</b> · {quem} · {quando}
                 {e.motivo ? ` · ${e.motivo}` : ''}
               </span>
@@ -305,7 +305,7 @@ export function AgendaPage() {
               ))}
             </div>
             {horas.map((h) => (
-              <div key={h.label} className="absolute right-0 left-14 h-px bg-[#212121]" style={{ top: h.top }} />
+              <div key={h.label} className="absolute right-0 left-14 h-px bg-border/60" style={{ top: h.top }} />
             ))}
             {isHoje && nowMin >= 480 && nowMin <= 1200 && (
               <div className="absolute right-0 left-14 z-5 h-[1.5px] bg-red" style={{ top: topFromMinutes(nowMin) }}>

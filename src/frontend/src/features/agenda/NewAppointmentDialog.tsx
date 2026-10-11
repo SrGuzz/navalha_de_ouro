@@ -361,7 +361,7 @@ export function NewAppointmentDialog({
           </div>
 
           {motivoIndisponivel && (
-            <div className="rounded-lg border border-[#3a2626] bg-red/8 p-2.5 text-[12.5px] text-red-soft">
+            <div className="rounded-lg border border-red/30 bg-red/8 p-2.5 text-[12.5px] text-red-soft">
               {motivoIndisponivel}
             </div>
           )}

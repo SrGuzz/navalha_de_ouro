@@ -180,7 +180,7 @@ export function AssinaturasPage() {
           </thead>
           <tbody>
             {assinantes.map((a) => (
-              <tr key={a.id} className="border-b border-[#202020] last:border-0 hover:bg-white/5">
+              <tr key={a.id} className="border-b border-border/60 last:border-0 hover:bg-highlight-soft">
                 <td className="px-4 py-3 font-semibold">{a.clienteNome}</td>
                 <td className="px-4 py-3 text-foreground/85">{a.planoNome}</td>
                 <td className="px-4 py-3">

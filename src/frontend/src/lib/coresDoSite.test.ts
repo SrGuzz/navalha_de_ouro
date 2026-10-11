@@ -24,11 +24,12 @@ const EXCECOES: Record<string, string> = {
 
 const COR_FIXA = /-\[(?:#[0-9a-fA-F]{3,8}|rgba?\()|\b(?:bg|border|from|via|to)-(?:white|black)\/(?:\d+|\[[\d.]+\])/
 
-function arquivosTsx(pasta: string): string[] {
+function arquivosTsx(pasta: string, comTs = false): string[] {
   return readdirSync(pasta).flatMap((nome) => {
     const caminho = join(pasta, nome)
-    if (statSync(caminho).isDirectory()) return arquivosTsx(caminho)
-    return nome.endsWith('.tsx') && !nome.includes('.test.') ? [caminho] : []
+    if (statSync(caminho).isDirectory()) return arquivosTsx(caminho, comTs)
+    const codigo = nome.endsWith('.tsx') || (comTs && nome.endsWith('.ts'))
+    return codigo && !nome.includes('.test.') ? [caminho] : []
   })
 }
 
@@ -43,6 +44,37 @@ describe('cores do site do cliente', () => {
         .split('\n')
         .forEach((linha, i) => {
           if (COR_FIXA.test(linha)) problemas.push(`${rel}:${i + 1}: ${linha.trim().slice(0, 120)}`)
+        })
+    }
+    expect(problemas).toEqual([])
+  })
+})
+
+/** Painel da barbearia: segue o modo de cada pessoa (escuro/claro). A plataforma AW Code fica de fora. */
+const PASTAS_DO_PAINEL = [
+  'features/agenda', 'features/assinaturas', 'features/avaliacoes', 'features/caixa', 'features/catalogo',
+  'features/clientes', 'features/configuracoes', 'features/dashboard', 'features/equipe', 'features/estoque',
+  'features/faturas', 'features/lista-espera', 'features/notificacoes', 'features/relatorios', 'features/servicos',
+]
+const ARQUIVOS_DO_PAINEL = ['app/layouts/AdminLayout.tsx', 'app/layouts/AdminSidebar.tsx', 'app/layouts/AdminTopbar.tsx', 'app/layouts/MobileNavSheet.tsx', 'app/layouts/PainelRestrito.tsx']
+const EXCECOES_DO_PAINEL: Record<string, string> = {
+  'features/configuracoes/DivulgacaoTab.tsx': 'o QR Code é sempre preto no branco para a leitura',
+  'features/equipe/BarbeiroDialog.tsx': 'cores que identificam cada profissional na agenda',
+}
+/** No painel também valem cores em string (gráficos, ícones): "#rrggbb". */
+const COR_FIXA_NO_PAINEL = new RegExp(`${COR_FIXA.source}|['"]#[0-9a-fA-F]{3,8}['"]`)
+
+describe('cores do painel da barbearia', () => {
+  it('não usam cor fixa (seguem o modo escuro/claro de cada pessoa)', () => {
+    const arquivos = [...PASTAS_DO_PAINEL.flatMap((p) => arquivosTsx(join(SRC, p), true)), ...ARQUIVOS_DO_PAINEL.map((a) => join(SRC, a))]
+    const problemas: string[] = []
+    for (const arquivo of arquivos) {
+      const rel = relative(SRC, arquivo).replaceAll('\\', '/')
+      if (EXCECOES_DO_PAINEL[rel]) continue
+      readFileSync(arquivo, 'utf-8')
+        .split('\n')
+        .forEach((linha, i) => {
+          if (COR_FIXA_NO_PAINEL.test(linha)) problemas.push(`${rel}:${i + 1}: ${linha.trim().slice(0, 120)}`)
         })
     }
     expect(problemas).toEqual([])

@@ -111,7 +111,7 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
             {data.data.map((f) => {
               const { st, periodo } = linha(f)
               return (
-                <tr key={f.id} className="border-t border-border/70 hover:bg-white/[0.02]">
+                <tr key={f.id} className="border-t border-border/70 hover:bg-highlight-soft">
                   <td className="px-3 py-2.5">{formatarData(f.dueAt)}</td>
                   <td className="px-3 py-2.5 text-muted-foreground">{periodo}</td>
                   <td className="px-3 py-2.5">

@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { mensagemErro } from '@/lib/http'
 import { useContagem } from '@/features/onboarding/cadastro/hooks'
 import { solicitarResetSenhaAdmin, solicitarResetSenhaCliente, type RespostaPedidoReset } from './api'
+import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
 import { AuthLayout } from './AuthLayout'
 
 const ENVIADO_PADRAO = 'Se existe uma conta com esse e-mail, enviamos um link para redefinir a senha.'
@@ -48,6 +49,7 @@ export function ForgotPasswordPage({ tipo }: { tipo: 'cliente' | 'admin' }) {
 
   return (
     <AuthLayout arteSubtitulo="Recuperação de senha">
+      {tipo === 'admin' && <AparenciaDoPainel />}
       <div className="font-display text-[26px] text-ink">Esqueci minha senha</div>
 
       {resposta ? (

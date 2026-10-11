@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { Bell, Search, PanelLeft, ChevronDown, Check, Menu, Store } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -9,6 +10,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -16,7 +19,8 @@ import { ROLE_INFO, getNavItems, useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
 import { useAuthStore } from '@/store/auth-store'
 import { useNotificacoes } from '@/features/notificacoes/api'
-import { logoutAdmin } from '@/features/auth/api'
+import { logoutAdmin, salvarModoDoPainel } from '@/features/auth/api'
+import { mensagemErro } from '@/lib/http'
 import { initials } from '@/lib/format'
 import { useIsMobile } from '@/lib/use-media-query'
 import type { Notificacao, Perfil } from '@/types/domain'
@@ -29,6 +33,13 @@ const NIVEL_DOT: Record<Notificacao['nivel'], string> = {
 }
 
 const LIDAS_KEY = 'notif-lidas'
+
+const MODOS_DO_PAINEL = [
+  { id: 'escuro', nome: 'Escuro' },
+  { id: 'claro', nome: 'Claro' },
+  { id: 'automatico', nome: 'Automático (segue o aparelho)' },
+] as const
+type ModoDoPainel = (typeof MODOS_DO_PAINEL)[number]['id']
 
 function lerLidas(): Set<string> {
   try {
@@ -90,6 +101,22 @@ export function AdminTopbar() {
     if (items[0]) navigate(items[0].path)
   }
 
+  /** Troca na hora e grava na conta (vale em qualquer aparelho); se falhar, volta ao anterior. */
+  async function trocarModo(modo: ModoDoPainel) {
+    const { admin: atual, adminToken, setAdmin } = useAuthStore.getState()
+    if (!atual || !adminToken || (atual.temaPainel ?? 'escuro') === modo) return
+    setAdmin(adminToken, { ...atual, temaPainel: modo })
+    try {
+      const user = await salvarModoDoPainel(modo)
+      const agora = useAuthStore.getState()
+      if (agora.admin && agora.adminToken) agora.setAdmin(agora.adminToken, { ...agora.admin, temaPainel: user.temaPainel ?? modo })
+    } catch (e) {
+      const agora = useAuthStore.getState()
+      if (agora.admin && agora.adminToken) agora.setAdmin(agora.adminToken, { ...agora.admin, temaPainel: atual.temaPainel })
+      toast.error(mensagemErro(e))
+    }
+  }
+
   async function sair() {
     await logoutAdmin()
     limparAdmin()
@@ -104,7 +131,7 @@ export function AdminTopbar() {
       {/* Celular: abre a gaveta de navegação. Tablet/desktop: recolhe o menu lateral. */}
       <button
         onClick={() => (celular ? setMobileNavOpen(true) : toggleSidebar())}
-        className="flex size-9 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-white/5 hover:text-foreground md:size-8"
+        className="flex size-9 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-highlight-soft hover:text-foreground md:size-8"
         aria-label={celular ? 'Abrir menu' : 'Alternar menu lateral'}
       >
         {celular ? <Menu className="size-5" strokeWidth={1.8} /> : <PanelLeft className="size-4" strokeWidth={1.8} />}
@@ -132,7 +159,7 @@ export function AdminTopbar() {
             className="relative flex size-9 items-center justify-center rounded-lg border border-border hover:border-gold"
             aria-label={naoLidas > 0 ? `Notificações (${naoLidas} não lidas)` : 'Notificações'}
           >
-            <Bell className="size-4" strokeWidth={1.8} color="#b9b9b4" />
+            <Bell className="size-4 text-foreground/75" strokeWidth={1.8} />
             {naoLidas > 0 && (
               <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full border-[1.5px] border-surface-1 bg-red" />
             )}
@@ -222,6 +249,15 @@ export function AdminTopbar() {
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuLabel className="text-[10.5px] tracking-wide text-muted-2 uppercase">Modo do painel</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={admin?.temaPainel ?? 'escuro'} onValueChange={(v) => void trocarModo(v as ModoDoPainel)}>
+            {MODOS_DO_PAINEL.map((m) => (
+              <DropdownMenuRadioItem key={m.id} value={m.id} onSelect={(e) => e.preventDefault()} className="text-[13px]">
+                {m.nome}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={sair} className="text-red-soft focus:text-red-soft">
             Sair da conta
           </DropdownMenuItem>

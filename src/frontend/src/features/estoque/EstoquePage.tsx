@@ -87,7 +87,7 @@ export function EstoquePage() {
               {produtos.map((p) => {
                 const low = p.quantidade < p.minimo
                 return (
-                  <tr key={p.id} className={`border-b border-[#202020] last:border-0 ${low ? 'bg-red/5' : ''}`}>
+                  <tr key={p.id} className={`border-b border-border/60 last:border-0 ${low ? 'bg-red/5' : ''}`}>
                     <td className="px-4 py-3 font-semibold">
                       <div className="flex items-center gap-2">
                         {p.nome}

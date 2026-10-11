@@ -63,7 +63,7 @@ export function CaixaPage() {
                 </button>
                 <button
                   onClick={() => setFecharOpen(true)}
-                  className="rounded-lg border border-[#3a2626] px-3.5 py-2 text-[12.5px] text-red-soft hover:border-red"
+                  className="rounded-lg border border-red/30 px-3.5 py-2 text-[12.5px] text-red-soft hover:border-red"
                 >
                   Fechar caixa
                 </button>
@@ -159,7 +159,7 @@ export function CaixaPage() {
                 </div>
               ) : (
                 selecionada.itens.map((item) => (
-                  <div key={item.id} className="flex items-center gap-3 border-b border-[#202020] px-4 py-3.5 text-[13.5px]">
+                  <div key={item.id} className="flex items-center gap-3 border-b border-border/60 px-4 py-3.5 text-[13.5px]">
                     <div className="flex-1">
                       <div className="font-semibold">
                         {item.quantidade > 1 && <span className="text-muted-foreground">{item.quantidade}× </span>}
@@ -208,8 +208,8 @@ export function CaixaPage() {
               <button
                 key={c.id}
                 onClick={() => setSelecionadaId(c.id)}
-                className={`flex w-full items-center gap-2.5 border-b border-[#202020] px-4 py-3 text-left last:border-0 hover:bg-white/5 ${
-                  c.id === selecionada?.id ? 'bg-white/5' : ''
+                className={`flex w-full items-center gap-2.5 border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-highlight-soft ${
+                  c.id === selecionada?.id ? 'bg-highlight-soft' : ''
                 }`}
               >
                 <div className="flex size-8 flex-none items-center justify-center rounded-full bg-surface-3 text-[11px] font-bold text-gold">

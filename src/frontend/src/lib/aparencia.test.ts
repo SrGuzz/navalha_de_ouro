@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { aparenciaLembrada, aplicarAparencia, aplicarAparenciaLembrada, ehRotaDoSite, lembrarAparencia, limparAparencia } from './aparencia'
+import { aparenciaLembrada, aplicarAparencia, aplicarAparenciaLembrada, ehRotaDoPainel, ehRotaDoSite, lembrarAparencia, limparAparencia } from './aparencia'
+import { COR_PADRAO, derivarDestaque } from './tema'
 
 const raiz = () => document.documentElement
 
@@ -52,5 +53,43 @@ describe('aplicação do tema no site', () => {
     expect(ehRotaDoSite('/admin')).toBe(false)
     expect(ehRotaDoSite('/platform/login')).toBe(false)
     expect(ehRotaDoSite('/redefinir-senha')).toBe(false)
+  })
+})
+
+describe('aparência do painel', () => {
+  afterEach(() => {
+    limparAparencia()
+    localStorage.clear()
+  })
+
+  it('a cor da barbearia vale no painel, mas "confirmado" fica no dourado (não confunde com outros status)', () => {
+    const dourado = derivarDestaque(COR_PADRAO, 'escuro').vars['--status-confirmado-border']
+
+    aplicarAparencia({ tema: 'escuro', corDestaque: '#2f6fe0' }, false, 'painel')
+    expect(raiz().style.getPropertyValue('--gold')).not.toBe('')
+    expect(raiz().style.getPropertyValue('--status-confirmado-border')).toBe(dourado)
+
+    // No site, "confirmado" segue a cor da barbearia.
+    aplicarAparencia({ tema: 'escuro', corDestaque: '#2f6fe0' }, false, 'site')
+    expect(raiz().style.getPropertyValue('--status-confirmado-border')).not.toBe(dourado)
+  })
+
+  it('site e painel são lembrados separados e cada um vale cedo na sua rota', () => {
+    lembrarAparencia({ tema: 'claro', corDestaque: null }, 'painel')
+    expect(aparenciaLembrada('site')).toBeNull()
+
+    aplicarAparenciaLembrada('/agendar')
+    expect(raiz().dataset.tema).toBeUndefined()
+    aplicarAparenciaLembrada('/platform/tenants')
+    expect(raiz().dataset.tema).toBeUndefined()
+    aplicarAparenciaLembrada('/admin/agenda')
+    expect(raiz().dataset.tema).toBe('claro')
+  })
+
+  it('reconhece as rotas do painel (a plataforma fica de fora)', () => {
+    expect(ehRotaDoPainel('/admin')).toBe(true)
+    expect(ehRotaDoPainel('/admin/login')).toBe(true)
+    expect(ehRotaDoPainel('/administrador')).toBe(false)
+    expect(ehRotaDoPainel('/platform')).toBe(false)
   })
 })

@@ -177,7 +177,7 @@ export function ClientesListPage() {
               <tr
                 key={row.id}
                 onClick={() => navigate(`/admin/clientes/${row.original.id}`)}
-                className="cursor-pointer border-b border-[#202020] last:border-0 hover:bg-white/5"
+                className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-highlight-soft"
               >
                 {row.getVisibleCells().map((cell) => (
                   <td key={cell.id} className="px-4 py-3">

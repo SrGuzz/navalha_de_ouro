@@ -207,7 +207,7 @@ export function PlanoDialog({
                 </div>
               ))}
               {elegiveis.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-[#33333a] px-3 py-2 text-[12.5px] text-muted-2">
+                <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-[12.5px] text-muted-2">
                   Nenhum serviço disponível para planos. Em <b>Serviços</b>, edite o serviço e marque
                   “Incluído nos planos”.
                 </p>
@@ -215,7 +215,7 @@ export function PlanoDialog({
                 <button
                   type="button"
                   onClick={() => append({ servicoId: elegiveis[0]?.id ?? '', quantidade: '1' })}
-                  className="rounded-lg border border-dashed border-[#33333a] py-2 text-[12.5px] text-muted-2 hover:border-gold hover:text-gold"
+                  className="rounded-lg border border-dashed border-line-strong py-2 text-[12.5px] text-muted-2 hover:border-gold hover:text-gold"
                 >
                   + Adicionar serviço
                 </button>

@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { loginAdmin } from './api'
+import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
 import { AuthLayout } from './AuthLayout'
 import { GoogleButton } from './GoogleButton'
 
@@ -49,6 +50,7 @@ export function AdminLoginPage() {
 
   return (
     <AuthLayout arteSubtitulo="Painel de gestão · Est. 2018">
+      <AparenciaDoPainel />
       <div className="font-display text-[26px] text-ink">Entrar</div>
       <div className="mt-1.5 mb-6 text-muted-foreground">Acesse o painel de gestão da sua barbearia.</div>
 

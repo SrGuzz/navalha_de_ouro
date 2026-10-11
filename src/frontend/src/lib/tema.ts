@@ -98,6 +98,66 @@ export const TEMA_CLARO: Record<string, string> = {
   '--status-bloqueio-text': '#625f57',
 }
 
+/**
+ * O tema escuro de :root (index.css) em variáveis, para as mesmas chaves do
+ * claro. Serve às prévias dentro do painel, que pode estar no claro ou com a
+ * cor da barbearia: a prévia "escuro" não pode herdar o que o painel aplicou.
+ * Um teste confere que bate com o CSS.
+ */
+export const TEMA_ESCURO: Record<string, string> = {
+  '--background': '#101010',
+  '--surface-1': '#161616',
+  '--surface-2': '#191919',
+  '--surface-3': '#1f1f1f',
+  '--popover': '#1d1d1d',
+  '--foreground': '#ececea',
+  '--ink': '#f3eedf',
+  '--muted-2': '#77776f',
+  '--faint': '#6c6c72',
+  '--muted-foreground': '#8d8d88',
+  '--border': '#2e2e2e',
+  '--input': '#2e2e2e',
+  '--blue': '#5b8def',
+  '--blue-soft': 'rgba(91, 141, 239, 0.13)',
+  '--green': '#3fa96f',
+  '--green-soft': '#7fcaa3',
+  '--red': '#d9534f',
+  '--red-soft': '#e79490',
+  '--amber': '#e2a93b',
+  '--purple': '#b36ae2',
+  '--site-backdrop': '#0b0b0b',
+  '--site-surface': '#121212',
+  '--site-line': '#222222',
+  '--line-strong': '#3a3a3a',
+  '--hero-a': '#181613',
+  '--hero-b': '#1d1a15',
+  '--scrim': 'rgba(0, 0, 0, 0.4)',
+  '--scrim-soft': 'rgba(0, 0, 0, 0.3)',
+  '--highlight': 'rgba(255, 255, 255, 0.1)',
+  '--highlight-soft': 'rgba(255, 255, 255, 0.05)',
+  '--status-agendado-bg': '#26262a',
+  '--status-agendado-border': '#63636d',
+  '--status-agendado-text': '#c9c9cf',
+  '--status-aguardando-bg': 'rgba(224, 145, 58, 0.13)',
+  '--status-aguardando-border': '#e0913a',
+  '--status-aguardando-text': '#edb583',
+  '--status-andamento-bg': 'rgba(91, 141, 239, 0.13)',
+  '--status-andamento-border': '#5b8def',
+  '--status-andamento-text': '#9db9f2',
+  '--status-concluido-bg': 'rgba(63, 169, 111, 0.12)',
+  '--status-concluido-border': '#3fa96f',
+  '--status-concluido-text': '#7fcaa3',
+  '--status-cancelado-bg': 'rgba(120, 120, 128, 0.09)',
+  '--status-cancelado-border': '#5a5a62',
+  '--status-cancelado-text': '#8e8e98',
+  '--status-noshow-bg': 'rgba(217, 83, 79, 0.12)',
+  '--status-noshow-border': '#d9534f',
+  '--status-noshow-text': '#e79490',
+  '--status-bloqueio-bg': '#1c1c1c',
+  '--status-bloqueio-border': '#3a3a3a',
+  '--status-bloqueio-text': '#77776f',
+}
+
 /** Variáveis de texto do tema claro (verificadas contra os fundos nos testes). */
 export const TEXTOS_DO_TEMA_CLARO = [
   '--foreground', '--ink', '--muted-2', '--faint', '--muted-foreground', '--blue-soft', '--green-soft', '--red-soft',
@@ -268,6 +328,14 @@ export function paletaDoSite(modo: ModoTema, cor?: string | null): PaletaDoSite 
     corAplicada: destaque.corAplicada,
     ajustada: destaque.corAplicada !== base,
   }
+}
+
+/**
+ * Tema + cor com todas as variáveis explícitas (fundos, textos e destaque),
+ * sem depender do que está aplicado na página — para prévias.
+ */
+export function paletaCompleta(modo: ModoTema, cor?: string | null): Record<string, string> {
+  return { ...(modo === 'claro' ? TEMA_CLARO : TEMA_ESCURO), ...derivarDestaque(normalizarCor(cor) ?? COR_PADRAO, modo).vars }
 }
 
 /** Tema que vale agora: "automático" segue a preferência do aparelho do visitante. */

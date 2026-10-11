@@ -85,6 +85,24 @@ class AuthController extends Controller
         return response()->json($this->userPayload($request->user()));
     }
 
+    /** Preferências pessoais do painel (hoje: o modo escuro/claro/automático). */
+    public function atualizarPreferencias(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $data = $request->validate([
+            'temaPainel' => ['required', 'in:'.implode(',', User::TEMAS_PAINEL)],
+        ], [
+            'temaPainel.required' => 'Escolha entre escuro, claro ou automático.',
+            'temaPainel.in' => 'Escolha entre escuro, claro ou automático.',
+        ]);
+
+        $user->forceFill(['tema_painel' => $data['temaPainel']])->save();
+
+        return response()->json($this->userPayload($user));
+    }
+
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
@@ -100,6 +118,8 @@ class AuthController extends Controller
             'email' => $user->email,
             'perfil' => $user->getRoleNames()->first(),
             'barbeiroId' => $user->barbeiro_id,
+            // Modo do painel desta pessoa (não depende do tema do site).
+            'temaPainel' => in_array($user->tema_painel, User::TEMAS_PAINEL, true) ? $user->tema_painel : 'escuro',
         ];
     }
 }

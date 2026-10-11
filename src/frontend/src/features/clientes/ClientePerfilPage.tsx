@@ -170,7 +170,7 @@ export function ClientePerfilPage() {
             <div className="py-6 text-center text-sm text-muted-foreground">Sem atendimentos registrados ainda.</div>
           ) : (
             historico.map((h, i) => (
-              <div key={i} className="grid grid-cols-[80px_1.6fr_1fr_auto] gap-2.5 border-t border-[#222] px-1 py-2.5 text-[12.5px]">
+              <div key={i} className="grid grid-cols-[80px_1.6fr_1fr_auto] gap-2.5 border-t border-border/60 px-1 py-2.5 text-[12.5px]">
                 <div className="text-muted-foreground">{h.data}</div>
                 <div className={`font-semibold ${h.cancelado ? 'text-muted-foreground line-through' : ''}`}>{h.item}</div>
                 <div className="font-semibold">{h.valor}</div>

@@ -126,7 +126,7 @@ export function RelatoriosPage() {
       ) : (
         <>
           {!tab.real && (
-            <div className="mb-3 rounded-lg border border-[#3a3320] bg-amber-warn/10 px-3.5 py-2 text-[12px] text-amber-warn">
+            <div className="mb-3 rounded-lg border border-amber/30 bg-amber/10 px-3.5 py-2 text-[12px] text-amber">
               Dados de exemplo — este relatório ainda não é calculado dos dados reais.
             </div>
           )}
@@ -145,7 +145,7 @@ export function RelatoriosPage() {
                         <span className="font-bold">{b.val}</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded bg-surface-3">
-                        <div className={cn('h-full rounded', i === 0 ? 'bg-gold' : 'bg-[#8d7a3a]')} style={{ width: `${b.pct}%` }} />
+                        <div className={cn('h-full rounded', i === 0 ? 'bg-gold' : 'bg-gold/55')} style={{ width: `${b.pct}%` }} />
                       </div>
                     </div>
                   ))}
@@ -170,7 +170,7 @@ export function RelatoriosPage() {
                   </thead>
                   <tbody>
                     {tab.rows.map((r, i) => (
-                      <tr key={i} className="border-b border-[#202020] last:border-0">
+                      <tr key={i} className="border-b border-border/60 last:border-0">
                         <td className="px-4 py-2.5 font-semibold">{r[0]}</td>
                         <td className="px-4 py-2.5 text-muted-foreground">{r[1]}</td>
                         <td className="px-4 py-2.5 font-semibold">{r[2]}</td>

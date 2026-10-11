@@ -132,15 +132,15 @@ export function DashboardPage() {
           ) : (
             <ResponsiveContainer width="100%" height={190}>
               <LineChart data={serie} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                <CartesianGrid stroke="#242424" vertical={false} />
+                <CartesianGrid stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="data" hide />
                 <Tooltip
-                  contentStyle={{ background: '#1d1d1d', border: '1px solid #2e2e2e', borderRadius: 8, fontSize: 12 }}
+                  contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', color: 'var(--popover-foreground)', borderRadius: 8, fontSize: 12 }}
                   labelFormatter={(label) => (typeof label === 'string' ? format(parseISO(label), "d 'de' MMM", { locale: ptBR }) : '')}
                   formatter={(value, name) => [formatBRL(Number(value)), name === 'avulso' ? 'Avulso' : 'Assinaturas']}
                 />
-                <Line type="monotone" dataKey="avulso" stroke="#C9A227" strokeWidth={2.2} dot={false} />
-                <Line type="monotone" dataKey="assinaturas" stroke="#5B8DEF" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="avulso" stroke="var(--gold)" strokeWidth={2.2} dot={false} />
+                <Line type="monotone" dataKey="assinaturas" stroke="var(--blue)" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           )}
@@ -188,7 +188,7 @@ export function DashboardPage() {
             {proximos.map((p) => (
               <div
                 key={p.id}
-                className="grid grid-cols-[52px_1.4fr_1fr_1fr_auto] items-center gap-2.5 rounded-md border-t border-[#232323] px-2 py-2.5 hover:bg-white/5"
+                className="grid grid-cols-[52px_1.4fr_1fr_1fr_auto] items-center gap-2.5 rounded-md border-t border-border/60 px-2 py-2.5 hover:bg-highlight-soft"
               >
                 <div className="text-[13px] font-bold text-foreground/90">{formatMinutesToTime(p.inicioMin)}</div>
                 <div className="text-[13px]">
@@ -214,7 +214,7 @@ export function DashboardPage() {
               <button
                 key={a.titulo}
                 onClick={() => navigate(a.path)}
-                className="flex items-start gap-2.5 rounded-lg border border-[#2a2a2a] p-3 text-left hover:border-[#3a3a3a] hover:bg-[#1e1e1e]"
+                className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-left hover:border-line-strong hover:bg-surface-3"
               >
                 <span className={`mt-1.5 size-2 flex-none rounded-full ${COR_ALERTA[a.tipo]}`} />
                 <div className="flex-1">

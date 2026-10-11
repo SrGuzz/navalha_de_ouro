@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   COR_PADRAO,
@@ -11,6 +13,8 @@ import {
   normalizarCor,
   paletaDoSite,
   type ModoTema,
+  TEMA_ESCURO,
+  paletaCompleta,
 } from './tema'
 
 // Cores extremas e "difíceis" além da paleta: nenhuma pode gerar texto ilegível.
@@ -110,5 +114,26 @@ describe('apoio', () => {
     expect(modoDoTema('automatico', false)).toBe('escuro')
     expect(modoDoTema('claro', false)).toBe('claro')
     expect(modoDoTema(undefined, true)).toBe('escuro')
+  })
+})
+
+describe('tema escuro explícito (prévias dentro do painel)', () => {
+  it('tem as mesmas chaves do claro e os mesmos valores do :root do CSS', () => {
+    expect(Object.keys(TEMA_ESCURO).sort()).toEqual(Object.keys(TEMA_CLARO).sort())
+    const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf-8')
+    const raiz = css.slice(css.indexOf(':root {'))
+    for (const [nome, valor] of Object.entries(TEMA_ESCURO)) {
+      const m = new RegExp(`(?:^|\\s)${nome}:\\s*([^;]+);`, 'm').exec(raiz)
+      expect(m?.[1].trim(), nome).toBe(valor)
+    }
+  })
+
+  it('paletaCompleta traz fundo, texto e destaque explícitos para o modo pedido', () => {
+    const escuro = paletaCompleta('escuro', null)
+    expect(escuro['--background']).toBe('#101010')
+    expect(escuro['--gold']).toBeTruthy()
+    const claro = paletaCompleta('claro', '#2f6fe0')
+    expect(claro['--background']).toBe(TEMA_CLARO['--background'])
+    expect(claro['--gold']).not.toBe(escuro['--gold'])
   })
 })

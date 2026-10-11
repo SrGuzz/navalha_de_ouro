@@ -139,7 +139,7 @@ export function EquipePage() {
               </tr>
             )}
             {linhas.map((c) => (
-              <tr key={c.barbeiroId} className="border-b border-[#202020] last:border-0">
+              <tr key={c.barbeiroId} className="border-b border-border/60 last:border-0">
                 <td className="px-4 py-3 font-semibold">{c.nome}</td>
                 <td className="px-4 py-3 text-muted-foreground">{c.atendimentos}</td>
                 <td className="px-4 py-3">{formatBRL(c.avulso)}</td>

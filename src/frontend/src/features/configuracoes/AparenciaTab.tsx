@@ -9,7 +9,7 @@ import { AvisoAlteracoesNaoSalvas } from '@/components/shared/AvisoAlteracoesNao
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { QueryError } from '@/components/shared/QueryError'
 import { cn } from '@/lib/utils'
-import { COR_PADRAO, PALETA_SUGERIDA, normalizarCor, paletaDoSite, type ModoTema, type TemaSite } from '@/lib/tema'
+import { COR_PADRAO, PALETA_SUGERIDA, normalizarCor, paletaCompleta, paletaDoSite, type ModoTema, type TemaSite } from '@/lib/tema'
 import {
   useAparencia,
   useAplicarTema,
@@ -33,7 +33,8 @@ type Rascunho = { nome: string; tema: TemaSite; cor: string }
 
 /** Miniatura do site da barbearia com o tema e a cor aplicados (só nesta caixa). */
 function PreviaDoSite({ modo, cor, nome }: { modo: ModoTema; cor: string; nome: string }) {
-  const { vars } = paletaDoSite(modo, cor)
+  // Tudo explícito: a prévia não herda o modo nem a cor do painel.
+  const vars = paletaCompleta(modo, cor)
   const inicial = (nome.match(/[\p{L}\p{N}]/u)?.[0] ?? 'B').toUpperCase()
   return (
     <figure className="min-w-0 flex-1">
@@ -88,7 +89,7 @@ function Miniatura({ tema, cor }: { tema: TemaSite; cor: string }) {
         <div
           key={m}
           data-tema={m}
-          style={paletaDoSite(m, cor).vars as CSSProperties}
+          style={paletaCompleta(m, cor) as CSSProperties}
           className="flex flex-1 flex-col justify-between bg-[repeating-linear-gradient(135deg,var(--hero-a)_0_6px,var(--hero-b)_6px_12px)] p-1.5"
         >
           <span className="h-1.5 w-10 rounded-full bg-ink/60" />

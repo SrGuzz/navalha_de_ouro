@@ -24,6 +24,9 @@ class User extends Authenticatable
     // Usuário operacional pertence a um tenant (scope + tenant_id automático).
     use BelongsToTenant;
 
+    /** Modos do painel (preferência de cada pessoa da equipe). */
+    public const TEMAS_PAINEL = ['escuro', 'claro', 'automatico'];
+
     /**
      * @return array<string, string>
      */

@@ -166,6 +166,11 @@ export async function meClienteComToken(token: string): Promise<Cliente> {
 
 // O backend responde 204 no logout (sem corpo JSON); ignoramos qualquer falha
 // porque a sessão local é limpa de qualquer forma pelo chamador.
+/** Modo do painel de quem está logado (escuro, claro ou automático); vale em qualquer aparelho. */
+export function salvarModoDoPainel(temaPainel: NonNullable<AdminUser['temaPainel']>) {
+  return apiPatch<AdminUser>('/api/auth/me/preferencias', { temaPainel })
+}
+
 export function logoutAdmin() {
   return apiPost('/api/auth/logout', {}).catch(() => undefined)
 }

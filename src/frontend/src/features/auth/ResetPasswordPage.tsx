@@ -6,6 +6,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { ApiError, mensagemErro } from '@/lib/http'
 import { AparenciaDoSite } from '@/features/booking/AparenciaDoSite'
+import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
 import { ForcaSenha } from '@/features/onboarding/cadastro/ForcaSenha'
 import { validarSenha } from '@/features/onboarding/cadastro/validacao'
 import { redefinirSenhaAdmin, redefinirSenhaCliente } from './api'
@@ -63,7 +64,7 @@ export function ResetPasswordPage() {
 
   return (
     <AuthLayout arteSubtitulo="Definir nova senha">
-      {!admin && <AparenciaDoSite />}
+      {admin ? <AparenciaDoPainel /> : <AparenciaDoSite />}
       <div className="font-display text-[26px] text-ink">Nova senha</div>
 
       {linkIncompleto || linkRecusado ? (

@@ -42,7 +42,7 @@ export function MobileNavSheet({
           type="button"
           onClick={() => onOpenChange(false)}
           aria-label="Fechar menu"
-          className="absolute top-3 right-3 z-10 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/5 hover:text-foreground"
+          className="absolute top-3 right-3 z-10 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-highlight-soft hover:text-foreground"
         >
           <X className="size-4" aria-hidden />
         </button>

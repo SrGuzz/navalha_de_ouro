@@ -68,7 +68,7 @@ export function AgendaSemana({
           ))}
         </div>
         {horas.map((h) => (
-          <div key={h.label} className="absolute right-0 left-14 h-px bg-[#212121]" style={{ top: h.top }} />
+          <div key={h.label} className="absolute right-0 left-14 h-px bg-border/60" style={{ top: h.top }} />
         ))}
         {dias.map((d, i) => {
           const ehHoje = isSameDay(d, agora)

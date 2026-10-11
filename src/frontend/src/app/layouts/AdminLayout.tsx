@@ -9,6 +9,7 @@ import { useUIStore } from '@/store/ui-store'
 import { useAuthStore } from '@/store/auth-store'
 import { SUBSCRIPTION_INACTIVE_EVENT } from '@/lib/http'
 import { billingKeys, useBillingStatus, type BillingStatus } from '@/features/faturas/api'
+import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
 
 const BREAKPOINT = '(max-width: 1024px)'
 
@@ -34,26 +35,45 @@ export function AdminLayout() {
     return () => window.removeEventListener(SUBSCRIPTION_INACTIVE_EVENT, reavaliar)
   }, [qc])
 
-  if (admin && status.isPending) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
-        Carregando o painel…
-      </div>
-    )
-  }
-
   // Falha ao consultar a situação não derruba o painel: o backend continua
   // bloqueando o que for preciso e a próxima recusa reavalia.
   const situacao = status.data
-  if (situacao && !situacao.access) {
-    return situacao.canManage ? (
-      <PainelRestrito />
-    ) : (
-      <AvisoEquipe status={situacao} onVerificar={() => void status.refetch()} verificando={status.isFetching} />
+  const carregando = !!admin && status.isPending
+  const restrito = !!situacao && !situacao.access
+  // Modo de quem está logado + a cor do site. Carregando ou restrito, o painel
+  // não busca dados: vale a cor que este aparelho usou por último.
+  const aparencia = <AparenciaDoPainel buscarCor={!carregando && !restrito} />
+
+  if (carregando) {
+    return (
+      <>
+        {aparencia}
+        <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
+          Carregando o painel…
+        </div>
+      </>
     )
   }
 
-  return <PainelCompleto situacao={situacao} />
+  if (situacao && restrito) {
+    return (
+      <>
+        {aparencia}
+        {situacao.canManage ? (
+          <PainelRestrito />
+        ) : (
+          <AvisoEquipe status={situacao} onVerificar={() => void status.refetch()} verificando={status.isFetching} />
+        )}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {aparencia}
+      <PainelCompleto situacao={situacao} />
+    </>
+  )
 }
 
 function PainelCompleto({ situacao }: { situacao: BillingStatus | undefined }) {

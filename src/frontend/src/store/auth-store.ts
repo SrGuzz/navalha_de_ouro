@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Cliente, Perfil } from '@/types/domain'
+import type { TemaSite } from '@/lib/tema'
 
 /** Usuário do painel administrativo (retornado pelo /api/auth/login). */
 export interface AdminUser {
@@ -9,6 +10,8 @@ export interface AdminUser {
   email: string
   perfil: Perfil
   barbeiroId?: string | null
+  /** Modo do painel desta pessoa (escuro, claro ou automático). */
+  temaPainel?: TemaSite
 }
 
 /** Super Admin da plataforma (retornado pelo /api/platform/auth/login). */

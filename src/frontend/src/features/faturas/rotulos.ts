@@ -45,8 +45,8 @@ export const STATUS_FATURA: Record<InvoiceStatus, { label: string; classe: strin
   pending: { label: 'Em aberto', classe: 'bg-gold/10 text-gold' },
   paid: { label: 'Paga', classe: 'bg-green/10 text-green' },
   expired: { label: 'Vencida', classe: 'bg-red/10 text-red-soft' },
-  cancelled: { label: 'Cancelada', classe: 'bg-white/5 text-muted-foreground' },
-  refunded: { label: 'Estornada', classe: 'bg-white/5 text-muted-foreground' },
+  cancelled: { label: 'Cancelada', classe: 'bg-highlight-soft text-muted-foreground' },
+  refunded: { label: 'Estornada', classe: 'bg-highlight-soft text-muted-foreground' },
 }
 
 /** Estado exibido: cobrança no cartão com resultado incerto aparece "Em verificação". */
@@ -62,8 +62,8 @@ export const STATUS_ASSINATURA: Record<SubscriptionStatus, { label: string; clas
   active: { label: 'Ativa', classe: 'bg-green/10 text-green' },
   past_due: { label: 'Em atraso', classe: 'bg-gold/10 text-gold' },
   suspended: { label: 'Suspensa', classe: 'bg-red/10 text-red-soft' },
-  canceled: { label: 'Cancelada', classe: 'bg-white/5 text-muted-foreground' },
-  expired: { label: 'Expirada', classe: 'bg-white/5 text-muted-foreground' },
+  canceled: { label: 'Cancelada', classe: 'bg-highlight-soft text-muted-foreground' },
+  expired: { label: 'Expirada', classe: 'bg-highlight-soft text-muted-foreground' },
   incomplete: { label: 'Incompleta', classe: 'bg-gold/10 text-gold' },
 }
 

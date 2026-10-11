@@ -517,6 +517,14 @@ export const handlers = [
   http.post('/api/auth/logout', async () => new HttpResponse(null, { status: 204 })),
   http.post('/api/auth/cliente/logout', async () => new HttpResponse(null, { status: 204 })),
   http.get('/api/auth/me', async () => HttpResponse.json(usuarios[0])),
+  // Modo do painel da pessoa logada (a demo usa sempre o primeiro usuário).
+  http.patch('/api/auth/me/preferencias', async ({ request }) => {
+    await delay()
+    const { temaPainel } = (await request.json()) as { temaPainel?: 'escuro' | 'claro' | 'automatico' }
+    if (!temaPainel || !['escuro', 'claro', 'automatico'].includes(temaPainel)) return erro422('Escolha entre escuro, claro ou automático.')
+    Object.assign(usuarios[0], { temaPainel })
+    return HttpResponse.json(usuarios[0])
+  }),
   http.get('/api/auth/cliente/me', async () => HttpResponse.json(clientes[0])),
   http.patch('/api/auth/cliente/me', async ({ request }) => {
     await delay()

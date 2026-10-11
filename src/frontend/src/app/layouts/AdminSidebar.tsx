@@ -77,7 +77,7 @@ function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] transition-colors hover:bg-white/5',
+                  'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13.5px] transition-colors hover:bg-highlight-soft',
                   isActive ? 'bg-accent font-semibold text-ink-gold' : 'text-foreground/80 font-normal',
                 )
               }
@@ -86,7 +86,7 @@ function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed
             >
               {({ isActive }) => (
                 <>
-                  <Icon className="size-4 flex-none" strokeWidth={1.7} color={isActive ? 'var(--gold)' : '#8d8d88'} />
+                  <Icon className="size-4 flex-none" strokeWidth={1.7} color={isActive ? 'var(--gold)' : 'var(--muted-foreground)'} />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </>
               )}

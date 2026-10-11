@@ -101,7 +101,7 @@ export function AppointmentSidePanel({
   return (
     <>
       <Sheet open={!!agendamento} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent className="w-[380px] gap-0 border-l border-border bg-[#1a1a1a] p-5.5 sm:max-w-[380px]">
+        <SheetContent className="w-[380px] gap-0 border-l border-border bg-surface-2 p-5.5 sm:max-w-[380px]">
           {agendamento && (
             <>
               <SheetHeader className="mb-1 p-0">
@@ -110,7 +110,7 @@ export function AppointmentSidePanel({
               </SheetHeader>
 
               <div className="mt-3 mb-4 flex items-center gap-3">
-                <div className="flex size-11.5 flex-none items-center justify-center rounded-full border border-[#3a3a3a] bg-surface-3 font-bold text-gold">
+                <div className="flex size-11.5 flex-none items-center justify-center rounded-full border border-line-strong bg-surface-3 font-bold text-gold">
                   {initials(agendamento.clienteNome || '?')}
                 </div>
                 <div>
@@ -119,7 +119,7 @@ export function AppointmentSidePanel({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2.5 rounded-lg border border-[#2a2a2a] bg-surface-3 p-3.5 text-[13px]">
+              <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface-3 p-3.5 text-[13px]">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Serviço</span>
                   <span>{agendamento.servicoNome}</span>
@@ -146,13 +146,13 @@ export function AppointmentSidePanel({
               </div>
 
               <div className="mt-3 flex gap-2.5">
-                <div className="flex-1 rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-center">
+                <div className="flex-1 rounded-lg border border-border bg-surface-3 p-3 text-center">
                   <div className={`text-lg font-bold ${(cliente?.faltas ?? 0) >= 2 ? 'text-red-soft' : ''}`}>
                     {cliente?.faltas ?? 0}
                   </div>
                   <div className="text-[11px] text-muted-foreground">faltas no histórico</div>
                 </div>
-                <div className="flex-1 rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-center">
+                <div className="flex-1 rounded-lg border border-border bg-surface-3 p-3 text-center">
                   <div className="text-lg font-bold">{cliente?.visitas ?? 0}</div>
                   <div className="text-[11px] text-muted-foreground">visitas</div>
                 </div>
@@ -162,7 +162,7 @@ export function AppointmentSidePanel({
                 <div className="mb-1.5 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
                   Observações do barbeiro
                 </div>
-                <div className="rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-[13px] leading-relaxed text-foreground/85">
+                <div className="rounded-lg border border-border bg-surface-3 p-3 text-[13px] leading-relaxed text-foreground/85">
                   {agendamento.observacoes || cliente?.observacoes || 'Sem observações registradas.'}
                 </div>
               </div>
@@ -172,9 +172,9 @@ export function AppointmentSidePanel({
                   <div className="mb-1.5 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
                     Histórico de reagendamentos
                   </div>
-                  <div className="flex max-h-36 flex-col gap-2 overflow-y-auto rounded-lg border border-[#2a2a2a] bg-surface-3 p-3">
+                  <div className="flex max-h-36 flex-col gap-2 overflow-y-auto rounded-lg border border-border bg-surface-3 p-3">
                     {historicoReagendamentos.map((item) => (
-                      <div key={item.id} className="border-b border-[#2a2a2a] pb-2 text-[11.5px] last:border-0 last:pb-0">
+                      <div key={item.id} className="border-b border-border pb-2 text-[11.5px] last:border-0 last:pb-0">
                         <div className="text-foreground/90">
                           {item.from.data} às {formatMinutesToTime(item.from.inicioMin)} → {item.to.data} às{' '}
                           {formatMinutesToTime(item.to.inicioMin)}
@@ -213,14 +213,14 @@ export function AppointmentSidePanel({
                   )}
 
                   {concluido && (
-                    <div className="rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-center text-[12.5px] text-muted-foreground">
+                    <div className="rounded-lg border border-border bg-surface-3 p-3 text-center text-[12.5px] text-muted-foreground">
                       Atendimento concluído — visita registrada no histórico do cliente.
                     </div>
                   )}
 
                   {cancelado && (
                     <>
-                      <div className="rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-center text-[12.5px] text-muted-foreground">
+                      <div className="rounded-lg border border-border bg-surface-3 p-3 text-center text-[12.5px] text-muted-foreground">
                         Agendamento cancelado — mantido no histórico. O horário voltou a ficar livre na agenda.
                       </div>
                       <Button variant="outline" className="h-9.5" onClick={reagendar}>
@@ -236,7 +236,7 @@ export function AppointmentSidePanel({
                       </Button>
                       <Button
                         variant="outline"
-                        className="h-9.5 flex-1 border-[#3a2626] text-red-soft hover:border-red hover:bg-red/10"
+                        className="h-9.5 flex-1 border-red/30 text-red-soft hover:border-red hover:bg-red/10"
                         disabled={atualizar.isPending}
                         onClick={() => setConfirmCancel(true)}
                       >
@@ -260,7 +260,7 @@ export function AppointmentSidePanel({
         confirmLabel="Finalizar atendimento"
         onConfirm={finalizar}
       >
-        <div className="rounded-lg border border-[#2a2a2a] bg-surface-3 p-3 text-[12.5px] leading-relaxed text-muted-foreground">
+        <div className="rounded-lg border border-border bg-surface-3 p-3 text-[12.5px] leading-relaxed text-muted-foreground">
           Ao finalizar, a visita é contabilizada no histórico do cliente
           {creditaSelo ? ' e um selo de fidelidade é creditado.' : '.'}
         </div>
@@ -276,7 +276,7 @@ export function AppointmentSidePanel({
         confirmLabel="Cancelar agendamento"
         onConfirm={cancelar}
       >
-        <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-[#d8c98a]">
+        <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-ink-gold">
           Política de reembolso: cancelamento com +2h de antecedência gera <b>crédito integral</b> na conta do cliente.
           O agendamento continua visível na agenda marcado como cancelado, e o horário volta a ficar livre.
         </div>
