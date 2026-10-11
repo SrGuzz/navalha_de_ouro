@@ -49,7 +49,7 @@ export function Calendar({
           '[&[data-selected]>button]:hover:bg-gold',
           // Dia bloqueado: riscado, apagado e sem resposta ao mouse — a
           // barbearia não abre, ou o barbeiro não atende nesse dia.
-          '[&[data-disabled]>button]:cursor-default [&[data-disabled]>button]:text-[#4a4a4a]',
+          '[&[data-disabled]>button]:cursor-default [&[data-disabled]>button]:text-faint/50',
           '[&[data-disabled]>button]:line-through [&[data-disabled]>button]:hover:bg-transparent',
         ),
         day_button:

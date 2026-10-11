@@ -69,8 +69,11 @@ class HealthCheckTest extends TestCase
 
         $this->assertStringContainsString("script-src 'self' https://www.google.com https://www.gstatic.com https://maps.googleapis.com;", $csp);
         $this->assertStringContainsString("worker-src 'self' blob:", $csp);
+        // O mapa busca as imagens por fetch em worker: connect-src cobre os domínios do Google.
+        $this->assertStringContainsString("connect-src 'self' https://*.googleapis.com https://*.gstatic.com", $csp);
         // Nada de eval nem curinga de googleapis.com nos scripts (storage.googleapis.com serve arquivo de qualquer um).
         $this->assertStringNotContainsString('unsafe-eval', $csp);
-        $this->assertStringNotContainsString('*.googleapis.com', $csp);
+        $this->assertMatchesRegularExpression('/script-src [^;]*maps\.googleapis\.com/', $csp);
+        $this->assertDoesNotMatchRegularExpression('/script-src [^;]*\*\.googleapis\.com/', $csp);
     }
 }

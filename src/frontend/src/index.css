@@ -231,6 +231,11 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Mapa do Google (painel): o reset de imagens do Tailwind (max-width: 100%)
+     não pode encolher os ladrilhos e o marcador. */
+  .gm-style img {
+    max-width: none;
+  }
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

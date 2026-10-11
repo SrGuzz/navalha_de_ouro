@@ -38,7 +38,7 @@ export function GoogleCallbackPage() {
   }, [navigate, setCliente, qc])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0b0b0b] text-sm text-muted-foreground">
+    <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
       Entrando com o Google…
     </div>
   )

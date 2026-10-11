@@ -41,7 +41,9 @@ class SecurityHeaders
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
                 "img-src 'self' data: blob: https:",
                 "font-src 'self' data: https://fonts.gstatic.com",
-                "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://maps.googleapis.com",
+                // Firebase (identitytoolkit/securetoken) e o mapa do painel, que busca
+                // as imagens por fetch em worker (*.googleapis.com / *.gstatic.com).
+                "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:",
                 'frame-src https://www.google.com https://maps.google.com',
                 // PWA: service worker e manifesto só da própria origem; blob: são os
                 // workers do mapa vetorial do Google (painel).

@@ -42,8 +42,8 @@ const STATUS: Record<StatusLancamento, { rotulo: string; classe: string }> = {
   pendente: { rotulo: 'Pendente', classe: 'bg-gold/10 text-gold' },
   vencido: { rotulo: 'Vencido', classe: 'bg-red/10 text-red-soft' },
   recusado: { rotulo: 'Recusado', classe: 'bg-red/10 text-red-soft' },
-  expirado: { rotulo: 'Expirado', classe: 'bg-white/5 text-muted-foreground' },
-  cancelado: { rotulo: 'Cancelado', classe: 'bg-white/5 text-muted-foreground' },
+  expirado: { rotulo: 'Expirado', classe: 'bg-highlight-soft text-muted-foreground' },
+  cancelado: { rotulo: 'Cancelado', classe: 'bg-highlight-soft text-muted-foreground' },
   estornado: { rotulo: 'Estornado', classe: 'bg-sky-500/10 text-sky-300' },
 }
 
@@ -100,7 +100,7 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
         onClick={onAlternar}
         aria-expanded={aberto}
         aria-controls={idDetalhe}
-        className="flex w-full items-center gap-3 px-1 py-3 text-left transition-colors hover:bg-white/[0.02] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="flex w-full items-center gap-3 px-1 py-3 text-left transition-colors hover:bg-highlight-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <span
           className={cn(
@@ -240,20 +240,20 @@ export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: stri
           initial={reduzir ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           aria-label="Resumo dos últimos 12 meses"
-          className="mb-4 rounded-2xl border border-gold/30 bg-[linear-gradient(135deg,rgba(201,162,39,0.14),rgba(201,162,39,0.02))] p-4"
+          className="mb-4 rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/15 to-gold/[0.02] p-4"
         >
           <div className="text-[11.5px] tracking-wide text-muted-foreground uppercase">Total gasto nos últimos 12 meses</div>
           <div className="mt-1 font-display text-3xl text-ink tabular-nums">{brl(resumo.liquido)}</div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-[11.5px]">
-            <div className="rounded-xl bg-black/20 px-2.5 py-2">
+            <div className="rounded-xl bg-[var(--scrim-soft)] px-2.5 py-2">
               <div className="text-muted-foreground">Pago</div>
               <div className="font-semibold text-ink tabular-nums">{brl(resumo.pago)}</div>
             </div>
-            <div className="rounded-xl bg-black/20 px-2.5 py-2">
+            <div className="rounded-xl bg-[var(--scrim-soft)] px-2.5 py-2">
               <div className="text-muted-foreground">Estornos</div>
               <div className="font-semibold text-green tabular-nums">{brl(resumo.estornado)}</div>
             </div>
-            <div className="rounded-xl bg-black/20 px-2.5 py-2">
+            <div className="rounded-xl bg-[var(--scrim-soft)] px-2.5 py-2">
               <div className="text-muted-foreground">Em aberto</div>
               <div className={cn('font-semibold tabular-nums', resumo.emAberto.quantidade ? 'text-gold' : 'text-ink')}>
                 {resumo.emAberto.quantidade ? brl(resumo.emAberto.valor) : '—'}
@@ -326,7 +326,7 @@ export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: stri
               className={cn(
                 '-mx-1 px-1 py-2 text-[11.5px] font-semibold tracking-wide text-muted-2 uppercase',
                 // Na área do cliente o mês acompanha a rolagem; no painel o cartão rola junto da página.
-                !painel && 'sticky top-0 z-10 bg-[#121212]/95 backdrop-blur md:bg-background/95',
+                !painel && 'sticky top-0 z-10 bg-site-surface/95 backdrop-blur md:bg-background/95',
               )}
             >
               {rotuloMes(m.chave)}
