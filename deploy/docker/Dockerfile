@@ -40,6 +40,13 @@ ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY
 ENV VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN
 ENV VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID
 ENV VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID
+# Google Maps JavaScript API — só o painel usa ("Marcar no mapa" em Configurações).
+# Chave de navegador (pública por natureza), restrita por site e por API no Google
+# Cloud; uma por ambiente. Vazios → o painel mostra só a prévia do iframe.
+ARG VITE_GOOGLE_MAPS_API_KEY=""
+ARG VITE_GOOGLE_MAPS_MAP_ID=""
+ENV VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY
+ENV VITE_GOOGLE_MAPS_MAP_ID=$VITE_GOOGLE_MAPS_MAP_ID
 # O argumento explícito também mantém esta etapa fácil de invalidar quando o
 # provedor conserva cache de camadas entre builds consecutivos do frontend.
 RUN npm run build -- --emptyOutDir   # → /spa/dist

@@ -41,6 +41,7 @@ class Tenant extends Model
         'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
         'tema_site', 'cor_destaque',
         'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf',
+        'latitude', 'longitude',
     ];
 
     /**
@@ -64,6 +65,21 @@ class Tenant extends Model
             'cidade' => (string) $this->cidade,
             'uf' => (string) $this->uf,
         ];
+    }
+
+    /**
+     * Ponto exato marcado pelo dono no mapa do painel. null = o mapa do site
+     * localiza pelo endereço em texto.
+     *
+     * @return array{lat: float, lng: float}|null
+     */
+    public function localizacao(): ?array
+    {
+        if ($this->latitude === null || $this->longitude === null) {
+            return null;
+        }
+
+        return ['lat' => (float) $this->latitude, 'lng' => (float) $this->longitude];
     }
 
     /** Temas do site: escuro (padrão), claro ou automático (segue o celular do visitante). */
@@ -90,6 +106,8 @@ class Tenant extends Model
 
     protected $casts = [
         'horarios' => 'array',
+        'latitude' => 'float',
+        'longitude' => 'float',
         'status' => TenantStatus::class,
         'database_strategy' => DatabaseStrategy::class,
         'whatsapp_mode' => WhatsAppMode::class,

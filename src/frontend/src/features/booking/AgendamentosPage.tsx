@@ -76,7 +76,7 @@ export function AgendamentosPage() {
       toast.info('Endereço da barbearia ainda não cadastrado.')
       return
     }
-    window.open(mapsDirectionsUrl(end), '_blank', 'noopener')
+    window.open(mapsDirectionsUrl(end, barbearia?.localizacao), '_blank', 'noopener')
   }
 
   function reagendar(a: Agendamento) {

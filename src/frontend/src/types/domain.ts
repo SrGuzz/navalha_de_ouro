@@ -52,6 +52,8 @@ export interface Barbearia {
   aparencia?: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
   /** Endereço em partes (null = só o texto livre de antes, ou nenhum). */
   enderecoDetalhado?: import('@/lib/endereco').EnderecoDetalhado | null
+  /** Ponto exato marcado no mapa do painel (null = o mapa localiza pelo endereço). */
+  localizacao?: import('@/lib/endereco').Coordenadas | null
 }
 
 export interface RegrasBarbearia {

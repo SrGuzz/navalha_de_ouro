@@ -25,7 +25,15 @@ import type { HorarioFuncionamento, Usuario } from '@/types/domain'
 import { errosDosHorarios, horariosIguais, opcoesDeHora } from './horarios'
 import { EnderecoForm } from './EnderecoForm'
 import { ApiError } from '@/lib/http'
-import { ENDERECO_VAZIO, enderecoVazio, errosDoEndereco, type EnderecoDetalhado } from '@/lib/endereco'
+import {
+  ENDERECO_VAZIO,
+  enderecoParaMapa,
+  enderecoVazio,
+  errosDoEndereco,
+  mesmoPonto,
+  type Coordenadas,
+  type EnderecoDetalhado,
+} from '@/lib/endereco'
 
 /** Opções de meia em meia hora, das 6h às 23h. */
 const TABS = [
@@ -95,15 +103,28 @@ export function ConfiguracoesPage() {
 
   // Dados cadastrais: mesmo padrão de rascunho dos horários. O endereço daqui é
   // o que alimenta o mapa exibido na página de agendamento do cliente.
-  const [dados, setDados] = useState<{ nome: string; cnpj: string; whatsapp: string; endereco: EnderecoDetalhado } | null>(null)
+  const [dados, setDados] = useState<{
+    nome: string
+    cnpj: string
+    whatsapp: string
+    endereco: EnderecoDetalhado
+    localizacao: Coordenadas | null
+  } | null>(null)
+  const enderecoSalvo = barbearia?.enderecoDetalhado
+    ? { ...barbearia.enderecoDetalhado, complemento: barbearia.enderecoDetalhado.complemento ?? '' }
+    : ENDERECO_VAZIO
   const dadosEditaveis = dados ?? {
     nome: barbearia?.nome ?? '',
     cnpj: barbearia?.cnpj ?? '',
     whatsapp: barbearia?.whatsapp ?? '',
-    endereco: barbearia?.enderecoDetalhado
-      ? { ...barbearia.enderecoDetalhado, complemento: barbearia.enderecoDetalhado.complemento ?? '' }
-      : ENDERECO_VAZIO,
+    endereco: enderecoSalvo,
+    localizacao: barbearia?.localizacao ?? null,
   }
+  // O endereço mudou de lugar e o ponto salvo no mapa deixou de valer.
+  const pontoDescartado =
+    !!barbearia?.localizacao &&
+    !dadosEditaveis.localizacao &&
+    enderecoParaMapa(dadosEditaveis.endereco) !== enderecoParaMapa(enderecoSalvo)
   // Endereço antigo em texto livre (antes do formulário com CEP): continua
   // valendo até o dono preencher o novo.
   const enderecoLivre = !barbearia?.enderecoDetalhado ? barbearia?.endereco?.trim() || null : null
@@ -115,7 +136,16 @@ export function ConfiguracoesPage() {
 
   function alterarEndereco(endereco: EnderecoDetalhado) {
     setErrosEndereco({})
-    setDados((atual) => ({ ...(atual ?? dadosEditaveis), endereco }))
+    setDados((atual) => {
+      const base = atual ?? dadosEditaveis
+      // Outro lugar (não só o complemento): o ponto marcado não vale mais.
+      const mesmoLugar = enderecoParaMapa(base.endereco) === enderecoParaMapa(endereco)
+      return { ...base, endereco, localizacao: mesmoLugar ? base.localizacao : null }
+    })
+  }
+
+  function alterarPonto(localizacao: Coordenadas | null) {
+    setDados((atual) => ({ ...(atual ?? dadosEditaveis), localizacao }))
   }
 
   /** O que mandar do endereço: as partes, null para limpar ou nada (mantém o texto antigo). */
@@ -147,6 +177,8 @@ export function ConfiguracoesPage() {
         cnpj: dadosEditaveis.cnpj || null,
         whatsapp: dadosEditaveis.whatsapp || null,
         ...endereco,
+        // O ponto só vai quando mudou (o servidor apaga sozinho se o endereço mudar de lugar).
+        ...(mesmoPonto(dadosEditaveis.localizacao, barbearia?.localizacao) ? {} : { localizacao: dadosEditaveis.localizacao }),
       },
       {
         onSuccess: () => {
@@ -258,6 +290,9 @@ export function ConfiguracoesPage() {
               onChange={alterarEndereco}
               erros={errosEndereco}
               desabilitado={salvarBarbearia.isPending}
+              ponto={dadosEditaveis.localizacao}
+              onPontoChange={alterarPonto}
+              pontoDescartado={pontoDescartado}
             />
           </section>
           <Button className="mt-4.5" onClick={salvarDados} disabled={salvarBarbearia.isPending} aria-busy={salvarBarbearia.isPending || undefined}>

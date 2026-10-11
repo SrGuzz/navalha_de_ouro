@@ -36,14 +36,16 @@ class SecurityHeaders
                 "object-src 'none'",
                 "frame-ancestors 'none'",
                 "form-action 'self'",
-                "script-src 'self' https://www.google.com https://www.gstatic.com",
-                "style-src 'self' 'unsafe-inline'",
-                "img-src 'self' data: https:",
-                "font-src 'self' data:",
-                "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
+                // maps.googleapis.com: mapa interativo do painel ("Marcar no mapa").
+                "script-src 'self' https://www.google.com https://www.gstatic.com https://maps.googleapis.com",
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+                "img-src 'self' data: blob: https:",
+                "font-src 'self' data: https://fonts.gstatic.com",
+                "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://maps.googleapis.com",
                 'frame-src https://www.google.com https://maps.google.com',
-                // PWA: service worker e manifesto só da própria origem.
-                "worker-src 'self'",
+                // PWA: service worker e manifesto só da própria origem; blob: são os
+                // workers do mapa vetorial do Google (painel).
+                "worker-src 'self' blob:",
                 "manifest-src 'self'",
             ]));
         }

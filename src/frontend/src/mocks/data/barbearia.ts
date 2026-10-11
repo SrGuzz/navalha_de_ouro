@@ -12,6 +12,7 @@ export const barbearia: Barbearia = {
     cep: '05422-001', logradouro: 'Rua dos Pinheiros', numero: '742', complemento: null,
     bairro: 'Pinheiros', cidade: 'São Paulo', uf: 'SP',
   },
+  localizacao: null,
   fidelidade: { ativa: true, meta: 10 },
   regras: {
     allowNoPreference: true,

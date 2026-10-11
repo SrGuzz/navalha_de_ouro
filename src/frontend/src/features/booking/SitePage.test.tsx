@@ -23,7 +23,15 @@ function json(body: unknown) {
   })
 }
 
-function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; servicos?: unknown[]; maisUsados?: string[]; pronto?: boolean; destaques?: unknown[] }) {
+function renderPage(responses?: {
+  planos?: unknown[]
+  assinaturas?: unknown[]
+  servicos?: unknown[]
+  maisUsados?: string[]
+  pronto?: boolean
+  destaques?: unknown[]
+  barbearia?: Record<string, unknown>
+}) {
   const fetchMock = vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/barbearia'))
@@ -33,6 +41,7 @@ function renderPage(responses?: { planos?: unknown[]; assinaturas?: unknown[]; s
         endereco: '',
         horarios: [],
         pronto: responses?.pronto ?? true,
+        ...responses?.barbearia,
       })
     if (url.includes('/api/avaliacoes')) return json(responses?.destaques ?? [])
     if (url.includes('/api/servicos/mais-usados')) return json({ ids: responses?.maisUsados ?? [] })
@@ -213,6 +222,18 @@ describe('SitePage', () => {
     renderPage({ pronto: false })
     expect(await screen.findByText('Estamos preparando tudo para você agendar online. Volte em breve.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Agendar horário/ })).not.toBeInTheDocument()
+  })
+
+  it('com o ponto marcado pelo dono, o mapa e o "Como chegar" usam as coordenadas (iframe de sempre)', async () => {
+    renderPage({ barbearia: { endereco: 'Praça da Sé, 100 - Sé, São Paulo - SP', localizacao: { lat: -23.55039, lng: -46.633911 } } })
+
+    const mapa = await screen.findByTitle('Mapa — Praça da Sé, 100 - Sé, São Paulo - SP')
+    expect(mapa.getAttribute('src')).toBe('https://www.google.com/maps?q=-23.550390%2C-46.633911&z=17&output=embed')
+    const links = screen.getAllByRole('link', { name: /Como chegar/i })
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(link.getAttribute('href')).toContain('destination=-23.550390%2C-46.633911')
+    }
   })
 
   it('sem avaliações reais, não mostra depoimentos de exemplo', async () => {

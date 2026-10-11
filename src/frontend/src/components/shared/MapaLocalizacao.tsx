@@ -1,25 +1,34 @@
+import { coordenadasTexto, type Coordenadas } from '@/lib/endereco'
 import { cn } from '@/lib/utils'
 
-/** URL do mapa incorporável (iframe). `output=embed` dispensa chave de API. */
-export function mapsEmbedSrc(endereco: string): string {
+/**
+ * URL do mapa incorporável (iframe). `output=embed` dispensa chave de API. Com o
+ * ponto marcado pelo dono, o mapa usa as coordenadas — o Google não reinterpreta
+ * o endereço em texto.
+ */
+export function mapsEmbedSrc(endereco: string, ponto?: Coordenadas | null): string {
+  if (ponto) return `https://www.google.com/maps?q=${encodeURIComponent(coordenadasTexto(ponto))}&z=17&output=embed`
   return `https://www.google.com/maps?q=${encodeURIComponent(endereco)}&output=embed`
 }
 
-/** URL que abre a rota "como chegar" até o endereço no app/site do Google Maps. */
-export function mapsDirectionsUrl(endereco: string): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(endereco)}`
+/** URL que abre a rota "como chegar" no app/site do Google Maps (até o ponto marcado, quando há). */
+export function mapsDirectionsUrl(endereco: string, ponto?: Coordenadas | null): string {
+  const destino = ponto ? coordenadasTexto(ponto) : endereco
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destino)}`
 }
 
 /**
- * Mapa incorporado centrado num endereço em texto — o mesmo endereço cadastrado
- * em Configurações › Dados da barbearia. Sem endereço, mostra um espaço
- * reservado em vez de um mapa quebrado.
+ * Mapa incorporado da barbearia — o endereço cadastrado em Configurações › Dados
+ * da barbearia, ou o ponto exato marcado no mapa do painel. Sem endereço, mostra
+ * um espaço reservado em vez de um mapa quebrado.
  */
 export function MapaLocalizacao({
   endereco,
+  ponto,
   className,
 }: {
   endereco?: string | null
+  ponto?: Coordenadas | null
   className?: string
 }) {
   const query = endereco?.trim()
@@ -41,7 +50,7 @@ export function MapaLocalizacao({
     <div className={cn('overflow-hidden rounded-xl border border-border', className)}>
       <iframe
         title={`Mapa — ${query}`}
-        src={mapsEmbedSrc(query)}
+        src={mapsEmbedSrc(query, ponto)}
         className="block h-40 w-full"
         loading="lazy"
         referrerPolicy="no-referrer-when-downgrade"

@@ -15,6 +15,7 @@ use App\Support\WhatsApp\PhoneNumber;
 use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BarbeariaController extends Controller
 {
@@ -43,6 +44,10 @@ class BarbeariaController extends Controller
             'enderecoDetalhado.bairro' => ['required_with:enderecoDetalhado', 'string', 'max:80'],
             'enderecoDetalhado.cidade' => ['required_with:enderecoDetalhado', 'string', 'max:80'],
             'enderecoDetalhado.uf' => ['required_with:enderecoDetalhado', Rule::in(Endereco::UFS)],
+            // Ponto exato marcado no mapa do painel; null volta a localizar pelo endereço.
+            'localizacao' => ['sometimes', 'nullable', 'array'],
+            'localizacao.lat' => ['required_with:localizacao', 'numeric', 'between:-34,6'],
+            'localizacao.lng' => ['required_with:localizacao', 'numeric', 'between:-74,-28'],
             // Sempre os 7 dias, na ordem — o índice é o dia da semana.
             'horarios' => ['sometimes', 'array', 'size:7'],
             'horarios.*.aberto' => ['required', 'boolean'],
@@ -59,9 +64,18 @@ class BarbeariaController extends Controller
             'enderecoDetalhado.cidade.required_with' => 'Informe a cidade.',
             'enderecoDetalhado.uf.required_with' => 'Escolha o estado (UF).',
             'enderecoDetalhado.uf.in' => 'Escolha o estado (UF).',
+            'localizacao.*.required_with' => 'Marque o ponto no mapa.',
+            'localizacao.*.numeric' => 'Ponto do mapa inválido. Marque de novo.',
+            'localizacao.*.between' => 'O ponto precisa ficar no Brasil.',
         ]);
 
         $barbearia = $this->barbearia();
+
+        $ponto = $data['localizacao'] ?? null;
+        if ($ponto !== null && ! $this->teraEndereco($barbearia, $data)) {
+            throw ValidationException::withMessages(['localizacao' => 'Informe o endereço antes de marcar o ponto no mapa.']);
+        }
+        $lugarAntes = $this->lugar($barbearia);
 
         $barbearia->update(array_filter([
             'nome' => $data['nome'] ?? null,
@@ -75,6 +89,17 @@ class BarbeariaController extends Controller
         } elseif (array_key_exists('endereco', $data)) {
             // Endereço em texto livre (fluxo antigo): as partes deixam de valer.
             $barbearia->update(['endereco' => $data['endereco'], ...array_fill_keys(self::PARTES, null)]);
+        }
+
+        // Endereço trocado sem marcar de novo: o ponto antigo deixa de valer (o
+        // mapa do site apontaria para o lugar errado). Complemento não muda o lugar.
+        if (array_key_exists('localizacao', $data)) {
+            $barbearia->update([
+                'latitude' => $ponto === null ? null : round((float) $ponto['lat'], 6),
+                'longitude' => $ponto === null ? null : round((float) $ponto['lng'], 6),
+            ]);
+        } elseif ($this->lugar($barbearia) !== $lugarAntes) {
+            $barbearia->update(['latitude' => null, 'longitude' => null]);
         }
 
         // Mudança de horário de funcionamento é sensível (afeta disponibilidade).
@@ -112,6 +137,31 @@ class BarbeariaController extends Controller
         return [...$limpo, 'endereco' => Endereco::linha($limpo)];
     }
 
+    /** O endereço continua preenchido depois deste pedido (o ponto precisa de um). */
+    private function teraEndereco(Tenant $barbearia, array $data): bool
+    {
+        if (array_key_exists('enderecoDetalhado', $data)) {
+            return $data['enderecoDetalhado'] !== null;
+        }
+        if (array_key_exists('endereco', $data)) {
+            return filled($data['endereco']);
+        }
+
+        return filled($barbearia->endereco);
+    }
+
+    /** Onde a barbearia fica, sem o complemento ("sala 4" não muda o ponto no mapa). */
+    private function lugar(Tenant $barbearia): string
+    {
+        $partes = $barbearia->enderecoEstruturado();
+        if ($partes === null) {
+            return mb_strtolower(trim((string) $barbearia->endereco));
+        }
+        unset($partes['complemento']);
+
+        return mb_strtolower(implode('|', array_map('trim', $partes)));
+    }
+
     /** Perfil = o tenant do contexto atual (resolvido pelo subdomínio). */
     private function barbearia(): Tenant
     {
@@ -144,6 +194,8 @@ class BarbeariaController extends Controller
             'endereco' => $barbearia->endereco,
             // Partes do endereço (null = só texto livre antigo ou nenhum).
             'enderecoDetalhado' => $barbearia->enderecoEstruturado(),
+            // Ponto marcado no mapa do painel: o iframe e o "Como chegar" usam as coordenadas.
+            'localizacao' => $barbearia->localizacao(),
             // Público: a área do cliente mostra (ou esconde) o cartão de selos.
             'fidelidade' => $barbearia->fidelidade(),
             'horarios' => array_map(

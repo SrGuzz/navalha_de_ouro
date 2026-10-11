@@ -137,4 +137,60 @@ class EnderecoBarbeariaTest extends TestCase
         $this->assertFalse(Cache::has('viacep:22222222'));
         $this->assertFalse(Cache::has('viacep:99999999'));
     }
+
+    public function test_ponto_marcado_no_mapa_vai_para_o_site(): void
+    {
+        $this->atuarComoDono();
+
+        $this->patchJson('/api/barbearia', [
+            'enderecoDetalhado' => self::ENDERECO,
+            'localizacao' => ['lat' => -23.5503898, 'lng' => -46.6339111],
+        ])->assertOk()
+            ->assertJsonPath('localizacao.lat', -23.55039)
+            ->assertJsonPath('localizacao.lng', -46.633911);
+
+        // O site público recebe o mesmo ponto.
+        $this->getJson('/api/barbearia')->assertJsonPath('localizacao.lat', -23.55039);
+
+        $this->patchJson('/api/barbearia', ['localizacao' => null])->assertOk()->assertJsonPath('localizacao', null);
+    }
+
+    public function test_ponto_fora_do_brasil_ou_sem_endereco_e_recusado(): void
+    {
+        $this->atuarComoDono();
+
+        $resp = $this->patchJson('/api/barbearia', [
+            'enderecoDetalhado' => self::ENDERECO,
+            'localizacao' => ['lat' => 40.7, 'lng' => -74.0],
+        ])->assertStatus(422);
+        $this->assertSame('O ponto precisa ficar no Brasil.', $resp->json('errors')['localizacao.lat'][0]);
+
+        $this->patchJson('/api/barbearia', ['localizacao' => ['lat' => -23.55, 'lng' => -46.63]])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.localizacao.0', 'Informe o endereço antes de marcar o ponto no mapa.');
+        $this->assertNull($this->tenant->fresh()->latitude);
+    }
+
+    public function test_trocar_o_endereco_sem_marcar_de_novo_apaga_o_ponto(): void
+    {
+        $this->atuarComoDono();
+        $ponto = ['lat' => -23.55, 'lng' => -46.63];
+        $this->patchJson('/api/barbearia', ['enderecoDetalhado' => self::ENDERECO, 'localizacao' => $ponto])->assertOk();
+
+        // Outros dados e o complemento não mudam o lugar: o ponto fica.
+        $this->patchJson('/api/barbearia', ['nome' => 'Barbearia Sé'])->assertOk()->assertJsonPath('localizacao.lat', -23.55);
+        $this->patchJson('/api/barbearia', ['enderecoDetalhado' => ['complemento' => 'Loja 2'] + self::ENDERECO])->assertOk()
+            ->assertJsonPath('localizacao.lat', -23.55);
+
+        // Número novo sem ponto novo: o mapa volta a localizar pelo endereço.
+        $this->patchJson('/api/barbearia', ['enderecoDetalhado' => ['numero' => '200'] + self::ENDERECO])->assertOk()
+            ->assertJsonPath('localizacao', null);
+
+        // Endereço novo com ponto novo: vale o novo.
+        $this->patchJson('/api/barbearia', ['enderecoDetalhado' => ['numero' => '300'] + self::ENDERECO, 'localizacao' => ['lat' => -23.56, 'lng' => -46.64]])
+            ->assertOk()->assertJsonPath('localizacao.lat', -23.56);
+
+        // Limpar o endereço leva o ponto junto.
+        $this->patchJson('/api/barbearia', ['enderecoDetalhado' => null])->assertOk()->assertJsonPath('localizacao', null);
+    }
 }

@@ -13,6 +13,12 @@ describe('helpers de mapa', () => {
     expect(src).not.toContain(' ')
   })
 
+  it('com o ponto marcado no painel, o iframe e a rota usam as coordenadas', () => {
+    const ponto = { lat: -23.5503898, lng: -46.6339111 }
+    expect(mapsEmbedSrc(ENDERECO, ponto)).toBe('https://www.google.com/maps?q=-23.550390%2C-46.633911&z=17&output=embed')
+    expect(mapsDirectionsUrl(ENDERECO, ponto)).toBe('https://www.google.com/maps/dir/?api=1&destination=-23.550390%2C-46.633911')
+  })
+
   it('monta a URL de "como chegar" com a rota até a barbearia', () => {
     const url = mapsDirectionsUrl(ENDERECO)
     expect(url).toContain('/maps/dir/?api=1')

@@ -42,6 +42,7 @@ export function SitePage() {
   const endereco = barbearia?.endereco?.trim() ?? ''
   // Mapa e rota usam o endereço sem o complemento (localiza melhor).
   const enderecoMapa = enderecoDoMapa(barbearia)
+  const pontoMapa = barbearia?.localizacao ?? null
   // Identidade da barbearia vem do cadastro; enquanto carrega, um placeholder neutro.
   const nomeBarbearia = barbearia?.nome?.trim() || (erroBarbearia ? 'Barbearia' : '')
   const inicial = (nomeBarbearia.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
@@ -179,7 +180,7 @@ export function SitePage() {
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <MapPin className="size-4 flex-none text-gold" />
                   <span className="truncate">{endereco}</span>
-                  <a href={mapsDirectionsUrl(enderecoMapa)} target="_blank" rel="noopener noreferrer" className="flex-none font-semibold text-gold hover:underline">
+                  <a href={mapsDirectionsUrl(enderecoMapa, pontoMapa)} target="_blank" rel="noopener noreferrer" className="flex-none font-semibold text-gold hover:underline">
                     Como chegar
                   </a>
                 </span>
@@ -208,7 +209,7 @@ export function SitePage() {
         {endereco && (
           <>
             {' · '}
-            <a href={mapsDirectionsUrl(enderecoMapa)} target="_blank" rel="noopener noreferrer" className="text-gold">
+            <a href={mapsDirectionsUrl(enderecoMapa, pontoMapa)} target="_blank" rel="noopener noreferrer" className="text-gold">
               Como chegar
             </a>
           </>
@@ -315,12 +316,12 @@ export function SitePage() {
 
       <aside className="px-5 pb-7.5 md:sticky md:top-24 md:rounded-2xl md:border md:border-border md:bg-surface-2 md:p-5">
         <div className="mb-3 font-display text-[17px] text-ink">Localização e horários</div>
-        <MapaLocalizacao endereco={enderecoMapa} className="mb-2" />
+        <MapaLocalizacao endereco={enderecoMapa} ponto={pontoMapa} className="mb-2" />
         {endereco && (
           <div className="mb-3 flex items-center justify-between gap-2 text-[12px]">
             <span className="text-muted-foreground">{endereco}</span>
             <a
-              href={mapsDirectionsUrl(enderecoMapa)}
+              href={mapsDirectionsUrl(enderecoMapa, pontoMapa)}
               target="_blank"
               rel="noopener noreferrer"
               className="flex-none font-semibold text-gold"

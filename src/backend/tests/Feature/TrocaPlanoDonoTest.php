@@ -164,7 +164,8 @@ class TrocaPlanoDonoTest extends TestCase
     {
         $this->asaas(['POST /subscriptions/sub_1' => ['status' => 'ACTIVE', 'value' => 129.90]]);
         $sub = $this->assinatura($this->premium);
-        $fimDoPago = $sub->current_period_end;
+        // A tela mostra a data no fuso da barbearia (perto da meia-noite, o dia em UTC já é outro).
+        $fimDoPago = $sub->current_period_end->copy()->timezone($this->tenant->timezone ?: config('tenant.timezone'));
         $aberta = $this->faturaAberta($sub, '299.90');
         $this->atuarComoDono();
 

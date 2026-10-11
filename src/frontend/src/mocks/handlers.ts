@@ -567,6 +567,8 @@ export const handlers = [
         ? `${e.logradouro}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''} - ${e.bairro}, ${e.cidade} - ${e.uf}, ${e.cep}`
         : null
     }
+    // Endereço em outro lugar sem ponto novo: o ponto marcado deixa de valer (como no backend).
+    if ('enderecoDetalhado' in body && !('localizacao' in body) && body.endereco !== barbearia.endereco) body.localizacao = null
     Object.assign(barbearia, { ...body, horarios: barbearia.horarios })
     return HttpResponse.json(barbearia)
   }),

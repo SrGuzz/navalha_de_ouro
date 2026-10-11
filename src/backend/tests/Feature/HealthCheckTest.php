@@ -62,4 +62,15 @@ class HealthCheckTest extends TestCase
             ->assertUnauthorized()
             ->assertJsonPath('message', 'Sua sessão expirou. Entre novamente.');
     }
+
+    public function test_csp_do_spa_libera_so_o_google_maps_do_painel(): void
+    {
+        $csp = (string) $this->get('/up')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("script-src 'self' https://www.google.com https://www.gstatic.com https://maps.googleapis.com;", $csp);
+        $this->assertStringContainsString("worker-src 'self' blob:", $csp);
+        // Nada de eval nem curinga de googleapis.com nos scripts (storage.googleapis.com serve arquivo de qualquer um).
+        $this->assertStringNotContainsString('unsafe-eval', $csp);
+        $this->assertStringNotContainsString('*.googleapis.com', $csp);
+    }
 }

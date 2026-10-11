@@ -257,9 +257,22 @@ VITE_FIREBASE_API_KEY=valor do app Web no Firebase
 VITE_FIREBASE_AUTH_DOMAIN=navalha-de-ouro-a8489.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=navalha-de-ouro-a8489
 VITE_FIREBASE_APP_ID=valor do app Web no Firebase
+VITE_GOOGLE_MAPS_API_KEY=chave de navegador do Google Maps (uma por ambiente)
+VITE_GOOGLE_MAPS_MAP_ID=Map ID do Google Maps Platform (uma por ambiente)
 ```
 O Dockerfile traz defaults públicos para o projeto Firebase atual de HML, mas
 os build args devem ser sobrescritos quando produção ganhar um projeto separado.
+
+**Google Maps (só o painel).** Em Configurações › Dados da barbearia, "Marcar no
+mapa" abre o mapa do Google (satélite) para o dono marcar a entrada; o site do
+cliente continua com o iframe sem chave, agora com as coordenadas salvas. A chave
+é de navegador (vai no bundle) e precisa, no Google Cloud: restrição por site
+(`https://*.albert.dev.br/*` em HML), restrição por API (Maps JavaScript +
+Geocoding), limite diário de uso nas duas APIs e alerta de orçamento. Sem os dois
+build args, o painel mostra só a prévia. A CSP (Caddyfile e `SecurityHeaders`)
+libera `maps.googleapis.com` em script/connect, as fontes do Google e `blob:` em
+worker/img; se o mapa não abrir, confira no console do navegador se houve
+bloqueio de CSP ou "RefererNotAllowedMapError".
 
 No Firebase Console, confirmar antes do smoke test: provedor **Phone** habilitado,
 plano **Blaze**/billing ativo, SMS Region Policy permitindo **Brasil** e

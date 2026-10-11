@@ -9,6 +9,22 @@ export interface EnderecoDetalhado {
   uf: string
 }
 
+/** Ponto exato marcado no mapa do painel (mesmo formato de /api/barbearia.localizacao). */
+export interface Coordenadas {
+  lat: number
+  lng: number
+}
+
+/** "lat,lng" com 6 casas: o Google Maps marca exatamente esse ponto. */
+export function coordenadasTexto(c: Coordenadas): string {
+  return `${c.lat.toFixed(6)},${c.lng.toFixed(6)}`
+}
+
+export function mesmoPonto(a: Coordenadas | null | undefined, b: Coordenadas | null | undefined): boolean {
+  if (!a || !b) return !a && !b
+  return coordenadasTexto(a) === coordenadasTexto(b)
+}
+
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
   'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
