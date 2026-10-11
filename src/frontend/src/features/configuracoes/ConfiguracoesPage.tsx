@@ -24,6 +24,7 @@ import type { PerfilStaff } from './data'
 import type { HorarioFuncionamento, Usuario } from '@/types/domain'
 import { errosDosHorarios, horariosIguais, opcoesDeHora } from './horarios'
 import { EnderecoForm } from './EnderecoForm'
+import { LocalizacaoNoMapa } from './LocalizacaoNoMapa'
 import { ApiError } from '@/lib/http'
 import {
   ENDERECO_VAZIO,
@@ -231,74 +232,98 @@ export function ConfiguracoesPage() {
       </div>
 
       {tab === 'dados' && (
-        <div className="max-w-160 rounded-xl border border-border bg-surface-2 p-5">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Label htmlFor="barbearia-nome" className="mb-1.5 text-xs font-semibold">
-                Nome da barbearia
-              </Label>
-              <Input
-                id="barbearia-nome"
-                value={dadosEditaveis.nome}
-                onChange={(e) => alterarDado('nome', e.target.value)}
+        <div className="grid max-w-300 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start">
+          <div className="space-y-4">
+            <section aria-labelledby="titulo-dados-gerais" className="rounded-xl border border-border bg-surface-2 p-5">
+              <h2 id="titulo-dados-gerais" className="text-[14px] font-bold">
+                Informações gerais
+              </h2>
+              <p className="mt-1 mb-3.5 text-[12.5px] text-muted-foreground">Identificação e contato da barbearia.</p>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label htmlFor="barbearia-nome" className="mb-1.5 text-xs font-semibold">
+                    Nome da barbearia
+                  </Label>
+                  <Input
+                    id="barbearia-nome"
+                    value={dadosEditaveis.nome}
+                    onChange={(e) => alterarDado('nome', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="barbearia-cnpj" className="mb-1.5 text-xs font-semibold">
+                    CNPJ
+                  </Label>
+                  <Input
+                    id="barbearia-cnpj"
+                    inputMode="numeric"
+                    maxLength={CNPJ_MAX_LENGTH}
+                    placeholder="00.000.000/0000-00"
+                    value={maskCnpj(dadosEditaveis.cnpj)}
+                    onChange={(e) => alterarDado('cnpj', maskCnpj(e.target.value))}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="barbearia-whatsapp" className="mb-1.5 text-xs font-semibold">
+                    WhatsApp
+                  </Label>
+                  <Input
+                    id="barbearia-whatsapp"
+                    value={dadosEditaveis.whatsapp}
+                    onChange={(e) => alterarDado('whatsapp', formatarTelefone(e.target.value))}
+                    placeholder="(11) 90000-0000"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={PHONE_MAX_LENGTH}
+                  />
+                </div>
+              </div>
+            </section>
+            <section aria-labelledby="titulo-endereco" className="rounded-xl border border-border bg-surface-2 p-5">
+              <h2 id="titulo-endereco" className="text-[14px] font-bold">
+                Endereço
+              </h2>
+              <p className="mt-1 mb-3.5 text-[12.5px] text-muted-foreground">
+                Digite o CEP para preencher rua, bairro e cidade. Depois, informe o número e confira no mapa.
+              </p>
+              {enderecoLivre && enderecoVazio(dadosEditaveis.endereco) && (
+                <div role="status" className="mb-3.5 rounded-lg border border-gold/40 bg-gold/5 px-3 py-2.5 text-[12.5px] text-foreground/90">
+                  Endereço atual: <b className="text-ink">{enderecoLivre}</b>. Preencha o CEP para organizá-lo e deixar o
+                  mapa mais preciso — até lá, este continua aparecendo no site.
+                </div>
+              )}
+              <EnderecoForm
+                valor={dadosEditaveis.endereco}
+                onChange={alterarEndereco}
+                erros={errosEndereco}
+                desabilitado={salvarBarbearia.isPending}
               />
-            </div>
-            <div>
-              <Label htmlFor="barbearia-cnpj" className="mb-1.5 text-xs font-semibold">
-                CNPJ
-              </Label>
-              <Input
-                id="barbearia-cnpj"
-                inputMode="numeric"
-                maxLength={CNPJ_MAX_LENGTH}
-                placeholder="00.000.000/0000-00"
-                value={maskCnpj(dadosEditaveis.cnpj)}
-                onChange={(e) => alterarDado('cnpj', maskCnpj(e.target.value))}
-              />
-            </div>
-            <div>
-              <Label htmlFor="barbearia-whatsapp" className="mb-1.5 text-xs font-semibold">
-                WhatsApp
-              </Label>
-              <Input
-                id="barbearia-whatsapp"
-                value={dadosEditaveis.whatsapp}
-                onChange={(e) => alterarDado('whatsapp', formatarTelefone(e.target.value))}
-                placeholder="(11) 90000-0000"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                maxLength={PHONE_MAX_LENGTH}
-              />
-            </div>
+            </section>
           </div>
-          <section aria-labelledby="titulo-endereco" className="mt-5 border-t border-border pt-4">
-            <h2 id="titulo-endereco" className="text-[14px] font-bold">
-              Endereço
+          {/* No desktop o mapa acompanha a rolagem ao lado do formulário. */}
+          <section aria-labelledby="titulo-localizacao" className="rounded-xl border border-border bg-surface-2 p-5 xl:sticky xl:top-20">
+            <h2 id="titulo-localizacao" className="text-[14px] font-bold">
+              Localização
             </h2>
             <p className="mt-1 mb-3.5 text-[12.5px] text-muted-foreground">
-              Digite o CEP para preencher rua, bairro e cidade. Depois, informe o número e confira no mapa.
+              É este mapa que o cliente vê na página de agendamento, com o botão “Como chegar”.
             </p>
-            {enderecoLivre && enderecoVazio(dadosEditaveis.endereco) && (
-              <div role="status" className="mb-3.5 rounded-lg border border-gold/40 bg-gold/5 px-3 py-2.5 text-[12.5px] text-foreground/90">
-                Endereço atual: <b className="text-ink">{enderecoLivre}</b>. Preencha o CEP para organizá-lo e deixar o
-                mapa mais preciso — até lá, este continua aparecendo no site.
-              </div>
-            )}
-            <EnderecoForm
-              valor={dadosEditaveis.endereco}
-              onChange={alterarEndereco}
-              erros={errosEndereco}
-              desabilitado={salvarBarbearia.isPending}
+            <LocalizacaoNoMapa
+              endereco={dadosEditaveis.endereco}
               ponto={dadosEditaveis.localizacao}
               onPontoChange={alterarPonto}
               pontoDescartado={pontoDescartado}
+              desabilitado={salvarBarbearia.isPending}
             />
           </section>
-          <Button className="mt-4.5" onClick={salvarDados} disabled={salvarBarbearia.isPending} aria-busy={salvarBarbearia.isPending || undefined}>
-            {salvarBarbearia.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            Salvar alterações
-          </Button>
+          <div className="flex flex-wrap items-center gap-3 xl:col-span-2">
+            <Button onClick={salvarDados} disabled={salvarBarbearia.isPending} aria-busy={salvarBarbearia.isPending || undefined}>
+              {salvarBarbearia.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              Salvar alterações
+            </Button>
+            <span className="text-[12px] text-muted-foreground">Salva os dados, o endereço e o ponto no mapa de uma vez.</span>
+          </div>
         </div>
       )}
 

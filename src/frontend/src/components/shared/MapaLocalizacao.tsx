@@ -26,10 +26,13 @@ export function MapaLocalizacao({
   endereco,
   ponto,
   className,
+  alturaClassName = 'h-40',
 }: {
   endereco?: string | null
   ponto?: Coordenadas | null
   className?: string
+  /** Altura do mapa (classe Tailwind); padrão = a do site. */
+  alturaClassName?: string
 }) {
   const query = endereco?.trim()
 
@@ -37,7 +40,8 @@ export function MapaLocalizacao({
     return (
       <div
         className={cn(
-          'flex h-40 items-center justify-center rounded-xl border border-border bg-[repeating-linear-gradient(45deg,var(--surface-1)_0_10px,var(--surface-3)_10px_20px)] font-mono text-[10px] text-muted-2',
+          'flex items-center justify-center rounded-xl border border-border bg-[repeating-linear-gradient(45deg,var(--surface-1)_0_10px,var(--surface-3)_10px_20px)] font-mono text-[10px] text-muted-2',
+          alturaClassName,
           className,
         )}
       >
@@ -51,7 +55,7 @@ export function MapaLocalizacao({
       <iframe
         title={`Mapa — ${query}`}
         src={mapsEmbedSrc(query, ponto)}
-        className="block h-40 w-full"
+        className={cn('block w-full', alturaClassName)}
         loading="lazy"
         referrerPolicy="no-referrer-when-downgrade"
       />

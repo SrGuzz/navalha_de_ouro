@@ -1,14 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Loader2, MapPin } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useRef, useState } from 'react'
+import { CheckCircle2, Loader2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MapaLocalizacao, mapsDirectionsUrl } from '@/components/shared/MapaLocalizacao'
 import { ApiError } from '@/lib/http'
-import { UFS, enderecoParaMapa, maskCep, type Coordenadas, type EnderecoDetalhado } from '@/lib/endereco'
-import { googleMapsConfigurado } from '@/lib/googleMaps'
+import { UFS, maskCep, type EnderecoDetalhado } from '@/lib/endereco'
 import { cn } from '@/lib/utils'
-import { AjustarNoMapaDialog } from './AjustarNoMapaDialog'
 import { buscarCep } from './api'
 
 type Campo = keyof EnderecoDetalhado
@@ -20,44 +16,26 @@ const FALHA_GENERICA = 'Não foi possível consultar o CEP agora. Preencha o end
  * Endereço da barbearia: o CEP busca rua, bairro, cidade e UF (ViaCEP, pelo
  * servidor); o dono completa número e complemento e pode corrigir qualquer
  * campo. CEP inválido, não encontrado ou falha na consulta não travam nada —
- * o preenchimento manual continua. A prévia usa o mesmo mapa do site; com o
- * Google Maps configurado, o dono marca a entrada exata em "Marcar no mapa".
+ * o preenchimento manual continua. A prévia do mapa e o ponto exato ficam em
+ * LocalizacaoNoMapa.
  */
 export function EnderecoForm({
   valor,
   onChange,
   erros = {},
   desabilitado = false,
-  ponto = null,
-  onPontoChange,
-  pontoDescartado = false,
 }: {
   valor: EnderecoDetalhado
   onChange: (valor: EnderecoDetalhado) => void
   erros?: Partial<Record<Campo, string>>
   desabilitado?: boolean
-  /** Ponto exato marcado no mapa (null = o mapa localiza pelo endereço). */
-  ponto?: Coordenadas | null
-  onPontoChange?: (ponto: Coordenadas | null) => void
-  /** O endereço mudou e o ponto salvo deixou de valer. */
-  pontoDescartado?: boolean
 }) {
   const [busca, setBusca] = useState<Busca>({ estado: 'parado' })
-  const [marcando, setMarcando] = useState(false)
   const atual = useRef(valor)
   atual.current = valor
   const cepConsultado = useRef<string | null>(null)
   const numeroRef = useRef<HTMLInputElement>(null)
   const ruaRef = useRef<HTMLInputElement>(null)
-
-  // Prévia do mapa só com o endereço já reconhecível, e sem recarregar a cada tecla.
-  const paraMapa = valor.logradouro.trim() && valor.cidade.trim() && valor.uf ? enderecoParaMapa(valor) : ''
-  const [mapa, setMapa] = useState(paraMapa)
-  const podeMarcar = !!onPontoChange && !!paraMapa && googleMapsConfigurado()
-  useEffect(() => {
-    const t = window.setTimeout(() => setMapa(paraMapa), 700)
-    return () => window.clearTimeout(t)
-  }, [paraMapa])
 
   function set(campo: Campo, v: string) {
     onChange({ ...atual.current, [campo]: v })
@@ -212,69 +190,6 @@ export function EnderecoForm({
         </select>
         {erros.uf && <p className="mt-1 text-[11.5px] text-red-soft">{erros.uf}</p>}
       </div>
-
-      <div className="sm:col-span-6">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold">Prévia no mapa</span>
-          {mapa && (
-            <a href={mapsDirectionsUrl(mapa, ponto)} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-semibold text-gold hover:underline">
-              Abrir no Google Maps
-            </a>
-          )}
-        </div>
-        {mapa ? (
-          <MapaLocalizacao endereco={mapa} ponto={ponto} />
-        ) : (
-          <div className="flex h-40 items-center justify-center gap-2 rounded-xl border border-dashed border-border text-[12.5px] text-muted-foreground">
-            <MapPin className="size-4" aria-hidden /> Preencha o endereço para ver a prévia no mapa.
-          </div>
-        )}
-        {podeMarcar && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Button type="button" size="sm" variant="outline" onClick={() => setMarcando(true)} disabled={desabilitado}>
-              <MapPin className="size-3.5" aria-hidden /> {ponto ? 'Ajustar no mapa' : 'Marcar no mapa'}
-            </Button>
-            {ponto && (
-              <button
-                type="button"
-                onClick={() => onPontoChange?.(null)}
-                disabled={desabilitado}
-                className="text-[11.5px] font-semibold text-muted-foreground hover:text-foreground"
-              >
-                Usar só o endereço
-              </button>
-            )}
-          </div>
-        )}
-        {ponto ? (
-          <p className="mt-1.5 flex items-center gap-1 text-[11.5px] text-green">
-            <CheckCircle2 className="size-3.5 flex-none" aria-hidden /> Ponto marcado no mapa: o cliente vê exatamente este
-            local, com o botão “Como chegar”.
-          </p>
-        ) : pontoDescartado && podeMarcar ? (
-          <p role="status" className="mt-1.5 text-[11.5px] text-ink-gold">
-            O endereço mudou: marque o ponto no mapa de novo.
-          </p>
-        ) : (
-          <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-            {podeMarcar
-              ? 'O mapa localiza pelo endereço e pode errar o ponto. Use “Marcar no mapa” para indicar a entrada exata.'
-              : 'É este mapa que o cliente vê na página de agendamento, com o botão “Como chegar”.'}
-          </p>
-        )}
-      </div>
-      {podeMarcar && (
-        <AjustarNoMapaDialog
-          aberto={marcando}
-          onFechar={() => setMarcando(false)}
-          endereco={valor}
-          inicial={ponto}
-          onConfirmar={(novo) => {
-            onPontoChange?.(novo)
-            setMarcando(false)
-          }}
-        />
-      )}
     </div>
   )
 }

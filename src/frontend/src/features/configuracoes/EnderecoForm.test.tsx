@@ -5,15 +5,22 @@ import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/lib/http'
 import { ENDERECO_VAZIO, type EnderecoDetalhado } from '@/lib/endereco'
 import { EnderecoForm } from './EnderecoForm'
+import { LocalizacaoNoMapa } from './LocalizacaoNoMapa'
 
 const h = vi.hoisted(() => ({ buscarCep: vi.fn() }))
 vi.mock('./api', () => ({ buscarCep: (cep: string) => h.buscarCep(cep) }))
 
 const SE = { cep: '01001-000', logradouro: 'Praça da Sé', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP' }
 
+// Como na página: os campos e, ao lado, a prévia do mapa com o mesmo endereço.
 function Formulario({ inicial = ENDERECO_VAZIO }: { inicial?: EnderecoDetalhado }) {
   const [valor, setValor] = useState(inicial)
-  return <EnderecoForm valor={valor} onChange={setValor} />
+  return (
+    <>
+      <EnderecoForm valor={valor} onChange={setValor} />
+      <LocalizacaoNoMapa endereco={valor} />
+    </>
+  )
 }
 
 describe('EnderecoForm — CEP pelo ViaCEP, edição manual e prévia no mapa', () => {
