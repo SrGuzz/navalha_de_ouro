@@ -10,10 +10,10 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
- * Aparência do site com galeria de temas: o Tema padrão (fixo) e até 2
- * personalizados. Salvar não publica; "aplicar" coloca o tema no site e o
- * anterior continua salvo. Personalizar é recurso do Pro; sem ele, o site
- * usa o visual padrão.
+ * Aparência do site com galeria de temas: os temas padrão (fixos, escuro e
+ * claro) e até 2 personalizados. Salvar não publica; "aplicar" coloca o tema
+ * no site e o anterior continua salvo. Personalizar é recurso do Pro; sem ele,
+ * o site usa um dos temas padrão.
  */
 class AparenciaSiteTest extends TestCase
 {
@@ -40,8 +40,11 @@ class AparenciaSiteTest extends TestCase
         $this->atuarComoDono();
 
         $this->getJson('/api/configuracoes/aparencia')->assertOk()
-            ->assertJson(['tema' => 'escuro', 'corDestaque' => null, 'permitido' => true, 'ativoId' => 'padrao', 'limite' => 3])
-            ->assertJsonPath('temas', [['id' => 'padrao', 'nome' => 'Tema padrão', 'tema' => 'escuro', 'corDestaque' => null, 'padrao' => true]]);
+            ->assertJson(['tema' => 'escuro', 'corDestaque' => null, 'permitido' => true, 'ativoId' => 'padrao', 'limite' => 4])
+            ->assertJsonPath('temas', [
+                ['id' => 'padrao', 'nome' => 'Tema padrão', 'tema' => 'escuro', 'corDestaque' => null, 'padrao' => true],
+                ['id' => 'padrao-claro', 'nome' => 'Tema padrão claro', 'tema' => 'claro', 'corDestaque' => null, 'padrao' => true],
+            ]);
     }
 
     public function test_cria_ate_dois_temas_e_salvar_nao_muda_o_site(): void
@@ -49,14 +52,14 @@ class AparenciaSiteTest extends TestCase
         $this->planoSaas(['features' => ['custom_branding']]);
         $this->atuarComoDono();
 
-        $resp = $this->criar('  Verão   azul ')->assertCreated()->assertJsonPath('temas.1.nome', 'Verão azul')
-            ->assertJsonPath('temas.1.corDestaque', '#1e6fd9')->assertJsonPath('ativoId', 'padrao');
-        $this->assertSame($resp->json('temas.1.id'), $resp->json('criadoId'));
+        $resp = $this->criar('  Verão   azul ')->assertCreated()->assertJsonPath('temas.2.nome', 'Verão azul')
+            ->assertJsonPath('temas.2.corDestaque', '#1e6fd9')->assertJsonPath('ativoId', 'padrao');
+        $this->assertSame($resp->json('temas.2.id'), $resp->json('criadoId'));
         $this->assertSame(['tema' => 'escuro', 'corDestaque' => null], $this->noSite());
 
         $this->criar('Noite', 'escuro', '#7a2bd6')->assertCreated();
         $this->criar('Terceiro')->assertStatus(422)
-            ->assertJsonPath('errors.nome.0', 'Você já tem 3 temas (contando o Tema padrão). Exclua um para criar outro.');
+            ->assertJsonPath('errors.nome.0', 'Você já tem 2 temas personalizados. Exclua um para criar outro.');
         $this->assertSame(2, TemaSite::count());
     }
 
@@ -71,7 +74,7 @@ class AparenciaSiteTest extends TestCase
         $this->assertSame(['tema' => 'claro', 'corDestaque' => '#1e6fd9'], $this->noSite());
         $this->assertDatabaseHas('tenant_audit_logs', ['action' => 'site_theme_applied']);
 
-        $this->aplicar($roxo)->assertOk()->assertJsonPath('ativoId', $roxo)->assertJsonCount(3, 'temas');
+        $this->aplicar($roxo)->assertOk()->assertJsonPath('ativoId', $roxo)->assertJsonCount(4, 'temas');
         $this->assertSame(['tema' => 'automatico', 'corDestaque' => '#7a2bd6'], $this->noSite());
     }
 
@@ -83,7 +86,7 @@ class AparenciaSiteTest extends TestCase
         $this->aplicar($id)->assertOk();
 
         $this->patchJson("/api/configuracoes/aparencia/temas/{$id}", ['nome' => 'Azul mar', 'corDestaque' => '#0E7A6B'])->assertOk()
-            ->assertJsonPath('temas.1.nome', 'Azul mar')->assertJsonPath('temas.1.corDestaque', '#0e7a6b')
+            ->assertJsonPath('temas.2.nome', 'Azul mar')->assertJsonPath('temas.2.corDestaque', '#0e7a6b')
             ->assertJsonPath('corDestaque', '#1e6fd9'); // publicado continua o anterior
         $this->assertSame(['tema' => 'claro', 'corDestaque' => '#1e6fd9'], $this->noSite());
 
@@ -113,7 +116,7 @@ class AparenciaSiteTest extends TestCase
 
         $this->deleteJson("/api/configuracoes/aparencia/temas/{$outro}")->assertOk()->assertJsonPath('ativoId', $id);
         $this->deleteJson("/api/configuracoes/aparencia/temas/{$id}")->assertOk()
-            ->assertJson(['ativoId' => 'padrao', 'tema' => 'escuro', 'corDestaque' => null])->assertJsonCount(1, 'temas');
+            ->assertJson(['ativoId' => 'padrao', 'tema' => 'escuro', 'corDestaque' => null])->assertJsonCount(2, 'temas');
         $this->assertSame(['tema' => 'escuro', 'corDestaque' => null], $this->noSite());
     }
 
@@ -124,12 +127,13 @@ class AparenciaSiteTest extends TestCase
         $id = $this->criar('Azul')->json('criadoId');
 
         $this->criar('azul')->assertStatus(422)->assertJsonPath('errors.nome.0', 'Já existe um tema com esse nome.');
-        $this->criar('Tema Padrão')->assertStatus(422)->assertJsonPath('errors.nome.0', 'Esse nome é do Tema padrão. Escolha outro.');
+        $this->criar('Tema Padrão')->assertStatus(422)->assertJsonPath('errors.nome.0', 'Esse nome é de um tema padrão. Escolha outro.');
+        $this->criar('tema padrao claro')->assertStatus(422)->assertJsonPath('errors.nome.0', 'Esse nome é de um tema padrão. Escolha outro.');
         $this->criar('   ')->assertStatus(422)->assertJsonValidationErrorFor('nome');
         $this->criar('Neon', 'neon')->assertStatus(422)->assertJsonValidationErrorFor('tema');
         $this->criar('Verde', 'claro', 'verde')->assertStatus(422)->assertJsonPath('errors.corDestaque.0', 'Informe a cor no formato #RRGGBB.');
         // Renomear para o próprio nome não é "repetido".
-        $this->patchJson("/api/configuracoes/aparencia/temas/{$id}", ['nome' => 'AZUL'])->assertOk()->assertJsonPath('temas.1.nome', 'AZUL');
+        $this->patchJson("/api/configuracoes/aparencia/temas/{$id}", ['nome' => 'AZUL'])->assertOk()->assertJsonPath('temas.2.nome', 'AZUL');
     }
 
     public function test_sem_o_recurso_no_plano_so_restaura_o_padrao_e_o_site_fica_no_padrao(): void
@@ -151,6 +155,44 @@ class AparenciaSiteTest extends TestCase
         $this->deleteJson("/api/configuracoes/aparencia/temas/{$id}")->assertOk();
     }
 
+    public function test_tema_padrao_claro_vale_em_qualquer_plano(): void
+    {
+        $plano = $this->planoSaas(['features' => []]);
+        $this->atuarComoDono();
+
+        $this->aplicar('padrao-claro')->assertOk()
+            ->assertJson(['ativoId' => 'padrao-claro', 'tema' => 'claro', 'corDestaque' => null, 'permitido' => false]);
+        $this->assertSame(['tema' => 'claro', 'corDestaque' => null], $this->noSite());
+        $this->assertDatabaseHas('tenant_audit_logs', ['action' => 'site_theme_applied']);
+
+        // Fixo como o Tema padrão: não edita nem exclui.
+        $this->patchJson('/api/configuracoes/aparencia/temas/padrao-claro', ['nome' => 'Outro'])->assertNotFound();
+        $this->deleteJson('/api/configuracoes/aparencia/temas/padrao-claro')->assertNotFound();
+
+        // Subir para o Pro não muda o site; voltar ao escuro também vale sem o recurso.
+        $plano->update(['features' => ['custom_branding']]);
+        $this->assertSame(['tema' => 'claro', 'corDestaque' => null], $this->noSite());
+        $plano->update(['features' => []]);
+        $this->aplicar('padrao')->assertOk()->assertJson(['ativoId' => 'padrao', 'tema' => 'escuro']);
+        $this->assertSame(['tema' => 'escuro', 'corDestaque' => null], $this->noSite());
+    }
+
+    public function test_tema_personalizado_claro_sem_cor_nao_se_confunde_com_o_padrao_claro(): void
+    {
+        $plano = $this->planoSaas(['features' => ['custom_branding']]);
+        $this->atuarComoDono();
+        $id = $this->criar('Claro meu', 'claro', null)->json('criadoId');
+        $this->aplicar($id)->assertOk()->assertJsonPath('ativoId', $id);
+
+        // Sem o Pro, o tema personalizado sai do ar: o site volta ao escuro, não ao padrão claro.
+        $plano->update(['features' => []]);
+        $this->assertSame(['tema' => 'escuro', 'corDestaque' => null], $this->noSite());
+        $this->getJson('/api/configuracoes/aparencia')->assertJsonPath('ativoId', $id);
+
+        // Excluído o tema do site, o site volta ao Tema padrão (escuro).
+        $this->deleteJson("/api/configuracoes/aparencia/temas/{$id}")->assertOk()->assertJson(['ativoId' => 'padrao', 'tema' => 'escuro']);
+    }
+
     public function test_cada_barbearia_ve_e_mexe_so_nos_seus_temas(): void
     {
         $this->planoSaas(['features' => ['custom_branding']]);
@@ -158,7 +200,7 @@ class AparenciaSiteTest extends TestCase
         $daOutra = app(CurrentTenant::class)->run($outra, fn () => TemaSite::create(['nome' => 'Dela', 'tema' => 'claro']));
         $this->atuarComoDono();
 
-        $this->getJson('/api/configuracoes/aparencia')->assertJsonCount(1, 'temas');
+        $this->getJson('/api/configuracoes/aparencia')->assertJsonCount(2, 'temas');
         $this->patchJson("/api/configuracoes/aparencia/temas/{$daOutra->id}", ['nome' => 'Minha'])->assertNotFound();
         $this->deleteJson("/api/configuracoes/aparencia/temas/{$daOutra->id}")->assertNotFound();
         $this->aplicar($daOutra->id)->assertNotFound();

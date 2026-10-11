@@ -15,8 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Galeria de temas do site (só o dono). Criar, editar e aplicar temas
- * personalizados é recurso do Pro (`custom_branding`); aplicar o Tema padrão
- * (restaurar o visual original) e excluir valem em qualquer plano. Toda
+ * personalizados é recurso do Pro (`custom_branding`); aplicar um tema padrão
+ * (escuro ou claro, o visual original) e excluir valem em qualquer plano. Toda
  * resposta devolve a galeria inteira (TemasDoSite::payload).
  */
 class TemaSiteController extends Controller
@@ -29,9 +29,9 @@ class TemaSiteController extends Controller
         $tema = DB::transaction(function () use ($tenant, $data) {
             // Serializa a contagem: dois cliques não passam do limite.
             Tenant::whereKey($tenant->id)->lockForUpdate()->first();
-            if (TemaSite::where('tenant_id', $tenant->id)->count() >= TemasDoSite::LIMITE - 1) {
+            if (TemaSite::where('tenant_id', $tenant->id)->count() >= TemasDoSite::PERSONALIZADOS) {
                 throw ValidationException::withMessages([
-                    'nome' => 'Você já tem '.TemasDoSite::LIMITE.' temas (contando o Tema padrão). Exclua um para criar outro.',
+                    'nome' => 'Você já tem '.TemasDoSite::PERSONALIZADOS.' temas personalizados. Exclua um para criar outro.',
                 ]);
             }
 
@@ -86,8 +86,8 @@ class TemaSiteController extends Controller
         $data = $request->validate(['temaId' => ['required', 'string']], ['temaId.required' => 'Escolha o tema.']);
         $tenant = $this->tenant();
 
-        if ($data['temaId'] === TemasDoSite::PADRAO) {
-            TemasDoSite::for($tenant)->publicar(null);
+        if (array_key_exists($data['temaId'], TemasDoSite::FIXOS)) {
+            TemasDoSite::for($tenant)->publicarFixo($data['temaId']);
         } else {
             $tema = TemaSite::where('tenant_id', $tenant->id)->find($data['temaId']);
             abort_if($tema === null, 404, 'Tema não encontrado.');
@@ -126,8 +126,8 @@ class TemaSiteController extends Controller
             if ($nome === '') {
                 throw ValidationException::withMessages(['nome' => 'Dê um nome ao tema.']);
             }
-            if ($chave === 'tema padrão' || $chave === 'tema padrao') {
-                throw ValidationException::withMessages(['nome' => 'Esse nome é do Tema padrão. Escolha outro.']);
+            if (in_array(str_replace('padrao', 'padrão', $chave), ['tema padrão', 'tema padrão claro'], true)) {
+                throw ValidationException::withMessages(['nome' => 'Esse nome é de um tema padrão. Escolha outro.']);
             }
             $repetido = TemaSite::whereRaw('LOWER(nome) = ?', [$chave])
                 ->when($atual, fn ($q) => $q->whereKeyNot($atual->id))

@@ -38,17 +38,21 @@ const temasDemo: TemaDemo[] = []
 let temaAtivoDemo = 'padrao'
 function aplicarTemaDemo(id: string) {
   const tema = temasDemo.find((t) => t.id === id)
-  temaAtivoDemo = tema ? tema.id : 'padrao'
-  Object.assign(aparenciaDemo, tema ? { tema: tema.tema, corDestaque: tema.corDestaque } : { tema: 'escuro', corDestaque: null })
+  temaAtivoDemo = tema ? tema.id : id === 'padrao-claro' ? id : 'padrao'
+  Object.assign(
+    aparenciaDemo,
+    tema ? { tema: tema.tema, corDestaque: tema.corDestaque } : { tema: id === 'padrao-claro' ? 'claro' : 'escuro', corDestaque: null },
+  )
 }
 function galeriaDemo() {
   return {
     ...aparenciaDemo,
     permitido: true,
     ativoId: temaAtivoDemo,
-    limite: 3,
+    limite: 4,
     temas: [
       { id: 'padrao', nome: 'Tema padrão', tema: 'escuro', corDestaque: null, padrao: true },
+      { id: 'padrao-claro', nome: 'Tema padrão claro', tema: 'claro', corDestaque: null, padrao: true },
       ...temasDemo.map((t) => ({ ...t, padrao: false })),
     ],
   }
@@ -691,7 +695,7 @@ export const handlers = [
   http.post('/api/configuracoes/aparencia/temas', async ({ request }) => {
     await delay()
     const body = (await request.json()) as Omit<TemaDemo, 'id'>
-    if (temasDemo.length >= 2) return erro422('Você já tem 3 temas (contando o Tema padrão). Exclua um para criar outro.')
+    if (temasDemo.length >= 2) return erro422('Você já tem 2 temas personalizados. Exclua um para criar outro.')
     const tema = { ...body, id: `tema-${Date.now()}` }
     temasDemo.push(tema)
     return HttpResponse.json({ ...galeriaDemo(), criadoId: tema.id }, { status: 201 })

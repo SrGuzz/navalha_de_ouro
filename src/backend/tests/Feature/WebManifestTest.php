@@ -55,6 +55,14 @@ class WebManifestTest extends TestCase
         $this->manifesto('navalha.awcode.test')->assertOk()->assertJsonPath('theme_color', config('pwa.theme_color'));
     }
 
+    public function test_tema_padrao_claro_pinta_a_barra_mesmo_sem_o_pro(): void
+    {
+        // Tema padrão claro: claro, sem cor e sem tema personalizado no ar — vale em qualquer plano.
+        Tenant::find('t-navalha')->update(['tema_site' => 'claro', 'cor_destaque' => null, 'tema_site_id' => null]);
+
+        $this->manifesto('navalha.awcode.test')->assertOk()->assertJson(['theme_color' => '#f7f6f2', 'background_color' => '#f7f6f2']);
+    }
+
     public function test_tenant_recebe_manifesto_com_o_proprio_nome(): void
     {
         $resp = $this->manifesto('navalha.awcode.test')->assertOk();

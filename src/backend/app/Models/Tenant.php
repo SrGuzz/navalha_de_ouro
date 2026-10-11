@@ -11,6 +11,7 @@ use App\Support\Endereco\Endereco;
 use App\Support\Expediente;
 use App\Support\Payments\TenantPaymentPolicy;
 use App\Support\SaasBilling\PlanFeatureManager;
+use App\Support\Tenant\TemasDoSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -87,15 +88,18 @@ class Tenant extends Model
 
     /**
      * Aparência que o site usa de fato: a escolhida pela barbearia quando o plano
-     * inclui `custom_branding`; senão o visual padrão (escuro + dourado). A
-     * escolha fica guardada para quando o plano voltar a incluir o recurso.
+     * inclui `custom_branding`; senão um dos temas padrão (escuro ou claro, com
+     * o dourado), que valem em qualquer plano. A escolha personalizada fica
+     * guardada para quando o plano voltar a incluir o recurso.
      *
      * @return array{tema: string, corDestaque: ?string}
      */
     public function aparenciaDoSite(): array
     {
         if (! $this->hasFeature('custom_branding')) {
-            return ['tema' => 'escuro', 'corDestaque' => null];
+            $claro = $this->tema_site_id === null && TemasDoSite::fixoNoSite($this) === TemasDoSite::PADRAO_CLARO;
+
+            return ['tema' => $claro ? 'claro' : 'escuro', 'corDestaque' => null];
         }
 
         return [

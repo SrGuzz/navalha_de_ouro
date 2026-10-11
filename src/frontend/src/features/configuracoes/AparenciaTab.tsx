@@ -168,18 +168,19 @@ function CartaoTema({
   )
 }
 
-/** "Tema 2", "Tema 3"… sem repetir um nome já salvo. */
+/** "Tema 1", "Tema 2"… (contando só os personalizados) sem repetir um nome já salvo. */
 function proximoNome(temas: AparenciaConfig['temas']): string {
   const usados = new Set(temas.map((t) => t.nome.toLowerCase()))
-  for (let n = temas.length + 1; ; n++) if (!usados.has(`tema ${n}`)) return `Tema ${n}`
+  for (let n = temas.filter((t) => !t.padrao).length + 1; ; n++) if (!usados.has(`tema ${n}`)) return `Tema ${n}`
 }
 
 /**
- * Galeria de temas do site (recurso do Pro): o Tema padrão (o visual original,
- * fixo) e até 2 temas salvos. Salvar um tema não muda o site — só "Aplicar no
- * site" o coloca no ar, e o anterior continua salvo. A cor é livre: os tons
- * são ajustados sozinhos para nada ficar ilegível, e a prévia mostra o
- * resultado. O painel acompanha só a cor do tema que está no site.
+ * Galeria de temas do site: os temas padrão (o visual original, fixo, no
+ * escuro e no claro — valem em qualquer plano) e até 2 temas personalizados
+ * (recurso do Pro). Salvar um tema não muda o site — só "Aplicar no site" o
+ * coloca no ar, e o anterior continua salvo. A cor é livre: os tons são
+ * ajustados sozinhos para nada ficar ilegível, e a prévia mostra o resultado.
+ * O painel acompanha só a cor do tema que está no site.
  */
 export function AparenciaTab() {
   const { data, isLoading, isError, error, refetch } = useAparencia()
@@ -221,6 +222,9 @@ export function AparenciaTab() {
   const ajustada = modos.some((m) => paletaDoSite(m, atual.cor).ajustada)
   const hexDigitado = hex ?? atual.cor
   const cabeMais = data.temas.length < data.limite
+  // O limite conta os temas padrão; o selo mostra só os personalizados.
+  const fixos = data.temas.filter((t) => t.padrao).length
+  const personalizados = data.temas.length - fixos + (novo ? 1 : 0)
   const paraExcluir = excluirId ? data.temas.find((t) => t.id === excluirId) : null
 
   function set(patch: Partial<Rascunho>) {
@@ -266,7 +270,7 @@ export function AparenciaTab() {
 
   function aplicarTema(t: TemaDoSite) {
     aplicar.mutate(t.id, {
-      onSuccess: () => toast.success(t.padrao ? 'O site voltou ao visual padrão.' : `"${t.nome}" agora está no site.`),
+      onSuccess: () => toast.success(t.id === 'padrao' ? 'O site voltou ao visual padrão.' : `"${t.nome}" agora está no site.`),
     })
   }
 
@@ -289,7 +293,9 @@ export function AparenciaTab() {
         ? 'Este tema está no site.'
         : noSite
           ? 'O site ainda mostra a versão anterior deste tema. Aplique para publicar o que você salvou.'
-          : 'Este tema está salvo, mas não está no site.'
+          : padrao
+            ? 'Este tema padrão não está no site. Use “Aplicar no site” para usá-lo.'
+            : 'Este tema está salvo, mas não está no site.'
 
   return (
     <div className="space-y-4">
@@ -299,7 +305,8 @@ export function AparenciaTab() {
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold text-ink">Disponível no plano Pro</div>
             <p className="mt-0.5 text-[13px] text-foreground/80">
-              Escolha tema claro ou escuro e a cor dos detalhes do site da sua barbearia. Hoje o site usa o visual padrão.
+              Crie temas com a cor dos detalhes que combina com a sua barbearia. No seu plano, o site pode usar os temas
+              padrão, escuro ou claro.
             </p>
           </div>
           <Button asChild size="sm">
@@ -314,10 +321,10 @@ export function AparenciaTab() {
         titulo="Temas"
         selo={
           <SeloConfig>
-            {data.temas.length + (novo ? 1 : 0)} de {data.limite} temas
+            {personalizados} de {data.limite - fixos} personalizados
           </SeloConfig>
         }
-        descricao="Salve até 3 temas e escolha qual aparece no site. Salvar não muda o site: use “Aplicar no site”."
+        descricao={`Use um tema padrão, escuro ou claro, ou crie até ${data.limite - fixos} temas seus. Salvar não muda o site: use “Aplicar no site”.`}
         acao={
           permitido &&
           cabeMais &&
@@ -389,13 +396,29 @@ export function AparenciaTab() {
         <SecaoConfig
           id="aparencia-editar"
           icone={Paintbrush}
-          titulo={novo ? 'Novo tema' : padrao ? 'Tema padrão' : 'Editar tema'}
-          descricao={padrao ? 'O visual original do site.' : 'Nome, fundo e cor dos detalhes do tema selecionado.'}
+          titulo={novo ? 'Novo tema' : padrao && salvo ? salvo.nome : 'Editar tema'}
+          descricao={
+            !padrao
+              ? 'Nome, fundo e cor dos detalhes do tema selecionado.'
+              : salvo?.tema === 'claro'
+                ? 'O visual original do site, com fundo claro.'
+                : 'O visual original do site.'
+          }
         >
           {padrao && (
             <p className="mb-4 rounded-xl border border-border bg-surface-1/60 p-3.5 text-[12.5px] text-muted-foreground">
-              O <b className="text-foreground/90">Tema padrão</b> é o visual original do sistema (escuro com dourado). Ele não pode
-              ser editado nem excluído — aplique-o para restaurar a aparência original do site.
+              {salvo?.tema === 'claro' ? (
+                <>
+                  O <b className="text-foreground/90">Tema padrão claro</b> é o visual original do sistema com o fundo claro: o mesmo
+                  dourado e os mesmos detalhes, só que o que era escuro fica claro (o dourado ganha um tom mais fechado para continuar
+                  legível).
+                </>
+              ) : (
+                <>
+                  O <b className="text-foreground/90">Tema padrão</b> é o visual original do sistema (escuro com dourado).
+                </>
+              )}{' '}
+              Os temas padrão não podem ser editados nem excluídos e valem em qualquer plano — aplique um deles para usar no site.
             </p>
           )}
           <fieldset disabled={!permitido || padrao || ocupado} className="space-y-5 disabled:opacity-60">
@@ -497,7 +520,7 @@ export function AparenciaTab() {
                   maxLength={7}
                 />
               </div>
-              {ajustada && (
+              {ajustada && !padrao && (
                 <p className="mt-2 text-[12px] text-muted-foreground">
                   Ajustamos o tom da cor no site para manter tudo legível sobre o fundo — veja na prévia.
                 </p>

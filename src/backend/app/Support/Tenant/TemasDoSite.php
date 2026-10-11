@@ -7,18 +7,32 @@ use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Galeria de temas do site: o Tema padrão (fixo — o visual original) e até 2
- * temas personalizados por barbearia. Salvar um tema não muda o site;
- * publicar copia o tema para tenants.tema_site/cor_destaque (o que o site lê,
- * via Tenant::aparenciaDoSite) e marca tenants.tema_site_id. Assim os temas
- * salvos e a aparência no ar ficam separados.
+ * Galeria de temas do site: os temas padrão (fixos — o visual original, no
+ * escuro e no claro, com o dourado) e até 2 temas personalizados por
+ * barbearia. Salvar um tema não muda o site; publicar copia o tema para
+ * tenants.tema_site/cor_destaque (o que o site lê, via Tenant::aparenciaDoSite)
+ * e marca tenants.tema_site_id. Assim os temas salvos e a aparência no ar
+ * ficam separados.
+ *
+ * Os temas padrão não têm linha no banco: com tema_site_id vazio, o site no
+ * claro e sem cor é o Tema padrão claro; qualquer outra coisa, o Tema padrão.
  */
 class TemasDoSite
 {
-    /** Inclui o Tema padrão. */
-    public const LIMITE = 3;
+    public const PERSONALIZADOS = 2;
 
     public const PADRAO = 'padrao';
+
+    public const PADRAO_CLARO = 'padrao-claro';
+
+    /** Temas fixos (sem cor = dourado), na ordem da galeria. */
+    public const FIXOS = [
+        self::PADRAO => ['nome' => 'Tema padrão', 'tema' => 'escuro'],
+        self::PADRAO_CLARO => ['nome' => 'Tema padrão claro', 'tema' => 'claro'],
+    ];
+
+    /** Quantos temas cabem na galeria, contando os temas padrão. */
+    public const LIMITE = self::PERSONALIZADOS + 2;
 
     public function __construct(private readonly Tenant $tenant) {}
 
@@ -43,6 +57,22 @@ class TemasDoSite
         ])->save();
     }
 
+    /** Coloca um dos temas padrão no site (qualquer plano). */
+    public function publicarFixo(string $id): void
+    {
+        $this->tenant->forceFill([
+            'tema_site' => self::FIXOS[$id]['tema'],
+            'cor_destaque' => null,
+            'tema_site_id' => null,
+        ])->save();
+    }
+
+    /** Sem tema personalizado no ar: claro e sem cor é o Tema padrão claro. */
+    public static function fixoNoSite(Tenant $tenant): string
+    {
+        return $tenant->tema_site === 'claro' && ! $tenant->cor_destaque ? self::PADRAO_CLARO : self::PADRAO;
+    }
+
     /**
      * Aparência publicada (guardada mesmo sem o recurso no plano), se o plano
      * permite personalizar e a galeria.
@@ -53,7 +83,7 @@ class TemasDoSite
     {
         $t = $this->tenant;
         $temas = $this->personalizados();
-        $ativo = $t->tema_site_id && $temas->contains('id', $t->tema_site_id) ? $t->tema_site_id : self::PADRAO;
+        $ativo = $t->tema_site_id && $temas->contains('id', $t->tema_site_id) ? $t->tema_site_id : self::fixoNoSite($t);
 
         return [
             'tema' => in_array($t->tema_site, Tenant::TEMAS_SITE, true) ? $t->tema_site : 'escuro',
@@ -62,7 +92,10 @@ class TemasDoSite
             'ativoId' => $ativo,
             'limite' => self::LIMITE,
             'temas' => [
-                ['id' => self::PADRAO, 'nome' => 'Tema padrão', 'tema' => 'escuro', 'corDestaque' => null, 'padrao' => true],
+                ...array_map(
+                    fn (string $id) => ['id' => $id, ...self::FIXOS[$id], 'corDestaque' => null, 'padrao' => true],
+                    array_keys(self::FIXOS),
+                ),
                 ...$temas->map(fn (TemaSite $tema) => [
                     'id' => $tema->id,
                     'nome' => $tema->nome,
