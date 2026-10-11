@@ -35,6 +35,14 @@ class PaymentController extends Controller
             throw ValidationException::withMessages(['pagamento' => 'Pagamento online não está habilitado para esta barbearia.']);
         }
 
+        // Prazo vencido libera (cancela) o horário: um PIX novo seria pago sem
+        // horário nenhum. Só cobra o que ainda espera pagamento.
+        if (! in_array($agendamento->status, ['agendado', 'aguardando_pagamento'], true)) {
+            throw ValidationException::withMessages(['pagamento' => $agendamento->status === 'cancelado'
+                ? 'O tempo para pagar terminou e o horário foi liberado. Escolha o horário de novo.'
+                : 'Este agendamento não está aguardando pagamento.']);
+        }
+
         // Voltar à tela do PIX (recarregar, "Pagar agora" em Meus agendamentos)
         // reaproveita a cobrança ainda válida: nada de dois QR Codes para o
         // mesmo horário.

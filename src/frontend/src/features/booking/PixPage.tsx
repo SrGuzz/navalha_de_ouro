@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useOnline } from '@/pwa/context'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Loader2, TriangleAlert } from 'lucide-react'
@@ -27,7 +26,6 @@ const CODIGO_DEMO = '00020126580014br.gov.bcb.pix0136a1f4-navalha520400005303986
  */
 export function PixPage() {
   const navigate = useNavigate()
-  const online = useOnline()
   const { data: servicos = [] } = useServicos()
   const { servicoId, adicionais, dia, horario, agendamentoCriadoId: noStore } = useBookingStore()
   // Recarregar a página apaga o estado em memória; o id do agendamento também
@@ -90,6 +88,15 @@ export function PixPage() {
   // Chegou aqui sem um agendamento (link direto / reload) — não há o que cobrar.
   const semAgendamento = !demo && !agendamentoCriadoId
   const expirado = !demo && (atual?.status === 'expired' || atual?.status === 'cancelled' || atual?.status === 'failed')
+  // Prazo no fim e o servidor ainda liberando o horário (alguns segundos).
+  const tempoEsgotado = !demo && !expirado && atual?.status === 'pending' && segundos === 0
+
+  // Cobrança encerrada = horário liberado: volta à escolha do horário, com
+  // serviço, profissional e dia mantidos.
+  function escolherHorarioDeNovo() {
+    useBookingStore.setState({ step: 3, horario: undefined, agendamentoCriadoId: undefined })
+    navigate('/agendar')
+  }
   const qrSrc = atual?.pixQrCode
     ? atual.pixQrCode.startsWith('data:')
       ? atual.pixQrCode
@@ -171,22 +178,19 @@ export function PixPage() {
       ) : expirado ? (
         <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-6">
           <TriangleAlert className="size-7 text-muted-foreground" />
-          <div className="text-sm font-semibold text-ink">A cobrança PIX expirou</div>
+          <div className="text-sm font-semibold text-ink">
+            {atual?.status === 'failed' ? 'Não foi possível gerar o PIX' : 'A cobrança PIX expirou'}
+          </div>
           <div className="max-w-70 text-[12.5px] leading-relaxed text-muted-foreground">
-            O tempo para pagar terminou. Gere uma nova cobrança ou escolha outra forma.
+            {atual?.status === 'failed' ? 'A cobrança não foi criada' : 'O tempo para pagar terminou'} e o horário foi
+            liberado. Escolha o horário de novo para agendar.
           </div>
-          <div className="mt-1 flex flex-col gap-2">
-            <button
-              onClick={gerarCobranca}
-              disabled={criar.isPending || !online}
-              className="rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-60"
-            >
-              Gerar nova cobrança
-            </button>
-            <button onClick={() => navigate('/agendar')} className="text-[12.5px] text-muted-foreground hover:text-gold">
-              Voltar ao agendamento
-            </button>
-          </div>
+          <button
+            onClick={escolherHorarioDeNovo}
+            className="mt-1 rounded-lg bg-gold px-4 py-2 text-[12.5px] font-bold text-primary-foreground hover:bg-gold-hover"
+          >
+            Escolher o horário de novo
+          </button>
         </div>
       ) : !atual || !qrSrc ? (
         <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-8">
@@ -218,10 +222,16 @@ export function PixPage() {
           <div className={`text-3xl font-extrabold tabular-nums ${segundos < 120 ? 'text-red' : 'text-ink'}`}>
             {tempoRestante}
           </div>
-          <div className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
-            Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o pagamento, a
-            confirmação é automática.
-          </div>
+          {tempoEsgotado ? (
+            <div role="status" className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
+              O tempo para pagar terminou. Liberando o horário…
+            </div>
+          ) : (
+            <div className="max-w-65 text-[12.5px] leading-relaxed text-muted-foreground">
+              Seu horário está <b className="text-foreground/90">reservado até o fim do tempo</b>. Após o pagamento, a
+              confirmação é automática.
+            </div>
+          )}
           <div className="max-w-65 text-[11.5px] leading-relaxed text-muted-2">
             Se o agendamento for cancelado, o valor é estornado automaticamente via PIX.
           </div>

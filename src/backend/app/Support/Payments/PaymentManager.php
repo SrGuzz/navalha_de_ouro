@@ -5,6 +5,7 @@ namespace App\Support\Payments;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Events\PaymentCreated;
+use App\Jobs\ExpirePixPayment;
 use App\Models\Agendamento;
 use App\Models\Cliente;
 use App\Models\CustomerCard;
@@ -154,7 +155,13 @@ class PaymentManager
 
             PaymentCreated::dispatch($this->tenant->id, $payment->id);
 
-            return $payment->fresh();
+            $payment = $payment->fresh();
+            // No fim do prazo, sem pagamento: cancela a cobrança e libera o horário.
+            if ($payment->expires_at) {
+                ExpirePixPayment::dispatch($this->tenant->id, $payment->id)->delay($payment->expires_at)->afterCommit();
+            }
+
+            return $payment;
         });
     }
 
@@ -289,8 +296,7 @@ class PaymentManager
     {
         app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
             if ($payment->provider_payment_id) {
-                $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
-                $resultado = $this->provider($payment->provider)->cancelPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
+                $resultado = $this->cancelarNoProvider($payment);
                 if (! $resultado->success) {
                     Log::warning('Não foi possível cancelar cobrança pendente no provider', [
                         'tenant_id' => $this->tenant->id,
@@ -300,6 +306,20 @@ class PaymentManager
                 }
             }
             $payment->update(['status' => PaymentStatus::Cancelled, 'cancelled_at' => now()]);
+        });
+    }
+
+    /**
+     * Cancela a cobrança no provider (o QR/link deixa de valer) sem mexer no
+     * status local — quem aplica a transição é o chamador. O provider recusa
+     * cancelar uma cobrança já paga.
+     */
+    public function cancelarNoProvider(Payment $payment): PaymentResult
+    {
+        return app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
+            $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
+
+            return $this->provider($payment->provider)->cancelPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
         });
     }
 

@@ -95,6 +95,31 @@ describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
     expect(await screen.findByText('A cobrança PIX expirou')).toBeInTheDocument()
   })
 
+  it('cobrança expirada: o horário foi liberado e o cliente escolhe outro (sem gerar PIX para horário cancelado)', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay({ status: 'expired' })))
+    const user = userEvent.setup()
+    renderPix()
+
+    expect(await screen.findByText(/horário foi\s+liberado/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gerar nova cobrança' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Escolher o horário de novo' }))
+
+    expect(await screen.findByText('WIZARD')).toBeInTheDocument()
+    expect(useBookingStore.getState()).toMatchObject({ step: 3, horario: undefined, agendamentoCriadoId: undefined, servicoId: 's1', dia: '2026-07-07' })
+    expect(h.createMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('prazo zerado e ainda pendente: avisa que está liberando o horário', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    const passou = new Date(Date.now() - 1000).toISOString()
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess?: (p: PixPayment) => void }) => opts?.onSuccess?.(pay({ expiresAt: passou })))
+    renderPix()
+
+    expect(await screen.findByText('O tempo para pagar terminou. Liberando o horário…')).toBeInTheDocument()
+    expect(screen.getByText('0:00')).toBeInTheDocument()
+  })
+
   it('produção sem agendamento (link direto/reload): não fica em spinner infinito', () => {
     vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
     useBookingStore.setState({ agendamentoCriadoId: undefined })

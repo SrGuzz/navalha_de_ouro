@@ -118,6 +118,24 @@ class FluxosPagamentoAgendaTest extends TestCase
         $this->assertSame(1, Payment::count());
     }
 
+    public function test_horario_liberado_por_prazo_vencido_nao_gera_pix_novo(): void
+    {
+        // Pagar esse PIX não traria o horário de volta: o cliente pagaria sem horário.
+        $this->ligarPagamentoOnline();
+        Http::fake();
+        $id = Agendamento::create([
+            'tenant_id' => config('tenant.default_id'), 'cliente_id' => 'c1', 'cliente_nome' => 'Ana', 'servico_id' => 's1',
+            'servico_nome' => 'Corte', 'barbeiro_id' => 'b1', 'data' => self::TERCA, 'inicio_min' => 600, 'duracao_min' => 30,
+            'status' => 'cancelado', 'forma_pagamento' => 'pix',
+        ])->id;
+        Sanctum::actingAs($this->cliente, ['*']);
+
+        $this->postJson("/api/agendamentos/{$id}/pagamentos")->assertStatus(422)
+            ->assertJsonValidationErrors(['pagamento' => 'O tempo para pagar terminou e o horário foi liberado. Escolha o horário de novo.']);
+        Http::assertNothingSent();
+        $this->assertSame(0, Payment::count());
+    }
+
     public function test_convite_do_profissional_vai_pela_fila_e_nao_trava_o_cadastro(): void
     {
         foreach (['dono', 'barbeiro'] as $role) {

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\PaymentStatus;
 use App\Events\PaymentPaid;
+use App\Jobs\ExpirePixPayment;
 use App\Jobs\ReconcilePixPayment;
 use App\Models\Agendamento;
 use App\Models\Payment;
@@ -163,5 +164,108 @@ class PaymentReconciliationTest extends TestCase
 
         $this->assertSame(PaymentStatus::Paid, $this->reload($pA->id)->status);
         $this->assertSame(PaymentStatus::Pending, $this->reload($pB->id)->status);
+    }
+
+    /** PIX com o prazo já vencido, segurando um horário. */
+    private function vencido(): array
+    {
+        $ag = app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::factory()->create(['status' => 'aguardando_pagamento']));
+        $payment = $this->pendente($this->tenant, 'pay_1', $ag->id);
+        $payment->forceFill(['expires_at' => now()->subMinute()])->save();
+
+        return [$payment, $ag];
+    }
+
+    /** Asaas falso: GET devolve os status na ordem; DELETE responde $delete. */
+    private function fakeAsaas(array $statusNaOrdem, int $delete = 200): void
+    {
+        Http::fake(function ($req) use (&$statusNaOrdem, $delete) {
+            if ($req->method() === 'DELETE') {
+                return Http::response($delete === 200 ? ['deleted' => true] : ['errors' => [['code' => 'invalid_action']]], $delete);
+            }
+
+            return Http::response(['status' => count($statusNaOrdem) > 1 ? array_shift($statusNaOrdem) : $statusNaOrdem[0]], 200);
+        });
+    }
+
+    private function expirar(string $paymentId): void
+    {
+        (new ExpirePixPayment($this->tenant->id, $paymentId))->handle(app(PaymentStatusSynchronizer::class));
+    }
+
+    public function test_fim_do_prazo_cancela_a_cobranca_e_libera_o_horario(): void
+    {
+        [$payment, $ag] = $this->vencido();
+        $this->fakeAsaas(['PENDING']);
+
+        $this->expirar($payment->id);
+
+        $this->assertSame(PaymentStatus::Expired, $this->reload($payment->id)->status);
+        $this->assertSame('cancelado', Agendamento::withoutGlobalScope(TenantScope::class)->find($ag->id)->status);
+        Http::assertSent(fn ($req) => $req->method() === 'DELETE' && str_ends_with($req->url(), '/payments/pay_1'));
+    }
+
+    public function test_pago_no_ultimo_instante_confirma_em_vez_de_cancelar(): void
+    {
+        Event::fake([PaymentPaid::class]);
+        [$payment] = $this->vencido();
+        $this->fakeAsaas(['RECEIVED']);
+
+        $this->expirar($payment->id);
+
+        $this->assertSame(PaymentStatus::Paid, $this->reload($payment->id)->status);
+        Http::assertNotSent(fn ($req) => $req->method() === 'DELETE');
+        Event::assertDispatched(PaymentPaid::class);
+    }
+
+    public function test_provider_recusa_cancelar_porque_acabou_de_ser_pago(): void
+    {
+        Event::fake([PaymentPaid::class]);
+        [$payment] = $this->vencido();
+        $this->fakeAsaas(['PENDING', 'RECEIVED'], delete: 400);
+
+        $this->expirar($payment->id);
+
+        $this->assertSame(PaymentStatus::Paid, $this->reload($payment->id)->status);
+        Event::assertDispatched(PaymentPaid::class);
+    }
+
+    public function test_sem_conseguir_cancelar_nem_confirmar_tenta_de_novo_e_mantem_o_horario(): void
+    {
+        [$payment, $ag] = $this->vencido();
+        $this->fakeAsaas(['PENDING'], delete: 500);
+
+        try {
+            $this->expirar($payment->id);
+            $this->fail('Deveria lançar para a fila tentar de novo.');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame(PaymentStatus::Pending, $this->reload($payment->id)->status);
+        $this->assertSame('aguardando_pagamento', Agendamento::withoutGlobalScope(TenantScope::class)->find($ag->id)->status);
+    }
+
+    public function test_ainda_no_prazo_nao_consulta_nem_cancela(): void
+    {
+        Http::fake();
+        $payment = $this->pendente($this->tenant, 'pay_1'); // vence em 30 min
+
+        $this->expirar($payment->id);
+
+        Http::assertNothingSent();
+        $this->assertSame(PaymentStatus::Pending, $this->reload($payment->id)->status);
+    }
+
+    public function test_reconciliacao_manda_o_vencido_para_a_expiracao(): void
+    {
+        Queue::fake();
+        [$vencido] = $this->vencido();
+        $noPrazo = $this->pendente($this->tenant, 'pay_2');
+
+        $this->artisan('payments:reconcile-pix')->assertSuccessful();
+
+        Queue::assertPushed(ExpirePixPayment::class, fn ($job) => $job->paymentId === $vencido->id);
+        Queue::assertNotPushed(ReconcilePixPayment::class, fn ($job) => $job->paymentId === $vencido->id);
+        Queue::assertPushed(ReconcilePixPayment::class, fn ($job) => $job->paymentId === $noPrazo->id);
     }
 }

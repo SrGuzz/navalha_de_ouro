@@ -15,6 +15,8 @@ use App\Support\Payments\PaymentManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Jobs\ExpirePixPayment;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -91,6 +93,18 @@ class PaymentManagerTest extends TestCase
         $minutos = now()->diffInMinutes($payment->expires_at);
         $this->assertGreaterThan(0, $minutos);
         $this->assertLessThanOrEqual(24 * 60, $minutos);
+    }
+
+    public function test_criar_o_pix_agenda_a_expiracao_para_o_fim_do_prazo(): void
+    {
+        Queue::fake();
+        $this->fakeAsaasOk();
+        $this->conta($this->tenant, 'KEY_A');
+
+        $payment = PaymentManager::for($this->tenant)->createPixPayment($this->agendamentoComServico($this->tenant, '100.00'));
+
+        Queue::assertPushed(ExpirePixPayment::class, fn ($job) => $job->paymentId === $payment->id
+            && $job->delay instanceof \DateTimeInterface && $payment->expires_at->equalTo($job->delay));
     }
 
     public function test_qr_que_vence_antes_do_prazo_da_barbearia_encurta_o_prazo(): void

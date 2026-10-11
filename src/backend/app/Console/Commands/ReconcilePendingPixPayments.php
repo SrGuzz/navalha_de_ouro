@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Jobs\ExpirePixPayment;
 use App\Jobs\ReconcilePixPayment;
 use App\Models\Payment;
 use App\Models\Scopes\TenantScope;
@@ -35,7 +36,11 @@ class ReconcilePendingPixPayments extends Command
             ->get();
 
         foreach ($pendentes as $payment) {
-            ReconcilePixPayment::dispatch($payment->tenant_id, $payment->id);
+            // Prazo vencido: o mesmo job do fim do prazo (cancela e libera o
+            // horário) — cobre o que a fila deixou passar.
+            $payment->expires_at?->isPast()
+                ? ExpirePixPayment::dispatch($payment->tenant_id, $payment->id)
+                : ReconcilePixPayment::dispatch($payment->tenant_id, $payment->id);
         }
 
         $this->info("Reconciliações despachadas: {$pendentes->count()}");
