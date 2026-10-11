@@ -40,7 +40,7 @@ class Tenant extends Model
         'cancellation_limit_hours', 'allow_reschedule', 'allow_no_preference', 'require_verified_phone',
         'fidelidade_ativa', 'fidelidade_meta',
         'sinal_obrigatorio', 'faltas_para_sinal', 'faltas_para_bloqueio', 'cancelamento_tardio',
-        'tema_site', 'cor_destaque', 'tema_site_id',
+        'tema_site', 'cor_destaque', 'tema_site_id', 'tema_padrao',
         'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf',
         'latitude', 'longitude',
     ];
@@ -88,18 +88,22 @@ class Tenant extends Model
 
     /**
      * Aparência que o site usa de fato: a escolhida pela barbearia quando o plano
-     * inclui `custom_branding`; senão um dos temas padrão (escuro ou claro, com
-     * o dourado), que valem em qualquer plano. A escolha personalizada fica
-     * guardada para quando o plano voltar a incluir o recurso.
+     * inclui `custom_branding`; senão o Tema padrão (o dourado), que vale em
+     * qualquer plano no modo escolhido — escuro, claro ou automático. A escolha
+     * personalizada fica guardada para quando o plano voltar a incluir o recurso.
      *
      * @return array{tema: string, corDestaque: ?string}
      */
     public function aparenciaDoSite(): array
     {
         if (! $this->hasFeature('custom_branding')) {
-            $claro = $this->tema_site_id === null && TemasDoSite::fixoNoSite($this) === TemasDoSite::PADRAO_CLARO;
+            // Com o Tema padrão no ar vale o modo publicado; com um personalizado
+            // (sem o recurso), o site volta ao Tema padrão no modo salvo dele.
+            $tema = $this->tema_site_id === null && in_array($this->tema_site, self::TEMAS_SITE, true)
+                ? $this->tema_site
+                : TemasDoSite::modoDoPadrao($this);
 
-            return ['tema' => $claro ? 'claro' : 'escuro', 'corDestaque' => null];
+            return ['tema' => $tema, 'corDestaque' => null];
         }
 
         return [

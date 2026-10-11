@@ -5,17 +5,17 @@ import type { AparenciaConfig, TemaDoSite } from './api'
 import { AparenciaTab } from './AparenciaTab'
 
 const PADRAO: TemaDoSite = { id: 'padrao', nome: 'Tema padrão', tema: 'escuro', corDestaque: null, padrao: true }
-const PADRAO_CLARO: TemaDoSite = { id: 'padrao-claro', nome: 'Tema padrão claro', tema: 'claro', corDestaque: null, padrao: true }
 const AZUL: TemaDoSite = { id: 't1', nome: 'Azul', tema: 'claro', corDestaque: '#2f6fe0', padrao: false }
 
 function galeria(over: Partial<AparenciaConfig> = {}): AparenciaConfig {
-  return { tema: 'escuro', corDestaque: null, permitido: true, ativoId: 'padrao', limite: 4, temas: [PADRAO, PADRAO_CLARO], ...over }
+  return { tema: 'escuro', corDestaque: null, permitido: true, ativoId: 'padrao', limite: 3, temas: [PADRAO], ...over }
 }
 
 const h = vi.hoisted(() => ({
   aparencia: null as unknown as AparenciaConfig,
   criar: vi.fn(),
   salvar: vi.fn(),
+  salvarPadrao: vi.fn(),
   aplicar: vi.fn(),
   excluir: vi.fn(),
 }))
@@ -25,6 +25,7 @@ vi.mock('./api', () => ({
   useBarbearia: () => ({ data: { nome: 'AW CODE' } }),
   useCriarTema: () => ({ mutate: h.criar, isPending: false }),
   useSalvarTema: () => ({ mutate: h.salvar, isPending: false }),
+  useSalvarTemaPadrao: () => ({ mutate: h.salvarPadrao, isPending: false }),
   useAplicarTema: () => ({ mutate: h.aplicar, isPending: false }),
   useExcluirTema: () => ({ mutate: h.excluir, isPending: false }),
 }))
@@ -41,29 +42,58 @@ function abrir(dados = galeria()) {
 
 const cartao = (nome: RegExp) => within(screen.getByRole('radiogroup', { name: 'Temas salvos' })).getByRole('radio', { name: nome })
 const botao = (nome: string) => screen.getByRole('button', { name: nome })
-/** O Tema padrão (escuro), sem pegar o "Tema padrão claro". */
-const PADRAO_ESCURO = /^Tema padrão(?! claro)/
 const modo = (nome: RegExp) => within(screen.getByRole('radiogroup', { name: 'Tema do site' })).getByRole('radio', { name: nome })
 
 describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   afterEach(() => vi.clearAllMocks())
 
-  it('começa com o Tema padrão no site: não edita, e aplicar só quando o site está diferente', () => {
+  it('começa com o Tema padrão no site: nome e cor fixos, aplicar só quando o site está diferente', () => {
     abrir()
 
     expect(cartao(/Tema padrão.*No site/)).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText(/visual original do sistema/)).toBeInTheDocument()
-    expect(modo(/Claro/)).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Salvar tema' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Nome do tema')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Cores sugeridas' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Dourado original/)).toBeInTheDocument()
+    expect(botao('Salvar tema')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Excluir tema' })).not.toBeInTheDocument()
     expect(botao('Aplicar no site')).toBeDisabled()
+  })
+
+  it('Tema padrão: escolhe claro ou automático como nos outros temas e salva sem aplicar', () => {
+    abrir()
+
+    fireEvent.click(modo(/Claro/))
+    expect(modo(/Claro/)).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('Tema claro')).toBeInTheDocument() // prévia no fundo claro
+    expect(botao('Salvar tema')).toBeEnabled()
+    expect(botao('Aplicar no site')).toBeDisabled()
+    expect(screen.getByText(/Salve o tema antes de aplicar/)).toBeInTheDocument()
+
+    fireEvent.click(modo(/Automático/))
+    expect(screen.getByText('Tema escuro')).toBeInTheDocument()
+    expect(screen.getByText('Tema claro')).toBeInTheDocument()
+
+    fireEvent.click(botao('Salvar tema'))
+    expect(h.salvarPadrao).toHaveBeenCalledWith('automatico', expect.anything())
+    expect(h.salvar).not.toHaveBeenCalled()
+    expect(h.aplicar).not.toHaveBeenCalled()
+  })
+
+  it('Tema padrão salvo no claro e ainda escuro no site: deixa aplicar', () => {
+    abrir(galeria({ temas: [{ ...PADRAO, tema: 'claro' }] }))
+
+    expect(cartao(/Tema padrão/)).toHaveTextContent('Claro')
+    expect(screen.getByText(/ainda mostra a versão anterior/)).toBeInTheDocument()
+    fireEvent.click(botao('Aplicar no site'))
+    expect(h.aplicar).toHaveBeenCalledWith('padrao', expect.anything())
   })
 
   it('cria um tema: nome sugerido, escolhe modo e cor, salva sem aplicar', () => {
     abrir()
     fireEvent.click(botao('Criar tema'))
 
-    // Os temas padrão não contam na numeração.
+    // O Tema padrão não conta na numeração.
     expect(screen.getByLabelText('Nome do tema')).toHaveValue('Tema 1')
     expect(botao('Aplicar no site')).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Nome do tema'), { target: { value: 'Verão' } })
@@ -77,7 +107,7 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   })
 
   it('tema salvo fora do site: salvar só com mudança; aplicar só sem mudança pendente', () => {
-    abrir(galeria({ temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+    abrir(galeria({ temas: [PADRAO, AZUL] }))
     fireEvent.click(cartao(/Azul/))
 
     expect(botao('Salvar tema')).toBeDisabled()
@@ -97,7 +127,7 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   })
 
   it('tema no site editado e salvo: avisa que o site ainda mostra a versão anterior e deixa aplicar', () => {
-    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#1e6fd9', temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#1e6fd9', temas: [PADRAO, AZUL] }))
 
     expect(cartao(/Azul.*No site/)).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText(/ainda mostra a versão anterior/)).toBeInTheDocument()
@@ -105,7 +135,7 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   })
 
   it('renomear e salvar o tema do site não aplica', () => {
-    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, AZUL] }))
     expect(botao('Aplicar no site')).toBeDisabled() // já está no site igual
 
     fireEvent.change(screen.getByLabelText('Nome do tema'), { target: { value: 'Azul mar' } })
@@ -115,7 +145,7 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   })
 
   it('excluir pede confirmação; o do site avisa que o site volta ao Tema padrão', () => {
-    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+    abrir(galeria({ ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, AZUL] }))
     fireEvent.click(botao('Excluir tema'))
 
     const dialogo = screen.getByRole('dialog')
@@ -126,46 +156,22 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
   })
 
   it('trocar de tema com alterações pede para descartar', () => {
-    abrir(galeria({ temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+    abrir(galeria({ temas: [PADRAO, AZUL] }))
     fireEvent.click(cartao(/Azul/))
     fireEvent.click(screen.getByRole('radio', { name: 'Verde' }))
 
-    fireEvent.click(cartao(PADRAO_ESCURO))
+    fireEvent.click(cartao(/Tema padrão/))
     const dialogo = screen.getByRole('dialog')
     expect(dialogo).toHaveTextContent('Descartar as alterações?')
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Descartar' }))
-    expect(cartao(PADRAO_ESCURO)).toHaveAttribute('aria-checked', 'true')
+    expect(cartao(/Tema padrão/)).toHaveAttribute('aria-checked', 'true')
   })
 
   it('com 2 temas personalizados não oferece criar outro', () => {
-    abrir(galeria({ temas: [PADRAO, PADRAO_CLARO, AZUL, { ...AZUL, id: 't2', nome: 'Roxo' }] }))
+    abrir(galeria({ temas: [PADRAO, AZUL, { ...AZUL, id: 't2', nome: 'Roxo' }] }))
     expect(screen.queryByRole('button', { name: 'Criar tema' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Novo tema' })).not.toBeInTheDocument()
     expect(screen.getByText('2 de 2 personalizados')).toBeInTheDocument()
-  })
-
-  it('Tema padrão claro: o mesmo visual com fundo claro, fixo e aplicável em qualquer plano', () => {
-    abrir(galeria({ permitido: false }))
-    fireEvent.click(cartao(/^Tema padrão claro/))
-
-    expect(screen.getByRole('heading', { name: 'Tema padrão claro' })).toBeInTheDocument()
-    expect(screen.getByText(/o que era escuro fica claro/)).toBeInTheDocument()
-    expect(screen.getByText('Tema claro')).toBeInTheDocument() // prévia no fundo claro
-    expect(modo(/Claro/)).toHaveAttribute('aria-checked', 'true')
-    expect(modo(/Escuro/)).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Salvar tema' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Excluir tema' })).not.toBeInTheDocument()
-
-    fireEvent.click(botao('Aplicar no site'))
-    expect(h.aplicar).toHaveBeenCalledWith('padrao-claro', expect.anything())
-  })
-
-  it('com o Tema padrão claro no site, ele aparece marcado e aplicar fica desligado', () => {
-    abrir(galeria({ ativoId: 'padrao-claro', tema: 'claro' }))
-
-    expect(cartao(/^Tema padrão claro.*No site/)).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('Este tema está no site.')).toBeInTheDocument()
-    expect(botao('Aplicar no site')).toBeDisabled()
   })
 
   it('automático mostra a prévia nos dois temas e cor muito clara avisa o ajuste de tom', () => {
@@ -179,8 +185,8 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
     expect(screen.getByText(/Ajustamos o tom da cor/)).toBeInTheDocument()
   })
 
-  it('sem o recurso no plano: explica, trava os temas personalizados e ainda restaura o padrão', () => {
-    abrir(galeria({ permitido: false, ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, PADRAO_CLARO, AZUL] }))
+  it('sem o recurso no plano: trava os temas personalizados, mas o Tema padrão muda de modo e é aplicado', () => {
+    abrir(galeria({ permitido: false, ativoId: 't1', tema: 'claro', corDestaque: '#2f6fe0', temas: [PADRAO, AZUL] }))
 
     expect(screen.getByRole('status')).toHaveTextContent('Disponível no plano Pro')
     expect(screen.getByRole('link', { name: 'Ver planos' })).toHaveAttribute('href', '/admin/faturas')
@@ -188,8 +194,13 @@ describe('AparenciaTab — galeria de temas do site (Pro)', () => {
     expect(screen.queryByRole('button', { name: 'Salvar tema' })).not.toBeInTheDocument()
     expect(modo(/Claro/)).toBeDisabled()
 
-    fireEvent.click(cartao(PADRAO_ESCURO))
+    fireEvent.click(cartao(/Tema padrão/))
+    expect(modo(/Claro/)).toBeEnabled()
     fireEvent.click(botao('Aplicar no site'))
     expect(h.aplicar).toHaveBeenCalledWith('padrao', expect.anything())
+
+    fireEvent.click(modo(/Claro/))
+    fireEvent.click(botao('Salvar tema'))
+    expect(h.salvarPadrao).toHaveBeenCalledWith('claro', expect.anything())
   })
 })

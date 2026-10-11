@@ -1,11 +1,32 @@
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Check, Eye, Lock, Monitor, Moon, MoreVertical, Paintbrush, Palette, Pencil, Plus, Rocket, Smartphone, Sun, Trash2 } from 'lucide-react'
+import {
+  Check,
+  Eye,
+  Lock,
+  Monitor,
+  Moon,
+  MoreVertical,
+  Paintbrush,
+  Palette,
+  Pencil,
+  Plus,
+  Rocket,
+  Smartphone,
+  Sun,
+  Trash2,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { AvisoAlteracoesNaoSalvas } from '@/components/shared/AvisoAlteracoesNaoSalvas'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { QueryError } from '@/components/shared/QueryError'
@@ -18,6 +39,7 @@ import {
   useCriarTema,
   useExcluirTema,
   useSalvarTema,
+  useSalvarTemaPadrao,
   type AparenciaConfig,
   type TemaDoSite,
 } from './api'
@@ -66,7 +88,12 @@ function PreviaDoSite({ modo, cor, nome, formato }: { modo: ModoTema; cor: strin
               <span>Contato</span>
             </span>
           )}
-          <span className={cn('flex-none rounded-md bg-gold px-2 py-1 text-[10.5px] font-bold text-primary-foreground', celular ? 'ml-auto' : 'sm:ml-0 ml-auto')}>
+          <span
+            className={cn(
+              'flex-none rounded-md bg-gold px-2 py-1 text-[10.5px] font-bold text-primary-foreground',
+              celular ? 'ml-auto' : 'sm:ml-0 ml-auto',
+            )}
+          >
             Agendar
           </span>
         </div>
@@ -155,7 +182,13 @@ function CartaoTema({
         selecionado ? 'border-gold bg-gold/8' : 'border-border hover:border-gold/50',
       )}
     >
-      <button type="button" role="radio" aria-checked={selecionado} onClick={onClick} className="flex w-full min-w-0 flex-col gap-2 rounded-xl p-2.5 text-left">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selecionado}
+        onClick={onClick}
+        className="flex w-full min-w-0 flex-col gap-2 rounded-xl p-2.5 text-left"
+      >
         <Miniatura tema={tema} cor={cor} />
         <span className="flex min-w-0 items-center gap-1.5 pr-8">
           <span className="truncate text-[13px] font-semibold">{nome}</span>
@@ -187,6 +220,7 @@ export function AparenciaTab() {
   const { data: barbearia } = useBarbearia()
   const criar = useCriarTema()
   const salvarTema = useSalvarTema()
+  const salvarPadrao = useSalvarTemaPadrao()
   const aplicar = useAplicarTema()
   const excluir = useExcluirTema()
   // null = acompanha o tema que está no site.
@@ -211,12 +245,15 @@ export function AparenciaTab() {
   const atual = rascunho ?? base
   // Alterações que se perdem ao trocar de tema ou sair da página (um tema novo ainda não salvo conta).
   const alterado = novo || (rascunho !== null && (atual.nome.trim() !== base.nome || atual.tema !== base.tema || atual.cor !== base.cor))
-  const podeSalvar = !padrao && permitido && alterado && atual.nome.trim() !== ''
+  // O Tema padrão só muda o modo (em qualquer plano); os personalizados são do Pro.
+  const podeSalvar = alterado && (padrao || (permitido && atual.nome.trim() !== ''))
+  const podeEditar = padrao || permitido
   const noSite = !novo && salvo?.id === data.ativoId
   const diferenteDoSiteT = (t: TemaDoSite) => t.id !== data.ativoId || t.tema !== data.tema || corDo(t) !== (data.corDestaque ?? COR_PADRAO)
   const diferenteDoSite = !!salvo && diferenteDoSiteT(salvo)
   const podeAplicar = !novo && !alterado && diferenteDoSite && (padrao || permitido)
-  const ocupado = criar.isPending || salvarTema.isPending || aplicar.isPending || excluir.isPending
+  const salvando = criar.isPending || salvarTema.isPending || salvarPadrao.isPending
+  const ocupado = salvando || aplicar.isPending || excluir.isPending
   const nomeDaBarbearia = barbearia?.nome?.trim() || 'Sua barbearia'
   const modos: ModoTema[] = atual.tema === 'automatico' ? ['escuro', 'claro'] : [atual.tema]
   const ajustada = modos.some((m) => paletaDoSite(m, atual.cor).ajustada)
@@ -246,6 +283,15 @@ export function AparenciaTab() {
 
   function onSalvar() {
     if (!podeSalvar || ocupado) return
+    if (padrao) {
+      salvarPadrao.mutate(atual.tema, {
+        onSuccess: () => {
+          toast.success(noSite ? 'Tema padrão salvo. Aplique no site para publicar a mudança.' : 'Tema padrão salvo.')
+          setRascunho(null)
+        },
+      })
+      return
+    }
     const dados = { nome: atual.nome.trim(), tema: atual.tema, corDestaque: atual.cor === COR_PADRAO ? null : atual.cor }
     if (novo) {
       criar.mutate(dados, {
@@ -270,7 +316,7 @@ export function AparenciaTab() {
 
   function aplicarTema(t: TemaDoSite) {
     aplicar.mutate(t.id, {
-      onSuccess: () => toast.success(t.id === 'padrao' ? 'O site voltou ao visual padrão.' : `"${t.nome}" agora está no site.`),
+      onSuccess: () => toast.success(`"${t.nome}" agora está no site.`),
     })
   }
 
@@ -294,7 +340,7 @@ export function AparenciaTab() {
         : noSite
           ? 'O site ainda mostra a versão anterior deste tema. Aplique para publicar o que você salvou.'
           : padrao
-            ? 'Este tema padrão não está no site. Use “Aplicar no site” para usá-lo.'
+            ? 'O Tema padrão não está no site. Use “Aplicar no site” para usá-lo.'
             : 'Este tema está salvo, mas não está no site.'
 
   return (
@@ -305,8 +351,8 @@ export function AparenciaTab() {
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold text-ink">Disponível no plano Pro</div>
             <p className="mt-0.5 text-[13px] text-foreground/80">
-              Crie temas com a cor dos detalhes que combina com a sua barbearia. No seu plano, o site pode usar os temas
-              padrão, escuro ou claro.
+              Crie temas com a cor dos detalhes que combina com a sua barbearia. No seu plano, o site usa o Tema padrão — no escuro, no
+              claro ou no automático.
             </p>
           </div>
           <Button asChild size="sm">
@@ -324,7 +370,7 @@ export function AparenciaTab() {
             {personalizados} de {data.limite - fixos} personalizados
           </SeloConfig>
         }
-        descricao={`Use um tema padrão, escuro ou claro, ou crie até ${data.limite - fixos} temas seus. Salvar não muda o site: use “Aplicar no site”.`}
+        descricao={`Use o Tema padrão (escuro, claro ou automático) ou crie até ${data.limite - fixos} temas seus. Salvar não muda o site: use “Aplicar no site”.`}
         acao={
           permitido &&
           cabeMais &&
@@ -357,7 +403,7 @@ export function AparenciaTab() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
                       <DropdownMenuItem onSelect={() => selecionar(t.id)} disabled={este}>
-                        <Pencil className="size-3.5" aria-hidden /> {t.padrao ? 'Ver detalhes' : 'Editar'}
+                        <Pencil className="size-3.5" aria-hidden /> Editar
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => aplicarTema(t)} disabled={!podeAplicarEste}>
                         <Rocket className="size-3.5" aria-hidden /> Aplicar no site
@@ -376,7 +422,16 @@ export function AparenciaTab() {
               />
             )
           })}
-          {novo && <CartaoTema nome={atual.nome.trim() || 'Novo tema'} tema={atual.tema} cor={atual.cor} selecionado noSite={false} onClick={() => {}} />}
+          {novo && (
+            <CartaoTema
+              nome={atual.nome.trim() || 'Novo tema'}
+              tema={atual.tema}
+              cor={atual.cor}
+              selecionado
+              noSite={false}
+              onClick={() => {}}
+            />
+          )}
           {permitido && cabeMais && !novo && (
             <button
               type="button"
@@ -397,31 +452,16 @@ export function AparenciaTab() {
           id="aparencia-editar"
           icone={Paintbrush}
           titulo={novo ? 'Novo tema' : padrao && salvo ? salvo.nome : 'Editar tema'}
-          descricao={
-            !padrao
-              ? 'Nome, fundo e cor dos detalhes do tema selecionado.'
-              : salvo?.tema === 'claro'
-                ? 'O visual original do site, com fundo claro.'
-                : 'O visual original do site.'
-          }
+          descricao={padrao ? 'O visual original do site: escolha o fundo.' : 'Nome, fundo e cor dos detalhes do tema selecionado.'}
         >
           {padrao && (
             <p className="mb-4 rounded-xl border border-border bg-surface-1/60 p-3.5 text-[12.5px] text-muted-foreground">
-              {salvo?.tema === 'claro' ? (
-                <>
-                  O <b className="text-foreground/90">Tema padrão claro</b> é o visual original do sistema com o fundo claro: o mesmo
-                  dourado e os mesmos detalhes, só que o que era escuro fica claro (o dourado ganha um tom mais fechado para continuar
-                  legível).
-                </>
-              ) : (
-                <>
-                  O <b className="text-foreground/90">Tema padrão</b> é o visual original do sistema (escuro com dourado).
-                </>
-              )}{' '}
-              Os temas padrão não podem ser editados nem excluídos e valem em qualquer plano — aplique um deles para usar no site.
+              O <b className="text-foreground/90">Tema padrão</b> é o visual original do sistema, com o dourado. Escolha se o site fica
+              escuro, claro ou acompanha o modo do celular de cada cliente — o resto do visual é o mesmo, e no claro o dourado ganha um tom
+              mais fechado para continuar legível. O nome e a cor não mudam, ele vale em qualquer plano e não pode ser excluído.
             </p>
           )}
-          <fieldset disabled={!permitido || padrao || ocupado} className="space-y-5 disabled:opacity-60">
+          <fieldset disabled={!podeEditar || ocupado} className="space-y-5 disabled:opacity-60">
             {!padrao && (
               <div>
                 <Label htmlFor="tema-nome" className="text-[13px] font-semibold text-ink">
@@ -467,65 +507,78 @@ export function AparenciaTab() {
               </div>
             </div>
 
-            <div>
-              <div className="text-[13px] font-semibold text-ink">Cor dos detalhes</div>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">Botões, dia selecionado, estrelas e destaques do site.</p>
-              <div role="radiogroup" aria-label="Cores sugeridas" className="mt-2.5 flex flex-wrap gap-2">
-                {PALETA_SUGERIDA.map((p) => {
-                  const on = atual.cor === p.cor
-                  return (
-                    <button
-                      key={p.cor}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      aria-label={p.nome}
-                      title={p.nome}
-                      onClick={() => {
-                        set({ cor: p.cor })
-                        setHex(null)
-                      }}
-                      className={cn('flex size-9 items-center justify-center rounded-full border-2', on ? 'border-foreground' : 'border-transparent')}
-                      style={{ background: p.cor }}
-                    >
-                      {on && <Check className="size-4 text-white mix-blend-difference" aria-hidden />}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label htmlFor="cor-livre" className="text-[12.5px] font-semibold">
-                  Outra cor
-                </label>
-                <input
-                  id="cor-livre"
-                  type="color"
-                  value={atual.cor}
-                  onChange={(e) => {
-                    set({ cor: e.target.value })
-                    setHex(null)
-                  }}
-                  className="h-9 w-12 cursor-pointer rounded-md border border-border bg-transparent"
-                  aria-label="Escolher outra cor"
-                />
-                <Input
-                  aria-label="Código da cor"
-                  value={hexDigitado}
-                  onChange={(e) => {
-                    setHex(e.target.value)
-                    const valida = normalizarCor(e.target.value)
-                    if (valida) set({ cor: valida })
-                  }}
-                  className="w-28 font-mono text-[12.5px] uppercase"
-                  maxLength={7}
-                />
-              </div>
-              {ajustada && !padrao && (
-                <p className="mt-2 text-[12px] text-muted-foreground">
-                  Ajustamos o tom da cor no site para manter tudo legível sobre o fundo — veja na prévia.
+            {padrao ? (
+              <div>
+                <div className="text-[13px] font-semibold text-ink">Cor dos detalhes</div>
+                <p className="mt-1 flex items-center gap-2 text-[12px] text-muted-foreground">
+                  <span aria-hidden className="size-5 flex-none rounded-full border border-border" style={{ background: COR_PADRAO }} />
+                  Dourado original — no Tema padrão a cor é fixa. Para outra cor, crie um tema seu.
                 </p>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div>
+                <div className="text-[13px] font-semibold text-ink">Cor dos detalhes</div>
+                <p className="mt-0.5 text-[12px] text-muted-foreground">Botões, dia selecionado, estrelas e destaques do site.</p>
+                <div role="radiogroup" aria-label="Cores sugeridas" className="mt-2.5 flex flex-wrap gap-2">
+                  {PALETA_SUGERIDA.map((p) => {
+                    const on = atual.cor === p.cor
+                    return (
+                      <button
+                        key={p.cor}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={p.nome}
+                        title={p.nome}
+                        onClick={() => {
+                          set({ cor: p.cor })
+                          setHex(null)
+                        }}
+                        className={cn(
+                          'flex size-9 items-center justify-center rounded-full border-2',
+                          on ? 'border-foreground' : 'border-transparent',
+                        )}
+                        style={{ background: p.cor }}
+                      >
+                        {on && <Check className="size-4 text-white mix-blend-difference" aria-hidden />}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <label htmlFor="cor-livre" className="text-[12.5px] font-semibold">
+                    Outra cor
+                  </label>
+                  <input
+                    id="cor-livre"
+                    type="color"
+                    value={atual.cor}
+                    onChange={(e) => {
+                      set({ cor: e.target.value })
+                      setHex(null)
+                    }}
+                    className="h-9 w-12 cursor-pointer rounded-md border border-border bg-transparent"
+                    aria-label="Escolher outra cor"
+                  />
+                  <Input
+                    aria-label="Código da cor"
+                    value={hexDigitado}
+                    onChange={(e) => {
+                      setHex(e.target.value)
+                      const valida = normalizarCor(e.target.value)
+                      if (valida) set({ cor: valida })
+                    }}
+                    className="w-28 font-mono text-[12.5px] uppercase"
+                    maxLength={7}
+                  />
+                </div>
+                {ajustada && (
+                  <p className="mt-2 text-[12px] text-muted-foreground">
+                    Ajustamos o tom da cor no site para manter tudo legível sobre o fundo — veja na prévia.
+                  </p>
+                )}
+              </div>
+            )}
           </fieldset>
         </SecaoConfig>
 
@@ -559,7 +612,10 @@ export function AparenciaTab() {
             </div>
           }
         >
-          <section aria-label="Prévia" className={cn('flex gap-3', formato === 'celular' ? 'flex-row flex-wrap justify-center' : 'flex-col')}>
+          <section
+            aria-label="Prévia"
+            className={cn('flex gap-3', formato === 'celular' ? 'flex-row flex-wrap justify-center' : 'flex-col')}
+          >
             {modos.map((m) => (
               <PreviaDoSite key={m} modo={m} cor={atual.cor} nome={nomeDaBarbearia} formato={formato} />
             ))}
@@ -569,12 +625,12 @@ export function AparenciaTab() {
 
       <BarraDeAcoes
         alterado={alterado}
-        salvando={criar.isPending || salvarTema.isPending}
-        onSalvar={!padrao && permitido ? onSalvar : undefined}
+        salvando={salvando}
+        onSalvar={podeEditar ? onSalvar : undefined}
         onCancelar={
           novo
             ? () => trocar(null)
-            : !padrao && permitido
+            : podeEditar
               ? () => {
                   setRascunho(null)
                   setHex(null)
@@ -600,7 +656,13 @@ export function AparenciaTab() {
         }
       >
         {!novo && !padrao && salvo && (
-          <Button type="button" variant="ghost" className="text-red-soft hover:text-red-soft" onClick={() => setExcluirId(salvo.id)} disabled={ocupado}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-red-soft hover:text-red-soft"
+            onClick={() => setExcluirId(salvo.id)}
+            disabled={ocupado}
+          >
             <Trash2 className="size-4" aria-hidden /> Excluir tema
           </Button>
         )}

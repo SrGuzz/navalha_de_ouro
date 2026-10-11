@@ -36,23 +36,21 @@ type TemaDemo = { id: string; nome: string; tema: 'escuro' | 'claro' | 'automati
 // Galeria de temas da demo: salvar não publica; aplicar copia para aparenciaDemo (o que o site lê).
 const temasDemo: TemaDemo[] = []
 let temaAtivoDemo = 'padrao'
+// Modo do Tema padrão na demo (nome e cor fixos).
+let modoPadraoDemo: TemaDemo['tema'] = 'escuro'
 function aplicarTemaDemo(id: string) {
   const tema = temasDemo.find((t) => t.id === id)
-  temaAtivoDemo = tema ? tema.id : id === 'padrao-claro' ? id : 'padrao'
-  Object.assign(
-    aparenciaDemo,
-    tema ? { tema: tema.tema, corDestaque: tema.corDestaque } : { tema: id === 'padrao-claro' ? 'claro' : 'escuro', corDestaque: null },
-  )
+  temaAtivoDemo = tema ? tema.id : 'padrao'
+  Object.assign(aparenciaDemo, tema ? { tema: tema.tema, corDestaque: tema.corDestaque } : { tema: modoPadraoDemo, corDestaque: null })
 }
 function galeriaDemo() {
   return {
     ...aparenciaDemo,
     permitido: true,
     ativoId: temaAtivoDemo,
-    limite: 4,
+    limite: 3,
     temas: [
-      { id: 'padrao', nome: 'Tema padrão', tema: 'escuro', corDestaque: null, padrao: true },
-      { id: 'padrao-claro', nome: 'Tema padrão claro', tema: 'claro', corDestaque: null, padrao: true },
+      { id: 'padrao', nome: 'Tema padrão', tema: modoPadraoDemo, corDestaque: null, padrao: true },
       ...temasDemo.map((t) => ({ ...t, padrao: false })),
     ],
   }
@@ -712,6 +710,11 @@ export const handlers = [
     temasDemo.splice(temasDemo.findIndex((t) => t.id === params.id), 1)
     if (temaAtivoDemo === params.id) aplicarTemaDemo('padrao')
     return new HttpResponse(null, { status: 204 })
+  }),
+  http.patch('/api/configuracoes/aparencia/padrao', async ({ request }) => {
+    await delay()
+    modoPadraoDemo = ((await request.json()) as { tema: TemaDemo['tema'] }).tema
+    return HttpResponse.json(galeriaDemo())
   }),
   http.post('/api/configuracoes/aparencia/aplicar', async ({ request }) => {
     await delay()

@@ -107,7 +107,7 @@ export interface TemaDoSite {
   tema: 'escuro' | 'claro' | 'automatico'
   /** null = dourado padrão. */
   corDestaque: string | null
-  /** Tema padrão, escuro ou claro (o visual original): não edita nem exclui e vale em qualquer plano. */
+  /** Tema padrão (o visual original): nome e cor fixos, só o modo muda — em qualquer plano; não exclui. */
   padrao: boolean
 }
 
@@ -118,11 +118,11 @@ export interface AparenciaConfig {
   corDestaque: string | null
   /** O plano da barbearia inclui personalizar o visual (Pro). */
   permitido: boolean
-  /** Tema da galeria que está no site ('padrao' / 'padrao-claro' = temas padrão). */
+  /** Tema da galeria que está no site ('padrao' = Tema padrão). */
   ativoId: string
-  /** Quantos temas cabem na galeria, contando os temas padrão. */
+  /** Quantos temas cabem na galeria, contando o Tema padrão. */
   limite: number
-  /** Os temas padrão primeiro (escuro e claro), depois os personalizados. */
+  /** O Tema padrão primeiro, depois os personalizados. */
   temas: TemaDoSite[]
 }
 
@@ -161,7 +161,12 @@ export function useSalvarTema() {
   )
 }
 
-/** Coloca o tema no site ('padrao' / 'padrao-claro' usam o visual original). */
+/** Salva o modo do Tema padrão (escuro, claro ou automático); não aplica no site. */
+export function useSalvarTemaPadrao() {
+  return useAcaoDaGaleria((tema: TemaDoSite['tema']) => apiPatch<AparenciaConfig>('/api/configuracoes/aparencia/padrao', { tema }))
+}
+
+/** Coloca o tema no site ('padrao' = Tema padrão, no modo salvo dele). */
 export function useAplicarTema() {
   return useAcaoDaGaleria((temaId: string) => apiPost<AparenciaConfig>('/api/configuracoes/aparencia/aplicar', { temaId }))
 }

@@ -7,32 +7,23 @@ use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Galeria de temas do site: os temas padrão (fixos — o visual original, no
- * escuro e no claro, com o dourado) e até 2 temas personalizados por
- * barbearia. Salvar um tema não muda o site; publicar copia o tema para
- * tenants.tema_site/cor_destaque (o que o site lê, via Tenant::aparenciaDoSite)
- * e marca tenants.tema_site_id. Assim os temas salvos e a aparência no ar
- * ficam separados.
+ * Galeria de temas do site: o Tema padrão (o visual original, com o dourado)
+ * e até 2 temas personalizados por barbearia. Salvar um tema não muda o site;
+ * publicar copia o tema para tenants.tema_site/cor_destaque (o que o site lê,
+ * via Tenant::aparenciaDoSite) e marca tenants.tema_site_id. Assim os temas
+ * salvos e a aparência no ar ficam separados.
  *
- * Os temas padrão não têm linha no banco: com tema_site_id vazio, o site no
- * claro e sem cor é o Tema padrão claro; qualquer outra coisa, o Tema padrão.
+ * O Tema padrão não tem linha no banco: o nome e a cor são fixos e só o modo
+ * (escuro, claro ou automático) é escolhido, em tenants.tema_padrao.
  */
 class TemasDoSite
 {
     public const PERSONALIZADOS = 2;
 
+    /** Quantos temas cabem na galeria, contando o Tema padrão. */
+    public const LIMITE = self::PERSONALIZADOS + 1;
+
     public const PADRAO = 'padrao';
-
-    public const PADRAO_CLARO = 'padrao-claro';
-
-    /** Temas fixos (sem cor = dourado), na ordem da galeria. */
-    public const FIXOS = [
-        self::PADRAO => ['nome' => 'Tema padrão', 'tema' => 'escuro'],
-        self::PADRAO_CLARO => ['nome' => 'Tema padrão claro', 'tema' => 'claro'],
-    ];
-
-    /** Quantos temas cabem na galeria, contando os temas padrão. */
-    public const LIMITE = self::PERSONALIZADOS + 2;
 
     public function __construct(private readonly Tenant $tenant) {}
 
@@ -47,30 +38,26 @@ class TemasDoSite
         return TemaSite::where('tenant_id', $this->tenant->id)->orderBy('created_at')->orderBy('id')->get();
     }
 
-    /** Coloca o tema no site; null = Tema padrão (restaura o visual original). */
+    /** Modo salvo do Tema padrão (escuro quando nunca foi escolhido). */
+    public static function modoDoPadrao(Tenant $tenant): string
+    {
+        return in_array($tenant->tema_padrao, Tenant::TEMAS_SITE, true) ? $tenant->tema_padrao : 'escuro';
+    }
+
+    /** Coloca o tema no site; null = Tema padrão, no modo salvo dele. */
     public function publicar(?TemaSite $tema): void
     {
         $this->tenant->forceFill([
-            'tema_site' => $tema !== null ? $tema->tema : 'escuro',
+            'tema_site' => $tema !== null ? $tema->tema : self::modoDoPadrao($this->tenant),
             'cor_destaque' => $tema?->cor_destaque,
             'tema_site_id' => $tema?->id,
         ])->save();
     }
 
-    /** Coloca um dos temas padrão no site (qualquer plano). */
-    public function publicarFixo(string $id): void
+    /** Salva o modo do Tema padrão (não mexe no site, mesmo se ele estiver no ar). */
+    public function salvarPadrao(string $modo): void
     {
-        $this->tenant->forceFill([
-            'tema_site' => self::FIXOS[$id]['tema'],
-            'cor_destaque' => null,
-            'tema_site_id' => null,
-        ])->save();
-    }
-
-    /** Sem tema personalizado no ar: claro e sem cor é o Tema padrão claro. */
-    public static function fixoNoSite(Tenant $tenant): string
-    {
-        return $tenant->tema_site === 'claro' && ! $tenant->cor_destaque ? self::PADRAO_CLARO : self::PADRAO;
+        $this->tenant->forceFill(['tema_padrao' => $modo])->save();
     }
 
     /**
@@ -83,7 +70,7 @@ class TemasDoSite
     {
         $t = $this->tenant;
         $temas = $this->personalizados();
-        $ativo = $t->tema_site_id && $temas->contains('id', $t->tema_site_id) ? $t->tema_site_id : self::fixoNoSite($t);
+        $ativo = $t->tema_site_id && $temas->contains('id', $t->tema_site_id) ? $t->tema_site_id : self::PADRAO;
 
         return [
             'tema' => in_array($t->tema_site, Tenant::TEMAS_SITE, true) ? $t->tema_site : 'escuro',
@@ -92,10 +79,7 @@ class TemasDoSite
             'ativoId' => $ativo,
             'limite' => self::LIMITE,
             'temas' => [
-                ...array_map(
-                    fn (string $id) => ['id' => $id, ...self::FIXOS[$id], 'corDestaque' => null, 'padrao' => true],
-                    array_keys(self::FIXOS),
-                ),
+                ['id' => self::PADRAO, 'nome' => 'Tema padrão', 'tema' => self::modoDoPadrao($t), 'corDestaque' => null, 'padrao' => true],
                 ...$temas->map(fn (TemaSite $tema) => [
                     'id' => $tema->id,
                     'nome' => $tema->nome,

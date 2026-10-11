@@ -15,9 +15,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Galeria de temas do site (só o dono). Criar, editar e aplicar temas
- * personalizados é recurso do Pro (`custom_branding`); aplicar um tema padrão
- * (escuro ou claro, o visual original) e excluir valem em qualquer plano. Toda
- * resposta devolve a galeria inteira (TemasDoSite::payload).
+ * personalizados é recurso do Pro (`custom_branding`); escolher o modo do Tema
+ * padrão (escuro, claro ou automático), aplicá-lo e excluir valem em qualquer
+ * plano. Toda resposta devolve a galeria inteira (TemasDoSite::payload).
  */
 class TemaSiteController extends Controller
 {
@@ -63,6 +63,24 @@ class TemaSiteController extends Controller
         return response()->json(TemasDoSite::for($tenant->fresh())->payload());
     }
 
+    /**
+     * Modo do Tema padrão: escuro, claro ou automático (nome e cor não mudam).
+     * Como nos outros temas, salvar não muda o site — só aplicar.
+     */
+    public function salvarPadrao(Request $request)
+    {
+        $data = $request->validate(['tema' => ['required', Rule::in(Tenant::TEMAS_SITE)]], [
+            'tema.required' => 'Escolha entre escuro, claro ou automático.',
+            'tema.in' => 'Escolha entre escuro, claro ou automático.',
+        ]);
+        $tenant = $this->tenant();
+
+        TemasDoSite::for($tenant)->salvarPadrao($data['tema']);
+        TenantAudit::log('site_theme_updated', 'tenant', $tenant->id, ['temaId' => TemasDoSite::PADRAO, 'tema' => $data['tema']]);
+
+        return response()->json(TemasDoSite::for($tenant->fresh())->payload());
+    }
+
     /** Excluir o tema que está no site devolve o site ao Tema padrão. */
     public function destroy(TemaSite $tema)
     {
@@ -86,8 +104,8 @@ class TemaSiteController extends Controller
         $data = $request->validate(['temaId' => ['required', 'string']], ['temaId.required' => 'Escolha o tema.']);
         $tenant = $this->tenant();
 
-        if (array_key_exists($data['temaId'], TemasDoSite::FIXOS)) {
-            TemasDoSite::for($tenant)->publicarFixo($data['temaId']);
+        if ($data['temaId'] === TemasDoSite::PADRAO) {
+            TemasDoSite::for($tenant)->publicar(null);
         } else {
             $tema = TemaSite::where('tenant_id', $tenant->id)->find($data['temaId']);
             abort_if($tema === null, 404, 'Tema não encontrado.');
@@ -126,8 +144,8 @@ class TemaSiteController extends Controller
             if ($nome === '') {
                 throw ValidationException::withMessages(['nome' => 'Dê um nome ao tema.']);
             }
-            if (in_array(str_replace('padrao', 'padrão', $chave), ['tema padrão', 'tema padrão claro'], true)) {
-                throw ValidationException::withMessages(['nome' => 'Esse nome é de um tema padrão. Escolha outro.']);
+            if ($chave === 'tema padrão' || $chave === 'tema padrao') {
+                throw ValidationException::withMessages(['nome' => 'Esse nome é do Tema padrão. Escolha outro.']);
             }
             $repetido = TemaSite::whereRaw('LOWER(nome) = ?', [$chave])
                 ->when($atual, fn ($q) => $q->whereKeyNot($atual->id))

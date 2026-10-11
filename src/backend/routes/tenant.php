@@ -236,6 +236,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/configuracoes/aparencia/temas/{tema}', [TemaSiteController::class, 'update']);
     Route::delete('/configuracoes/aparencia/temas/{tema}', [TemaSiteController::class, 'destroy']);
     Route::post('/configuracoes/aparencia/aplicar', [TemaSiteController::class, 'aplicar']);
+    Route::patch('/configuracoes/aparencia/padrao', [TemaSiteController::class, 'salvarPadrao']);
     Route::get('/configuracoes/fidelidade', [TenantSettingsController::class, 'fidelidade']);
     Route::patch('/configuracoes/fidelidade', [TenantSettingsController::class, 'atualizarFidelidade']);
     Route::get('/configuracoes/pagamento', [TenantSettingsController::class, 'pagamento']);
