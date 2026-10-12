@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\ComissaoController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DespesaController;
 use App\Http\Controllers\Api\ExtratoClienteController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\ImportacaoClientesController;
@@ -189,6 +190,16 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
     Route::get('/relatorios/{grupo}/{relatorio}', [RelatorioPainelController::class, 'show'])
         ->whereIn('grupo', array_keys(RelatorioPainelController::GRUPOS))->middleware('throttle:60,1');
     Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
+
+    // Despesas da barbearia (entram no lucro de Relatórios › Faturamento › Lucro).
+    Route::get('/despesas', [DespesaController::class, 'index']);
+    Route::post('/despesas', [DespesaController::class, 'store']);
+    Route::patch('/despesas/{despesa}', [DespesaController::class, 'update']);
+    Route::delete('/despesas/{despesa}', [DespesaController::class, 'destroy']);
+    Route::post('/despesas/fixas', [DespesaController::class, 'storeFixa']);
+    Route::post('/despesas/fixas/lancar', [DespesaController::class, 'lancarFixas']);
+    Route::patch('/despesas/fixas/{despesaFixa}', [DespesaController::class, 'updateFixa']);
+    Route::delete('/despesas/fixas/{despesaFixa}', [DespesaController::class, 'destroyFixa']);
 
     Route::post('/servicos', [ServicoController::class, 'store']);
     Route::patch('/servicos/{servico}', [ServicoController::class, 'update']);

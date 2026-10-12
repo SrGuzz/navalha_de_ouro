@@ -53,6 +53,7 @@ describe('Relatórios › Faturamento, Ocupação, Comissões, Assinaturas e Pro
     expect(onCsv).toHaveBeenLastCalledWith(expect.objectContaining({ nome: 'faturamento-resumo' }))
 
     const esperado: [string, string][] = [
+      ['Lucro', 'De onde veio e para onde foi'],
       ['Dia a dia', 'Acumulado no período'],
       ['Serviços e produtos', 'Combinações mais pedidas'],
       ['Formas de pagamento', 'Participação'],

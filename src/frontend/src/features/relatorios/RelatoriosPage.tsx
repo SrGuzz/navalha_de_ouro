@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Lock } from 'lucide-react'
 import { endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
@@ -58,8 +59,11 @@ export function RelatoriosPage() {
     [],
   )
 
-  const [mesKey, setMesKey] = useState(meses[0].key)
-  const [grupo, setGrupo] = useState<Grupo>(grupoLembrado)
+  // Link de outra tela (ex.: Despesas › "Ver o lucro do mês"): ?grupo=faturamento&aba=lucro&mes=2026-10.
+  const [params] = useSearchParams()
+  const [pedido] = useState(() => ({ grupo: params.get('grupo'), aba: params.get('aba'), mes: params.get('mes') }))
+  const [mesKey, setMesKey] = useState(() => (meses.some((m) => m.key === pedido.mes) ? (pedido.mes as string) : meses[0].key))
+  const [grupo, setGrupo] = useState<Grupo>(() => (GRUPOS.some((g) => g.id === pedido.grupo) ? (pedido.grupo as Grupo) : grupoLembrado()))
   // O CSV vem da subaba aberta (cada uma sabe o que exportar).
   const [csv, setCsv] = useState<Csv | null>(null)
   const mes = meses.find((m) => m.key === mesKey)!
@@ -141,7 +145,7 @@ export function RelatoriosPage() {
       {esperandoAcesso ? (
         <Carregando />
       ) : grupo === 'faturamento' ? (
-        <RelatoriosFaturamento key={grupo} {...props} />
+        <RelatoriosFaturamento key={grupo} {...props} abaInicial={pedido.grupo === 'faturamento' ? pedido.aba : null} />
       ) : grupo === 'ocupacao' ? (
         <RelatoriosOcupacao key={grupo} {...props} />
       ) : grupo === 'comissoes' ? (

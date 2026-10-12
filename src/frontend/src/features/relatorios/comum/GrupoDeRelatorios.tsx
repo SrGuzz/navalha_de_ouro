@@ -32,6 +32,7 @@ export function GrupoDeRelatorios<Id extends string>({
   abas,
   bloqueio,
   onCsv,
+  inicial,
   children,
 }: {
   /** Nome acessível da navegação, ex.: "Relatórios de clientes". */
@@ -43,9 +44,11 @@ export function GrupoDeRelatorios<Id extends string>({
   bloqueio?: { titulo: string; texto: string } | null
   /** O "Exportar CSV" do topo baixa o que a aba aberta informar aqui. */
   onCsv: (csv: Csv | null) => void
+  /** Aba pedida por um link (ex.: Despesas › "Ver o lucro do mês"); vale mais que a lembrada. */
+  inicial?: string | null
   children: (aba: Id, irPara: (id: Id) => void) => ReactNode
 }) {
-  const [aba, setAba] = useState<Id>(() => abaLembrada(chave, abas))
+  const [aba, setAba] = useState<Id>(() => (abas.some((a) => a.id === inicial) ? (inicial as Id) : abaLembrada(chave, abas)))
   const atual = abas.find((a) => a.id === aba) ?? abas[0]
 
   function irPara(id: Id) {

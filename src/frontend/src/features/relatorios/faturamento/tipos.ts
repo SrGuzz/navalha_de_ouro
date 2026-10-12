@@ -1,6 +1,6 @@
 import type { RespostaBase } from '../api'
 
-export type FaturamentoId = 'resumo' | 'diario' | 'itens' | 'formas' | 'caixa' | 'receber'
+export type FaturamentoId = 'resumo' | 'lucro' | 'diario' | 'itens' | 'formas' | 'caixa' | 'receber'
 
 export interface Composicao {
   receita: number
@@ -15,6 +15,27 @@ export interface Resumo extends RespostaBase {
   kpis: Composicao & { ticketMedio: number | null; vendas: number }
   anterior: Composicao
   meses: (Composicao & { mes: string })[]
+}
+
+export interface ResultadoDoPeriodo {
+  receita: number
+  comissoes: number
+  despesas: number
+  lucro: number
+  margem: number | null
+}
+
+export interface Lucro extends RespostaBase {
+  kpis: ResultadoDoPeriodo & { lucroAnterior: number; receitaAnterior: number }
+  receita: Composicao
+  despesas: { categoria: string; valor: number; quantidade: number }[]
+  /** Despesas lançadas para depois de hoje (período em andamento). */
+  depois: { quantidade: number; valor: number }
+  /** Fixas ativas que ainda não entraram no mês (só com um mês inteiro). */
+  fixasPendentes: { mes: string | null; quantidade: number; valor: number }
+  /** Nenhuma despesa lançada ainda na barbearia. */
+  semDespesas: boolean
+  meses: (ResultadoDoPeriodo & { mes: string })[]
 }
 
 export interface DiaDeFaturamento {
@@ -110,6 +131,7 @@ export type Receber = RespostaBase &
 
 export interface RelatoriosDeFaturamento {
   resumo: Resumo
+  lucro: Lucro
   diario: Diario
   itens: Itens
   formas: Formas

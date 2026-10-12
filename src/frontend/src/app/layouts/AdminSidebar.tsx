@@ -11,6 +11,7 @@ import {
   BarChart3,
   Settings,
   Receipt,
+  HandCoins,
 } from 'lucide-react'
 import { getNavItems } from '@/store/session-store'
 import type { Perfil } from '@/types/domain'
@@ -30,6 +31,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   equipe: UserCog,
   caixa: Wallet,
   estoque: Package,
+  despesas: HandCoins,
   relatorios: BarChart3,
   config: Settings,
   faturas: Receipt,

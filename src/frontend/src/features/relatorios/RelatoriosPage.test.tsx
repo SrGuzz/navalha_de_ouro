@@ -29,9 +29,9 @@ vi.mock('recharts', () => {
   return { ResponsiveContainer: Nada, BarChart: Nada, Bar: Nada, LineChart: Nada, Line: Nada, AreaChart: Nada, Area: Nada, CartesianGrid: Nada, Tooltip: Nada, XAxis: Nada, YAxis: Nada, ReferenceDot: Nada }
 })
 
-function abrir() {
+function abrir(endereco = '/admin/relatorios') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[endereco]}>
       <RelatoriosPage />
     </MemoryRouter>,
   )
@@ -80,6 +80,15 @@ describe('RelatoriosPage', () => {
     await user.click(screen.getByRole('button', { name: /Exportar CSV/ }))
     expect(h.baixar).toHaveBeenLastCalledWith(expect.stringMatching(/^clientes-panorama_/), expect.any(Array), expect.any(Array))
     expect(localStorage.getItem('navalha-relatorios-grupo')).toBe('clientes')
+  })
+
+  it('o link de Despesas abre direto no Lucro', () => {
+    h.acesso = { periodo: { de: '2026-10-01', ate: '2026-10-31' }, avancado: true, bloqueados: [] }
+    abrir('/admin/relatorios?grupo=faturamento&aba=lucro')
+
+    expect(screen.getByRole('button', { name: 'Lucro' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { name: 'De onde veio e para onde foi' })).toBeInTheDocument()
+    expect(h.pedidos).toContain('faturamento/lucro')
   })
 
   it('relatório avançado espera saber o que o plano libera antes de buscar', async () => {

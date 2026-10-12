@@ -9,29 +9,33 @@ use App\Models\Caixa;
 use App\Models\Comanda;
 use App\Models\ComandaItem;
 use App\Models\ComandaPagamento;
+use App\Models\Despesa;
+use App\Models\DespesaFixa;
 use App\Models\MovimentoCaixa;
 use App\Models\Payment;
 use App\Models\ScheduleException;
+use App\Support\Tenant\Comissoes;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
- * Relatórios › Faturamento: quanto entrou, de onde, em que dias, por quais
- * serviços e produtos, de que forma, como fecharam os caixas e o que ainda
- * deve entrar. Os valores vêm de Recebimentos (balcão, site e mensalidades,
+ * Relatórios › Faturamento: quanto entrou, quanto sobrou (lucro), de onde, em
+ * que dias, por quais serviços e produtos, de que forma, como fecharam os caixas
+ * e o que ainda deve entrar. Os valores vêm de Recebimentos (balcão, site e mensalidades,
  * menos estornos).
  */
 class RelatoriosDeFaturamento extends RelatorioDoPainel
 {
     public static function relatorios(): array
     {
-        return ['resumo', 'diario', 'itens', 'formas', 'caixa', 'receber'];
+        return ['resumo', 'lucro', 'diario', 'itens', 'formas', 'caixa', 'receber'];
     }
 
     protected function calcular(string $relatorio): array
     {
         return match ($relatorio) {
             'resumo' => $this->resumo(),
+            'lucro' => $this->lucro(),
             'diario' => $this->diario(),
             'itens' => $this->itens(),
             'formas' => $this->formas(),
@@ -120,6 +124,60 @@ class RelatoriosDeFaturamento extends RelatorioDoPainel
         }
 
         return $partes;
+    }
+
+    // ================================================================== lucro
+
+    /**
+     * Lucro = receita (Recebimentos) − comissões dos atendimentos concluídos −
+     * despesas lançadas. Com o período em andamento, tudo vai até hoje; as
+     * despesas lançadas para depois e as fixas ainda não lançadas aparecem à parte.
+     */
+    private function lucro(): array
+    {
+        $meses = $this->meses();
+        [$antDe, $antAte] = $this->anterior();
+        $desde = min($meses[0]['de'], $antDe);
+        $recebimentos = Recebimentos::entre($desde, $this->referencia, $this->tz);
+        $despesas = Despesa::query()->whereBetween('data', [$desde, HistoricoDeClientes::fimDoDia($this->ate)])
+            ->get(['data', 'categoria', 'valor'])
+            ->map(fn (Despesa $d) => ['dia' => $d->data->toDateString(), 'categoria' => $d->categoria, 'valor' => (float) $d->valor]);
+        $entre = fn (Collection $l, string $de, string $ate, string $campo) => $l->filter(fn ($x) => $x[$campo] >= $de && $x[$campo] <= $ate);
+        $resultado = function (string $de, string $ate) use ($recebimentos, $despesas, $entre): array {
+            $receita = $entre($recebimentos, $de, $ate, 'dia')->sum('valor');
+            $comissoes = array_sum(array_column(Comissoes::porBarbeiro($de, HistoricoDeClientes::fimDoDia($ate)), 'total'));
+            $gastos = $entre($despesas, $de, $ate, 'dia')->sum('valor');
+
+            return [
+                'receita' => self::r2($receita), 'comissoes' => self::r2($comissoes), 'despesas' => self::r2($gastos),
+                'lucro' => self::r2($receita - $comissoes - $gastos), 'margem' => self::pct($receita - $comissoes - $gastos, $receita),
+            ];
+        };
+
+        $atual = $resultado($this->de, $this->referencia);
+        $anterior = $resultado($antDe, $antAte);
+        $doPeriodo = $entre($despesas, $this->de, $this->referencia, 'dia');
+        $depois = $despesas->filter(fn ($d) => $d['dia'] > $this->referencia && $d['dia'] <= $this->ate);
+
+        // Mês inteiro escolhido: as fixas ativas que ainda não entraram nele.
+        $mes = substr($this->de, 0, 7);
+        $mesInteiro = str_ends_with($this->de, '-01') && $this->ate === CarbonImmutable::parse($this->de)->endOfMonth()->toDateString();
+        $pendentes = $mesInteiro
+            ? DespesaFixa::query()->where('ativa', true)
+                ->whereDoesntHave('lancamentos', fn ($q) => $q->where('competencia', $mes))->get(['valor'])
+            : collect();
+
+        return [
+            'kpis' => [...$atual, 'lucroAnterior' => $anterior['lucro'], 'receitaAnterior' => $anterior['receita']],
+            'receita' => $this->composicao($entre($recebimentos, $this->de, $this->referencia, 'dia')),
+            'despesas' => $doPeriodo->groupBy('categoria')
+                ->map(fn ($l, $categoria) => ['categoria' => $categoria, 'valor' => self::r2($l->sum('valor')), 'quantidade' => $l->count()])
+                ->sortByDesc('valor')->values()->all(),
+            'depois' => ['quantidade' => $depois->count(), 'valor' => self::r2($depois->sum('valor'))],
+            'fixasPendentes' => ['mes' => $mesInteiro ? $mes : null, 'quantidade' => $pendentes->count(), 'valor' => self::r2((float) $pendentes->sum('valor'))],
+            'semDespesas' => ! Despesa::query()->exists(),
+            'meses' => array_map(fn ($m) => ['mes' => $m['mes'], ...$resultado($m['de'], $m['ate'])], $meses),
+        ];
     }
 
     // ================================================================= diario

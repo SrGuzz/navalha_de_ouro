@@ -79,6 +79,36 @@ export function relatoriosPainelDeExemplo(): {
         { mes: '2026-10', ...composicao(31270, 5210, 3210, 9230, 240) },
       ],
     },
+    lucro: {
+      ...base,
+      kpis: { receita: 48680, comissoes: 16807, despesas: 21300, lucro: 10573, margem: 21.7, lucroAnterior: 8000, receitaAnterior: 45300 },
+      receita: composicao(31270, 5210, 3210, 9230, 240),
+      despesas: [
+        { categoria: 'aluguel', valor: 6500, quantidade: 1 },
+        { categoria: 'pessoal', valor: 6200, quantidade: 2 },
+        { categoria: 'produtos', valor: 2900, quantidade: 3 },
+        { categoria: 'contas', valor: 1480, quantidade: 3 },
+        { categoria: 'impostos', valor: 1350, quantidade: 2 },
+        { categoria: 'insumos', valor: 1120, quantidade: 4 },
+        { categoria: 'taxas', valor: 700, quantidade: 1 },
+        { categoria: 'marketing', valor: 600, quantidade: 1 },
+        { categoria: 'sistemas', valor: 450, quantidade: 2 },
+      ],
+      depois: { quantidade: 0, valor: 0 },
+      fixasPendentes: { mes: '2026-10', quantidade: 1, valor: 450 },
+      semDespesas: false,
+      meses: [
+        ['2026-05', 40700, 14200, 20100],
+        ['2026-06', 42980, 14900, 20400],
+        ['2026-07', 44500, 15400, 20900],
+        ['2026-08', 45510, 15900, 21000],
+        ['2026-09', 45300, 16200, 21100],
+        ['2026-10', 48680, 16807, 21300],
+      ].map(([mes, receita, comissoes, despesas]) => {
+        const lucro = Number(receita) - Number(comissoes) - Number(despesas)
+        return { mes: String(mes), receita: Number(receita), comissoes: Number(comissoes), despesas: Number(despesas), lucro, margem: Math.round((lucro / Number(receita)) * 1000) / 10 }
+      }),
+    },
     diario: {
       ...base,
       kpis: { total: 48680, mediaDiaAberto: r2(48680 / abertos.length), diasAbertos: abertos.length, melhor: ordenados[0], pior: ordenados[ordenados.length - 1], projecao: null },

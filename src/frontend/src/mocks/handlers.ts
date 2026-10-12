@@ -3,6 +3,7 @@ import { billingHandlers } from './billing'
 import { extratoHandlers } from './extrato'
 import { relatoriosClientesHandlers } from './relatoriosClientes'
 import { relatoriosPainelHandlers } from './relatoriosPainel'
+import { despesasHandlers } from './despesas'
 import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
@@ -397,6 +398,7 @@ export const handlers = [
   ...extratoHandlers,
   ...relatoriosClientesHandlers,
   ...relatoriosPainelHandlers,
+  ...despesasHandlers,
 
   // Limite de clientes do plano (dev: sem limite).
   http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),

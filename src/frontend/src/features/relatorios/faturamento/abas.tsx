@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { nomeCategoria } from '@/features/despesas/categorias'
 import { cn } from '@/lib/utils'
 import { useCsv } from '../comum/exportar'
 import { DIAS_SEMANA, fmt } from '../comum/formato'
 import { Calendario } from '../comum/graficos'
 import { CORES_SERIES, DICA, EIXO, milhares } from '../comum/eixos'
 import { Barras, Cartao, Kpis, Legenda, Pill, Regra, Tabela, Vazio, VariacaoPct } from '../comum/pecas'
-import type { Caixa as DadosCaixa, Diario as DadosDiario, Formas as DadosFormas, Itens as DadosItens, OrigemRecebimento, Receber as DadosReceber, Resumo as DadosResumo } from './tipos'
+import type { Caixa as DadosCaixa, Diario as DadosDiario, Formas as DadosFormas, Itens as DadosItens, Lucro as DadosLucro, OrigemRecebimento, Receber as DadosReceber, Resumo as DadosResumo } from './tipos'
 
 const ORIGEM: Record<OrigemRecebimento, string> = { balcao: 'Comanda (balcão)', site: 'Pelo site', mensalidade: 'Mensalidade' }
 const FORMA: Record<string, string> = { pix: 'PIX', cartao: 'Cartão', dinheiro: 'Dinheiro', credito: 'Crédito do cliente', boleto: 'Boleto' }
@@ -81,6 +83,156 @@ export function Resumo({ dados }: { dados: DadosResumo }) {
           </div>
         </Cartao>
       </div>
+    </div>
+  )
+}
+
+/* ==================================================================== lucro */
+
+function Aviso({ tom, children }: { tom: 'info' | 'alerta'; children: ReactNode }) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-[12.5px]',
+        tom === 'alerta' ? 'border-amber/40 bg-amber/10 text-foreground/90' : 'border-gold/40 bg-gold/5 text-foreground/85',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+export function Lucro({ dados }: { dados: DadosLucro }) {
+  const { kpis, receita } = dados
+  const pctDaReceita = (v: number) => fmt.pct(pctDe(v, kpis.receita))
+  const meses = dados.meses.map((m) => ({ nome: fmt.mes(m.mes), receita: m.receita, custos: Math.round((m.comissoes + m.despesas) * 100) / 100 }))
+  const mesDoPeriodo = dados.periodo.de.slice(0, 7)
+  const negativo = kpis.lucro < 0
+  const linha = (rotulo: ReactNode, valor: number, opcoes: { sinal?: '−' | ''; forte?: boolean; recuo?: boolean; tom?: string } = {}) => [
+    <span key="r" className={cn(opcoes.recuo && 'pl-4 text-muted-foreground', opcoes.forte && 'font-semibold text-ink')}>
+      {rotulo}
+    </span>,
+    <span key="v" className={cn('tabular-nums', opcoes.forte && 'font-semibold', opcoes.tom)}>
+      {opcoes.sinal && valor ? `${opcoes.sinal} ` : ''}
+      {fmt.brl(valor)}
+    </span>,
+    <span key="p" className="text-muted-2">
+      {kpis.receita ? pctDaReceita(valor) : ''}
+    </span>,
+  ]
+
+  useCsv({
+    nome: 'faturamento-lucro',
+    cabecalho: ['Mês', 'Receita', 'Comissões', 'Despesas', 'Lucro', 'Margem (%)'],
+    linhas: dados.meses.map((m) => [m.mes, m.receita, m.comissoes, m.despesas, m.lucro, m.margem]),
+  })
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {dados.semDespesas && (
+        <Aviso tom="info">
+          <span>Nenhuma despesa lançada ainda: o lucro abaixo só desconta as comissões. Lance o aluguel, as contas e as compras para ver o lucro de verdade.</span>
+          <Link to={`/admin/despesas?mes=${mesDoPeriodo}`} className="font-semibold text-ink-gold hover:underline">
+            Lançar despesas →
+          </Link>
+        </Aviso>
+      )}
+      {!dados.semDespesas && dados.fixasPendentes.quantidade > 0 && (
+        <Aviso tom="alerta">
+          <span>
+            {dados.fixasPendentes.quantidade} {dados.fixasPendentes.quantidade === 1 ? 'despesa fixa ainda não foi lançada' : 'despesas fixas ainda não foram lançadas'} neste
+            mês ({fmt.brl(dados.fixasPendentes.valor)}). {dados.fixasPendentes.quantidade === 1 ? 'Sem ela' : 'Sem elas'}, o lucro aparece maior do que será.
+          </span>
+          <Link to={`/admin/despesas?mes=${dados.fixasPendentes.mes ?? mesDoPeriodo}`} className="font-semibold text-ink-gold hover:underline">
+            Lançar em Despesas →
+          </Link>
+        </Aviso>
+      )}
+
+      <Kpis
+        itens={[
+          {
+            rotulo: 'Lucro do período',
+            valor: fmt.brl(kpis.lucro),
+            detalhe: <VariacaoPct atual={kpis.lucro} anterior={kpis.lucroAnterior} />,
+            tom: negativo ? 'ruim' : 'ok',
+          },
+          { rotulo: 'Margem', valor: fmt.pct(kpis.margem), detalhe: 'do que entrou, ficou com a barbearia' },
+          { rotulo: 'Receita', valor: fmt.brl(kpis.receita), detalhe: <VariacaoPct atual={kpis.receita} anterior={kpis.receitaAnterior} /> },
+          { rotulo: 'Comissões', valor: fmt.brl(kpis.comissoes), detalhe: `${pctDaReceita(kpis.comissoes)} da receita` },
+          {
+            rotulo: 'Despesas',
+            valor: fmt.brl(kpis.despesas),
+            detalhe: dados.depois.quantidade ? `+ ${fmt.brl(dados.depois.valor)} a vencer até o fim do mês` : `${pctDaReceita(kpis.despesas)} da receita`,
+          },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Cartao titulo="De onde veio e para onde foi" subtitulo="Receita menos comissões e despesas" corpo={false}>
+          <Tabela
+            cabecalho={['', 'Valor', '% da receita']}
+            alinharDireita={[1, 2]}
+            linhas={[
+              linha('Receita', kpis.receita, { forte: true }),
+              linha('Serviços no balcão', receita.servicosBalcao, { recuo: true }),
+              ...(receita.servicosSite ? [linha('Serviços pagos pelo site', receita.servicosSite, { recuo: true })] : []),
+              ...(receita.produtos ? [linha('Produtos', receita.produtos, { recuo: true })] : []),
+              ...(receita.mensalidades ? [linha('Mensalidades dos planos', receita.mensalidades, { recuo: true })] : []),
+              ...(receita.estornos ? [linha('Estornos', receita.estornos, { recuo: true, sinal: '−' })] : []),
+              linha('Comissões da equipe', kpis.comissoes, { forte: true, sinal: '−' }),
+              linha('Despesas', kpis.despesas, { forte: true, sinal: '−' }),
+              ...dados.despesas.map((d) => linha(nomeCategoria(d.categoria), d.valor, { recuo: true, sinal: '−' })),
+              linha('Lucro', kpis.lucro, { forte: true, tom: negativo ? 'text-red-soft' : 'text-green-soft' }),
+            ]}
+          />
+        </Cartao>
+
+        <div className="flex flex-col gap-3.5">
+          <Cartao titulo="Receita e custos por mês" subtitulo="Custos = comissões + despesas lançadas, nos últimos 6 meses">
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={meses} margin={{ top: 8, right: 4, left: -6, bottom: 0 }} barCategoryGap="24%" barGap={2}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="nome" {...EIXO} />
+                  <YAxis {...EIXO} tickFormatter={(v: number) => milhares(v)} width={56} />
+                  <Tooltip {...DICA} formatter={(v) => fmt.brl(Number(v))} />
+                  <Bar dataKey="receita" name="Receita" fill={CORES_SERIES[0]} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="custos" name="Comissões + despesas" fill={CORES_SERIES[1]} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <Legenda itens={[{ nome: 'Receita', cor: CORES_SERIES[0] }, { nome: 'Comissões + despesas', cor: CORES_SERIES[1] }]} />
+          </Cartao>
+          <Cartao titulo="Despesas por categoria" subtitulo="No período">
+            <Barras itens={dados.despesas.map((d) => ({ nome: nomeCategoria(d.categoria), valor: d.valor, rotulo: fmt.brl(d.valor), tom: 'alerta' }))} />
+          </Cartao>
+        </div>
+      </div>
+
+      <Cartao titulo="Mês a mês" corpo={false}>
+        <Tabela
+          empilhar
+          cabecalho={['Mês', 'Receita', 'Comissões', 'Despesas', 'Lucro', 'Margem']}
+          alinharDireita={[1, 2, 3, 4, 5]}
+          linhas={[...dados.meses].reverse().map((m) => [
+            fmt.mesAno(m.mes),
+            fmt.brl(m.receita),
+            fmt.brl(m.comissoes),
+            fmt.brl(m.despesas),
+            <b key="l" className={m.lucro < 0 ? 'text-red-soft' : 'text-ink'}>
+              {fmt.brl(m.lucro)}
+            </b>,
+            fmt.pct(m.margem),
+          ])}
+        />
+      </Cartao>
+      <Regra>
+        Lucro = receita (balcão, site e mensalidades, menos estornos) − comissões dos atendimentos concluídos − despesas lançadas em Despesas. Com o mês em
+        andamento, tudo vai até hoje. Compras de produtos entram quando você lança a despesa; as taxas da maquininha só entram se forem lançadas (categoria
+        Taxas de cartão e banco).
+      </Regra>
     </div>
   )
 }
