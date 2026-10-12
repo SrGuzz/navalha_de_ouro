@@ -45,20 +45,32 @@ Se precisar remarcar ou cancelar, avise com antecedência. Até breve! 💈
 Enviado pelo Scheduler (`whatsapp:send-reminders`) dentro da janela de lembrete
 (`WHATSAPP_REMINDER_LEAD_HOURS`, default 24h).
 
+Categoria **Utilidade**. O texto não diz "amanhã": a janela é configurável e um
+horário marcado em cima da hora também recebe o lembrete.
+
 Cabeçalho:
-`Lembrete do seu horário ⏰`
+`Seu horário está chegando ⏰`
 
 Corpo:
 
 ```text
-Olá, {{2}}! Passando para lembrar do seu horário na *{{1}}*.
+Olá, {{2}}! 👋
+
+Seu horário na *{{1}}* está chegando. Confira:
 
 ✂️ *Serviço:* {{3}}
 📅 *Data:* {{4}}
 🕒 *Horário:* {{5}}
 
-Se não puder comparecer, avise com antecedência. Até logo! 💈
+Chegue uns minutinhos antes para ser atendido sem correria. 😉
+
+Precisa remarcar ou cancelar? Avise com antecedência para liberarmos o horário para outro cliente.
+
+Te esperamos! 💈
 ```
+
+Rodapé:
+`Lembrete automático`
 
 ### `appointment_cancelled`
 Enviado quando um agendamento com cliente é cancelado.
