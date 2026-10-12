@@ -2,11 +2,7 @@
 
 namespace App\Support\Relatorios;
 
-use App\Enums\PaymentStatus;
 use App\Models\Agendamento;
-use App\Models\AssinaturaCobranca;
-use App\Models\ComandaPagamento;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -62,7 +58,7 @@ class HistoricoDeClientes
         // Resumo de todo o histórico (primeira e última visita de cada um).
         Agendamento::query()->toBase()
             ->where('status', 'concluido')->whereNotNull('cliente_id')
-            ->where('data', '<=', $this->referencia)
+            ->where('data', '<=', self::fimDoDia($this->referencia))
             ->groupBy('cliente_id')
             ->selectRaw('cliente_id, min(data) as primeira, max(data) as ultima, count(*) as total')
             ->get()
@@ -72,7 +68,7 @@ class HistoricoDeClientes
 
         Agendamento::query()->toBase()
             ->where('status', 'concluido')->whereNotNull('cliente_id')
-            ->whereBetween('data', [$this->inicioJanela, $this->referencia])
+            ->whereBetween('data', [$this->inicioJanela, self::fimDoDia($this->referencia)])
             ->orderBy('data')->orderBy('inicio_min')
             ->get(['id', 'cliente_id', 'data', 'inicio_min', 'barbeiro_id', 'servico_id', 'servico_nome', 'servicos_adicionais', 'created_at'])
             ->each(function (object $v) {
@@ -80,20 +76,12 @@ class HistoricoDeClientes
                 $this->visitas[$v->cliente_id][] = $v;
             });
 
-        // Gasto: pagamentos das comandas com cliente + cobranças pagas da assinatura.
-        $de = CarbonImmutable::parse($this->inicioJanela, $this->tz)->startOfDay()->utc();
-        $ate = CarbonImmutable::parse($this->referencia, $this->tz)->endOfDay()->utc();
-        ComandaPagamento::query()->toBase()
-            ->join('comandas', 'comandas.id', '=', 'comanda_pagamentos.comanda_id')
-            ->whereNotNull('comandas.cliente_id')
-            ->whereBetween('comanda_pagamentos.created_at', [$de, $ate])
-            ->get(['comandas.cliente_id', 'comanda_pagamentos.valor', 'comanda_pagamentos.created_at'])
-            ->each(fn (object $p) => $this->pagamentos[] = [$p->cliente_id, $this->diaLocal($p->created_at), (float) $p->valor]);
-        AssinaturaCobranca::query()->toBase()
-            ->where('status', PaymentStatus::Paid->value)->whereNotNull('cliente_id')->whereNotNull('paid_at')
-            ->whereBetween('paid_at', [$de, $ate])
-            ->get(['cliente_id', 'amount', 'paid_at'])
-            ->each(fn (object $c) => $this->pagamentos[] = [$c->cliente_id, $this->diaLocal($c->paid_at), (float) $c->amount]);
+        // Gasto: o que cada cliente pagou no balcão, pelo site e nas mensalidades, menos estornos.
+        foreach (Recebimentos::entre($this->inicioJanela, $this->referencia, $this->tz) as $r) {
+            if ($r['clienteId']) {
+                $this->pagamentos[] = [$r['clienteId'], $r['dia'], $r['valor']];
+            }
+        }
     }
 
     // ------------------------------------------------------------------ dados
@@ -269,14 +257,19 @@ class HistoricoDeClientes
         return gmdate('Y-m-d', strtotime($dia.' 00:00:00 UTC') + $dias * 86400);
     }
 
+    /**
+     * Limite de cima para colunas de data: o PostgreSQL guarda só a data e lê
+     * "Y-m-d 23:59:59" como o próprio dia; o SQLite dos testes guarda
+     * "Y-m-d 00:00:00", que ficaria fora de um limite "Y-m-d".
+     */
+    public static function fimDoDia(string $dia): string
+    {
+        return $dia.' 23:59:59';
+    }
+
     /** "2026-10-11" a partir do que o banco devolve (date ou datetime). */
     public static function dia(mixed $valor): string
     {
         return substr((string) $valor, 0, 10);
-    }
-
-    private function diaLocal(mixed $instante): string
-    {
-        return CarbonImmutable::parse((string) $instante, 'UTC')->setTimezone($this->tz)->toDateString();
     }
 }

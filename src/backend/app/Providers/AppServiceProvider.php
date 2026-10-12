@@ -17,7 +17,10 @@ use App\Listeners\RecordTenantProvisioned;
 use App\Listeners\SendAppointmentCancellationWhatsApp;
 use App\Listeners\SendAppointmentConfirmationWhatsApp;
 use App\Listeners\SendPaymentInstructions;
+use App\Models\Payment;
+use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Payments\ComandaPagaPeloSite;
 use App\Support\PhoneVerification\PhoneVerificationManager;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\RequestIp;
@@ -68,6 +71,18 @@ class AppServiceProvider extends ServiceProvider
         // Payment e WhatsApp seguem desacoplados (nada de chamar a Meta direto).
         Event::listen(PaymentCreated::class, SendPaymentInstructions::class);
         Event::listen(PaymentPaid::class, ConfirmAppointment::class);
+        // Pago com a comanda já aberta: os serviços do horário ficam quitados.
+        // Closure (e não classe em app/Listeners) pelo mesmo motivo dos e-mails abaixo.
+        Event::listen(PaymentPaid::class, function (PaymentPaid $e) {
+            $tenant = Tenant::find($e->tenantId);
+            if ($tenant) {
+                app(CurrentTenant::class)->run($tenant, function () use ($e) {
+                    if ($payment = Payment::find($e->paymentId)) {
+                        ComandaPagaPeloSite::aoConfirmar($payment);
+                    }
+                });
+            }
+        });
 
         // Onboarding: observabilidade/efeitos após o tenant ser provisionado.
         Event::listen(TenantProvisioned::class, RecordTenantProvisioned::class);

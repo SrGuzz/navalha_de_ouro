@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\PlanoController;
 use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\RelatorioClientesController;
 use App\Http\Controllers\Api\RelatorioController;
+use App\Http\Controllers\Api\RelatorioPainelController;
 use App\Http\Controllers\Api\ScheduleExceptionController;
 use App\Http\Controllers\Api\ServicoController;
 use App\Http\Controllers\Api\TemaSiteController;
@@ -185,6 +186,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function
     // Relatórios › Clientes: uma aba por pedido; "já chamei" da lista Chame de volta.
     Route::get('/relatorios/clientes/{relatorio}', [RelatorioClientesController::class, 'show'])->middleware('throttle:60,1');
     Route::post('/relatorios/clientes/contatos', [RelatorioClientesController::class, 'registrarContato'])->middleware('throttle:60,1');
+    Route::get('/relatorios/{grupo}/{relatorio}', [RelatorioPainelController::class, 'show'])
+        ->whereIn('grupo', array_keys(RelatorioPainelController::GRUPOS))->middleware('throttle:60,1');
     Route::get('/tenant/readiness', [TenantReadinessController::class, 'index']);
 
     Route::post('/servicos', [ServicoController::class, 'store']);

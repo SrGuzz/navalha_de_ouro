@@ -12,6 +12,7 @@ use App\Models\Comanda;
 use App\Models\ComandaItem;
 use App\Models\Produto;
 use App\Models\Servico;
+use App\Support\Payments\ComandaPagaPeloSite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -99,6 +100,11 @@ class ComandaController extends Controller
                         'valor' => $extra['preco'],
                         'coberto' => false,
                     ]);
+                }
+
+                // Pago pelo site na hora de marcar: os serviços entram quitados.
+                if ($pagamento = ComandaPagaPeloSite::pagamentoDo($agendamento)) {
+                    ComandaPagaPeloSite::marcar($comanda, $agendamento, $pagamento);
                 }
             }
 
@@ -193,17 +199,21 @@ class ComandaController extends Controller
     {
         $this->assertAberta($comanda);
 
+        // Sem pagamentos só quando não há nada a cobrar (tudo pelo plano ou pago pelo site).
         $data = $request->validate([
-            'pagamentos' => ['required', 'array', 'min:1'],
+            'pagamentos' => ['present', 'array'],
             'pagamentos.*.forma' => ['required', Rule::in(['pix', 'dinheiro', 'cartao', 'credito'])],
             'pagamentos.*.valor' => ['required', 'numeric', 'min:0.01'],
         ]);
 
         $comanda->load('itens');
-        // Itens cobertos (plano) não entram no valor a pagar.
-        $total = round($comanda->itens->sum(fn ($i) => $i->coberto ? 0 : $i->valor * $i->quantidade), 2);
+        // Itens cobertos pelo plano ou pagos pelo site não entram no valor a pagar.
+        $total = round($comanda->itens->sum(fn ($i) => $i->coberto || $i->payment_id ? 0 : $i->valor * $i->quantidade), 2);
         $soma = round(collect($data['pagamentos'])->sum('valor'), 2);
 
+        if ($comanda->itens->isEmpty()) {
+            throw ValidationException::withMessages(['pagamentos' => 'Lance ao menos um item antes de fechar a comanda.']);
+        }
         if (abs($soma - $total) > 0.001) {
             throw ValidationException::withMessages([
                 'pagamentos' => 'A soma dos pagamentos deve ser igual ao total da comanda.',

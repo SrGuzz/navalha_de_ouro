@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { cn } from '@/lib/utils'
 import { useRegistrarContato, type ChameDeVolta as Dados, type ClienteParaChamar, type GrupoChame } from '../api'
-import { useCsv } from '../exportar'
-import { fmt, linkWhatsApp } from '../formato'
-import { Cartao, Kpis, Pessoa, Pill, Regra, Tabela, type Tom } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt, linkWhatsApp } from '../../comum/formato'
+import { Cartao, Kpis, Pessoa, Pill, Regra, Tabela, type Tom } from '../../comum/pecas'
 
 type Filtro = 'chamar' | GrupoChame | 'chamados'
 

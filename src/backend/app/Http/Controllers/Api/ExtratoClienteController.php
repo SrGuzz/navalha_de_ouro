@@ -157,7 +157,7 @@ class ExtratoClienteController extends Controller
             ->filter(fn (Comanda $c) => $c->pagamentos->sum('valor') > 0)
             ->map(function (Comanda $c) {
                 $formas = $c->pagamentos->groupBy('forma')->map(fn ($g) => round($g->sum('valor'), 2));
-                $itens = $c->itens->map(fn ($i) => ($i->quantidade > 1 ? $i->quantidade.'× ' : '').$i->nome.($i->coberto ? ' (plano)' : ''));
+                $itens = $c->itens->map(fn ($i) => ($i->quantidade > 1 ? $i->quantidade.'× ' : '').$i->nome.($i->coberto ? ' (plano)' : ($i->payment_id ? ' (pago pelo site)' : '')));
 
                 return [
                     'id' => 'com_'.$c->id,

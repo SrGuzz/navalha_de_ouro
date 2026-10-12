@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
 import type { CartaoFidelidade, Fidelidade as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Cartao, Kpis, Pessoa, Regra, Tabela } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Cartao, Kpis, Pessoa, Regra, Tabela } from '../../comum/pecas'
 
 function Selos({ selos, meta }: { selos: number; meta: number }) {
   const mostrar = Math.min(meta, 10)

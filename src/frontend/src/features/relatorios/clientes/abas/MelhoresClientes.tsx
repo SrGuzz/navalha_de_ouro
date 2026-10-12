@@ -1,8 +1,8 @@
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MelhoresClientes as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio } from '../../comum/pecas'
 
 const DICA = {
   contentStyle: { background: 'var(--popover)', border: '1px solid var(--border)', color: 'var(--popover-foreground)', borderRadius: 8, fontSize: 12 },

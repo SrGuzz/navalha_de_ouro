@@ -1,7 +1,7 @@
 import type { ListaDeEspera as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { DIAS_SEMANA, fmt } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { DIAS_SEMANA, fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela } from '../../comum/pecas'
 
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]
 

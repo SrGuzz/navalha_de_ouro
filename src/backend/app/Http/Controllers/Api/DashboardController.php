@@ -2,27 +2,23 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Agendamento;
 use App\Models\Assinatura;
-use App\Models\AssinaturaCobranca;
 use App\Models\Barbeiro;
-use App\Models\Comanda;
-use App\Models\ComandaPagamento;
 use App\Models\ListaEspera;
 use App\Models\Plano;
 use App\Models\Produto;
 use App\Models\ScheduleException;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Relatorios\Recebimentos;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 
 /**
  * Visão geral da unidade com os números reais do banco, no fuso da barbearia.
- * Faturamento = pagamentos registrados no caixa (avulso) + cobranças pagas das
- * assinaturas dos clientes (mesma base dos Relatórios).
+ * Faturamento = o que entrou no balcão e pelo site (avulso) + mensalidades das
+ * assinaturas dos clientes, menos estornos (Recebimentos, a base dos Relatórios).
  */
 class DashboardController extends Controller
 {
@@ -40,16 +36,16 @@ class DashboardController extends Controller
         $inicioAnterior = $inicioMes->copy()->subMonthNoOverflow();
         $fimAnterior = $inicioAnterior->copy()->addDays($agora->day - 1)->min($inicioMes->copy()->subDay());
 
-        // Receita por dia local (avulso no caixa e assinaturas pagas).
-        $avulsoPorDia = $this->porDia(
-            ComandaPagamento::where('created_at', '>=', $inicioAnterior->copy()->subDays(31)->utc())->get(['valor', 'created_at']),
-            'created_at', 'valor', $tz,
-        );
-        $assinaturaPorDia = $this->porDia(
-            AssinaturaCobranca::where('status', PaymentStatus::Paid)->whereNotNull('paid_at')
-                ->where('paid_at', '>=', $inicioAnterior->copy()->subDays(31)->utc())->get(['amount', 'paid_at']),
-            'paid_at', 'amount', $tz,
-        );
+        // Receita por dia local: avulso (balcão e site) e mensalidades, já sem estornos.
+        $avulsoPorDia = [];
+        $assinaturaPorDia = [];
+        foreach (Recebimentos::entre($inicioAnterior->copy()->subDays(31)->toDateString(), $hoje, $tz) as $r) {
+            if ($r['origem'] === Recebimentos::MENSALIDADE) {
+                $assinaturaPorDia[$r['dia']] = ($assinaturaPorDia[$r['dia']] ?? 0) + $r['valor'];
+            } else {
+                $avulsoPorDia[$r['dia']] = ($avulsoPorDia[$r['dia']] ?? 0) + $r['valor'];
+            }
+        }
         $somar = fn (array $porDia, Carbon $de, Carbon $ate) => array_sum(array_filter(
             $porDia,
             fn ($dia) => $dia >= $de->toDateString() && $dia <= $ate->toDateString(),
@@ -59,7 +55,7 @@ class DashboardController extends Controller
         $avulsoMes = $somar($avulsoPorDia, $inicioMes, $agora);
         $faturamentoMes = $avulsoMes + $somar($assinaturaPorDia, $inicioMes, $agora);
         $faturamentoAnterior = $somar($avulsoPorDia, $inicioAnterior, $fimAnterior) + $somar($assinaturaPorDia, $inicioAnterior, $fimAnterior);
-        $comandasPagasMes = Comanda::where('status', 'fechada')->where('fechada_em', '>=', $inicioMes->copy()->utc())->count();
+        $vendasMes = Recebimentos::vendas($inicioMes->toDateString(), $hoje, $tz);
 
         $serie = [];
         for ($d = $agora->copy()->subDays(29)->startOfDay(); $d->lte($agora); $d->addDay()) {
@@ -81,27 +77,12 @@ class DashboardController extends Controller
                 'ocupacaoHoje' => $this->ocupacao($tenant, $agora),
                 'taxaNoShow30d' => $this->taxaNoShow($agora->copy()->subDays(29)->toDateString(), $hoje),
                 'taxaNoShowAnterior' => $this->taxaNoShow($agora->copy()->subDays(59)->toDateString(), $agora->copy()->subDays(30)->toDateString()),
-                'ticketMedio' => $comandasPagasMes > 0 ? round($avulsoMes / $comandasPagasMes, 2) : null,
+                'ticketMedio' => $vendasMes > 0 ? round($avulsoMes / $vendasMes, 2) : null,
             ],
             'serie' => $serie,
             'topServicos' => $this->topServicos($agora->copy()->subDays(29)->toDateString(), $hoje),
             'alertas' => $this->alertas($hoje),
         ]);
-    }
-
-    /**
-     * @param  Collection<int, mixed>  $linhas
-     * @return array<string, float>
-     */
-    private function porDia(Collection $linhas, string $campoData, string $campoValor, string $tz): array
-    {
-        $porDia = [];
-        foreach ($linhas as $l) {
-            $dia = Carbon::parse($l->{$campoData})->setTimezone($tz)->toDateString();
-            $porDia[$dia] = ($porDia[$dia] ?? 0) + (float) $l->{$campoValor};
-        }
-
-        return $porDia;
     }
 
     private function mensal(Assinatura $a): float

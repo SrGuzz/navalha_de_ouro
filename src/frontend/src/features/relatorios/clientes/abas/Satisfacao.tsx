@@ -1,9 +1,9 @@
 import { MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { AvaliacaoDoRelatorio, Satisfacao as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt, linkWhatsApp } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio, type Tom } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt, linkWhatsApp } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio, type Tom } from '../../comum/pecas'
 
 function Estrelas({ n }: { n: number }) {
   return (

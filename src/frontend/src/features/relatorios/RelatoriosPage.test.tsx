@@ -1,24 +1,33 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { relatoriosClientesDeExemplo } from '@/mocks/relatoriosClientes'
+import { relatoriosPainelDeExemplo } from '@/mocks/relatoriosPainel'
 import type { RelatorioClientesId } from './clientes/api'
 import { RelatoriosPage } from './RelatoriosPage'
 
-const h = vi.hoisted(() => ({ data: null as unknown, baixar: vi.fn() }))
-vi.mock('./api', () => ({ useRelatorios: () => ({ data: h.data }) }))
+const h = vi.hoisted(() => ({ acesso: null as unknown, baixar: vi.fn(), pedidos: [] as string[] }))
+vi.mock('./api', () => ({
+  useRelatorios: () => ({ data: h.acesso, isError: false }),
+  useRelatorioPainel: (grupo: string, id: string) => {
+    h.pedidos.push(`${grupo}/${id}`)
+    const dados = (relatoriosPainelDeExemplo() as unknown as Record<string, Record<string, unknown>>)[grupo][id]
+    return { data: dados, isLoading: false, isError: false, error: null, refetch: vi.fn() }
+  },
+}))
 vi.mock('./clientes/api', () => ({
-  useRelatorioClientes: (id: RelatorioClientesId) => ({ data: relatoriosClientesDeExemplo()[id], isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+  useRelatorioClientes: (id: RelatorioClientesId) => {
+    h.pedidos.push(`clientes/${id}`)
+    return { data: relatoriosClientesDeExemplo()[id], isLoading: false, isError: false, error: null, refetch: vi.fn() }
+  },
   useRegistrarContato: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock('@/lib/csv', () => ({ baixarCsv: h.baixar }))
 vi.mock('recharts', () => {
   const Nada = () => null
-  return { ResponsiveContainer: Nada, BarChart: Nada, Bar: Nada, AreaChart: Nada, Area: Nada, CartesianGrid: Nada, Tooltip: Nada, XAxis: Nada, YAxis: Nada, ReferenceDot: Nada }
+  return { ResponsiveContainer: Nada, BarChart: Nada, Bar: Nada, LineChart: Nada, Line: Nada, AreaChart: Nada, Area: Nada, CartesianGrid: Nada, Tooltip: Nada, XAxis: Nada, YAxis: Nada, ReferenceDot: Nada }
 })
-
-const basico = (titulo: string) => ({ chartTitle: titulo, bars: [{ label: 'Semana 1', val: 'R$ 100,00', pct: 100 }], tableTitle: 't', headers: ['a', 'b', 'c'], rows: [] })
 
 function abrir() {
   render(
@@ -29,45 +38,60 @@ function abrir() {
   return userEvent.setup()
 }
 
-afterEach(() => {
-  h.data = null
-  vi.clearAllMocks()
-})
-
-describe('RelatoriosPage — relatórios avançados pelo plano', () => {
-  it('sem o recurso: aba avançada mostra cadeado e explicação, sem dados de exemplo', async () => {
-    h.data = {
-      periodo: { de: '2026-09-01', ate: '2026-09-30' },
-      faturamento: basico('Faturamento por semana'), comissoes: basico('Comissões por barbeiro'), ocupacao: basico('Atendimentos por barbeiro'),
-      avancado: false, bloqueados: ['clientes', 'assinaturas', 'produtos', 'noshow'],
+describe('RelatoriosPage', () => {
+  beforeEach(() => {
+    h.pedidos = []
+    try {
+      localStorage.clear()
+    } catch {
+      // sem armazenamento no ambiente de teste
     }
-    const user = abrir()
-
-    // "No-show" agora fica dentro de Clientes: três abas avançadas no topo.
-    expect(screen.getAllByLabelText('Relatório avançado')).toHaveLength(3)
-    expect(screen.queryByRole('button', { name: /No-show/ })).toBeNull()
-    await user.click(screen.getByRole('button', { name: /Clientes/ }))
-
-    expect(screen.getByText(/quem passou do tempo de costume/)).toBeInTheDocument()
-    expect(screen.getByText(/altere o plano da barbearia para liberar/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Exportar CSV/ })).toBeDisabled()
+  })
+  afterEach(() => {
+    h.acesso = null
+    vi.clearAllMocks()
   })
 
-  it('com o recurso: Clientes abre as subabas com os dados reais e exporta a aba aberta', async () => {
-    h.data = { periodo: { de: '2026-09-01', ate: '2026-09-30' }, faturamento: basico('Faturamento por semana'), avancado: true }
+  it('sem relatórios avançados: Clientes, Assinaturas e Produtos mostram o cadeado e não buscam nada', async () => {
+    h.acesso = { periodo: { de: '2026-10-01', ate: '2026-10-31' }, avancado: false, bloqueados: ['clientes', 'assinaturas', 'produtos'] }
+    const user = abrir()
+
+    expect(screen.getAllByLabelText('Relatório avançado')).toHaveLength(3)
+    expect(screen.queryByRole('tab', { name: /No-show/ })).toBeNull()
+    await user.click(screen.getByRole('tab', { name: /Produtos/ }))
+
+    expect(screen.getByText('Relatórios de produtos')).toBeInTheDocument()
+    expect(screen.getByText(/altere o plano da barbearia para liberar/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Exportar CSV/ })).toBeDisabled()
+    expect(h.pedidos.filter((p) => p.startsWith('produtos/'))).toHaveLength(0)
+  })
+
+  it('abre em Faturamento, troca de grupo e exporta a subaba aberta', async () => {
+    h.acesso = { periodo: { de: '2026-10-01', ate: '2026-10-31' }, avancado: true, bloqueados: [] }
     const user = abrir()
 
     expect(screen.queryByLabelText('Relatório avançado')).toBeNull()
-    await user.click(screen.getByRole('button', { name: /Clientes/ }))
-    expect(screen.getByRole('navigation', { name: 'Relatórios de clientes' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Relatórios de faturamento' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Exportar CSV/ }))
+    expect(h.baixar).toHaveBeenLastCalledWith(expect.stringMatching(/^faturamento-resumo_\d{4}-\d{2}\.csv$/), expect.arrayContaining(['Mês', 'Receita']), expect.any(Array))
+
+    await user.click(screen.getByRole('tab', { name: 'Clientes' }))
     expect(screen.getByText('Situação da carteira')).toBeInTheDocument()
-
     await user.click(screen.getByRole('button', { name: /Exportar CSV/ }))
-    expect(h.baixar).toHaveBeenCalledWith(expect.stringMatching(/^clientes-panorama_\d{4}-\d{2}\.csv$/), expect.arrayContaining(['Mês']), expect.any(Array))
+    expect(h.baixar).toHaveBeenLastCalledWith(expect.stringMatching(/^clientes-panorama_/), expect.any(Array), expect.any(Array))
+    expect(localStorage.getItem('navalha-relatorios-grupo')).toBe('clientes')
+  })
 
-    // Voltar a uma aba do topo exporta a tabela dela, como antes.
-    await user.click(screen.getByRole('button', { name: 'Faturamento' }))
-    await user.click(screen.getByRole('button', { name: /Exportar CSV/ }))
-    expect(h.baixar).toHaveBeenLastCalledWith('relatorio_faturamento.csv', ['a', 'b', 'c'], [])
+  it('relatório avançado espera saber o que o plano libera antes de buscar', async () => {
+    h.acesso = undefined
+    try {
+      localStorage.setItem('navalha-relatorios-grupo', 'assinaturas')
+    } catch {
+      // sem armazenamento: o teste ainda vale para o padrão
+    }
+    abrir()
+
+    expect(screen.getByLabelText('Carregando relatório')).toBeInTheDocument()
+    expect(h.pedidos.filter((p) => p.startsWith('assinaturas/'))).toHaveLength(0)
   })
 })

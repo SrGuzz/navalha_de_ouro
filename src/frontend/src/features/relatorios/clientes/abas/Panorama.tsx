@@ -1,8 +1,8 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Panorama as Dados, RelatorioClientesId } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Barras, Cartao, Kpis, Legenda, Regra, Variacao } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Legenda, Regra, Variacao } from '../../comum/pecas'
 
 const CORES = { recorrentes: 'var(--gold)', novos: 'var(--blue)', reativados: 'var(--green)' }
 const DICA = {

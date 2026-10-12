@@ -1,7 +1,7 @@
 import type { Preferencias as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { DIAS_SEMANA, fmt } from '../formato'
-import { Barras, Calor, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { DIAS_SEMANA, fmt } from '../../comum/formato'
+import { Barras, Calor, Cartao, Kpis, Pessoa, Regra, Tabela, Vazio } from '../../comum/pecas'
 
 /** Segunda a domingo (os dados vêm de domingo a sábado). */
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]

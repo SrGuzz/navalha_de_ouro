@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { Plus, Trash2, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { formatBRL, initials } from '@/lib/format'
-import { useComandas, useRemoveComandaItem, useCaixa } from './api'
+import { useComandas, useRemoveComandaItem, useCaixa, usePagarComanda } from './api'
 import { NovaComandaDialog } from './NovaComandaDialog'
 import { AdicionarItemDialog } from './AdicionarItemDialog'
 import { PagamentoDialog } from './PagamentoDialog'
@@ -19,14 +20,16 @@ function totalLinha(i: ComandaItem): number {
   return i.valor * i.quantidade
 }
 
+/** Não cobra o que o plano cobre nem o que já foi pago pelo site. */
 function totalComanda(c: Comanda): number {
-  return c.itens.reduce((sum, i) => sum + (i.coberto ? 0 : totalLinha(i)), 0)
+  return c.itens.reduce((sum, i) => sum + (i.coberto || i.pagoOnline ? 0 : totalLinha(i)), 0)
 }
 
 export function CaixaPage() {
   const { data: comandas = [] } = useComandas()
   const { data: caixa } = useCaixa()
   const removerItem = useRemoveComandaItem()
+  const pagar = usePagarComanda()
   const [selecionadaId, setSelecionadaId] = useState<string | null>(null)
 
   // Vindo da busca (?comanda=id): já deixa a comanda aberta selecionada.
@@ -182,12 +185,19 @@ export function CaixaPage() {
                         {item.nome}
                       </div>
                       {item.observacao && (
-                        <div className={`mt-0.5 text-[11.5px] ${item.coberto ? 'text-gold' : 'text-muted-foreground'}`}>{item.observacao}</div>
+                        <div className={`mt-0.5 text-[11.5px] ${item.coberto ? 'text-gold' : item.pagoOnline ? 'text-green-soft' : 'text-muted-foreground'}`}>{item.observacao}</div>
                       )}
                     </div>
-                    <div className={`font-bold ${item.coberto ? 'text-gold' : ''}`}>
-                      {item.coberto ? formatBRL(0) : formatBRL(totalLinha(item))}
-                    </div>
+                    {item.pagoOnline ? (
+                      <div className="text-right">
+                        <div className="text-[11px] font-semibold text-green-soft">Pago</div>
+                        <div className="text-[12px] text-muted-foreground line-through">{formatBRL(totalLinha(item))}</div>
+                      </div>
+                    ) : (
+                      <div className={`font-bold ${item.coberto ? 'text-gold' : ''}`}>
+                        {item.coberto ? formatBRL(0) : formatBRL(totalLinha(item))}
+                      </div>
+                    )}
                     <button
                       aria-label={`Remover ${item.nome}`}
                       onClick={() => removerItem.mutate({ comandaId: selecionada.id, itemId: item.id })}
@@ -203,13 +213,29 @@ export function CaixaPage() {
                 <span className="text-2xl font-extrabold text-ink">{formatBRL(total)}</span>
               </div>
               <div className="px-4 pb-4">
-                <button
-                  onClick={() => setPagamentoOpen(true)}
-                  disabled={total === 0}
-                  className="w-full rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-50"
-                >
-                  Receber pagamento
-                </button>
+                {total === 0 && selecionada.itens.length > 0 ? (
+                  // Tudo coberto pelo plano ou pago pelo site: fecha sem cobrar.
+                  <button
+                    onClick={() =>
+                      pagar.mutate(
+                        { comandaId: selecionada.id, pagamentos: [] },
+                        { onSuccess: () => toast.success(`Comanda ${selecionada.numero} fechada — nada a cobrar`) },
+                      )
+                    }
+                    disabled={pagar.isPending}
+                    className="w-full rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-50"
+                  >
+                    Fechar comanda
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setPagamentoOpen(true)}
+                    disabled={total === 0}
+                    className="w-full rounded-lg bg-gold py-2.5 text-[13px] font-bold text-primary-foreground hover:bg-gold-hover disabled:opacity-50"
+                  >
+                    Receber pagamento
+                  </button>
+                )}
               </div>
             </>
           )}

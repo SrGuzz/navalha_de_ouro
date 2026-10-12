@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { SegmentoId, Segmentos as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Cartao, Pessoa, Pill, Regra, Tabela, type Tom } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Cartao, Pessoa, Pill, Regra, Tabela, type Tom } from '../../comum/pecas'
 
 const SOBRE: Record<SegmentoId, { texto: string; acao: string; tom: Tom }> = {
   campeoes: { texto: 'Vêm com frequência, gastam mais e estão em dia.', acao: 'Ofereça o plano de assinatura ou um benefício por indicação.', tom: 'ok' },

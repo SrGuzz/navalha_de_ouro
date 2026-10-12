@@ -87,6 +87,23 @@ export function Variacao({ atual, anterior, inverter = false, sufixo = '' }: { a
   )
 }
 
+/** "+7% vs. período anterior" (em %, para valores em reais). Sem base de comparação, não mostra nada. */
+export function VariacaoPct({ atual, anterior, inverter = false, texto = 'vs. período anterior' }: { atual: number; anterior: number; inverter?: boolean; texto?: string }) {
+  if (!anterior) return null
+  const pct = ((atual - anterior) / Math.abs(anterior)) * 100
+  if (Math.abs(pct) < 0.5) return <span>igual ao período anterior</span>
+  const bom = inverter ? pct < 0 : pct > 0
+  return (
+    <span>
+      <span className={cn('font-semibold', bom ? 'text-green-soft' : 'text-red-soft')}>
+        {pct > 0 ? '+' : '−'}
+        {numero(Math.abs(pct), 0)}%
+      </span>{' '}
+      {texto}
+    </span>
+  )
+}
+
 export function Cartao({
   titulo,
   subtitulo,

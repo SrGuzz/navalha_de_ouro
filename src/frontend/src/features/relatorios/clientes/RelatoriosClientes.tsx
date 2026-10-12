@@ -1,9 +1,7 @@
-import { useState, type ReactNode } from 'react'
-import { Lock } from 'lucide-react'
-import { QueryError } from '@/components/shared/QueryError'
-import { cn } from '@/lib/utils'
+import type { ReactNode } from 'react'
+import { ComDados, GrupoDeRelatorios, type AbaDeRelatorio } from '../comum/GrupoDeRelatorios'
+import type { Csv } from '../comum/exportar'
 import { useRelatorioClientes, type RelatorioClientesId, type RelatoriosDeClientes } from './api'
-import { ProvedorDeExportacao, type Csv } from './exportar'
 import { Assinantes } from './abas/Assinantes'
 import { Cadastro } from './abas/Cadastro'
 import { ChameDeVolta } from './abas/ChameDeVolta'
@@ -17,7 +15,7 @@ import { Retencao } from './abas/Retencao'
 import { Satisfacao } from './abas/Satisfacao'
 import { Segmentos } from './abas/Segmentos'
 
-const ABAS: { id: RelatorioClientesId; nome: string; pergunta: string }[] = [
+const ABAS: AbaDeRelatorio<RelatorioClientesId>[] = [
   { id: 'panorama', nome: 'Panorama', pergunta: 'A base está crescendo? Quantos estão ativos, novos e sumindo.' },
   { id: 'retencao', nome: 'Retenção', pergunta: 'Quem vem pela primeira vez volta? Em quanto tempo e por quantos meses.' },
   { id: 'chame', nome: 'Chame de volta', pergunta: 'Quem passou do tempo de costume e vale chamar agora.' },
@@ -33,15 +31,6 @@ const ABAS: { id: RelatorioClientesId; nome: string; pergunta: string }[] = [
 ]
 
 const CHAVE_ABA = 'navalha-relatorios-clientes-aba'
-
-function abaLembrada(): RelatorioClientesId {
-  try {
-    const salva = localStorage.getItem(CHAVE_ABA)
-    return ABAS.some((a) => a.id === salva) ? (salva as RelatorioClientesId) : 'panorama'
-  } catch {
-    return 'panorama'
-  }
-}
 
 /**
  * Relatórios › Clientes: uma subaba por relatório, calculada no servidor para
@@ -59,68 +48,29 @@ export function RelatoriosClientes({
   /** O "Exportar CSV" do topo baixa o que a aba aberta informar aqui. */
   onCsv: (csv: Csv | null) => void
 }) {
-  const [aba, setAba] = useState<RelatorioClientesId>(abaLembrada)
-  const atual = ABAS.find((a) => a.id === aba) ?? ABAS[0]
-
-  function irPara(id: RelatorioClientesId) {
-    setAba(id)
-    try {
-      localStorage.setItem(CHAVE_ABA, id)
-    } catch {
-      // Sem armazenamento: só não lembra a aba na próxima visita.
-    }
-  }
-
-  if (bloqueado) {
-    return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-gold/30 bg-gold-soft px-6 py-12 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full border border-gold/40 text-gold">
-          <Lock className="size-5" />
-        </span>
-        <div className="font-display text-lg text-ink">Relatórios de clientes</div>
-        <p className="max-w-lg text-[13px] leading-relaxed text-muted-foreground">
-          Acompanhe a carteira inteira: quem está ativo, quem voltou, quem passou do tempo de costume (com o WhatsApp pronto para chamar), os melhores
-          clientes, faltas, assinantes, fidelidade, avaliações e a qualidade do cadastro.
-        </p>
-        <p className="text-[12px] text-ink-gold">Disponível nos planos com relatórios avançados — altere o plano da barbearia para liberar.</p>
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-3.5">
-      <nav aria-label="Relatórios de clientes" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-        <div className="flex w-max gap-1.5 pb-0.5 sm:w-auto sm:flex-wrap">
-          {ABAS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              aria-current={a.id === aba ? 'page' : undefined}
-              onClick={() => irPara(a.id)}
-              className={cn(
-                'rounded-full border px-3 py-1.5 text-[12.5px] whitespace-nowrap transition-colors',
-                a.id === aba ? 'border-gold bg-gold/10 font-semibold text-ink-gold' : 'border-border bg-surface-1 text-muted-foreground hover:border-gold/50 hover:text-foreground',
-              )}
-            >
-              {a.nome}
-            </button>
-          ))}
-        </div>
-      </nav>
-      <p className="-mt-1 text-[12.5px] text-muted-foreground">{atual.pergunta}</p>
-
-      <ProvedorDeExportacao value={onCsv}>
-        <Conteudo key={aba} aba={aba} de={de} ate={ate} irPara={irPara} />
-      </ProvedorDeExportacao>
-    </div>
+    <GrupoDeRelatorios
+      rotulo="Relatórios de clientes"
+      chave={CHAVE_ABA}
+      abas={ABAS}
+      onCsv={onCsv}
+      bloqueio={
+        bloqueado
+          ? {
+              titulo: 'Relatórios de clientes',
+              texto:
+                'Acompanhe a carteira inteira: quem está ativo, quem voltou, quem passou do tempo de costume (com o WhatsApp pronto para chamar), os melhores clientes, faltas, assinantes, fidelidade, avaliações e a qualidade do cadastro.',
+            }
+          : null
+      }
+    >
+      {(aba, irPara) => <Conteudo key={aba} aba={aba} de={de} ate={ate} irPara={irPara} />}
+    </GrupoDeRelatorios>
   )
 }
 
 function Conteudo({ aba, de, ate, irPara }: { aba: RelatorioClientesId; de: string; ate: string; irPara: (id: RelatorioClientesId) => void }) {
-  const { data, isLoading, isError, error, refetch } = useRelatorioClientes(aba, de, ate)
-
-  if (isError) return <QueryError error={error} onRetry={() => refetch()} />
-  if (isLoading || !data) return <Carregando />
+  const consulta = useRelatorioClientes(aba, de, ate)
 
   const telas: { [K in RelatorioClientesId]: (d: RelatoriosDeClientes[K]) => ReactNode } = {
     panorama: (d) => <Panorama dados={d} irPara={irPara} />,
@@ -137,18 +87,5 @@ function Conteudo({ aba, de, ate, irPara }: { aba: RelatorioClientesId; de: stri
     cadastro: (d) => <Cadastro dados={d} />,
   }
   const tela = telas[aba] as (d: unknown) => ReactNode
-  return <>{tela(data)}</>
-}
-
-function Carregando() {
-  return (
-    <div aria-busy className="flex flex-col gap-3.5" aria-label="Carregando relatório">
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-[78px] animate-pulse rounded-xl border border-border bg-surface-2" />
-        ))}
-      </div>
-      <div className="h-64 animate-pulse rounded-xl border border-border bg-surface-2" />
-    </div>
-  )
+  return <ComDados consulta={consulta}>{(d) => tela(d)}</ComDados>
 }

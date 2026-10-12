@@ -1,7 +1,7 @@
 import type { Faltas as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { DIAS_SEMANA, fmt } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, Variacao } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { DIAS_SEMANA, fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, Variacao } from '../../comum/pecas'
 
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]
 const OCORRENCIA = { faltas: 'falta', cancelTardios: 'cancelou em cima da hora', remarcacoes: 'remarcou' } as const

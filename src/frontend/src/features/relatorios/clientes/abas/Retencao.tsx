@@ -1,7 +1,7 @@
 import type { Retencao as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Barras, Calor, Cartao, Kpis, Regra, Vazio } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Barras, Calor, Cartao, Kpis, Regra, Vazio } from '../../comum/pecas'
 
 const MESES_DEPOIS = ['1 mês', '2 meses', '3 meses', '4 meses', '5 meses']
 

@@ -110,10 +110,9 @@ class CatalogoExclusaoLogicaTest extends TestCase
         // A comissão do atendimento antigo continua calculada com o serviço excluído.
         $de = now()->startOfMonth()->toDateString();
         $ate = now()->endOfMonth()->toDateString();
-        $this->assertContains(
-            ['label' => 'Rafael', 'val' => 'R$ 50,00', 'pct' => 100],
-            $this->getJson("/api/relatorios?de={$de}&ate={$ate}")->assertOk()->json('comissoes.bars'),
-        );
+        $rafael = collect($this->getJson("/api/relatorios/comissoes/profissional?de={$de}&ate={$ate}")->assertOk()->json('profissionais'))
+            ->firstWhere('id', 'b1');
+        $this->assertEquals([50, 1], [$rafael['comissao'], $rafael['atendimentos']]);
         $this->assertSame('Corte', $agendamento->fresh()->servico?->nome);
     }
 

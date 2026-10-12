@@ -282,6 +282,8 @@ export interface ComandaItem {
   /** Preço UNITÁRIO do item. */
   valor: number
   coberto: boolean
+  /** Já pago pelo site na hora de marcar: não entra no total a pagar. */
+  pagoOnline?: boolean
   observacao?: string
 }
 

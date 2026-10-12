@@ -16,6 +16,8 @@ class ComandaItem extends Model
 
     protected $fillable = [
         'id', 'comanda_id', 'nome', 'tipo', 'quantidade', 'servico_id', 'produto_id', 'valor', 'coberto', 'observacao',
+        // Pagamento online que já quitou o item (serviço pago pelo site).
+        'payment_id',
     ];
 
     protected $casts = [

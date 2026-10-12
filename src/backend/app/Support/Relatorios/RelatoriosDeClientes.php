@@ -248,7 +248,13 @@ class RelatoriosDeClientes
     }
 
     /** @return array{0: int, 1: int, 2: array<string, array{0: int, 1: int}>} voltaram, total e por profissional da 1ª visita */
-    private function retornoDosNovos(int $n, string $de, string $ate): array
+    /**
+     * Novos com a primeira visita entre `$de` (exclusive) e `$ate` que voltaram em até `$n` dias.
+     * Também usado no Desempenho da equipe (Relatórios › Comissões).
+     *
+     * @return array{0: int, 1: int, 2: array<string, array{0: int, 1: int}>} voltaram, novos e [voltaram, novos] pelo profissional da 1ª visita
+     */
+    public function retornoDosNovos(int $n, string $de, string $ate): array
     {
         $h = $this->historico();
         $voltaram = 0;
@@ -723,7 +729,7 @@ class RelatoriosDeClientes
         $tz = $this->tz();
         $precos = $this->precos();
         $limiteHoras = max(0, (int) $this->tenant->cancellation_limit_hours);
-        $doPeriodo = fn (string $de, string $ate) => Agendamento::query()->whereBetween('data', [$de, $ate])->where('status', '!=', 'bloqueio')
+        $doPeriodo = fn (string $de, string $ate) => Agendamento::query()->whereBetween('data', [$de, HistoricoDeClientes::fimDoDia($ate)])->where('status', '!=', 'bloqueio')
             ->get(['id', 'cliente_id', 'cliente_nome', 'servico_id', 'servicos_adicionais', 'data', 'inicio_min', 'status', 'pago', 'assinante', 'cancelado_em', 'cancelado_de']);
         $tardio = function (Agendamento $a) use ($tz, $limiteHoras): bool {
             if ($a->status !== 'cancelado' || ! $a->cancelado_em || $a->cancelado_de === 'aguardando_pagamento') {
@@ -753,7 +759,7 @@ class RelatoriosDeClientes
         $mesFinal = CarbonImmutable::parse($this->ate)->startOfMonth();
         for ($i = 5; $i >= 0; $i--) {
             $m = $mesFinal->subMonthsNoOverflow($i);
-            $base = Agendamento::query()->whereBetween('data', [$m->toDateString(), $m->endOfMonth()->toDateString()])->whereNotIn('status', ['bloqueio', 'cancelado']);
+            $base = Agendamento::query()->whereBetween('data', [$m->toDateString(), HistoricoDeClientes::fimDoDia($m->endOfMonth()->toDateString())])->whereNotIn('status', ['bloqueio', 'cancelado']);
             $tot = (clone $base)->count();
             $meses[] = ['mes' => $m->format('Y-m'), 'taxa' => self::pct((clone $base)->where('status', 'noshow')->count(), $tot), 'agendamentos' => $tot];
         }
@@ -1018,7 +1024,7 @@ class RelatoriosDeClientes
     private function listaDeEspera(): array
     {
         $pedidos = ListaEspera::query()->with(['cliente:id,nome,telefone', 'servico:id,nome'])
-            ->whereBetween('data', [$this->de, $this->ate])->get();
+            ->whereBetween('data', [$this->de, HistoricoDeClientes::fimDoDia($this->ate)])->get();
         $nomes = $this->barbeiros();
         $porDia = array_fill(0, 7, 0);
         foreach ($pedidos as $p) {

@@ -1,7 +1,7 @@
 import type { Assinantes as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, type Tom } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, type Tom } from '../../comum/pecas'
 
 const SITUACAO: Record<Dados['atencao'][number]['situacao'], { rotulo: string; tom: Tom }> = {
   cobranca_atrasada: { rotulo: 'Cobrança atrasada', tom: 'ruim' },

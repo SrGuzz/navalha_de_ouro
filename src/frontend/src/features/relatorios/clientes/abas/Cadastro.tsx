@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
 import type { Cadastro as Dados } from '../api'
-import { useCsv } from '../exportar'
-import { fmt } from '../formato'
-import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, Vazio } from '../pecas'
+import { useCsv } from '../../comum/exportar'
+import { fmt } from '../../comum/formato'
+import { Barras, Cartao, Kpis, Pessoa, Pill, Regra, Tabela, Vazio } from '../../comum/pecas'
 
 export function Cadastro({ dados }: { dados: Dados }) {
   const { kpis } = dados

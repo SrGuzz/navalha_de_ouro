@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { billingHandlers } from './billing'
 import { extratoHandlers } from './extrato'
 import { relatoriosClientesHandlers } from './relatoriosClientes'
+import { relatoriosPainelHandlers } from './relatoriosPainel'
 import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
@@ -13,7 +14,6 @@ import { comandas as comandasSeed } from './data/comandas'
 import { usuarios as usuariosSeed } from './data/usuarios'
 import { barbearia as barbeariaSeed } from './data/barbearia'
 import { diaDaSemanaISO, janelaDoDia, rotuloEscala, DIAS_CURTOS } from '@/lib/expediente'
-import { relatorios as relatoriosSeed } from '@/features/relatorios/data'
 import type {
   Agendamento,
   Barbeiro,
@@ -396,6 +396,7 @@ export const handlers = [
   // Extrato do cliente.
   ...extratoHandlers,
   ...relatoriosClientesHandlers,
+  ...relatoriosPainelHandlers,
 
   // Limite de clientes do plano (dev: sem limite).
   http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),
@@ -1516,7 +1517,12 @@ export const handlers = [
     const itens: ComandaItem[] = []
     if (ag) {
       const servico = servicos.find((s) => s.id === ag.servicoId)
-      itens.push({ id: `i${Date.now()}`, nome: ag.servicoNome, tipo: 'servico', quantidade: 1, servicoId: ag.servicoId, valor: servico?.preco ?? 0, coberto: false })
+      // Pago pelo site na hora de marcar: o serviço entra quitado.
+      const pagoOnline = !!ag.pago && ['pix', 'cartao', 'antecipado'].includes(ag.formaPagamento ?? '')
+      itens.push({
+        id: `i${Date.now()}`, nome: ag.servicoNome, tipo: 'servico', quantidade: 1, servicoId: ag.servicoId, valor: servico?.preco ?? 0, coberto: false,
+        ...(pagoOnline ? { pagoOnline: true, observacao: 'Pago pelo site' } : {}),
+      })
     }
     const nova: Comanda = {
       id: `cd${Date.now()}`,
@@ -1574,7 +1580,8 @@ export const handlers = [
     const comanda = comandas.find((c) => c.id === params.id)
     if (!comanda) return new HttpResponse(null, { status: 404 })
     const body = (await request.json()) as { pagamentos: { forma: string; valor: number }[] }
-    const total = round(comanda.itens.reduce((s, i) => s + (i.coberto ? 0 : i.valor * i.quantidade), 0))
+    const total = round(comanda.itens.reduce((s, i) => s + (i.coberto || i.pagoOnline ? 0 : i.valor * i.quantidade), 0))
+    if (comanda.itens.length === 0) return erro422('Lance ao menos um item antes de fechar a comanda.')
     const soma = round((body.pagamentos ?? []).reduce((s, p) => s + (p.valor || 0), 0))
     if (Math.abs(soma - total) > 0.01) return erro422('A soma dos pagamentos deve ser igual ao total da comanda.')
     const creditoUsado = round((body.pagamentos ?? []).filter((p) => p.forma === 'credito').reduce((s, p) => s + p.valor, 0))
@@ -1602,23 +1609,8 @@ export const handlers = [
   http.get('/api/relatorios', async ({ request }) => {
     await delay()
     const url = new URL(request.url)
-    const pick = (id: string) => {
-      const t = relatoriosSeed.find((r) => r.id === id)
-      return t ? { chartTitle: t.chartTitle, bars: t.bars, tableTitle: t.tableTitle, headers: t.headers, rows: t.rows } : undefined
-    }
-    // Demo: os relatórios já implementados (faturamento/produtos) vêm populados;
-    // os demais caem no exemplo estático da própria tela.
-    return HttpResponse.json({
-      periodo: { de: url.searchParams.get('de'), ate: url.searchParams.get('ate') },
-      faturamento: pick('faturamento'),
-      produtos: pick('produtos'),
-      comissoes: pick('comissoes'),
-      ocupacao: pick('ocupacao'),
-      noshow: pick('noshow'),
-      clientes: pick('clientes'),
-      assinaturas: pick('assinaturas'),
-      avancado: true,
-    })
+    // Demo: plano com relatórios avançados (nada bloqueado).
+    return HttpResponse.json({ periodo: { de: url.searchParams.get('de'), ate: url.searchParams.get('ate') }, avancado: true, bloqueados: [] })
   }),
 
   http.post('/api/caixa/abrir', async ({ request }) => {
