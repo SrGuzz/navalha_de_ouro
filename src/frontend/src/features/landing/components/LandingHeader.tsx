@@ -59,7 +59,7 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
       >
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-6 px-4 sm:px-8">
           <a href="#topo" className="rounded-lg" aria-label="Navalha — início">
-            <NavalhaLogo />
+            <NavalhaLogo tamanho={28} />
           </a>
 
           <nav aria-label="Seções" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">
@@ -102,7 +102,7 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
             >
               <div className="flex h-12 items-center justify-between">
                 <SheetTitle className="sr-only">Menu</SheetTitle>
-                <NavalhaLogo />
+                <NavalhaLogo tamanho={28} />
                 <SheetClose asChild>
                   <button
                     type="button"
