@@ -97,7 +97,7 @@ describe('LandingPage (domínio raiz)', () => {
     const rede = (await screen.findByRole('heading', { name: 'Rede' }, ESPERA)).closest('article') as HTMLElement
     expect(within(rede).getByText('Sob consulta')).toBeInTheDocument()
     expect(within(rede).getByText('Valor combinado com a sua empresa')).toBeInTheDocument()
-    expect(within(rede).getByRole('link', { name: 'Falar com a AW Code' })).toHaveAttribute('href', 'mailto:contato@awcode.com.br')
+    expect(within(rede).getByRole('link', { name: 'Falar com nossa equipe' })).toHaveAttribute('href', 'mailto:contato@awcode.com.br')
     expect(within(rede).queryByRole('link', { name: /começar com/i })).not.toBeInTheDocument()
   })
 
