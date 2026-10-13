@@ -24,7 +24,7 @@ export function FinalCta({ startUrl }: { startUrl: string }) {
               Cadastrar minha barbearia
             </CtaLink>
             <CtaLink href={CONTATO_HREF} variante="secundario">
-              Falar com a AW Code
+              Falar com a equipe Navalha
             </CtaLink>
           </div>
         </Reveal>
