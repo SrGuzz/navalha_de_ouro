@@ -138,7 +138,7 @@ function CardPlano({ plano, startUrl }: { plano: OnboardingPlan; startUrl: strin
       </ul>
       {sobConsulta ? (
         <CtaLink href={CONTATO_HREF} variante="secundario" className="mt-7 w-full">
-          Falar com nossa equipe
+          Fale com nossa equipe
         </CtaLink>
       ) : (
         <CtaLink href={startUrl} variante={destaque ? 'primario' : 'secundario'} seta={destaque} className="mt-7 w-full">
