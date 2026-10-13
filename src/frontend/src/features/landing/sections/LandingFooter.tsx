@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CONTATO_EMAIL, CONTATO_HREF, EMPRESA, NAV_LINKS, PRODUTO } from '../content'
-import { BrandMark } from '../components/BrandMark'
+import { AwCodeLogo } from '../components/Marcas'
 
 const LINK = 'text-[14px] text-[#9a9ca3] transition-colors hover:text-[#f1eee6]'
 
@@ -9,7 +9,7 @@ export function LandingFooter({ loginUrl, startUrl }: { loginUrl: string; startU
     <footer className="border-t border-white/[0.07] px-4 pt-14 pb-10 sm:px-8">
       <div className="mx-auto grid max-w-[1240px] grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="col-span-2 md:col-span-1">
-          <BrandMark />
+          <AwCodeLogo />
           <p className="mt-4 max-w-[300px] text-[14px] leading-relaxed text-[#7d8088]">
             {EMPRESA} cria software para negócios de serviço. {PRODUTO} é a nossa plataforma de gestão para barbearias.
           </p>

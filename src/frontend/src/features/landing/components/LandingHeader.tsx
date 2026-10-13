@@ -3,7 +3,7 @@ import { Menu, X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { NAV_LINKS } from '../content'
-import { BrandMark } from './BrandMark'
+import { NavalhaLogo } from './Marcas'
 import { CtaLink } from './CtaLink'
 
 /**
@@ -58,8 +58,8 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
         )}
       >
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-6 px-4 sm:px-8">
-          <a href="#topo" className="rounded-lg" aria-label="AW Code — início">
-            <BrandMark />
+          <a href="#topo" className="rounded-lg" aria-label="Navalha — início">
+            <NavalhaLogo />
           </a>
 
           <nav aria-label="Seções" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">
@@ -102,7 +102,7 @@ export function LandingHeader({ loginUrl, startUrl }: { loginUrl: string; startU
             >
               <div className="flex h-12 items-center justify-between">
                 <SheetTitle className="sr-only">Menu</SheetTitle>
-                <BrandMark />
+                <NavalhaLogo />
                 <SheetClose asChild>
                   <button
                     type="button"

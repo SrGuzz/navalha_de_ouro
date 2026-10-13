@@ -43,7 +43,8 @@ beforeEach(() => {
 describe('LandingPage (domínio raiz)', () => {
   it('apresenta a AW Code e o produto, com o título principal', () => {
     renderLanding()
-    expect(screen.getAllByText('AW CODE').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('img', { name: 'Navalha' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('img', { name: 'AW Code' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: /a tecnologia que coloca sua barbearia no controle/i })).toBeInTheDocument()
     expect(screen.getAllByText(/Navalha de Ouro/).length).toBeGreaterThan(0)
   })
