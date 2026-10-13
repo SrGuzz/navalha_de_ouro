@@ -17,7 +17,7 @@ import {
 export const EMPRESA = 'AW Code'
 /** Nome comercial do produto para barbearias (decisão comercial em aberto). */
 export const PRODUTO = 'Navalha de Ouro'
-export const CONTATO_EMAIL = 'contato@awcode.com.br'
+export const CONTATO_EMAIL = 'contato@navalhacode.com.br'
 export const CONTATO_HREF = `mailto:${CONTATO_EMAIL}`
 
 /** Domínio usado nas telas de exemplo (endereço da barbearia fictícia). */
