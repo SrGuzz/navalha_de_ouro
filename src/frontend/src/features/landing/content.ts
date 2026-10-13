@@ -165,7 +165,7 @@ export const RECURSOS: Recurso[] = [
     id: 'admin',
     titulo: 'Administração central',
     texto:
-      'Ativação, planos, cobranças e mensagens de cada barbearia acompanhados pela AW Code em um painel central. Você cuida do atendimento.',
+      'Ativação, planos, cobranças e mensagens de cada barbearia acompanhados pela equipe Navalha em um painel central. Você cuida do atendimento.',
     span: 'md:col-span-2 lg:col-span-6',
   },
 ]
