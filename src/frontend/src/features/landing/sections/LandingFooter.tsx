@@ -24,6 +24,11 @@ export function LandingFooter({ loginUrl, startUrl }: { loginUrl: string; startU
                 </a>
               </li>
             ))}
+            <li>
+              <a href="#perguntas" className={LINK}>
+                Perguntas frequentes
+              </a>
+            </li>
           </ul>
         </nav>
         <nav aria-label="Acesso">

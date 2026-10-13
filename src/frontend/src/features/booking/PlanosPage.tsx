@@ -6,6 +6,8 @@ import { QueryError } from '@/components/shared/QueryError'
 import { useAuthStore } from '@/store/auth-store'
 import { PlanoCard } from './PlanoCard'
 import { usePlanosDoCliente } from './usePlanosDoCliente'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { tituloDosPlanos, useTituloDaPagina } from '@/lib/seo'
 
 /**
  * Todos os planos de assinatura da barbearia (pública — visitante também vê;
@@ -15,6 +17,8 @@ export function PlanosPage() {
   const navigate = useNavigate()
   const cliente = useAuthStore((s) => s.cliente)
   const { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada } = usePlanosDoCliente()
+  const { data: barbearia } = useBarbearia()
+  useTituloDaPagina(barbearia?.nome?.trim() ? tituloDosPlanos(barbearia.nome.trim()) : null)
 
   const ordenados = [...planos].sort((a, b) => Number(b.id === planoAtualId) - Number(a.id === planoAtualId))
 

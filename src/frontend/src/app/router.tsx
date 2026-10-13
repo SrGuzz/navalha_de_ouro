@@ -1,68 +1,80 @@
+import { lazy, type ComponentType } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
-import { AdminLayout } from "./layouts/AdminLayout";
 import { ClientLayout } from "./layouts/ClientLayout";
-import { PlatformLayout } from "./layouts/PlatformLayout";
 import { RequireAdmin } from "./guards/RequireAdmin";
 import { RequireCliente } from "./guards/RequireCliente";
 import { RequireTelefone } from "./guards/RequireTelefone";
 import { RequirePlatformAdmin } from "./guards/RequirePlatformAdmin";
-import { PlatformLoginPage } from "@/features/platform/PlatformLoginPage";
-import { PlatformDashboardPage } from "@/features/platform/DashboardPage";
-import { TenantsPage } from "@/features/platform/TenantsPage";
-import { TenantDetailPage } from "@/features/platform/TenantDetailPage";
-import { PlansPage } from "@/features/platform/PlansPage";
-import { SubscriptionsPage } from "@/features/platform/SubscriptionsPage";
-import { InvoicesPage } from "@/features/platform/InvoicesPage";
-import { PaymentsPage } from "@/features/platform/PaymentsPage";
-import { WhatsAppPage } from "@/features/platform/WhatsAppPage";
-import { AdminsPage } from "@/features/platform/AdminsPage";
-import { AuditPage } from "@/features/platform/AuditPage";
-import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
-import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
-import { ProvisioningPage } from "@/features/onboarding/ProvisioningPage";
-import { PrimeirosPassosPage } from "@/features/onboarding/PrimeirosPassosPage";
-import { EntrarBarbeariaPage } from "@/features/onboarding/EntrarBarbeariaPage";
-import { ClienteLoginPage } from "@/features/auth/ClienteLoginPage";
-import { ClienteRegisterPage } from "@/features/auth/ClienteRegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { isApexDomain, isPlatformDomain } from "@/lib/domain";
-import { GoogleCallbackPage } from "@/features/auth/GoogleCallbackPage";
-import { AdminGoogleCallbackPage } from "@/features/auth/AdminGoogleCallbackPage";
-import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
-import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
-import { DashboardPage } from "@/features/dashboard/DashboardPage";
-import { AgendaPage } from "@/features/agenda/AgendaPage";
 import { SitePage } from "@/features/booking/SitePage";
 import { PlanosPage } from "@/features/booking/PlanosPage";
 import { ServicosClientePage } from "@/features/booking/ServicosClientePage";
-import { BookingWizardPage } from "@/features/booking/BookingWizardPage";
-import { PixPage } from "@/features/booking/PixPage";
-import { CartaoPage } from "@/features/booking/CartaoPage";
-import { BookingSuccessPage } from "@/features/booking/BookingSuccessPage";
-import { CheckoutPage } from "@/features/booking/CheckoutPage";
-import { CheckoutSuccessPage } from "@/features/booking/CheckoutSuccessPage";
-import { ContaPage } from "@/features/booking/ContaPage";
-import { SubscriptionManagementPage } from "@/features/booking/SubscriptionManagementPage";
-import { AgendamentosPage } from "@/features/booking/AgendamentosPage";
-import { ExtratoPage } from "@/features/extrato/ExtratoPage";
-import { ClientesListPage } from "@/features/clientes/ClientesListPage";
-import { ClientePerfilPage } from "@/features/clientes/ClientePerfilPage";
-import { AssinaturasPage } from "@/features/assinaturas/AssinaturasPage";
-import { ServicosPage } from "@/features/servicos/ServicosPage";
-import { EquipePage } from "@/features/equipe/EquipePage";
-import { CaixaPage } from "@/features/caixa/CaixaPage";
-import { EstoquePage } from "@/features/estoque/EstoquePage";
-import { RelatoriosPage } from "@/features/relatorios/RelatoriosPage";
-import { DespesasPage } from "@/features/despesas/DespesasPage";
-import { ConfiguracoesPage } from "@/features/configuracoes/ConfiguracoesPage";
-import { FaturasPage } from "@/features/faturas/FaturasPage";
 import { RequireDono } from "./guards/RequireDono";
 import { ExigeSiteNoAr, GuardaBarbearia } from "./GuardaBarbearia";
-import {
-  DataDeletionPage,
-  PrivacyPolicyPage,
-  TermsOfUsePage,
-} from "@/features/legal/LegalPages";
+
+/**
+ * Telas carregadas sob demanda: quem abre o site da barbearia ou a landing não
+ * baixa o painel, a plataforma nem os relatórios. A primeira tela pública
+ * (landing, vitrine, serviços e planos) continua no bundle principal.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- só a restrição; cada tela mantém as próprias props em M[K]
+type Tela = ComponentType<any>;
+
+function lazyPage<M extends Record<K, Tela>, K extends keyof M>(carregar: () => Promise<M>, nome: K) {
+  return lazy(() => carregar().then((m) => ({ default: m[nome] })));
+}
+
+const AdminLayout = lazyPage(() => import("./layouts/AdminLayout"), "AdminLayout");
+const PlatformLayout = lazyPage(() => import("./layouts/PlatformLayout"), "PlatformLayout");
+const PlatformLoginPage = lazyPage(() => import("@/features/platform/PlatformLoginPage"), "PlatformLoginPage");
+const PlatformDashboardPage = lazyPage(() => import("@/features/platform/DashboardPage"), "PlatformDashboardPage");
+const TenantsPage = lazyPage(() => import("@/features/platform/TenantsPage"), "TenantsPage");
+const TenantDetailPage = lazyPage(() => import("@/features/platform/TenantDetailPage"), "TenantDetailPage");
+const PlansPage = lazyPage(() => import("@/features/platform/PlansPage"), "PlansPage");
+const SubscriptionsPage = lazyPage(() => import("@/features/platform/SubscriptionsPage"), "SubscriptionsPage");
+const InvoicesPage = lazyPage(() => import("@/features/platform/InvoicesPage"), "InvoicesPage");
+const PaymentsPage = lazyPage(() => import("@/features/platform/PaymentsPage"), "PaymentsPage");
+const WhatsAppPage = lazyPage(() => import("@/features/platform/WhatsAppPage"), "WhatsAppPage");
+const AdminsPage = lazyPage(() => import("@/features/platform/AdminsPage"), "AdminsPage");
+const AuditPage = lazyPage(() => import("@/features/platform/AuditPage"), "AuditPage");
+const AdminLoginPage = lazyPage(() => import("@/features/auth/AdminLoginPage"), "AdminLoginPage");
+const OnboardingPage = lazyPage(() => import("@/features/onboarding/OnboardingPage"), "OnboardingPage");
+const ProvisioningPage = lazyPage(() => import("@/features/onboarding/ProvisioningPage"), "ProvisioningPage");
+const PrimeirosPassosPage = lazyPage(() => import("@/features/onboarding/PrimeirosPassosPage"), "PrimeirosPassosPage");
+const EntrarBarbeariaPage = lazyPage(() => import("@/features/onboarding/EntrarBarbeariaPage"), "EntrarBarbeariaPage");
+const ClienteLoginPage = lazyPage(() => import("@/features/auth/ClienteLoginPage"), "ClienteLoginPage");
+const ClienteRegisterPage = lazyPage(() => import("@/features/auth/ClienteRegisterPage"), "ClienteRegisterPage");
+const GoogleCallbackPage = lazyPage(() => import("@/features/auth/GoogleCallbackPage"), "GoogleCallbackPage");
+const AdminGoogleCallbackPage = lazyPage(() => import("@/features/auth/AdminGoogleCallbackPage"), "AdminGoogleCallbackPage");
+const ForgotPasswordPage = lazyPage(() => import("@/features/auth/ForgotPasswordPage"), "ForgotPasswordPage");
+const ResetPasswordPage = lazyPage(() => import("@/features/auth/ResetPasswordPage"), "ResetPasswordPage");
+const DashboardPage = lazyPage(() => import("@/features/dashboard/DashboardPage"), "DashboardPage");
+const AgendaPage = lazyPage(() => import("@/features/agenda/AgendaPage"), "AgendaPage");
+const BookingWizardPage = lazyPage(() => import("@/features/booking/BookingWizardPage"), "BookingWizardPage");
+const PixPage = lazyPage(() => import("@/features/booking/PixPage"), "PixPage");
+const CartaoPage = lazyPage(() => import("@/features/booking/CartaoPage"), "CartaoPage");
+const BookingSuccessPage = lazyPage(() => import("@/features/booking/BookingSuccessPage"), "BookingSuccessPage");
+const CheckoutPage = lazyPage(() => import("@/features/booking/CheckoutPage"), "CheckoutPage");
+const CheckoutSuccessPage = lazyPage(() => import("@/features/booking/CheckoutSuccessPage"), "CheckoutSuccessPage");
+const ContaPage = lazyPage(() => import("@/features/booking/ContaPage"), "ContaPage");
+const SubscriptionManagementPage = lazyPage(() => import("@/features/booking/SubscriptionManagementPage"), "SubscriptionManagementPage");
+const AgendamentosPage = lazyPage(() => import("@/features/booking/AgendamentosPage"), "AgendamentosPage");
+const ExtratoPage = lazyPage(() => import("@/features/extrato/ExtratoPage"), "ExtratoPage");
+const ClientesListPage = lazyPage(() => import("@/features/clientes/ClientesListPage"), "ClientesListPage");
+const ClientePerfilPage = lazyPage(() => import("@/features/clientes/ClientePerfilPage"), "ClientePerfilPage");
+const AssinaturasPage = lazyPage(() => import("@/features/assinaturas/AssinaturasPage"), "AssinaturasPage");
+const ServicosPage = lazyPage(() => import("@/features/servicos/ServicosPage"), "ServicosPage");
+const EquipePage = lazyPage(() => import("@/features/equipe/EquipePage"), "EquipePage");
+const CaixaPage = lazyPage(() => import("@/features/caixa/CaixaPage"), "CaixaPage");
+const EstoquePage = lazyPage(() => import("@/features/estoque/EstoquePage"), "EstoquePage");
+const RelatoriosPage = lazyPage(() => import("@/features/relatorios/RelatoriosPage"), "RelatoriosPage");
+const DespesasPage = lazyPage(() => import("@/features/despesas/DespesasPage"), "DespesasPage");
+const ConfiguracoesPage = lazyPage(() => import("@/features/configuracoes/ConfiguracoesPage"), "ConfiguracoesPage");
+const FaturasPage = lazyPage(() => import("@/features/faturas/FaturasPage"), "FaturasPage");
+const DataDeletionPage = lazyPage(() => import("@/features/legal/LegalPages"), "DataDeletionPage");
+const PrivacyPolicyPage = lazyPage(() => import("@/features/legal/LegalPages"), "PrivacyPolicyPage");
+const TermsOfUsePage = lazyPage(() => import("@/features/legal/LegalPages"), "TermsOfUsePage");
 
 /**
  * Raiz "/": o domínio-base mostra a AW Code; app.<domínio> abre o painel da

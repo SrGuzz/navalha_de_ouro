@@ -7,6 +7,8 @@ import { QueryError } from '@/components/shared/QueryError'
 import { useAuthStore } from '@/store/auth-store'
 import { ServicoItem } from './ServicoItem'
 import { useServicosDaVitrine } from './useServicosDaVitrine'
+import { useBarbearia } from '@/features/configuracoes/api'
+import { tituloDosServicos, useTituloDaPagina } from '@/lib/seo'
 
 /** A partir de quantos serviços a busca aparece. */
 const BUSCA_A_PARTIR_DE = 7
@@ -24,6 +26,8 @@ export function ServicosClientePage() {
   const navigate = useNavigate()
   const cliente = useAuthStore((s) => s.cliente)
   const { servicos, isLoading, error, refetch, escolher } = useServicosDaVitrine()
+  const { data: barbearia } = useBarbearia()
+  useTituloDaPagina(barbearia?.nome?.trim() ? tituloDosServicos(barbearia.nome.trim()) : null)
   const [busca, setBusca] = useState('')
 
   const termo = normalizar(busca.trim())

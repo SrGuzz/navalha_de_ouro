@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowRight, MapPin, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,7 @@ import { useServicosDaVitrine } from './useServicosDaVitrine'
 import { usePlanosDoCliente } from './usePlanosDoCliente'
 import { InstallBanner } from '@/pwa/InstallBanner'
 import { EmPreparacao } from './EmPreparacao'
+import { tituloDaVitrine, useTituloDaPagina } from '@/lib/seo'
 
 const MAX_PLANOS_NA_HOME = 2
 /** Na home só os mais agendados; o catálogo completo fica em /servicos. */
@@ -45,6 +46,7 @@ export function SitePage() {
   const pontoMapa = barbearia?.localizacao ?? null
   // Identidade da barbearia vem do cadastro; enquanto carrega, um placeholder neutro.
   const nomeBarbearia = barbearia?.nome?.trim() || (erroBarbearia ? 'Barbearia' : '')
+  useTituloDaPagina(barbearia?.nome?.trim() ? tituloDaVitrine({ nome: barbearia.nome.trim(), enderecoDetalhado: barbearia.enderecoDetalhado }) : null)
   const inicial = (nomeBarbearia.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase()
   const servicosDestaque = servicos.slice(0, MAX_SERVICOS_NA_HOME)
   // Status, quadro de horários e nota vêm do cadastro (nada fixo no código).
@@ -194,12 +196,9 @@ export function SitePage() {
                 Agendar horário
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </button>
-              <button
-                onClick={() => navigate('/servicos')}
-                className="rounded-xl border border-border bg-scrim-soft px-6 py-3 text-[14.5px] font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-gold hover:text-gold"
-              >
+              <Link to="/servicos" className="inline-flex items-center rounded-xl border border-border bg-scrim-soft px-6 py-3 text-[14.5px] font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-gold hover:text-gold">
                 Ver serviços
-              </button>
+              </Link>
             </div>
           </div>
         </motion.div>
@@ -224,9 +223,9 @@ export function SitePage() {
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <div className="font-display text-[17px] text-ink">Serviços</div>
           {servicos.length > 0 && (
-            <button onClick={() => navigate('/servicos')} className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
+            <Link to="/servicos" className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
               Ver todos ›
-            </button>
+            </Link>
           )}
         </div>
         <div className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
@@ -235,12 +234,9 @@ export function SitePage() {
           ))}
         </div>
         {servicos.length > servicosDestaque.length && (
-          <button
-            onClick={() => navigate('/servicos')}
-            className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft"
-          >
+          <Link to="/servicos" className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft block text-center">
             Ver todos os {servicos.length} serviços
-          </button>
+          </Link>
         )}
       </div>
 
@@ -267,9 +263,9 @@ export function SitePage() {
         <div className="px-5 pb-5 md:px-0">
           <div className="flex items-baseline justify-between gap-3">
             <div className="font-display text-[17px] text-ink">Planos de assinatura</div>
-            <button onClick={() => navigate('/planos')} className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
+            <Link to="/planos" className="flex-none text-[12.5px] font-semibold text-gold hover:underline">
               Ver todos ›
-            </button>
+            </Link>
           </div>
           <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
           <div className="flex flex-col gap-3.5 pt-1 lg:grid lg:auto-rows-fr lg:grid-cols-2">
@@ -285,12 +281,9 @@ export function SitePage() {
             ))}
           </div>
           {planos.length > destaquePlanos.length && (
-            <button
-              onClick={() => navigate('/planos')}
-              className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft"
-            >
+            <Link to="/planos" className="mt-3 w-full rounded-xl border border-dashed border-gold/40 py-2.5 text-[12.5px] font-semibold text-gold hover:bg-gold-soft block text-center">
               Ver todos os {planos.length} planos
-            </button>
+            </Link>
           )}
         </div>
       )}

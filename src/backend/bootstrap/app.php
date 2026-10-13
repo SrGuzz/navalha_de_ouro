@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Pwa\WebManifestController;
+use App\Http\Controllers\SeoController;
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePlatformHost;
@@ -65,6 +66,17 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware('throttle:60,1')
                 ->get('/manifest.webmanifest', WebManifestController::class)
                 ->name('pwa.manifest');
+
+            // SEO por Host: robots.txt, sitemap.xml, llms.txt e o SPA com título,
+            // canônica, JSON-LD e conteúdo de cada página. Também fora do grupo
+            // web: a SPA usa token Bearer, então visitar uma página não cria
+            // sessão nem cookie.
+            Route::middleware('throttle:120,1')->group(function () {
+                Route::get('/robots.txt', [SeoController::class, 'robots']);
+                Route::get('/sitemap.xml', [SeoController::class, 'sitemap']);
+                Route::get('/llms.txt', [SeoController::class, 'llms']);
+            });
+            Route::fallback([SeoController::class, 'spa']);
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

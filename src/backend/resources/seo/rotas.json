@@ -1,0 +1,43 @@
+{
+  "_comentario": "Rotas que o SPA (src/frontend/src/app/router.tsx) atende. Fora delas, o Laravel entrega o SPA com status 404 e noindex. '*' = um segmento; '**' = qualquer coisa abaixo. O teste src/frontend/src/app/rotasDoServidor.test.ts confere com o router.",
+  "todas": [
+    "",
+    "login",
+    "login/google",
+    "cadastrar",
+    "recuperar-senha",
+    "redefinir-senha",
+    "cadastrar-barbearia",
+    "entrar",
+    "cadastro/processando",
+    "politica-de-privacidade",
+    "termos-de-uso",
+    "exclusao-de-dados",
+    "admin",
+    "admin/**",
+    "platform",
+    "platform/**",
+    "planos",
+    "servicos",
+    "conta",
+    "conta/assinaturas",
+    "conta/extrato",
+    "agendamentos",
+    "assinar/*",
+    "agendar",
+    "agendar/pix",
+    "agendar/cartao",
+    "agendar/sucesso"
+  ],
+  "_comentario_institucional": "No site institucional (domínio-base) só estas existem; as do site da barbearia mostrariam a landing repetida.",
+  "institucional": [
+    "",
+    "cadastrar-barbearia",
+    "entrar",
+    "cadastro/processando",
+    "redefinir-senha",
+    "politica-de-privacidade",
+    "termos-de-uso",
+    "exclusao-de-dados"
+  ]
+}

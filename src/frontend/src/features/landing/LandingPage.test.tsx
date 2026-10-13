@@ -46,7 +46,8 @@ describe('LandingPage (domínio raiz)', () => {
     expect(screen.getAllByRole('img', { name: 'Navalha' }).length).toBeGreaterThan(0)
     expect(screen.getByRole('img', { name: 'AW Code' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: /a tecnologia que coloca sua barbearia no controle/i })).toBeInTheDocument()
-    expect(screen.getAllByText(/Navalha de Ouro/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Navalha/).length).toBeGreaterThan(0)
+    expect(document.title).toBe('Navalha: sistema para barbearia com agenda online | AW Code')
   })
 
   it('leva o dono ao painel da barbearia e o cadastro ao app.<domínio>', () => {

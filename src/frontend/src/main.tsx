@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
 import './index.css'
@@ -30,7 +30,10 @@ enableMocking().then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <AppProviders>
-        <RouterProvider router={router} />
+        {/* Telas do painel/plataforma chegam sob demanda (router.tsx): fundo neutro enquanto carregam. */}
+        <Suspense fallback={<div className="min-h-screen bg-background" aria-busy="true" />}>
+          <RouterProvider router={router} />
+        </Suspense>
       </AppProviders>
     </StrictMode>,
   )

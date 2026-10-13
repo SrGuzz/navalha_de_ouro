@@ -15,8 +15,15 @@ import {
  */
 
 export const EMPRESA = 'AW Code'
-/** Nome comercial do produto para barbearias (decisão comercial em aberto). */
-export const PRODUTO = 'Navalha de Ouro'
+/** Nome do produto para barbearias, o mesmo da logo do cabeçalho ("Navalha", da AW Code). */
+export const PRODUTO = 'Navalha'
+/**
+ * Título e descrição da página (aba do navegador e resultado de busca). O
+ * servidor manda os mesmos no HTML inicial (src/backend/resources/seo/landing.json).
+ */
+export const TITULO_DA_PAGINA = 'Navalha: sistema para barbearia com agenda online | AW Code'
+export const DESCRICAO_DA_PAGINA =
+  'Agenda online, clientes, planos de assinatura, PIX e cartão e lembretes por WhatsApp em um só sistema para barbearias. Seu cliente agenda pelo celular.'
 export const CONTATO_EMAIL = 'contato@navalhacode.com.br'
 export const CONTATO_HREF = `mailto:${CONTATO_EMAIL}`
 
@@ -265,6 +272,59 @@ export const AUTOMACAO_ATIVACAO: string[] = [
   'Endereço próprio da barbearia criado',
   'Conexão segura (HTTPS) ativada',
   'Painel liberado e aviso por e-mail',
+]
+
+export interface PerguntaFrequente {
+  pergunta: string
+  resposta: string
+}
+
+/**
+ * Perguntas frequentes da landing. As respostas descrevem só o que o sistema
+ * faz hoje. O backend repete este texto no HTML inicial e no FAQPage
+ * (src/backend/resources/seo/landing.json); um teste confere que são iguais.
+ */
+export const PERGUNTAS_FREQUENTES: PerguntaFrequente[] = [
+  {
+    pergunta: 'O que é o Navalha?',
+    resposta:
+      'É o sistema de gestão para barbearias da AW Code. Reúne agenda online, cadastro de clientes, planos de assinatura, pagamentos por PIX e cartão, lembretes pelo WhatsApp, caixa, estoque e relatórios em um só lugar.',
+  },
+  {
+    pergunta: 'Preciso instalar algum programa?',
+    resposta:
+      'Não. O Navalha funciona no navegador do computador e do celular. Se quiser, dá para adicionar o painel à tela inicial do celular, como um aplicativo.',
+  },
+  {
+    pergunta: 'Como meus clientes agendam?',
+    resposta:
+      'Cada barbearia ganha um site próprio, com serviços, profissionais e planos. O cliente escolhe o serviço, o profissional e um horário livre pelo celular, e o horário entra direto na agenda.',
+  },
+  {
+    pergunta: 'O cliente recebe confirmação e lembrete?',
+    resposta:
+      'Sim, nos planos que incluem mensagens de WhatsApp: a confirmação e o lembrete do horário saem automaticamente, sem ninguém digitar mensagem.',
+  },
+  {
+    pergunta: 'Como recebo os pagamentos online?',
+    resposta:
+      'Por PIX e cartão, com a confirmação automática. O dinheiro cai na conta Asaas da própria barbearia, conectada pelo painel. O pagamento online está nos planos que incluem esse recurso.',
+  },
+  {
+    pergunta: 'Posso vender planos de assinatura para os meus clientes?',
+    resposta:
+      'Sim. Você cria os planos da barbearia e o cliente assina pelo site, com cobrança automática no cartão todo mês. Exige um plano com pagamento online.',
+  },
+  {
+    pergunta: 'Serve para barbearia com vários profissionais?',
+    resposta:
+      'Sim. Cada profissional tem a própria agenda, serviços e comissão, e o acesso ao painel segue a função de cada pessoa: dono, gerente, recepção ou barbeiro.',
+  },
+  {
+    pergunta: 'Quanto custa? Tem período de teste?',
+    resposta:
+      'Os valores de cada plano aparecem na seção Planos e no cadastro, antes de qualquer cobrança. Os planos com período de teste mostram quantos dias você usa sem pagar.',
+  },
 ]
 
 /** Rótulos dos recursos de plano (SaasPlan.features) exibidos na seção de planos. */

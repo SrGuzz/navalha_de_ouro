@@ -177,7 +177,7 @@ describe('SitePage', () => {
     expect(await screen.findByText('Plano Premium')).toBeInTheDocument()
     expect(screen.getByText('Plano Barba')).toBeInTheDocument()
     expect(screen.queryByText('Plano Clube')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ver todos os 3 planos' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver todos os 3 planos' })).toBeInTheDocument()
   })
 
   it('sem planos, não mostra a seção de assinatura', () => {
@@ -199,7 +199,7 @@ describe('SitePage', () => {
     expect(screen.getByText('Sobrancelha')).toBeInTheDocument()
     expect(screen.queryByText('Pigmentação')).not.toBeInTheDocument()
     expect(screen.queryByText('Luzes')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ver todos os 7 serviços' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver todos os 7 serviços' })).toBeInTheDocument()
   })
 
   it('com poucos serviços e planos, ainda oferece "Ver todos" para as páginas completas', async () => {
@@ -211,9 +211,11 @@ describe('SitePage', () => {
 
     expect(await screen.findByText('Corte')).toBeInTheDocument()
     await screen.findByText('Clube')
-    const links = screen.getAllByRole('button', { name: 'Ver todos ›' })
+    // Links de verdade (os buscadores seguem): serviços e planos.
+    const links = screen.getAllByRole('link', { name: 'Ver todos ›' })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/servicos', '/planos'])
     expect(links).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: /Ver todos os/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Ver todos os/ })).not.toBeInTheDocument()
 
     await user.click(links[0])
     expect(await screen.findByText('página de serviços')).toBeInTheDocument()

@@ -13,7 +13,7 @@ type LegalPageProps = {
 
 function LegalPage({ eyebrow, title, description, children }: LegalPageProps) {
   useEffect(() => {
-    document.title = `${title} | Navalha de Ouro`;
+    document.title = `${title} | Navalha`;
   }, [title]);
 
   return (

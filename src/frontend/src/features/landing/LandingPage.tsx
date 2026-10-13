@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { platformUrl } from '@/lib/domain'
-import { EMPRESA } from './content'
+import { TITULO_DA_PAGINA } from './content'
 import { Hero } from './components/Hero'
 import { LandingHeader } from './components/LandingHeader'
 import { PillarsTicker } from './components/PillarsTicker'
@@ -24,7 +24,7 @@ export function LandingPage() {
   const startUrl = platformUrl('/cadastrar-barbearia')
 
   useEffect(() => {
-    document.title = `${EMPRESA} — Software de gestão para barbearias`
+    document.title = TITULO_DA_PAGINA
   }, [])
 
   return (

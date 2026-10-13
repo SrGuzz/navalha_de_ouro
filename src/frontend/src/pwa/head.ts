@@ -1,4 +1,5 @@
 import { isApexDomain, isPlatformDomain } from '@/lib/domain'
+import { definirTituloPadrao } from '@/lib/seo'
 
 /**
  * Metadados do <head> por Host. O manifesto (/manifest.webmanifest) é gerado
@@ -77,6 +78,8 @@ export function aplicarHead(contexto: PwaContexto, manifestoHabilitado: boolean)
 export function aplicarMarcaDaBarbearia(nome: string): void {
   const limpo = nome.trim()
   if (!limpo) return
-  document.title = limpo
+  // As páginas públicas (início, serviços, planos) põem o próprio título; o
+  // nome da barbearia vale no painel e nas demais telas.
+  definirTituloPadrao(limpo)
   meta('apple-mobile-web-app-title', limpo)
 }

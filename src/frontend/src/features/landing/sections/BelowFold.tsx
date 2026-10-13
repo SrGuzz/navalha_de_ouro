@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { CustomerJourney } from './CustomerJourney'
+import { FaqSection } from './FaqSection'
 import { FeaturesGrid } from './FeaturesGrid'
 import { FinalCta } from './FinalCta'
 import { HowItWorks } from './HowItWorks'
@@ -28,6 +29,7 @@ export default function BelowFold({ startUrl }: { startUrl: string }) {
       <ManagerShowcase />
       <HowItWorks />
       <PlansSection startUrl={startUrl} />
+      <FaqSection />
       <FinalCta startUrl={startUrl} />
     </>
   )
