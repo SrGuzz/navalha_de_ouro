@@ -41,6 +41,8 @@
         <!-- Sem chamadas extras ao Asaas nos testes; AvisosAsaasSaasTest liga a etapa. -->
         <env name="SAAS_BILLING_ASAAS_MESSAGE_NOTIFICATIONS" value="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="WEBPUSH_VAPID_PUBLIC_KEY" value="" force="true"/>
+        <env name="WEBPUSH_VAPID_PRIVATE_KEY" value="" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

@@ -11,11 +11,14 @@
  *   Authorization nunca passam pelo cache.
  * - Sem background sync: nenhuma ação é enfileirada para reenvio.
  * - Atualização só por mensagem (SKIP_WAITING) depois da confirmação do usuário.
+ * - Notificações do app (Web Push): mostra a notificação e, ao tocar, abre a
+ *   tela dela numa janela deste app. O conteúdo chega cifrado e não é guardado.
  */
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute, type PrecacheEntry } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { setCacheNameDetails } from 'workbox-core'
 import { CACHE_PREFIX, CACHE_VERSION, NAVIGATION_DENYLIST, SHELL_URL, isPrecacheable, isStaleCache } from './pwa/sw-rules'
+import { destinoDaNotificacao, lerNotificacao } from './pwa/push-sw'
 
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<PrecacheEntry | string> }
 
@@ -52,5 +55,37 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((nomes) => Promise.all(nomes.filter(isStaleCache).map((nome) => caches.delete(nome)))),
+  )
+})
+
+// Notificação do app (Web Push).
+self.addEventListener('push', (event) => {
+  const n = lerNotificacao(event.data?.text())
+  if (!n) return
+  event.waitUntil(
+    self.registration.showNotification(n.title, {
+      body: n.body,
+      tag: n.tag ?? undefined,
+      icon: '/pwa-192x192.png',
+      data: { url: n.url },
+    }),
+  )
+})
+
+// Toque na notificação: reaproveita uma janela aberta deste app ou abre uma nova.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const destino = destinoDaNotificacao((event.notification.data as { url?: unknown } | null)?.url, self.location.origin)
+  event.waitUntil(
+    (async () => {
+      const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const aberta = janelas.find((c) => new URL(c.url).origin === self.location.origin)
+      if (aberta) {
+        await aberta.focus()
+        await aberta.navigate(destino).catch(() => self.clients.openWindow(destino))
+        return
+      }
+      await self.clients.openWindow(destino)
+    })(),
   )
 })

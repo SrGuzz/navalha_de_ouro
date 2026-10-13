@@ -8,6 +8,7 @@ use App\Models\Agendamento;
 use App\Models\AppointmentReminder;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Push\AvisosDeAgendamento;
 use App\Support\WhatsApp\ReminderSchedule;
 use App\Support\WhatsApp\WhatsAppErrorClassifier;
 use App\Support\WhatsApp\WhatsAppManager;
@@ -74,6 +75,12 @@ class ProcessAppointmentReminder implements ShouldQueue
                 $reminder->markCancelled();
 
                 return;
+            }
+
+            // Notificação do app junto com o WhatsApp, só na primeira tentativa
+            // (as retentativas são do WhatsApp e não podem repetir a notificação).
+            if ((int) $reminder->attempts === 0) {
+                AvisosDeAgendamento::lembrete($agendamento);
             }
 
             $reminder->update([

@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
 use App\Http\Controllers\Api\ProdutoController;
+use App\Http\Controllers\Api\PushController;
 use App\Http\Controllers\Api\RelatorioClientesController;
 use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\RelatorioPainelController;
@@ -96,6 +97,9 @@ Route::post('/agendamentos/{agendamento}/pagamentos', [PaymentController::class,
 Route::get('/pagamentos/metodos', [PaymentController::class, 'metodos']);
 Route::get('/pagamentos/{payment}', [PaymentController::class, 'show']);
 
+// Notificações do app: chave pública para o navegador se inscrever.
+Route::get('/push/chave', [PushController::class, 'chave'])->middleware('throttle:60,1');
+
 // Avaliações: vitrine (destaques/lista) e envio pelo cliente.
 Route::get('/avaliacoes/destaques', [AvaliacaoController::class, 'destaques']);
 Route::get('/avaliacoes', [AvaliacaoController::class, 'index']);
@@ -110,6 +114,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::patch('/auth/me/preferencias', [AuthController::class, 'atualizarPreferencias']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // Notificações do app (Web Push): o aparelho de quem está logado, equipe ou cliente.
+    Route::post('/push/inscricoes', [PushController::class, 'inscrever'])->middleware('throttle:30,1');
+    Route::post('/push/inscricoes/remover', [PushController::class, 'cancelar'])->middleware('throttle:30,1');
 
     Route::get('/auth/cliente/me', [ClienteAuthController::class, 'me']);
     Route::patch('/auth/cliente/me', [ClienteAuthController::class, 'atualizarPerfil']);

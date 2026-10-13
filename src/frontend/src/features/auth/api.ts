@@ -2,6 +2,7 @@ import { apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { AdminUser } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
 import type { PhoneDiagnostic, PhoneVerificationConfig, VerifyResult } from '@/lib/phoneVerification'
+import { encerrarPushDaSessao } from '@/pwa/push'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
@@ -171,10 +172,13 @@ export function salvarModoDoPainel(temaPainel: NonNullable<AdminUser['temaPainel
   return apiPatch<AdminUser>('/api/auth/me/preferencias', { temaPainel })
 }
 
-export function logoutAdmin() {
+// Antes de encerrar o token, tira as notificações do app deste aparelho.
+export async function logoutAdmin() {
+  await encerrarPushDaSessao()
   return apiPost('/api/auth/logout', {}).catch(() => undefined)
 }
 
-export function logoutCliente() {
+export async function logoutCliente() {
+  await encerrarPushDaSessao()
   return apiPost('/api/auth/cliente/logout', {}).catch(() => undefined)
 }

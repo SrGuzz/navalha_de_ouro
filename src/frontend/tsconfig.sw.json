@@ -17,5 +17,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/sw.ts", "src/pwa/sw-rules.ts"]
+  "include": ["src/sw.ts", "src/pwa/sw-rules.ts", "src/pwa/push-sw.ts"]
 }

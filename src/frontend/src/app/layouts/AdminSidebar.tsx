@@ -20,6 +20,7 @@ import { useUIStore } from '@/store/ui-store'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { useAuthStore } from '@/store/auth-store'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
+import { NotificacoesButton } from '@/pwa/NotificacoesButton'
 import { MobileNavSheet } from './MobileNavSheet'
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
@@ -98,6 +99,7 @@ function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed
       </nav>
 
       <div className="border-t border-border p-2.5 empty:hidden">
+        <NotificacoesButton variante="menu" publico="equipe" compacto={collapsed} />
         <InstallAppButton variante="menu" compacto={collapsed} />
       </div>
 

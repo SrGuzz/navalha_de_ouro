@@ -25,6 +25,7 @@ use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Payments\MetodosOnline;
 use App\Support\Payments\PaymentManager;
+use App\Support\Push\AvisosDeAgendamento;
 use App\Support\Tenant\AvailabilityService;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
@@ -352,6 +353,12 @@ class AgendamentoController extends Controller
             AppointmentConfirmed::dispatch($agendamento->tenant_id, $agendamento->id);
         }
 
+        // Notificação do app para o profissional (e para o cliente, quando foi a
+        // equipe que marcou). PIX ainda não pago avisa só quando o pagamento entrar.
+        if (! $aguardaPagamentoOnline) {
+            AvisosDeAgendamento::novo($agendamento, $actor);
+        }
+
         // Quem estava na lista de espera desse dia e conseguiu horário sai dela.
         if ($agendamento->cliente_id && $agendamento->status !== 'cancelado') {
             ListaEspera::where('cliente_id', $agendamento->cliente_id)
@@ -496,6 +503,10 @@ class AgendamentoController extends Controller
                 if ($agendamento->cliente_id) {
                     AppointmentCancelled::dispatch($agendamento->tenant_id, $agendamento->id);
                 }
+                // Horário com PIX que nunca foi pago não chegou a avisar ninguém.
+                if ($statusAnterior !== 'aguardando_pagamento') {
+                    AvisosDeAgendamento::cancelado($agendamento, $actor);
+                }
                 $this->avisarListaDeEspera($agendamento, $dataAnterior);
             }
 
@@ -526,6 +537,9 @@ class AgendamentoController extends Controller
             }
             if ($mudouHorario && $agendamento->cliente_id) {
                 AppointmentRescheduled::dispatch($agendamento->tenant_id, $agendamento->id);
+            }
+            if ($mudouHorario && ! ($mudouStatus && $novoStatus === 'cancelado') && $agendamento->status !== 'aguardando_pagamento') {
+                AvisosDeAgendamento::remarcado($agendamento, $actor);
             }
             // O horário antigo ficou livre (o cancelamento já avisou acima).
             if ($mudouHorario && ! ($mudouStatus && $novoStatus === 'cancelado')) {

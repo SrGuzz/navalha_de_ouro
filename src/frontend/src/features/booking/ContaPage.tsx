@@ -21,6 +21,7 @@ import { useAuthStore } from '@/store/auth-store'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
+import { NotificacoesButton } from '@/pwa/NotificacoesButton'
 import { useOnline } from '@/pwa/context'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
@@ -377,6 +378,7 @@ export function ContaPage() {
         <ChevronRight size={17} className="text-muted-2" />
       </button>
 
+      <NotificacoesButton variante="linha" publico="cliente" className="mb-3.5" />
       <InstallAppButton variante="linha" className="mb-3.5" />
 
       {assinatura && uso.length > 0 && (

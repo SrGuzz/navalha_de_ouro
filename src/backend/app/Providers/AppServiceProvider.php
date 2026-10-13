@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\PaymentMethod;
 use App\Events\AppointmentCancelled;
 use App\Events\AppointmentConfirmed;
 use App\Events\AppointmentRescheduled;
@@ -17,12 +18,16 @@ use App\Listeners\RecordTenantProvisioned;
 use App\Listeners\SendAppointmentCancellationWhatsApp;
 use App\Listeners\SendAppointmentConfirmationWhatsApp;
 use App\Listeners\SendPaymentInstructions;
+use App\Models\Agendamento;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\Payments\ComandaPagaPeloSite;
 use App\Support\PhoneVerification\PhoneVerificationManager;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
+use App\Support\Push\AvisosDeAgendamento;
+use App\Support\Push\PushSender;
+use App\Support\Push\WebPushSender;
 use App\Support\RequestIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -51,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
             PhoneVerificationProvider::class,
             fn ($app) => $app->make(PhoneVerificationManager::class)->provider(),
         );
+
+        // Notificações do app (Web Push); os testes trocam por um envio falso.
+        $this->app->bind(PushSender::class, fn () => new WebPushSender);
     }
 
     public function boot(): void
@@ -79,6 +87,21 @@ class AppServiceProvider extends ServiceProvider
                 app(CurrentTenant::class)->run($tenant, function () use ($e) {
                     if ($payment = Payment::find($e->paymentId)) {
                         ComandaPagaPeloSite::aoConfirmar($payment);
+                    }
+                });
+            }
+        });
+        // PIX do horário pago: notificação do app ao profissional e ao cliente.
+        // Cartão é cobrado na hora da reserva, que já avisou o profissional.
+        Event::listen(PaymentPaid::class, function (PaymentPaid $e) {
+            $tenant = Tenant::find($e->tenantId);
+            if ($tenant) {
+                app(CurrentTenant::class)->run($tenant, function () use ($e) {
+                    $payment = Payment::find($e->paymentId);
+                    $agendamento = $payment?->agendamento_id ? Agendamento::find($payment->agendamento_id) : null;
+                    if ($agendamento && $payment->method === PaymentMethod::Pix
+                        && ! in_array($agendamento->status, ['cancelado', 'concluido', 'noshow'], true)) {
+                        AvisosDeAgendamento::pago($agendamento);
                     }
                 });
             }

@@ -104,10 +104,43 @@ Depois de instalado (aberto pela Tela de Início) as instruções somem.
 A CSP ganhou `worker-src 'self'` e `manifest-src 'self'` (Caddyfile e
 `SecurityHeaders`).
 
+## Notificações do app (Web Push)
+
+Equipe e clientes ligam as notificações **por aparelho**: "Ativar notificações"
+no menu do painel (equipe) e em "Minha conta" (cliente). O botão some quando o
+navegador não oferece push, quando o service worker não está registrado (dev) ou
+quando o servidor não tem as chaves VAPID.
+
+- **Quem recebe o quê** (`App\Support\Push\AvisosDeAgendamento`):
+  - profissional (`users.barbeiro_id`): horário novo, cancelado ou remarcado na
+    agenda dele, menos o que ele mesmo fez; horário com PIX só avisa quando o
+    pagamento entra;
+  - cliente: o que a equipe fez no horário dele (marcou, cancelou, remarcou),
+    pagamento do PIX confirmado e o lembrete (junto do WhatsApp, só na 1ª
+    tentativa). O que o próprio cliente fez no site não volta como notificação.
+- **Fluxo:** `pwa/push.ts` pede a permissão (sempre num toque), cria a inscrição
+  com a chave pública de `GET /api/push/chave` e grava em
+  `POST /api/push/inscricoes` (tabela `push_inscricoes`, chaves do navegador
+  cifradas; o mesmo aparelho passa para quem entrou por último). O envio é pela
+  fila (`EnviarNotificacaoPush`, uma tentativa, `afterCommit`); 404/410 do
+  serviço de entrega apaga a inscrição. Sair da conta remove a inscrição de quem
+  saiu (`POST /api/push/inscricoes/remover`) antes de encerrar o token.
+- **Service worker:** `push` mostra a notificação (`pwa/push-sw.ts` valida o
+  conteúdo) e `notificationclick` abre o caminho dela numa janela deste app;
+  links de fora viram a página inicial. Nada é guardado em cache.
+- **Chaves:** `php artisan push:chaves` gera o par; `WEBPUSH_VAPID_PUBLIC_KEY` e
+  `WEBPUSH_VAPID_PRIVATE_KEY` (segredo) vão no ambiente do backend, iguais em
+  web, worker e cron. A pública chega ao navegador pela API: não é build arg.
+  Trocar as chaves obriga cada aparelho a ativar de novo.
+- **iPhone/iPad:** só com iOS 16.4+ e o app instalado na Tela de Início; fora
+  dele o botão leva às instruções de instalação.
+- **Limites:** a entrega depende do serviço do navegador e do aparelho
+  (economia de bateria, notificações desligadas) e não substitui o WhatsApp.
+  Ainda não há escolha por tipo de aviso: é tudo ou nada por aparelho.
+
 ## Limitações atuais
 
 - Ícones e cores são os mesmos para todas as barbearias (não há upload de marca).
-- Sem Web Push / notificações (fica para uma entrega própria).
 - iOS: instalação só manual pelo Safari; não há evento de "instalado".
 - O painel da barbearia (`/admin`) e o site público dividem a mesma instalação
   do subdomínio (abre na vitrine; o painel fica a um toque).
