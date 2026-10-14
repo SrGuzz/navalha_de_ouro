@@ -189,8 +189,6 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
     Route::delete('/schedule-exceptions/{scheduleException}', [ScheduleExceptionController::class, 'destroy']);
     Route::patch('/lista-espera/{listaEspera}', [ListaEsperaController::class, 'update']);
 
-    // Excluir agendamento é ação de gestão (o cliente cancela via PATCH).
-    Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
     Route::get('/agendamentos/{agendamento}/reagendamentos', [AgendamentoController::class, 'rescheduleHistory']);
 
     // Notificações do painel (derivadas dos dados; filtradas por perfil dentro).
@@ -208,6 +206,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,barbeiro'])->get('/comissoes', [ComissaoController::class, 'index']);
 
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function () {
+    // Excluir agendamento é ação de gestão (a equipe e o cliente cancelam via PATCH).
+    Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/relatorios', [RelatorioController::class, 'index']);
     // Relatórios › Clientes: uma aba por pedido; "já chamei" da lista Chame de volta.
@@ -303,6 +303,7 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::get('/usuarios', [UserController::class, 'index']);
     Route::post('/usuarios', [UserController::class, 'store']);
     Route::patch('/usuarios/{user}', [UserController::class, 'update']);
+    Route::patch('/usuarios/{user}/acesso', [UserController::class, 'acesso']);
 
     // Billing self-service (whitelisted no CheckTenantSubscription para o dono
     // regularizar mesmo com assinatura suspensa).

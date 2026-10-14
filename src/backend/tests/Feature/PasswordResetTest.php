@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -22,6 +23,16 @@ use Tests\TestCase;
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Dono da barbearia (perfil de equipe: só assim entra no painel). */
+    private function dono(array $attrs): User
+    {
+        Role::findOrCreate('dono', 'web');
+        $user = User::factory()->create($attrs);
+        $user->syncRoles(['dono']);
+
+        return $user;
+    }
 
     /** Extrai o token do link de redefinição de um PasswordResetMail capturado. */
     private function tokenDoEmail(PasswordResetMail $mail): string
@@ -64,7 +75,7 @@ class PasswordResetTest extends TestCase
     public function test_dono_redefine_a_senha_pelo_link_do_email(): void
     {
         Mail::fake();
-        User::factory()->create(['name' => 'Ricardo', 'email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
+        $this->dono(['name' => 'Ricardo', 'email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
 
         $this->postJson('/api/auth/password/forgot', ['email' => 'dono@ex.com'])->assertOk();
 
@@ -190,7 +201,7 @@ class PasswordResetTest extends TestCase
         // No PostgreSQL com prepares emulados, comparar tokenable_id (texto) com o
         // id inteiro do User dava erro 500 depois de trocar a senha e gastar o link.
         Mail::fake();
-        $dono = User::factory()->create(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
+        $dono = $this->dono(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
         $dono->createToken('painel');
         $token = $this->pedirLink('/api/auth/password/forgot', 'dono@ex.com');
 
@@ -211,7 +222,7 @@ class PasswordResetTest extends TestCase
     public function test_falha_no_meio_nao_troca_a_senha_nem_gasta_o_link(): void
     {
         Mail::fake();
-        User::factory()->create(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
+        $this->dono(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
         $token = $this->pedirLink('/api/auth/password/forgot', 'dono@ex.com');
 
         $falhar = true;
@@ -253,7 +264,7 @@ class PasswordResetTest extends TestCase
     public function test_pedir_de_novo_antes_do_intervalo_nao_manda_outro_link(): void
     {
         Mail::fake();
-        User::factory()->create(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
+        $this->dono(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
 
         $primeiro = $this->postJson('/api/auth/password/forgot', ['email' => 'dono@ex.com'])->assertOk();
         $this->assertFalse($primeiro->json('jaEnviado'));
@@ -274,7 +285,7 @@ class PasswordResetTest extends TestCase
     public function test_depois_do_intervalo_reenvia_e_o_link_anterior_continua_valendo(): void
     {
         Mail::fake();
-        User::factory()->create(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
+        $this->dono(['email' => 'dono@ex.com', 'password' => Hash::make('senhaVelha1')]);
 
         $tokens = [];
         $this->postJson('/api/auth/password/forgot', ['email' => 'dono@ex.com'])->assertOk();

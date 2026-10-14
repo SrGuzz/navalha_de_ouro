@@ -200,7 +200,7 @@ class GoogleAuthController extends Controller
     private function concluirEquipe(Tenant $tenant, string $email, ?string $foto = null)
     {
         $user = User::where('tenant_id', $tenant->id)->whereRaw('LOWER(email) = ?', [$email])->first();
-        if (! $user) {
+        if (! $user || $user->disabled_at !== null || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
             return null;
         }
 

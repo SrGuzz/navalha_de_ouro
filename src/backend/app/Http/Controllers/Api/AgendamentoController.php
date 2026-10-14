@@ -42,6 +42,9 @@ class AgendamentoController extends Controller
     /** Serviços adicionais por horário (além do principal). */
     private const MAX_ADICIONAIS = 3;
 
+    /** Horário que o cliente ainda pode cancelar ou remarcar pelo site. */
+    private const STATUS_EM_ABERTO = ['agendado', 'aguardando_pagamento', 'confirmado'];
+
     /**
      * Valida os serviços adicionais e devolve o snapshot de cada um. Ajusta
      * `servicoNome` ("Corte + Barba") e `duracaoMin` (soma) no payload.
@@ -192,6 +195,8 @@ class AgendamentoController extends Controller
             }
             $data['clienteId'] = $actor->id;
             $data['clienteNome'] = $actor->nome;
+            // O status inicial é do servidor (agendado; plano → confirmado).
+            unset($data['status']);
 
             // Proteção contra faltas: bloqueado não agenda online; quem precisa
             // de sinal só agenda pagando online (PIX/cartão) ou pelo plano.
@@ -388,10 +393,20 @@ class AgendamentoController extends Controller
             'observacoes' => ['sometimes', 'nullable', 'string'],
         ]);
 
-        // A duração vem dos serviços do horário: o cliente remarca, não encurta
-        // (ex.: corte + barba continua com a soma das durações).
+        // O cliente só cancela ou remarca. Pagamento, forma e observações são da
+        // equipe; a duração vem dos serviços do horário (remarca, não encurta).
         if ($actor instanceof Cliente) {
-            unset($data['duracaoMin']);
+            unset($data['duracaoMin'], $data['pago'], $data['formaPagamento'], $data['observacoes']);
+            if (isset($data['status']) && $data['status'] !== 'cancelado') {
+                throw ValidationException::withMessages([
+                    'status' => 'Pelo site você pode cancelar ou remarcar o horário. As outras mudanças são feitas pela barbearia.',
+                ]);
+            }
+            if ($data !== [] && ! in_array($agendamento->status, self::STATUS_EM_ABERTO, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Este horário não pode mais ser alterado pelo site. Fale com a barbearia.',
+                ]);
+            }
         }
 
         $remarcando = isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin']);
@@ -405,9 +420,14 @@ class AgendamentoController extends Controller
         $retemSinal = false;
         if ($request->user('sanctum') instanceof Cliente) {
             if ($remarcando) {
-                $this->assertClientePodeReagendar();
+                $this->assertHorarioAindaNaoComecou($agendamento, 'remarcado');
+                $this->assertClientePodeReagendar($agendamento);
+                if (isset($data['data']) || isset($data['inicioMin'])) {
+                    $this->assertDentroDaAntecedencia($data['data'] ?? $agendamento->data->toDateString(), (int) ($data['inicioMin'] ?? $agendamento->inicio_min));
+                }
             }
             if ($cancelando) {
+                $this->assertHorarioAindaNaoComecou($agendamento, 'cancelado');
                 $retemSinal = $this->assertClientePodeCancelar($agendamento);
             }
         }
@@ -429,7 +449,6 @@ class AgendamentoController extends Controller
 
             $this->assertDentroDoExpediente($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
             $this->assertSemExcecao($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
-            $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
         }
 
         // O novo status vem do payload; a TRANSIÇÃO (anterior → novo) e os efeitos
@@ -440,12 +459,20 @@ class AgendamentoController extends Controller
         // Agendamento e lembretes mudam de forma consistente (mesma transação): o
         // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
         // "agendamento novo + lembretes antigos ativos + novos ausentes".
-        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor, $retemSinal) {
+        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor, $retemSinal, $remarcando) {
             // Trava a linha e relê o estado ATUAL. Updates concorrentes do mesmo
             // agendamento (duplo-clique/retry de cancelamento) serializam aqui: o
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
             // senão o crédito voltaria em dobro e o evento/mensagem repetiria.
             $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
+
+            // Remarcar ou reabrir um cancelado volta a ocupar horário (e, no
+            // plano, um uso): revalida sob o lock do barbeiro, como na criação.
+            // Ordem dos locks: agendamento → barbeiro → assinatura.
+            $reabrindo = $agendamento->status === 'cancelado' && $novoStatus !== null && $novoStatus !== 'cancelado';
+            if ($remarcando || $reabrindo) {
+                $this->revalidarHorarioEPlano($agendamento, $data, $novoStatus, $reabrindo);
+            }
 
             // Transição decidida sobre o valor travado (não sobre o que o request
             // carregou antes de outro processo escrever).
@@ -576,9 +603,41 @@ class AgendamentoController extends Controller
 
     public function destroy(Agendamento $agendamento)
     {
-        $this->devolverCreditoSePago($agendamento);
+        // Sob lock e com o status relido: um cancelamento ou conclusão ao mesmo
+        // tempo não repete devolução nem apaga um uso do plano recém-consumido.
+        $agendamento = DB::transaction(function () use ($agendamento) {
+            $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
 
-        $agendamento->delete();
+            // Atendimento feito ou falta pelo plano já consumiu o uso: apagar
+            // devolveria o uso sem registro. O caminho é corrigir o status.
+            if ($agendamento->assinante && $agendamento->forma_pagamento === 'plano'
+                && in_array($agendamento->status, ['concluido', 'noshow', 'andamento'], true)) {
+                throw ValidationException::withMessages([
+                    'agendamento' => 'Este horário já usou o plano do cliente e não pode ser excluído. Corrija o status, se precisar.',
+                ]);
+            }
+
+            // Cancelado já teve a devolução; concluído e falta não devolvem.
+            if (! in_array($agendamento->status, ['cancelado', 'concluido', 'noshow'], true)) {
+                $this->devolverCreditoSePago($agendamento);
+            }
+
+            TenantAudit::log('appointment_deleted', 'agendamento', $agendamento->id, [
+                'clienteId' => $agendamento->cliente_id,
+                'barbeiroId' => $agendamento->barbeiro_id,
+                'servico' => $agendamento->servico_nome,
+                'data' => $agendamento->data?->toDateString(),
+                'inicioMin' => (int) $agendamento->inicio_min,
+                'status' => $agendamento->status,
+                'formaPagamento' => $agendamento->forma_pagamento,
+                'pago' => (bool) $agendamento->pago,
+            ]);
+
+            $agendamento->delete();
+
+            return $agendamento;
+        });
+
         if (! in_array($agendamento->status, ['cancelado', 'noshow'], true)) {
             $this->avisarListaDeEspera($agendamento, $agendamento->data->toDateString());
         }
@@ -631,6 +690,11 @@ class AgendamentoController extends Controller
      */
     private function devolverCreditoSePago(Agendamento $agendamento, bool $retemSinal = false): void
     {
+        // O valor já voltou ao cliente (reaberto e cancelado de novo): não devolve outra vez.
+        if ($agendamento->devolvido_em !== null) {
+            return;
+        }
+
         $online = Payment::where('agendamento_id', $agendamento->id)
             ->whereIn('method', [PaymentMethod::CreditCard, PaymentMethod::Pix])
             ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Pending])
@@ -660,6 +724,7 @@ class AgendamentoController extends Controller
                     'pagamento' => "Não foi possível estornar o pagamento no {$meio} agora. O agendamento não foi cancelado — tente novamente em instantes.",
                 ]);
             }
+            $agendamento->forceFill(['devolvido_em' => now()])->save();
 
             return; // estorno automático substitui o crédito
         }
@@ -677,6 +742,7 @@ class AgendamentoController extends Controller
         if ($preco > 0) {
             Cliente::where('id', $agendamento->cliente_id)
                 ->increment('creditos', $preco);
+            $agendamento->forceFill(['devolvido_em' => now()])->save();
         }
     }
 
@@ -699,14 +765,28 @@ class AgendamentoController extends Controller
 
     /**
      * Remarcação pelo próprio cliente respeita a política do tenant
-     * (allow_reschedule). Desligada = só admin/recepção remarca.
+     * (allow_reschedule) e o mesmo prazo do cancelamento: em cima da hora não
+     * dá para remarcar (senão a remarcação escaparia da regra do cancelamento
+     * tardio). Desligada = só admin/recepção remarca.
      */
-    private function assertClientePodeReagendar(): void
+    private function assertClientePodeReagendar(Agendamento $agendamento): void
     {
-        if (! app(CurrentTenant::class)->getOrFail()->allow_reschedule) {
+        $tenant = app(CurrentTenant::class)->getOrFail();
+        if (! $tenant->allow_reschedule) {
             throw ValidationException::withMessages([
                 'data' => 'Remarcação online está desativada. Fale com a barbearia.',
             ]);
+        }
+
+        $limiteHoras = (int) $tenant->cancellation_limit_hours;
+        if ($limiteHoras > 0) {
+            $tz = app(CurrentTenant::class)->timezone();
+            $inicio = Carbon::parse($agendamento->data->toDateString(), $tz)->addMinutes((int) $agendamento->inicio_min);
+            if (Carbon::now($tz)->diffInMinutes($inicio, false) < $limiteHoras * 60) {
+                throw ValidationException::withMessages([
+                    'data' => "Remarcação permitida só até {$limiteHoras}h antes do horário. Fale com a barbearia.",
+                ]);
+            }
         }
     }
 
@@ -911,6 +991,64 @@ class AgendamentoController extends Controller
             $ate = Expediente::formatarMinutos((int) $barbeiro->intervalo_fim_min);
             throw ValidationException::withMessages([
                 'inicioMin' => "Horário de intervalo de {$barbeiro->nome} ({$de}–{$ate}).",
+            ]);
+        }
+    }
+
+    /**
+     * Revalida, dentro da transação do PATCH, o horário que volta a ser ocupado
+     * (remarcação ou reabertura) e, quando o horário usa o plano, o saldo do
+     * ciclo da nova data — sem contar o próprio horário.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function revalidarHorarioEPlano(Agendamento $agendamento, array $data, ?string $novoStatus, bool $reabrindo): void
+    {
+        $novaData = $data['data'] ?? $agendamento->data->toDateString();
+        $novoInicio = (int) ($data['inicioMin'] ?? $agendamento->inicio_min);
+        $novaDuracao = (int) ($data['duracaoMin'] ?? $agendamento->duracao_min);
+        $statusFinal = $novoStatus ?? $agendamento->status;
+
+        // Cancelado e falta não seguram a vaga (mesma regra do assertSemConflito).
+        if ($agendamento->barbeiro_id && ! in_array($statusFinal, ['cancelado', 'noshow'], true)) {
+            Barbeiro::whereKey($agendamento->barbeiro_id)->lockForUpdate()->first();
+            $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
+        }
+
+        $usaPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
+        $mudouDia = $novaData !== $agendamento->data->toDateString();
+        if (! $usaPlano || $statusFinal === 'cancelado' || ! ($mudouDia || $reabrindo)) {
+            return;
+        }
+        // Reabrir um horário de data passada é correção de histórico pela equipe
+        // (concluir, marcar falta): o ciclo já fechou; não depende da assinatura de hoje.
+        $tz = app(CurrentTenant::class)->timezone();
+        if (Carbon::parse($novaData, $tz)->lt(Carbon::now($tz)->startOfDay())) {
+            return;
+        }
+
+        $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
+        if (! $cliente || ! $agendamento->servico_id) {
+            return;
+        }
+
+        $beneficio = app(MembershipEntitlementService::class)
+            ->forService($cliente, $agendamento->servico_id, $novaData, true, $agendamento->id);
+        if (! ($beneficio['canUse'] ?? false)) {
+            throw ValidationException::withMessages([
+                'formaPagamento' => $beneficio['message'] ?? 'O plano não cobre este horário.',
+            ]);
+        }
+    }
+
+    /** O cliente não cancela nem remarca pelo site um horário que já começou. */
+    private function assertHorarioAindaNaoComecou(Agendamento $agendamento, string $acao): void
+    {
+        $tz = app(CurrentTenant::class)->timezone();
+        $inicio = Carbon::parse($agendamento->data->toDateString(), $tz)->addMinutes((int) $agendamento->inicio_min);
+        if (Carbon::now($tz)->gte($inicio)) {
+            throw ValidationException::withMessages([
+                'status' => "Este horário já começou e não pode mais ser {$acao} pelo site. Fale com a barbearia.",
             ]);
         }
     }

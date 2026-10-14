@@ -24,11 +24,12 @@ class EnsureTenantStaff
         $user = $request->user();
         $tenantId = app(CurrentTenant::class)->id();
 
-        if (! $user instanceof User || $user->tenant_id !== $tenantId) {
+        if (! $user instanceof User || $user->tenant_id !== $tenantId || $user->disabled_at !== null) {
             abort(403, 'Acesso restrito à equipe da barbearia.');
         }
 
-        if ($roles !== [] && ! $user->hasAnyRole($roles)) {
+        // Sem perfil de equipe (ex.: conta antiga sem papel) não entra no painel.
+        if (! $user->hasAnyRole($roles !== [] ? $roles : User::PERFIS_EQUIPE)) {
             abort(403, 'Seu perfil não tem acesso a este recurso.');
         }
 

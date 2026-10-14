@@ -393,6 +393,7 @@ class MembershipManager
 
             DB::transaction(function () use ($cliente, $subscription) {
                 $subscription->update(['status' => 'cancelado', 'canceled_at' => now()]);
+                app(MembershipEntitlementService::class)->liberarHorariosForaDoPeriodo($subscription);
                 if ($cliente->plano_id === $subscription->plano_id) {
                     $cliente->update(['plano_id' => null]);
                 }

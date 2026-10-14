@@ -10,6 +10,7 @@ use App\Models\CustomerCard;
 use App\Models\Plano;
 use App\Support\CurrentTenant;
 use App\Support\Memberships\MembershipBillingException;
+use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Memberships\MembershipManager;
 use App\Support\Payments\PaymentNotConfiguredException;
 use Illuminate\Http\Request;
@@ -113,11 +114,15 @@ class AssinanteController extends Controller
             'proximaCobranca' => ['sometimes', 'string'],
         ]);
 
+        $cancelando = ($data['status'] ?? null) === 'cancelado' && $assinante->status !== 'cancelado';
         $assinante->update(array_filter([
             'status' => $data['status'] ?? null,
             'uso_ciclo_label' => $data['usoCicloLabel'] ?? null,
             'proxima_cobranca' => $data['proximaCobranca'] ?? null,
         ], fn ($v) => $v !== null));
+        if ($cancelando) {
+            app(MembershipEntitlementService::class)->liberarHorariosForaDoPeriodo($assinante);
+        }
 
         return new AssinanteResource($assinante->fresh());
     }

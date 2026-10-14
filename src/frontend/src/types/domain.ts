@@ -20,6 +20,8 @@ export interface Usuario {
   email: string
   perfil: Perfil
   barbeiroId?: string
+  /** false = acesso desativado pelo dono (não entra no painel; o histórico fica). */
+  ativo?: boolean
 }
 
 /** Índice na lista = dia da semana (0 = domingo), igual ao Date#getDay(). */

@@ -87,6 +87,7 @@ class EnderecoBarbeariaTest extends TestCase
         $this->assertSame('Av. Outra, 5', Tenant::find('outra')->endereco);
         $this->assertNull(Tenant::find('outra')->cep);
         app(CurrentTenant::class)->set($outra);
+        $this->app['auth']->forgetGuards(); // visitante da outra barbearia (a sessão do dono não vale lá)
         $this->getJson('/api/barbearia')->assertJsonPath('endereco', 'Av. Outra, 5');
     }
 

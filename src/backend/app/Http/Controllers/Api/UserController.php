@@ -9,6 +9,7 @@ use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -18,7 +19,7 @@ class UserController extends Controller
      * Perfis atribuíveis pela tela de Configurações. 'cliente' fica de fora de
      * propósito: é o papel da área do cliente, criado pelo cadastro público.
      */
-    private const PERFIS = ['dono', 'gerente', 'barbeiro', 'recepcao'];
+    private const PERFIS = User::PERFIS_EQUIPE;
 
     public function index()
     {
@@ -31,10 +32,12 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        $this->normalizarEmailDoPedido($request);
         $data = $request->validate(
             $this->regras(),
             $this->mensagens(),
         );
+        $this->assertEmailLivre($data['email']);
 
         // Limite do plano SaaS (max_users) — checagem central.
         $tenant = app(CurrentTenant::class)->getOrFail();
@@ -47,7 +50,7 @@ class UserController extends Controller
 
         $user = User::create([
             'name' => $data['nome'],
-            'email' => $data['email'],
+            'email' => User::normalizarEmail($data['email']),
             'password' => $data['senha'],
             'barbeiro_id' => $data['perfil'] === 'barbeiro' ? $data['barbeiroId'] : null,
         ]);
@@ -59,19 +62,33 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $this->normalizarEmailDoPedido($request);
         $data = $request->validate(
             $this->regras($user),
             $this->mensagens(),
         );
+        $this->assertEmailLivre($data['email'], $user);
 
-        $this->assertNaoRemoveUltimoDono($user, $data['perfil']);
+        // Trava a barbearia: duas mudanças simultâneas não deixam ninguém como Dono.
+        return DB::transaction(function () use ($request, $user, $data) {
+            app(CurrentTenant::class)->getOrFail()->newQuery()->whereKey(app(CurrentTenant::class)->id())->lockForUpdate()->first();
+            $this->assertNaoRemoveUltimoDono($user, $data['perfil']);
+
+            return $this->aplicarAlteracoes($request, $user, $data);
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    private function aplicarAlteracoes(Request $request, User $user, array $data): UserResource
+    {
 
         $user->update(array_filter([
             'name' => $data['nome'],
-            'email' => $data['email'],
+            'email' => User::normalizarEmail($data['email']),
             // Senha em branco no formulário = manter a atual.
             'password' => $data['senha'] ?? null,
         ], fn ($v) => $v !== null));
+        $trocouSenha = filled($data['senha'] ?? null);
 
         // Fora do array_filter: desvincular o barbeiro grava null de propósito.
         $user->update(['barbeiro_id' => $data['perfil'] === 'barbeiro' ? $data['barbeiroId'] : null]);
@@ -86,7 +103,93 @@ class UserController extends Controller
             ]);
         }
 
+        // Nova senha ou novo perfil valem já: as sessões abertas dessa pessoa
+        // caem (quem faz a mudança mantém a própria sessão atual).
+        if ($trocouSenha || $perfilAnterior !== $data['perfil']) {
+            $user->encerrarSessoes($this->sessaoAtual($request, $user));
+        }
+        if ($trocouSenha && ! $request->user()?->is($user)) {
+            $user->removerInscricoesPush();
+        }
+
         return new UserResource($user->fresh());
+    }
+
+    /**
+     * Desativa ou reativa o acesso de alguém da equipe à barbearia. Desativar
+     * derruba as sessões na hora; o histórico (autoria, agenda) fica.
+     */
+    public function acesso(Request $request, User $user)
+    {
+        $data = $request->validate(['ativo' => ['required', 'boolean']], [
+            'ativo.required' => 'Informe se o acesso fica ativo.',
+        ]);
+
+        abort_unless($user->hasAnyRole(self::PERFIS), 404);
+        if (! $data['ativo'] && $request->user()?->is($user)) {
+            throw ValidationException::withMessages(['ativo' => 'Você não pode desativar o seu próprio acesso.']);
+        }
+
+        return DB::transaction(function () use ($user, $data) {
+            // Trava a barbearia: duas desativações simultâneas não deixam ninguém como Dono.
+            app(CurrentTenant::class)->getOrFail()->newQuery()->whereKey(app(CurrentTenant::class)->id())->lockForUpdate()->first();
+            $user->refresh();
+            if (! $data['ativo'] && $user->hasRole('dono')
+                && User::role('dono')->whereNull('disabled_at')->where('id', '!=', $user->id)->doesntExist()) {
+                throw ValidationException::withMessages(['ativo' => 'Este é o único Dono com acesso ativo — promova outro antes de desativar este.']);
+            }
+
+            $estavaAtivo = $user->disabled_at === null;
+            if ($data['ativo'] && ! $estavaAtivo) {
+                $limites = UsageLimitManager::for(app(CurrentTenant::class)->getOrFail());
+                if (! $limites->canCreate('users')) {
+                    throw ValidationException::withMessages([
+                        'ativo' => $limites->motivoTrocaAgendada('users') ?? 'Limite de usuários do seu plano atingido. Desative outro acesso ou faça upgrade.',
+                    ]);
+                }
+            }
+            if ($estavaAtivo !== $data['ativo']) {
+                $user->forceFill(['disabled_at' => $data['ativo'] ? null : now()])->save();
+                if (! $data['ativo']) {
+                    $user->encerrarSessoes();
+                    $user->removerInscricoesPush();
+                }
+                TenantAudit::log($data['ativo'] ? 'user_reactivated' : 'user_deactivated', 'user', $user->id);
+            }
+
+            return new UserResource($user->fresh());
+        });
+    }
+
+    /** O e-mail é guardado e comparado em minúsculas. */
+    private function normalizarEmailDoPedido(Request $request): void
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => User::normalizarEmail($request->input('email'))]);
+        }
+    }
+
+    /** Único na barbearia sem diferença de maiúsculas (contas antigas podem ter maiúsculas). */
+    private function assertEmailLivre(string $email, ?User $user = null): void
+    {
+        $existe = User::whereRaw('LOWER(email) = ?', [$email])
+            ->when($user, fn ($q) => $q->whereKeyNot($user->id))
+            ->exists();
+        if ($existe) {
+            throw ValidationException::withMessages(['email' => 'Já existe um usuário com esse e-mail.']);
+        }
+    }
+
+    /** Id do token da requisição quando é a própria pessoa (para não derrubar a si mesma). */
+    private function sessaoAtual(Request $request, User $user): ?int
+    {
+        $atual = $request->user();
+        if (! $atual instanceof User || ! $atual->is($user)) {
+            return null;
+        }
+        $token = $atual->currentAccessToken();
+
+        return $token && isset($token->id) ? (int) $token->id : null;
     }
 
     /**
@@ -107,7 +210,7 @@ class UserController extends Controller
             'perfil' => ['required', Rule::in(self::PERFIS)],
             'barbeiroId' => [
                 'required_if:perfil,barbeiro', 'nullable', 'string',
-                Rule::exists('barbeiros', 'id'),
+                Rule::exists('barbeiros', 'id')->where(fn ($q) => $q->where('tenant_id', app(CurrentTenant::class)->id())),
                 // Uma agenda por login: dois usuários apontando para o mesmo
                 // barbeiro deixariam "minha agenda" ambígua.
                 Rule::unique('users', 'barbeiro_id')->ignore($user?->id),
@@ -146,7 +249,7 @@ class UserController extends Controller
             return;
         }
 
-        $outrosDonos = User::role('dono')->where('id', '!=', $user->id)->count();
+        $outrosDonos = User::role('dono')->whereNull('disabled_at')->where('id', '!=', $user->id)->count();
 
         if ($outrosDonos === 0) {
             throw ValidationException::withMessages([

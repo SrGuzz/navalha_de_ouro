@@ -24,6 +24,14 @@ return [
     'grace_days' => (int) env('SAAS_BILLING_GRACE_DAYS', 7),
 
     /*
+    | Barbearia cuja assinatura terminou (cancelada e com o período encerrado)
+    | perde o acesso, como qualquer cancelada. true devolve o comportamento
+    | antigo (sem assinatura vigente = acesso livre) enquanto a AW Code decide
+    | cada caso; liste-as com `php artisan saas:assinaturas-encerradas`.
+    */
+    'acesso_apos_encerrar' => (bool) env('SAAS_BILLING_ACESSO_APOS_ENCERRAR', false),
+
+    /*
     | Tempo máximo de cada chamada ao Asaas da plataforma. Os jobs do billing usam
     | timeout maior que a soma das chamadas que fazem, os locks duram mais que o
     | job e o retry_after da fila (90s) fica acima do timeout do job (60s).

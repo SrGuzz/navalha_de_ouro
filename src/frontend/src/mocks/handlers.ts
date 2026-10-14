@@ -1501,6 +1501,21 @@ export const handlers = [
     return HttpResponse.json(novo, { status: 201 })
   }),
 
+  http.patch('/api/usuarios/:id/acesso', async ({ params, request }) => {
+    await delay()
+    const alvo = usuarios.find((u) => u.id === params.id)
+    if (!alvo) return new HttpResponse(null, { status: 404 })
+    const { ativo } = (await request.json()) as { ativo: boolean }
+    if (!ativo && alvo.id === usuarios[0].id) {
+      return HttpResponse.json(
+        { message: 'Você não pode desativar o seu próprio acesso.', errors: { ativo: ['Você não pode desativar o seu próprio acesso.'] } },
+        { status: 422 },
+      )
+    }
+    alvo.ativo = ativo
+    return HttpResponse.json(alvo)
+  }),
+
   http.patch('/api/usuarios/:id', async ({ params, request }) => {
     await delay()
     const idx = usuarios.findIndex((u) => u.id === params.id)

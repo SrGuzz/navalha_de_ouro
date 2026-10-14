@@ -12,20 +12,52 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'telefone', 'password', 'tenant_id', 'barbeiro_id', 'foto_google_url'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
-
     // Usuário operacional pertence a um tenant (scope + tenant_id automático).
     use BelongsToTenant;
 
+    /** @use HasFactory<UserFactory> */
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+
     /** Modos do painel (preferência de cada pessoa da equipe). */
     public const TEMAS_PAINEL = ['escuro', 'claro', 'automatico'];
+
+    /** Perfis da equipe da barbearia (quem entra no painel). */
+    public const PERFIS_EQUIPE = ['dono', 'gerente', 'barbeiro', 'recepcao'];
+
+    /** E-mail é comparado sem diferença de maiúsculas. */
+    public static function normalizarEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
+    /**
+     * Derruba as sessões abertas (tokens Sanctum). O id vai como texto:
+     * tokenable_id é string e, no PostgreSQL com prepares emulados, `texto = 5`
+     * dá erro. `$manter` preserva a sessão atual de quem fez a mudança.
+     */
+    public function encerrarSessoes(?int $manter = null): void
+    {
+        Sanctum::personalAccessTokenModel()::query()
+            ->where('tokenable_type', $this->getMorphClass())
+            ->where('tokenable_id', (string) $this->getKey())
+            ->when($manter, fn ($q) => $q->where('id', '!=', $manter))
+            ->delete();
+    }
+
+    /** Remove as notificações do app ligadas nos aparelhos desta pessoa. */
+    public function removerInscricoesPush(): void
+    {
+        PushInscricao::where('dono_tipo', PushInscricao::DONO_USER)
+            ->where('dono_id', (string) $this->getKey())
+            ->delete();
+    }
 
     /**
      * @return array<string, string>

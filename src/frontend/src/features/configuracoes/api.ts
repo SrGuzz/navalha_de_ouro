@@ -55,6 +55,15 @@ export function useUpdateUsuario() {
   })
 }
 
+/** Desativa ou reativa o acesso de alguém da equipe (derruba as sessões ao desativar). */
+export function useAcessoUsuario() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ativo }: { id: string; ativo: boolean }) => apiPatch<Usuario>(`/api/usuarios/${id}/acesso`, { ativo }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['usuarios'] }),
+  })
+}
+
 // -- Prontidão do tenant (Primeiros passos, derivada dos dados no backend) -----
 
 export interface TenantReadiness {

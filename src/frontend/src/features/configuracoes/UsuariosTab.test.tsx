@@ -6,15 +6,19 @@ import type { Usuario } from '@/types/domain'
 import { UsuariosTab } from './UsuariosTab'
 
 const USUARIOS: Usuario[] = [
-  { id: '1', nome: 'Ricardo Amaral', email: 'ricardo@exemplo.com', perfil: 'dono' },
-  { id: '2', nome: 'Paula Siqueira', email: 'paula@exemplo.com', perfil: 'gerente' },
-  { id: '4', nome: 'Rafael Torres', email: 'rafael@exemplo.com', perfil: 'barbeiro', barbeiroId: 'b1' },
+  { id: '1', nome: 'Ricardo Amaral', email: 'ricardo@exemplo.com', perfil: 'dono', ativo: true },
+  { id: '2', nome: 'Paula Siqueira', email: 'paula@exemplo.com', perfil: 'gerente', ativo: true },
+  { id: '4', nome: 'Rafael Torres', email: 'rafael@exemplo.com', perfil: 'barbeiro', barbeiroId: 'b1', ativo: true },
+  { id: '5', nome: 'Bruno Antigo', email: 'bruno@exemplo.com', perfil: 'recepcao', ativo: false },
 ]
 
+// Como o servidor: confirma e fecha o diálogo.
+const mudarAcesso = vi.fn((_v: unknown, o?: { onSuccess?: () => void }) => o?.onSuccess?.())
 vi.mock('./api', () => ({
   useUsuarios: () => ({ data: USUARIOS, isLoading: false }),
   useCreateUsuario: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateUsuario: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcessoUsuario: () => ({ mutate: mudarAcesso, isPending: false }),
 }))
 vi.mock('@/features/catalogo/api', () => ({ useBarbeiros: () => ({ data: [] }) }))
 
@@ -57,6 +61,25 @@ describe('UsuariosTab', () => {
     const acessos = screen.getByRole('list', { name: 'Acessos do perfil Recepcionista' })
     expect(within(acessos).getByText('Agenda').parentElement).toHaveTextContent('(acessa)')
     expect(within(acessos).getByText('Configurações').parentElement).toHaveTextContent('(sem acesso)')
+  })
+
+  it('desativa e reativa o acesso, sem oferecer desativar a si mesmo', async () => {
+    const user = userEvent.setup()
+    render(<UsuariosTab />)
+
+    expect(screen.queryByRole('button', { name: 'Desativar o acesso de Ricardo Amaral' })).not.toBeInTheDocument()
+    const bruno = within(tabela()).getByText('Bruno Antigo').closest('tr') as HTMLElement
+    expect(within(bruno).getByText('Acesso desativado')).toBeInTheDocument()
+    // Desativado não conta como "com acesso".
+    expect(screen.getByText('3')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Desativar o acesso de Paula Siqueira' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Desativar o acesso de Paula Siqueira?' })
+    await user.click(within(dialogo).getByRole('button', { name: 'Desativar acesso' }))
+    expect(mudarAcesso).toHaveBeenCalledWith({ id: '2', ativo: false }, expect.anything())
+
+    await user.click(screen.getByRole('button', { name: 'Reativar o acesso de Bruno Antigo' }))
+    expect(mudarAcesso).toHaveBeenCalledWith({ id: '5', ativo: true }, expect.anything())
   })
 
   it('abre o cadastro e a edição', async () => {

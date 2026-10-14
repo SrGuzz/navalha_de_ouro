@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Gate central de acesso por assinatura. Roda após o ResolveTenant. Não espalha
  * `if status !== active` pelos controllers: decide num só lugar (SubscriptionGate).
- * Sem assinatura → libera (tenant não onboardado no billing). Bloqueado →
+ * Nunca teve assinatura → libera (tenant fora do billing). Bloqueado →
  * mantém abertas as rotas essenciais para o tenant se regularizar (billing/auth).
  */
 class CheckTenantSubscription

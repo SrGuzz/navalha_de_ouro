@@ -25,6 +25,8 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'perfil' => $this->getRoleNames()->first(),
             'barbeiroId' => $this->barbeiro_id,
+            // Acesso desativado pelo dono: não entra no painel, histórico fica.
+            'ativo' => $this->disabled_at === null,
         ];
     }
 }

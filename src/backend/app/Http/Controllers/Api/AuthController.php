@@ -19,11 +19,18 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $user = User::whereRaw('LOWER(email) = ?', [User::normalizarEmail($data['email'])])->first();
 
-        if (! PasswordVerifier::matches($data['password'], $user?->password)) {
+        // Conta sem perfil de equipe não entra no painel (mesma resposta da
+        // senha errada, para não revelar quem tem conta).
+        if (! PasswordVerifier::matches($data['password'], $user?->password) || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
             throw ValidationException::withMessages([
                 'email' => 'Credenciais inválidas.',
+            ]);
+        }
+        if ($user->disabled_at !== null) {
+            throw ValidationException::withMessages([
+                'email' => 'Seu acesso a esta barbearia foi desativado. Fale com o dono.',
             ]);
         }
 
@@ -82,7 +89,10 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        return response()->json($this->userPayload($request->user()));
+        $user = $request->user();
+        abort_unless($user instanceof User, 403, 'Acesso restrito à equipe da barbearia.');
+
+        return response()->json($this->userPayload($user));
     }
 
     /** Preferências pessoais do painel (hoje: o modo escuro/claro/automático). */

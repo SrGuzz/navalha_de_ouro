@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Check, Lock, Pencil, Search, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { Check, Lock, Pencil, Search, ShieldCheck, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { initials } from '@/lib/format'
@@ -7,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
 import { ROLE_INFO, getNavItems } from '@/store/session-store'
 import type { Usuario } from '@/types/domain'
-import { useUsuarios } from './api'
+import { useAcessoUsuario, useUsuarios } from './api'
 import { PERFIL_STYLE, PERFIS_STAFF, type PerfilStaff } from './data'
 import { UsuarioDialog } from './UsuarioDialog'
 import { EscolhaConfig, LayoutConfig, NotaConfig, ResumoConfig, SecaoConfig } from './ui'
@@ -44,13 +46,28 @@ export function UsuariosTab() {
   // null = criar; preenchido = editar aquele usuário.
   const [emEdicao, setEmEdicao] = useState<Usuario | null>(null)
   const [perfilVisto, setPerfilVisto] = useState<PerfilStaff>('dono')
+  const [aDesativar, setADesativar] = useState<Usuario | null>(null)
+  const acesso = useAcessoUsuario()
+
+  function mudarAcesso(u: Usuario, ativo: boolean) {
+    acesso.mutate(
+      { id: u.id, ativo },
+      {
+        onSuccess: () => {
+          setADesativar(null)
+          toast.success(ativo ? `Acesso de ${u.nome} reativado.` : `Acesso de ${u.nome} desativado.`)
+        },
+      },
+    )
+  }
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     if (!termo) return usuarios
     return usuarios.filter((u) => u.nome.toLowerCase().includes(termo) || u.email.toLowerCase().includes(termo))
   }, [usuarios, busca])
-  const porPerfil = PERFIS_STAFF.map((p) => ({ perfil: p, total: usuarios.filter((u) => u.perfil === p).length }))
+  const ativos = usuarios.filter((u) => u.ativo !== false)
+  const porPerfil = PERFIS_STAFF.map((p) => ({ perfil: p, total: ativos.filter((u) => u.perfil === p).length }))
   const acessosDoPerfil = new Set(ROLE_INFO[perfilVisto].navIds)
 
   function abrir(usuario: Usuario | null) {
@@ -66,8 +83,8 @@ export function UsuariosTab() {
         <>
           <ResumoConfig icone={Users} titulo="Resumo de usuários" descricao="Quantas pessoas acessam o painel, por perfil.">
             <div className="flex items-baseline gap-2">
-              <span className="text-[28px] leading-none font-bold text-ink">{usuarios.length}</span>
-              <span className="text-[12.5px] text-muted-foreground">{usuarios.length === 1 ? 'usuário com acesso' : 'usuários com acesso'}</span>
+              <span className="text-[28px] leading-none font-bold text-ink">{ativos.length}</span>
+              <span className="text-[12.5px] text-muted-foreground">{ativos.length === 1 ? 'usuário com acesso' : 'usuários com acesso'}</span>
             </div>
             <ul className="mt-3 grid grid-cols-2 gap-2">
               {porPerfil.map(({ perfil, total }) => (
@@ -111,8 +128,8 @@ export function UsuariosTab() {
           </ResumoConfig>
 
           <NotaConfig tom="importante" titulo="Segurança">
-            Cada pessoa deve ter o próprio login — não compartilhe senhas. Quando alguém sair da equipe, troque o perfil ou a
-            senha desse usuário.
+            Cada pessoa deve ter o próprio login — não compartilhe senhas. Quando alguém sair da equipe, desative o acesso
+            dessa pessoa: ela sai do painel na hora e o histórico continua.
           </NotaConfig>
         </>
       }
@@ -169,6 +186,9 @@ export function UsuariosTab() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-ink">{u.nome}</span>
                             {souEu(u) && <span className="rounded-full bg-highlight-soft px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">Você</span>}
+                            {u.ativo === false && (
+                              <span className="rounded-full border border-border px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">Acesso desativado</span>
+                            )}
                           </div>
                           {/* Até telas bem largas o e-mail fica embaixo do nome (com o resumo ao lado, a coluna espremia os nomes). */}
                           <div className="truncate text-[12px] text-muted-foreground 2xl:hidden">{u.email}</div>
@@ -183,9 +203,34 @@ export function UsuariosTab() {
                       <SeloPerfil perfil={u.perfil} />
                     </td>
                     <td className="px-3 py-3 text-right sm:px-4">
-                      <Button type="button" size="sm" variant="outline" onClick={() => abrir(u)} aria-label={`Editar ${u.nome}`}>
-                        <Pencil className="size-3.5" aria-hidden /> <span className="hidden sm:inline">Editar</span>
-                      </Button>
+                      <div className="flex justify-end gap-1.5">
+                        <Button type="button" size="sm" variant="outline" onClick={() => abrir(u)} aria-label={`Editar ${u.nome}`}>
+                          <Pencil className="size-3.5" aria-hidden /> <span className="hidden sm:inline">Editar</span>
+                        </Button>
+                        {!souEu(u) &&
+                          (u.ativo === false ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => mudarAcesso(u, true)}
+                              disabled={acesso.isPending}
+                              aria-label={`Reativar o acesso de ${u.nome}`}
+                            >
+                              <UserCheck className="size-3.5" aria-hidden /> <span className="hidden sm:inline">Reativar</span>
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setADesativar(u)}
+                              aria-label={`Desativar o acesso de ${u.nome}`}
+                            >
+                              <UserX className="size-3.5" aria-hidden /> <span className="hidden sm:inline">Desativar</span>
+                            </Button>
+                          ))}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -196,6 +241,18 @@ export function UsuariosTab() {
       </SecaoConfig>
 
       <UsuarioDialog open={dialogAberto} onOpenChange={setDialogAberto} usuario={emEdicao} />
+      <ConfirmDialog
+        open={!!aDesativar}
+        onOpenChange={(aberto) => {
+          if (!aberto) setADesativar(null)
+        }}
+        title={`Desativar o acesso de ${aDesativar?.nome ?? ''}?`}
+        description="A pessoa sai do painel na hora, em todos os aparelhos. A agenda, as notas e o histórico dela continuam. Você pode reativar depois."
+        confirmLabel="Desativar acesso"
+        pending={acesso.isPending}
+        closeOnConfirm={false}
+        onConfirm={() => aDesativar && mudarAcesso(aDesativar, false)}
+      />
     </LayoutConfig>
   )
 }

@@ -8,6 +8,7 @@ use App\Models\Cliente;
 use App\Models\PlanoServico;
 use App\Models\Servico;
 use App\Support\CurrentTenant;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -16,20 +17,19 @@ use Illuminate\Support\Str;
 class MembershipEntitlementService
 {
     /**
+     * `$ignorarAgendamentoId`: na remarcação/reabertura, o próprio horário não
+     * conta como uso (senão mudar de dia dentro do ciclo pareceria estourar).
+     *
      * @return array<string, mixed>
      */
-    public function forService(Cliente $cliente, ?string $servicoId, ?string $data = null, bool $lock = false): array
-    {
-        $query = Assinatura::with(['plano.itens'])
-            ->where('cliente_id', $cliente->id)
-            ->where('status', 'ativo')
-            ->latest();
-
-        if ($lock) {
-            $query->lockForUpdate();
-        }
-
-        $assinatura = $query->first();
+    public function forService(
+        Cliente $cliente,
+        ?string $servicoId,
+        ?string $data = null,
+        bool $lock = false,
+        ?string $ignorarAgendamentoId = null,
+    ): array {
+        $assinatura = $this->assinaturaVigente($cliente, $lock);
         if (! $assinatura) {
             return $this->emptyResult('Você não possui uma assinatura ativa.');
         }
@@ -81,8 +81,21 @@ class MembershipEntitlementService
             ]);
         }
 
+        // Cancelada: o benefício vale só até o fim do período já pago.
+        if ($assinatura->status === 'cancelado') {
+            $fimPago = $this->fimDoCicloPago($assinatura, $tz);
+            if ($fimPago === null || $alvo->gte($fimPago)) {
+                return array_merge($base, [
+                    'serviceCovered' => true,
+                    'message' => $fimPago
+                        ? 'Sua assinatura foi cancelada. O plano vale para horários até '.$fimPago->copy()->subDay()->format('d/m').'.'
+                        : 'Sua assinatura foi cancelada.',
+                ]);
+            }
+        }
+
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
-        $usados = $this->usosNoCiclo($assinatura, $inicio, $fim)
+        $usados = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
             ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento))
             ->count();
 
@@ -104,6 +117,86 @@ class MembershipEntitlementService
                 ? null
                 : "Você já utilizou todos os {$limite} usos deste serviço no ciclo atual.",
         ]);
+    }
+
+    /**
+     * Assinatura que dá direito ao plano: a ativa ou, se não houver, a
+     * cancelada cujo período pago ainda não terminou (cancelar a renovação não
+     * tira o que já foi pago). Inadimplente não usa o plano.
+     */
+    private function assinaturaVigente(Cliente $cliente, bool $lock): ?Assinatura
+    {
+        $query = Assinatura::with(['plano.itens'])
+            ->where('cliente_id', $cliente->id)
+            ->where(fn ($q) => $q->where('status', 'ativo')
+                ->orWhere(fn ($q) => $q->where('status', 'cancelado')->whereNotNull('ciclo_pago_em')))
+            ->latest();
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $candidatas = $query->get();
+        $ativa = $candidatas->firstWhere('status', 'ativo');
+        if ($ativa) {
+            return $ativa;
+        }
+
+        $tz = app(CurrentTenant::class)->timezone();
+        $hoje = now($tz)->startOfDay();
+
+        return $candidatas->first(function (Assinatura $a) use ($tz, $hoje) {
+            $fim = $this->fimDoCicloPago($a, $tz);
+
+            return $fim !== null && $hoje->lt($fim);
+        });
+    }
+
+    /**
+     * Fim (exclusivo) do período pago pela última cobrança; null sem pagamento
+     * registrado. Vale o gravado no pagamento (ciclo que foi cobrado); só
+     * registros antigos, sem ele, calculam pelo ciclo atual.
+     */
+    public function fimDoCicloPago(Assinatura $assinatura, string $tz): ?Carbon
+    {
+        if (! $assinatura->ciclo_pago_em) {
+            return null;
+        }
+        if ($assinatura->ciclo_pago_ate) {
+            return Carbon::parse($assinatura->ciclo_pago_ate->toDateString(), $tz);
+        }
+
+        return $this->addCycle(
+            Carbon::parse($assinatura->ciclo_pago_em->toDateString(), $tz),
+            (string) ($assinatura->billing_cycle ?: 'mensal'),
+        );
+    }
+
+    /**
+     * Assinatura cancelada: horários pelo plano marcados para depois do período
+     * pago passam a ser pagos na barbearia (o plano não cobre mais essas datas).
+     * Devolve quantos foram ajustados.
+     */
+    public function liberarHorariosForaDoPeriodo(Assinatura $assinatura): int
+    {
+        $tz = app(CurrentTenant::class)->timezone();
+        $fim = $this->fimDoCicloPago($assinatura, $tz) ?? now($tz)->startOfDay();
+
+        $horarios = Agendamento::where('cliente_id', $assinatura->cliente_id)
+            ->where('assinante', true)
+            ->where('forma_pagamento', 'plano')
+            ->whereIn('status', ['agendado', 'aguardando_pagamento', 'confirmado'])
+            ->whereDate('data', '>=', $fim->toDateString())
+            ->get();
+
+        foreach ($horarios as $agendamento) {
+            $agendamento->update(['assinante' => false, 'forma_pagamento' => 'local']);
+            TenantAudit::log('plan_appointment_released', 'agendamento', $agendamento->id, [
+                'assinatura' => $assinatura->id, 'data' => $agendamento->data?->toDateString(),
+            ]);
+        }
+
+        return $horarios->count();
     }
 
     /** @return array<string, mixed> */
@@ -162,7 +255,7 @@ class MembershipEntitlementService
      *
      * @return Collection<int, Agendamento>
      */
-    private function usosNoCiclo(Assinatura $assinatura, Carbon $inicio, Carbon $fim)
+    private function usosNoCiclo(Assinatura $assinatura, Carbon $inicio, Carbon $fim, ?string $ignorarAgendamentoId = null)
     {
         return Agendamento::where('cliente_id', $assinatura->cliente_id)
             ->where('assinante', true)
@@ -170,6 +263,7 @@ class MembershipEntitlementService
             ->where('status', '!=', 'cancelado')
             ->whereDate('data', '>=', $inicio->toDateString())
             ->whereDate('data', '<', $fim->toDateString())
+            ->when($ignorarAgendamentoId, fn ($q) => $q->where('id', '!=', $ignorarAgendamentoId))
             ->get(['servico_id', 'servico_nome']);
     }
 

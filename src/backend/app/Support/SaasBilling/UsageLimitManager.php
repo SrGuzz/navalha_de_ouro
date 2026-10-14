@@ -93,7 +93,8 @@ class UsageLimitManager
                 // não deve travar a contratação/reposição. A reativação é barrada
                 // separadamente no BarbeiroController quando estoura o limite.
                 'barbers' => Barbeiro::where('ativo', true)->count(),
-                'users' => User::count(), // escopado ao tenant (BelongsToTenant)
+                // Só acessos ativos ocupam vaga (desativar libera para o substituto).
+                'users' => User::whereNull('disabled_at')->count(), // escopado ao tenant (BelongsToTenant)
                 // Clientes cadastrados na barbearia (app, painel ou Google).
                 'clients' => Cliente::count(),
                 // Mensagens pela CONTA CENTRAL (quem paga a Meta é a plataforma)

@@ -24,9 +24,11 @@ class SubscriptionGate
     {
         $sub = $this->tenant->currentSaasSubscription();
 
-        // Sem assinatura: tenant não onboardado no billing → não bloqueia (grandfather).
+        // Sem assinatura vigente: só não bloqueia quem NUNCA teve assinatura
+        // (tenant ainda fora do billing). Assinatura que terminou não volta a
+        // liberar o acesso de graça.
         if (! $sub) {
-            return true;
+            return ! $this->assinaturaEncerrada();
         }
 
         return match ($sub->status) {
@@ -50,7 +52,8 @@ class SubscriptionGate
         $sub = $this->tenant->currentSaasSubscription();
         $acesso = $this->allowsPlatformAccess();
         $motivo = match ($sub?->status) {
-            null, SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active => null,
+            null => $acesso ? null : 'canceled',
+            SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active => null,
             SaasSubscriptionStatus::PastDue => $acesso ? 'past_due_grace' : 'past_due',
             SaasSubscriptionStatus::Suspended => $sub->suspension_reason === 'financial' ? 'suspended_financial' : 'suspended_admin',
             SaasSubscriptionStatus::Canceled => $acesso ? 'canceled_until_period_end' : 'canceled',
@@ -63,6 +66,13 @@ class SubscriptionGate
             'reason' => $motivo,
             'graceEndsAt' => $sub?->status === SaasSubscriptionStatus::PastDue ? $sub->grace_period_ends_at?->toIso8601String() : null,
         ];
+    }
+
+    /** Já teve assinatura e ela terminou (e o ambiente não liberou o acesso antigo). */
+    private function assinaturaEncerrada(): bool
+    {
+        return ! config('saas_billing.acesso_apos_encerrar')
+            && $this->tenant->saasSubscriptions()->whereNotNull('ended_at')->exists();
     }
 
     private function dentroDoGrace(SaasSubscription $sub): bool

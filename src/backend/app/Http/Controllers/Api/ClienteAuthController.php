@@ -191,7 +191,10 @@ class ClienteAuthController extends Controller
 
     public function me(Request $request)
     {
-        return new ClienteResource($request->user());
+        $cliente = $request->user();
+        abort_unless($cliente instanceof Cliente, 403, 'Esta área é dos clientes da barbearia.');
+
+        return new ClienteResource($cliente);
     }
 
     /**
@@ -202,8 +205,8 @@ class ClienteAuthController extends Controller
      */
     public function atualizarPerfil(Request $request)
     {
-        /** @var Cliente $cliente */
         $cliente = $request->user();
+        abort_unless($cliente instanceof Cliente, 403, 'Esta área é dos clientes da barbearia.');
         $this->normalizarTelefone($request);
 
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)

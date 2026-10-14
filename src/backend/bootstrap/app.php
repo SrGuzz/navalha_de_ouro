@@ -5,6 +5,7 @@ use App\Http\Controllers\SeoController;
 use App\Http\Middleware\CheckTenantSubscription;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePlatformHost;
+use App\Http\Middleware\EnsureTenantPrincipal;
 use App\Http\Middleware\EnsureTenantStaff;
 use App\Http\Middleware\LimitRequestSize;
 use App\Http\Middleware\ResolveTenant;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // roda logo após, com o tenant já resolvido.
             Route::middleware([
                 ResolveTenant::class,
+                EnsureTenantPrincipal::class,
                 CheckTenantSubscription::class,
                 'api',
                 'throttle:api-global',

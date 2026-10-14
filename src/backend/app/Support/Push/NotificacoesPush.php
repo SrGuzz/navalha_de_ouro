@@ -26,6 +26,7 @@ class NotificacoesPush
         }
 
         $ids = User::where('barbeiro_id', $barbeiroId) // escopado ao tenant
+            ->whereNull('disabled_at') // acesso desativado não recebe avisos da agenda
             ->when($excetoUserId, fn ($q) => $q->whereKeyNot($excetoUserId))
             ->pluck('id')
             ->map(fn ($id) => (string) $id)

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\UserType;
 use App\Models\Cliente;
+use App\Models\PlatformAuditLog;
 use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
@@ -137,19 +138,24 @@ class PlatformTest extends TestCase
 
     public function test_suspensao_registra_o_motivo_na_auditoria(): void
     {
-        Sanctum::actingAs($this->platformAdmin());
+        $admin = $this->platformAdmin();
+        Sanctum::actingAs($admin);
 
         $this->postJson('/api/platform/tenants/'.$this->tenant->id.'/suspend', ['motivo' => 'Inadimplência'])
             ->assertOk()->assertJsonFragment(['status' => 'suspended']);
 
-        $log = \App\Models\PlatformAuditLog::where('action', 'tenant_suspended')->where('target_id', $this->tenant->id)->firstOrFail();
+        $log = PlatformAuditLog::where('action', 'tenant_suspended')->where('target_id', $this->tenant->id)->firstOrFail();
         $this->assertSame('Inadimplência', $log->metadata['motivo'] ?? null);
 
         // Vitrine e API da barbearia bloqueadas; reativar devolve o acesso.
+        // Visitante da vitrine (a sessão do admin da plataforma não vale na barbearia).
         app(CurrentTenant::class)->forget();
+        $this->app['auth']->forgetGuards();
         $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbearia')->assertForbidden();
+        Sanctum::actingAs($admin);
         $this->postJson('/api/platform/tenants/'.$this->tenant->id.'/activate')->assertOk()->assertJsonFragment(['status' => 'active']);
         app(CurrentTenant::class)->forget();
+        $this->app['auth']->forgetGuards();
         $this->getJson('http://navalhadeouro.'.config('tenant.domain').'/api/barbearia')->assertOk();
     }
 

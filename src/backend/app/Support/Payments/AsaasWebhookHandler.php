@@ -2,12 +2,16 @@
 
 namespace App\Support\Payments;
 
+use App\Enums\PaymentStatus;
 use App\Models\Assinatura;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\PaymentWebhookEvent;
 use App\Models\Scopes\TenantScope;
+use App\Models\Tenant;
+use App\Support\CurrentTenant;
 use App\Support\Memberships\MembershipChargeRecorder;
+use App\Support\Tenant\TenantAudit;
 use Illuminate\Support\Carbon;
 
 /**
@@ -43,7 +47,7 @@ class AsaasWebhookHandler
         // cobrança (extrato do cliente) acompanha criação, atualização e estorno.
         $isMembershipEvent = $providerSubscriptionId && in_array($evento, [
             'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH',
-            'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED',
+            'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
             'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS',
         ], true);
         if (($novoStatus === null && ! $isMembershipEvent) || ! $providerPaymentId) {
@@ -91,22 +95,53 @@ class AsaasWebhookHandler
             }
 
             if ($subscription) {
-                $this->cobrancas->registrar(
+                $cobranca = $this->cobrancas->registrar(
                     $subscription,
                     (array) data_get($payload, 'payment', []),
                     MembershipChargeRecorder::statusDoEvento($evento, $providerStatus),
                 );
 
-                $updates = match ($evento) {
-                    'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH' => ['status' => 'ativo'],
-                    'PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' => ['status' => 'inadimplente'],
-                    default => [],
-                };
-                // payment.dueDate pertence à parcela que gerou o evento, não
-                // à próxima cobrança da assinatura. Sobrescrever aqui faria
-                // uma parcela paga regredir a data futura para o ciclo anterior.
-                if (in_array($evento, ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH'], true)) {
-                    $updates += $this->aberturaDeCiclo($subscription, $payload, (string) $providerPaymentId);
+                $pagoEvento = in_array($evento, ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH'], true);
+                $cancelada = $subscription->status === 'cancelado';
+                // Pagamento atrasado de uma cobrança já estornada (o estorno é
+                // definitivo no histórico) não abre ciclo nem reativa.
+                $cobrancaEstornada = $pagoEvento && $cobranca?->status === PaymentStatus::Refunded;
+                $daCicloAtual = $subscription->ciclo_pagamento_id === (string) $providerPaymentId;
+                // Estorno/contestação da cobrança do ciclo atual — ou de uma mais
+                // nova, cuja confirmação ainda não foi processada (fora de ordem).
+                $estornouOCiclo = in_array($evento, ['PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED'], true)
+                    && ($daCicloAtual || $this->pagaDepoisDoCiclo($subscription, $payload));
+
+                // Cobrança paga abre o ciclo (também na cancelada: o período pago
+                // avança). payment.dueDate pertence à parcela que gerou o
+                // evento, não à próxima cobrança: não sobrescreve next_due_date.
+                $abertura = $pagoEvento && ! $cobrancaEstornada
+                    ? $this->aberturaDeCiclo($subscription, $payload, (string) $providerPaymentId)
+                    : [];
+                $updates = $abertura;
+
+                // Cancelada não muda de status por evento de cobrança. Ativa só
+                // volta com um ciclo novo pago — a liquidação atrasada de uma
+                // cobrança antiga não tira a inadimplência do ciclo atual.
+                if (! $cancelada) {
+                    $updates += match (true) {
+                        $abertura !== [] => ['status' => 'ativo'],
+                        in_array($evento, ['PAYMENT_OVERDUE', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED'], true) => ['status' => 'inadimplente'],
+                        $estornouOCiclo => ['status' => 'inadimplente'],
+                        // Contestação vencida pela barbearia: o pagamento do ciclo volta a valer.
+                        $evento === 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL' && $daCicloAtual && $subscription->status === 'inadimplente' => ['status' => 'ativo'],
+                        default => [],
+                    };
+                }
+                // Estorno tira o período pago da cobrança do ciclo; na cancelada,
+                // a contestação também (não há status para suspender).
+                if ($estornouOCiclo && $daCicloAtual && ($evento === 'PAYMENT_REFUNDED' || $cancelada) && $subscription->ciclo_pago_em) {
+                    $updates['ciclo_pago_ate'] = $subscription->ciclo_pago_em->toDateString();
+                }
+                if ($estornouOCiclo && ($tenant = Tenant::find($subscription->tenant_id))) {
+                    app(CurrentTenant::class)->run($tenant, fn () => TenantAudit::log('membership_cycle_refunded', 'assinatura', $subscription->id, [
+                        'evento' => $evento, 'cobranca' => (string) $providerPaymentId,
+                    ]));
                 }
                 if ($updates !== []) {
                     $subscription->update($updates);
@@ -147,6 +182,34 @@ class AsaasWebhookHandler
             return [];
         }
 
-        return ['ciclo_pago_em' => $pagoEm, 'ciclo_pagamento_id' => $providerPaymentId];
+        // Fim do período pago com o ciclo cobrado AGORA: trocar o ciclo depois
+        // não muda o que esta cobrança cobriu.
+        $ate = match ((string) ($subscription->billing_cycle ?: 'mensal')) {
+            'trimestral' => Carbon::parse($pagoEm)->addMonthsNoOverflow(3),
+            'anual' => Carbon::parse($pagoEm)->addYearsNoOverflow(1),
+            default => Carbon::parse($pagoEm)->addMonthsNoOverflow(1),
+        };
+
+        return ['ciclo_pago_em' => $pagoEm, 'ciclo_pagamento_id' => $providerPaymentId, 'ciclo_pago_ate' => $ate->toDateString()];
+    }
+
+    /**
+     * A cobrança do evento foi paga depois da que abriu o ciclo atual (o
+     * CONFIRMED dela ainda não chegou) — um estorno dela também conta.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function pagaDepoisDoCiclo(Assinatura $subscription, array $payload): bool
+    {
+        $data = data_get($payload, 'payment.confirmedDate') ?: data_get($payload, 'payment.paymentDate');
+        if (! $data || ! $subscription->ciclo_pago_em) {
+            return false;
+        }
+
+        try {
+            return Carbon::parse((string) $data)->toDateString() > $subscription->ciclo_pago_em->toDateString();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }
