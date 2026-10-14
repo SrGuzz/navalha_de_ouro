@@ -224,6 +224,9 @@ class SaasPlanChangeService
             };
         }
 
+        if ($sub->temPrecoCombinado()) {
+            return ['reason' => 'negotiated_price', 'message' => 'Sua barbearia tem um valor combinado com a AW Code. Para trocar de plano, fale com a gente.'];
+        }
         if (! in_array($sub->status, [SaasSubscriptionStatus::Trialing, SaasSubscriptionStatus::Active], true)) {
             return $emAtraso;
         }

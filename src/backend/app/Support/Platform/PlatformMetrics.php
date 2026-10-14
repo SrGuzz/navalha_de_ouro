@@ -61,7 +61,7 @@ class PlatformMetrics
                 'paid' => (int) ($invoicesPorStatus[SaasInvoiceStatus::Paid->value] ?? 0),
             ],
             'saasPlans' => SaasPlan::count(),
-            // MRR: assinaturas ativas × preço do plano (anual normalizado p/ mês).
+            // MRR: assinaturas ativas × valor cobrado (combinado ou preço do plano; anual normalizado p/ mês).
             'mrr' => $this->mrr(),
         ];
     }
@@ -210,7 +210,8 @@ class PlatformMetrics
         $valor = SaasSubscription::query()
             ->join('saas_plans', 'saas_plans.id', '=', 'saas_subscriptions.saas_plan_id')
             ->where('saas_subscriptions.status', SaasSubscriptionStatus::Active->value)
-            ->selectRaw("COALESCE(SUM(CASE WHEN saas_plans.billing_interval = 'yearly' THEN saas_plans.preco / 12 ELSE saas_plans.preco END), 0) as mrr")
+            // Valor combinado com a AW Code substitui o preço do plano.
+            ->selectRaw("COALESCE(SUM(CASE WHEN saas_plans.billing_interval = 'yearly' THEN COALESCE(saas_subscriptions.contracted_price, saas_plans.preco) / 12 ELSE COALESCE(saas_subscriptions.contracted_price, saas_plans.preco) END), 0) as mrr")
             ->value('mrr');
 
         return number_format((float) $valor, 2, '.', '');

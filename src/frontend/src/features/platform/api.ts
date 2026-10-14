@@ -93,6 +93,15 @@ export interface TenantDetail extends TenantRow {
     currentPeriodEnd: string | null
     gracePeriodEndsAt: string | null
     cancelledAt: string | null
+    /** Preço de tabela do plano. */
+    precoCatalogo?: string | null
+    /** Valor combinado com a barbearia (null = preço do plano). */
+    precoCombinado?: string | null
+    precoCombinadoMotivo?: string | null
+    precoCombinadoEm?: string | null
+    /** O que a barbearia paga por período. */
+    valorCobrado?: string
+    historicoPreco?: { de: number | null; para: number | null; motivo: string | null; em: string | null }[]
   } | null
   usage: { users: UsagePair; barbers: UsagePair; clients?: UsagePair; whatsapp_messages: UsagePair }
 }
@@ -113,8 +122,12 @@ export function activateTenant(id: string) {
 export function retryTenantProvisioning(id: string) {
   return apiPost<TenantRow>(`/api/platform/tenants/${id}/provisioning/retry`, {})
 }
-export function changeTenantPlan(id: string, saasPlanId: string) {
-  return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId })
+export function changeTenantPlan(id: string, saasPlanId: string, combinado?: { precoCombinado: number; motivo: string }) {
+  return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId, ...combinado })
+}
+/** Valor combinado com a barbearia; null volta ao preço do plano. Vale para as próximas cobranças. */
+export function setContractedPrice(id: string, valor: number | null, motivo: string) {
+  return apiPost(`/api/platform/tenants/${id}/subscription/contracted-price`, { valor, motivo })
 }
 export function subscribeTenantPlan(id: string, saasPlanId: string) {
   return apiPost(`/api/platform/tenants/${id}/subscription`, { saasPlanId })

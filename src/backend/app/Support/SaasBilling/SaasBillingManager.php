@@ -124,11 +124,22 @@ class SaasBillingManager
      * valer na hora. Sair do grátis para um pago fora do teste cobra a partir de
      * hoje (o período do grátis não é um período pago).
      */
-    public function changePlan(Tenant $tenant, SaasPlan $novoPlano, string $actorType = 'system', ?string $actorId = null): SaasSubscription
-    {
+    public function changePlan(
+        Tenant $tenant,
+        SaasPlan $novoPlano,
+        string $actorType = 'system',
+        ?string $actorId = null,
+        ?float $precoCombinado = null,
+        ?string $motivoPreco = null,
+    ): SaasSubscription {
         $sub = $this->assinaturaVigente($tenant);
         if (! $sub) {
             throw new \RuntimeException('Tenant não possui assinatura vigente para trocar de plano.');
+        }
+        // Valor combinado é da troca feita pela AW Code; o plano novo sem valor
+        // combinado volta ao preço de tabela.
+        if ($precoCombinado !== null && (float) $novoPlano->preco <= 0) {
+            throw new \RuntimeException('Plano grátis não tem cobrança: não há valor a combinar.');
         }
 
         $anterior = $sub->saas_plan_id;
@@ -146,8 +157,9 @@ class SaasBillingManager
         $planoAnterior = $anterior ? SaasPlan::find($anterior) : null;
         $eraGratis = $planoAnterior === null || (float) $planoAnterior->preco <= 0;
         $viraGratis = (float) $novoPlano->preco <= 0;
+        $valorNovo = $precoCombinado ?? (float) $novoPlano->preco;
         // Valor menor: as cobranças já emitidas também baixam (sem mais um mês no valor antigo).
-        $baixouValor = ! $eraGratis && ! $viraGratis && (float) $novoPlano->preco < (float) $planoAnterior->preco;
+        $baixouValor = ! $eraGratis && ! $viraGratis && $valorNovo < $sub->valorCobrado($planoAnterior);
         $recorrenciaEncerrada = false;
 
         // 1) Provider primeiro (quando há assinatura remota). Valor do plano.
@@ -156,7 +168,7 @@ class SaasBillingManager
                 ? $this->provider()->cancelSubscription($sub->provider_subscription_id)
                 : $this->provider()->updateSubscription(
                     $sub->provider_subscription_id,
-                    (int) round(((float) $novoPlano->preco) * 100),
+                    (int) round($valorNovo * 100),
                     $novoPlano->billingInterval()->asaasCycle(),
                     atualizarPendentes: $baixouValor,
                 );
@@ -171,7 +183,8 @@ class SaasBillingManager
         // 2) Local só após confirmação remota.
         $agora = now();
         // Troca imediata substitui qualquer rebaixamento agendado.
-        $mudancas = ['saas_plan_id' => $novoPlano->id, 'pending_saas_plan_id' => null, 'pending_plan_effective_at' => null];
+        $mudancas = ['saas_plan_id' => $novoPlano->id, 'pending_saas_plan_id' => null, 'pending_plan_effective_at' => null]
+            + $this->camposDoPrecoCombinado($precoCombinado, $motivoPreco ?? 'Troca de plano', $actorId);
         if ($viraGratis) {
             $mudancas += [
                 'provider_subscription_id' => null,
@@ -207,14 +220,15 @@ class SaasBillingManager
             $this->cancelarFaturasEmAberto($sub);
         }
         if ($baixouValor && $sub->provider_subscription_id) {
-            $this->espelharValorPendente($sub, $novoPlano);
+            $this->espelharValorPendente($sub, $valorNovo);
         }
 
         // 3) Auditoria e evento só na mudança efetivamente aceita.
         SaasAudit::log('plan_changed', $tenant->id, $sub->id, array_filter([
             'from' => $anterior, 'to' => $novoPlano->id, 'effective_at' => $viraGratis ? 'immediate' : 'next_cycle',
             'remote_cancelled' => $recorrenciaEncerrada ?: null,
-        ]), $actorType, $actorId);
+            'contracted_price' => $precoCombinado,
+        ], fn ($v) => $v !== null), $actorType, $actorId);
         event(new SaasPlanChanged($tenant->id, $sub->id, $anterior, $novoPlano->id));
 
         return $sub->fresh();
@@ -232,6 +246,9 @@ class SaasBillingManager
         $sub = $this->assinaturaVigente($tenant);
         if (! $sub || ! $sub->current_period_end?->isFuture()) {
             throw new \RuntimeException('Tenant não possui período pago em curso para agendar a troca.');
+        }
+        if ($sub->temPrecoCombinado()) {
+            throw new \RuntimeException('Esta barbearia tem valor combinado: a troca de plano é feita pela AW Code.');
         }
 
         $viraGratis = (float) $novoPlano->preco <= 0;
@@ -259,7 +276,7 @@ class SaasBillingManager
         if ($encerrou) {
             $this->cancelarFaturasEmAberto($sub);
         } elseif ($sub->provider_subscription_id) {
-            $this->espelharValorPendente($sub, $novoPlano);
+            $this->espelharValorPendente($sub, (float) $novoPlano->preco);
         }
 
         SaasAudit::log('plan_change_scheduled', $tenant->id, $sub->id, [
@@ -286,7 +303,7 @@ class SaasBillingManager
         if ($sub->provider_subscription_id) {
             $resultado = $this->provider()->updateSubscription(
                 $sub->provider_subscription_id,
-                (int) round(((float) $atual->preco) * 100),
+                (int) round($sub->valorCobrado($atual) * 100),
                 $atual->billingInterval()->asaasCycle(),
                 atualizarPendentes: true,
             );
@@ -300,7 +317,7 @@ class SaasBillingManager
         $sub->update(['pending_saas_plan_id' => null, 'pending_plan_effective_at' => null]);
 
         if ($sub->provider_subscription_id) {
-            $this->espelharValorPendente($sub, $atual);
+            $this->espelharValorPendente($sub, $sub->valorCobrado($atual));
         } elseif ((float) $atual->preco > 0) {
             // Recorrência encerrada para o grátis: volta a cobrar no fim do período pago.
             $this->ensureRemoteSubscription($tenant, $atual, $sub);
@@ -352,9 +369,9 @@ class SaasBillingManager
     }
 
     /** O provider atualizou as cobranças pendentes: a fatura local mostra o mesmo valor. */
-    private function espelharValorPendente(SaasSubscription $sub, SaasPlan $plano): void
+    private function espelharValorPendente(SaasSubscription $sub, float $valorCobrado): void
     {
-        $valor = number_format((float) $plano->preco, 2, '.', '');
+        $valor = number_format($valorCobrado, 2, '.', '');
         $n = SaasInvoice::where('saas_subscription_id', $sub->id)
             ->where('status', SaasInvoiceStatus::Pending->value)
             ->where('amount', '!=', $valor)
@@ -387,20 +404,97 @@ class SaasBillingManager
             return false; // não trata divergência sem conseguir consultar
         }
 
+        // Valor combinado com a AW Code vale mais que o preço de tabela.
+        $esperado = $sub->pending_saas_plan_id ? (float) $plan->preco : $sub->valorCobrado($plan);
         $remotoCents = (int) round(((float) ($remoto->data['value'] ?? 0)) * 100);
-        $localCents = (int) round(((float) $plan->preco) * 100);
+        $localCents = (int) round($esperado * 100);
         if ($remotoCents === $localCents) {
             return false; // em sincronia
         }
 
         SaasAudit::log('subscription_out_of_sync', $sub->tenant_id, $sub->id, [
-            'remote_value' => $remoto->data['value'] ?? null, 'expected' => $plan->preco,
+            'remote_value' => $remoto->data['value'] ?? null, 'expected' => number_format($esperado, 2, '.', ''),
         ]);
 
         // Local é a fonte da verdade do plano → re-aplica no remoto.
         $this->provider()->updateSubscription($sub->provider_subscription_id, $localCents, $plan->billingInterval()->asaasCycle());
 
         return true;
+    }
+
+    /**
+     * Valor combinado com a AW Code para a barbearia (null = volta ao preço do
+     * plano). Remote-first: o Asaas recebe o valor novo só para as próximas
+     * cobranças ainda não emitidas; as já emitidas ficam no valor anterior (o
+     * ajuste pontual é outra operação). Nada muda localmente se o Asaas recusar.
+     */
+    public function definirPrecoCombinado(
+        Tenant $tenant,
+        ?float $valor,
+        string $motivo,
+        string $actorType = 'platform_admin',
+        ?string $actorId = null,
+    ): SaasSubscription {
+        $lock = Cache::lock('saas-plan-change:'.$tenant->id, 120);
+        if (! $lock->get()) {
+            throw new \RuntimeException('Já há uma mudança de plano desta barbearia em andamento. Tente de novo em instantes.');
+        }
+
+        try {
+            $sub = $this->assinaturaVigente($tenant);
+            if (! $sub) {
+                throw new \RuntimeException('A barbearia não tem assinatura vigente.');
+            }
+            $plano = SaasPlan::find($sub->saas_plan_id);
+            if (! $plano || (float) $plano->preco <= 0) {
+                throw new \RuntimeException('Plano grátis não tem cobrança: troque para um plano pago antes de combinar um valor.');
+            }
+            if ($sub->trocaAgendada()) {
+                throw new \RuntimeException('Há uma troca de plano agendada. Cancele a troca antes de combinar um valor.');
+            }
+
+            $anterior = $sub->contracted_price !== null ? (float) $sub->contracted_price : null;
+            if ($anterior === $valor) {
+                return $sub->fresh();
+            }
+            $cobrar = $valor ?? (float) $plano->preco;
+
+            if ($sub->provider_subscription_id) {
+                $resultado = $this->provider()->updateSubscription(
+                    $sub->provider_subscription_id,
+                    (int) round($cobrar * 100),
+                    $plano->billingInterval()->asaasCycle(),
+                    atualizarPendentes: false,
+                );
+                if (! $resultado->success) {
+                    SaasAudit::log('contracted_price_failed', $tenant->id, $sub->id, ['to' => $valor, 'code' => $resultado->errorCode], $actorType, $actorId);
+                    throw new \RuntimeException('O Asaas recusou o novo valor: '.($resultado->errorCode ?? 'erro desconhecido'));
+                }
+            }
+
+            $sub->update($this->camposDoPrecoCombinado($valor, $motivo, $actorId));
+            SaasAudit::log('contracted_price_set', $tenant->id, $sub->id, [
+                'from' => $anterior, 'to' => $valor, 'catalog' => (string) $plano->preco, 'motivo' => $motivo,
+                'remote_updated' => (bool) $sub->provider_subscription_id,
+            ], $actorType, $actorId);
+
+            return $sub->fresh();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function camposDoPrecoCombinado(?float $valor, string $motivo, ?string $actorId): array
+    {
+        return $valor === null
+            ? ['contracted_price' => null, 'contracted_price_note' => null, 'contracted_price_set_at' => null, 'contracted_price_set_by' => null]
+            : [
+                'contracted_price' => number_format($valor, 2, '.', ''),
+                'contracted_price_note' => mb_substr($motivo, 0, 500),
+                'contracted_price_set_at' => now(),
+                'contracted_price_set_by' => $actorId,
+            ];
     }
 
     /**
@@ -614,7 +708,7 @@ class SaasBillingManager
                 $comCartao = $tipo === SaasBillingType::CreditCard && $perfil->temCartao();
                 $resultado = $provider->createSubscription(new SaasSubscriptionRequest(
                     customerId: $customerId,
-                    amountCents: (int) round(((float) $plan->preco) * 100),
+                    amountCents: (int) round($sub->valorCobrado($plan) * 100),
                     cycle: $plan->billingInterval()->asaasCycle(),
                     nextDueDate: $vencimento,
                     billingType: $tipo === SaasBillingType::CreditCard ? ($comCartao ? 'CREDIT_CARD' : 'UNDEFINED') : $tipo->value,

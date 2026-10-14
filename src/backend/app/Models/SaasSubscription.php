@@ -20,6 +20,7 @@ class SaasSubscription extends Model
         'provider_subscription_id', 'status', 'starts_at', 'trial_ends_at',
         'current_period_start', 'current_period_end', 'grace_period_ends_at',
         'cancelled_at', 'ended_at', 'billing_anchor_day', 'suspension_reason', 'remote_setup_error',
+        'contracted_price', 'contracted_price_note', 'contracted_price_set_at', 'contracted_price_set_by',
     ];
 
     protected $casts = [
@@ -33,7 +34,20 @@ class SaasSubscription extends Model
         'ended_at' => 'datetime',
         'billing_anchor_day' => 'integer',
         'pending_plan_effective_at' => 'datetime',
+        'contracted_price' => 'decimal:2',
+        'contracted_price_set_at' => 'datetime',
     ];
+
+    /** Valor cobrado por período: o combinado com a AW Code ou, sem ele, o do plano. */
+    public function valorCobrado(?SaasPlan $plano): float
+    {
+        return $this->contracted_price !== null ? (float) $this->contracted_price : (float) ($plano?->preco ?? 0);
+    }
+
+    public function temPrecoCombinado(): bool
+    {
+        return $this->contracted_price !== null;
+    }
 
     public function tenant(): BelongsTo
     {

@@ -93,6 +93,9 @@ class BillingController extends Controller
                 'id' => $plan->id,
                 'nome' => $plan->nome,
                 'preco' => $plan->preco,
+                // O que a barbearia paga por período (valor combinado com a AW Code, se houver).
+                'valorCobrado' => number_format($sub ? $sub->valorCobrado($plan) : (float) $plan->preco, 2, '.', ''),
+                'valorCombinado' => (bool) $sub?->temPrecoCombinado(),
                 'billingInterval' => $plan->billingInterval()->value,
                 'free' => ! $pago,
             ] : null,

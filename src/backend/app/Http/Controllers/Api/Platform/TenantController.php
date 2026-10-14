@@ -6,6 +6,7 @@ use App\Enums\DomainProvisioningStatus;
 use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Jobs\ProvisionTenantDomain;
+use App\Models\SaasBillingAuditLog;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Rules\Subdomain;
@@ -66,6 +67,19 @@ class TenantController extends Controller
                 'currentPeriodEnd' => $sub->current_period_end?->toIso8601String(),
                 'gracePeriodEndsAt' => $sub->grace_period_ends_at?->toIso8601String(),
                 'cancelledAt' => $sub->cancelled_at?->toIso8601String(),
+                'precoCatalogo' => $sub->saasPlan?->preco,
+                'precoCombinado' => $sub->contracted_price,
+                'precoCombinadoMotivo' => $sub->contracted_price_note,
+                'precoCombinadoEm' => $sub->contracted_price_set_at?->toIso8601String(),
+                'valorCobrado' => number_format($sub->valorCobrado($sub->saasPlan), 2, '.', ''),
+                'historicoPreco' => SaasBillingAuditLog::where('tenant_id', $tenant->id)
+                    ->where('event', 'contracted_price_set')->latest('created_at')->limit(10)->get()
+                    ->map(fn (SaasBillingAuditLog $l) => [
+                        'de' => $l->meta['from'] ?? null,
+                        'para' => $l->meta['to'] ?? null,
+                        'motivo' => $l->meta['motivo'] ?? null,
+                        'em' => $l->created_at?->toIso8601String(),
+                    ])->values(),
             ] : null,
             // Uso x limite — via contexto explícito do tenant (não desliga scope global).
             'usage' => [

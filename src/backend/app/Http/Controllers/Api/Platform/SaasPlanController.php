@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
+use App\Models\SaasSubscription;
 use App\Support\Platform\PlatformAudit;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Administração dos planos SaaS. Sem exclusão física — planos com histórico de
@@ -37,6 +39,14 @@ class SaasPlanController extends Controller
     public function update(Request $request, SaasPlan $saasPlan)
     {
         $data = $this->validar($request, $saasPlan);
+        // A renovação usa o ciclo do plano: trocar mensal↔anual com assinaturas
+        // vigentes daria um ano a quem pagou um mês (e vice-versa).
+        if ($data['billingInterval'] !== $saasPlan->billingInterval()->value
+            && SaasSubscription::where('saas_plan_id', $saasPlan->id)->whereNull('ended_at')->exists()) {
+            throw ValidationException::withMessages([
+                'billingInterval' => 'Este plano tem assinaturas: o ciclo de cobrança não pode mudar. Crie um plano novo com o outro ciclo.',
+            ]);
+        }
         $saasPlan->update($this->fromInput($data));
 
         PlatformAudit::log($request->user()->id, 'saas_plan_updated', 'saas_plan', $saasPlan->id);

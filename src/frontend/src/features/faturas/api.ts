@@ -109,7 +109,16 @@ export interface BillingOverview {
     /** Rebaixamento agendado para o fim do período pago. */
     scheduledChange?: { planId: string; planName: string | null; effectiveAt: string | null } | null
   } | null
-  plan: { id: string; nome: string; preco: string; billingInterval: 'monthly' | 'yearly'; free: boolean } | null
+  plan: {
+    id: string
+    nome: string
+    preco: string
+    /** O que a barbearia paga por período (valor combinado com a AW Code, se houver). */
+    valorCobrado?: string
+    valorCombinado?: boolean
+    billingInterval: 'monthly' | 'yearly'
+    free: boolean
+  } | null
   paymentMethod: PaymentMethod
   billingProfile: BillingProfile
 }

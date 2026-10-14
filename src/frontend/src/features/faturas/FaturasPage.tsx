@@ -249,7 +249,9 @@ export function FaturasPage() {
                 <div>
                   <div className="font-display text-xl text-ink">{plano.nome}</div>
                   <div className="text-[12.5px] text-muted-foreground">
-                    {plano.free ? 'Plano gratuito — sem cobrança' : `${formatarValor(plano.preco)} / ${plano.billingInterval === 'yearly' ? 'ano' : 'mês'}`}
+                    {plano.free
+                      ? 'Plano gratuito — sem cobrança'
+                      : `${formatarValor(plano.valorCobrado ?? plano.preco)} / ${plano.billingInterval === 'yearly' ? 'ano' : 'mês'}${plano.valorCombinado ? ' · valor combinado com a AW Code' : ''}`}
                   </div>
                 </div>
                 <Pill classe={STATUS_ASSINATURA[sub.status].classe}>{STATUS_ASSINATURA[sub.status].label}</Pill>

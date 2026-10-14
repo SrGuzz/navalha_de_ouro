@@ -9,11 +9,92 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, retryTenantProvisioning, subscribeTenantPlan, suspendTenant, type UsagePair,
+  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, retryTenantProvisioning, setContractedPrice, subscribeTenantPlan, suspendTenant,
+  type TenantDetail, type UsagePair,
 } from './api'
 import { PageHeader, StatusBadge, Money } from './components'
 import { QueryError } from '@/components/shared/QueryError'
-import { formatDateShort } from '@/lib/format'
+import { formatBRL, formatDateShort } from '@/lib/format'
+import { mensagemErro } from '@/lib/http'
+
+/** "1.299,90", "129,90" ou "129.90" → número; vazio ou inválido → null. */
+function lerValor(texto: string): number | null {
+  const t = texto.trim()
+  if (t === '') return null
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Valor combinado com a barbearia: substitui o preço do plano nas próximas
+ * cobranças ainda não emitidas (as já emitidas ficam no valor anterior).
+ */
+function ValorCombinado({ tenantId, sub, onSalvo }: { tenantId: string; sub: NonNullable<TenantDetail['subscription']>; onSalvo: () => void }) {
+  const [valor, setValor] = useState(sub.precoCombinado ? String(sub.precoCombinado).replace('.', ',') : '')
+  const [motivo, setMotivo] = useState('')
+  const salvar = useMutation({
+    mutationFn: (novo: number | null) => setContractedPrice(tenantId, novo, motivo.trim()),
+    onSuccess: (_d, novo) => {
+      toast.success(novo === null ? 'Voltou ao preço do plano.' : 'Valor combinado salvo.')
+      setMotivo('')
+      onSalvo()
+    },
+    meta: { erroTratado: true },
+  })
+  const numero = lerValor(valor)
+  const motivoOk = motivo.trim().length >= 5
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-4">
+      <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Valor combinado</div>
+      <div className="space-y-2 text-sm">
+        <div className="flex justify-between"><span className="text-muted-foreground">Preço do plano</span><span className="text-ink">{sub.precoCatalogo ? formatBRL(Number(sub.precoCatalogo)) : '—'}</span></div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Cobrado</span>
+          <span className="font-semibold text-ink">
+            {sub.valorCobrado ? formatBRL(Number(sub.valorCobrado)) : '—'}
+            {sub.precoCombinado && <span className="ml-1.5 text-[11px] font-normal text-gold">combinado</span>}
+          </span>
+        </div>
+        {sub.precoCombinadoMotivo && <p className="text-[12px] text-muted-foreground">Motivo: {sub.precoCombinadoMotivo}</p>}
+      </div>
+
+      <div className="mt-3 space-y-2 border-t border-border pt-3">
+        <label htmlFor="valor-combinado" className="block text-[12px] text-muted-foreground">Novo valor por período (R$)</label>
+        <Input id="valor-combinado" inputMode="decimal" placeholder="Ex.: 149,90" value={valor} onChange={(e) => setValor(e.target.value)} className="h-9" />
+        <label htmlFor="motivo-valor" className="block text-[12px] text-muted-foreground">Motivo (fica no histórico)</label>
+        <Textarea id="motivo-valor" rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value.slice(0, 500))} placeholder="Ex.: contrato de 12 meses com desconto" />
+        <p className="text-[11.5px] text-muted-2">Vale para as próximas cobranças ainda não emitidas. Cobranças já emitidas ficam no valor anterior.</p>
+        {salvar.isError && <p role="alert" className="text-[12px] text-red-soft">{mensagemErro(salvar.error)}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={numero === null || !motivoOk || salvar.isPending} onClick={() => numero !== null && salvar.mutate(numero)}>
+            Salvar valor
+          </Button>
+          {sub.precoCombinado && (
+            <Button size="sm" variant="outline" disabled={!motivoOk || salvar.isPending} onClick={() => salvar.mutate(null)}>
+              Voltar ao preço do plano
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {(sub.historicoPreco?.length ?? 0) > 0 && (
+        <div className="mt-3 border-t border-border pt-3">
+          <div className="mb-1.5 text-[12px] text-muted-foreground">Histórico</div>
+          <ul className="space-y-1.5 text-[12px]">
+            {sub.historicoPreco!.map((h, i) => (
+              <li key={i} className="text-muted-foreground">
+                <span className="text-ink">{h.para === null ? 'Preço do plano' : formatBRL(Number(h.para))}</span>
+                {h.em && ` · ${formatDateShort(new Date(h.em))}`}
+                {h.motivo && ` · ${h.motivo}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function UsageBar({ label, usage }: { label: string; usage: UsagePair }) {
   const pct = usage.limit ? Math.min(100, Math.round((usage.used / Math.max(usage.limit, 1)) * 100)) : 0
@@ -47,7 +128,11 @@ export function TenantDetailPage() {
   const [trialDias, setTrialDias] = useState('14')
   const [modal, setModal] = useState<'suspender' | 'reativar' | null>(null)
   const [motivo, setMotivo] = useState('')
+  const [trocaComValor, setTrocaComValor] = useState(false)
+  const [valorNaTroca, setValorNaTroca] = useState('')
+  const [motivoNaTroca, setMotivoNaTroca] = useState('')
   const temAssinatura = Boolean(tenant?.subscription)
+  const temValorCombinado = Boolean(tenant?.subscription?.precoCombinado)
   // Sem escolha manual, o seletor reflete o plano atual do tenant.
   const planoAtual = tenant?.subscription?.saasPlanId ?? tenant?.saasPlanId ?? ''
   const planoSel = planoEscolhido || planoAtual
@@ -65,8 +150,18 @@ export function TenantDetailPage() {
     onSuccess: () => { toast.success('Barbearia reativada.'); setModal(null); invalidate() },
   })
   const alterarAssinatura = useMutation({
-    mutationFn: () => temAssinatura ? changeTenantPlan(id, planoSel) : subscribeTenantPlan(id, planoSel),
-    onSuccess: () => { toast.success(temAssinatura ? 'Plano alterado.' : 'Plano contratado.'); invalidate() },
+    mutationFn: () => {
+      if (!temAssinatura) return subscribeTenantPlan(id, planoSel)
+      const valor = lerValor(valorNaTroca)
+      return changeTenantPlan(id, planoSel, valor !== null ? { precoCombinado: valor, motivo: motivoNaTroca.trim() } : undefined)
+    },
+    onSuccess: () => {
+      toast.success(temAssinatura ? 'Plano alterado.' : 'Plano contratado.')
+      setTrocaComValor(false)
+      setValorNaTroca('')
+      setMotivoNaTroca('')
+      invalidate()
+    },
   })
   const estenderTrial = useMutation({ mutationFn: () => grantTrial(id, planoSel, Number(trialDias)), onSuccess: () => { toast.success('Trial concedido/estendido.'); invalidate() } })
   const reprovisionar = useMutation({
@@ -191,7 +286,12 @@ export function TenantDetailPage() {
                 </SelectContent>
               </Select>
               <div className="mt-2 flex gap-2">
-                <Button size="sm" className="flex-1" disabled={!planoSel || (temAssinatura && planoSel === planoAtual) || alterarAssinatura.isPending} onClick={() => alterarAssinatura.mutate()}>
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  disabled={!planoSel || (temAssinatura && planoSel === planoAtual) || alterarAssinatura.isPending}
+                  onClick={() => (temValorCombinado ? setTrocaComValor(true) : alterarAssinatura.mutate())}
+                >
                   {tenant.subscription ? 'Trocar plano' : 'Contratar plano'}
                 </Button>
               </div>
@@ -206,6 +306,35 @@ export function TenantDetailPage() {
           </div>
         </div>
       </div>
+
+      {tenant.subscription && (
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <ValorCombinado key={tenant.subscription.id + (tenant.subscription.precoCombinado ?? '')} tenantId={id} sub={tenant.subscription} onSalvo={invalidate} />
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={trocaComValor}
+        onOpenChange={(aberto) => !aberto && setTrocaComValor(false)}
+        title="Trocar o plano desta barbearia?"
+        description={`Hoje ela paga um valor combinado (${tenant.subscription?.precoCombinado ? formatBRL(Number(tenant.subscription.precoCombinado)) : ''}). No plano novo, o valor combinado deixa de valer: informe um novo valor combinado ou deixe em branco para cobrar o preço do plano.`}
+        confirmLabel={alterarAssinatura.isPending ? 'Trocando…' : 'Trocar plano'}
+        onConfirm={() => alterarAssinatura.mutate()}
+        pending={alterarAssinatura.isPending}
+        closeOnConfirm={false}
+        destructive={false}
+      >
+        <div className="space-y-2">
+          <label htmlFor="valor-na-troca" className="block text-[12.5px] text-muted-foreground">Valor combinado no plano novo (opcional)</label>
+          <Input id="valor-na-troca" inputMode="decimal" placeholder="Em branco = preço do plano" value={valorNaTroca} onChange={(e) => setValorNaTroca(e.target.value)} />
+          {lerValor(valorNaTroca) !== null && (
+            <>
+              <label htmlFor="motivo-na-troca" className="block text-[12.5px] text-muted-foreground">Motivo</label>
+              <Textarea id="motivo-na-troca" rows={2} value={motivoNaTroca} onChange={(e) => setMotivoNaTroca(e.target.value.slice(0, 500))} />
+            </>
+          )}
+        </div>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={modal === 'suspender'}
