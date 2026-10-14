@@ -6,6 +6,9 @@ import { Hero } from './components/Hero'
 import { LandingHeader } from './components/LandingHeader'
 import { PillarsTicker } from './components/PillarsTicker'
 import { LandingFooter } from './sections/LandingFooter'
+// Fontes da marca (só a landing as usa: o navegador só baixa onde aparecem).
+import '@fontsource-variable/geist'
+import '@fontsource/space-grotesk/700.css'
 import './landing.css'
 
 const BelowFold = lazy(() => import('./sections/BelowFold'))

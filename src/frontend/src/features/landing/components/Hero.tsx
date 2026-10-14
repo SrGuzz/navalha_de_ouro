@@ -87,7 +87,7 @@ export function Hero({ startUrl }: { startUrl: string }) {
 
         <h1
           id="hero-titulo"
-          className="mt-6 max-w-[1000px] font-display text-[2.6rem] leading-[1.04] tracking-[-0.01em] text-[#f5f1e6] sm:text-6xl lg:text-[4.3rem] xl:text-[5.4rem]"
+          className="mt-6 max-w-[1000px] font-display text-[2.6rem] leading-[1.04] tracking-[-0.01em] text-[#f5f1e6] sm:text-6xl lg:text-[3.9rem] xl:text-[4.7rem]"
         >
           <motion.span className="inline lg:block" {...entrada(0.08)}>
             A tecnologia que coloca

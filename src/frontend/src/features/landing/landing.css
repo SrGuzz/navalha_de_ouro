@@ -4,6 +4,20 @@
  * aqui usa só transform/opacity e para com prefers-reduced-motion.
  */
 
+/*
+ * Tipografia da marca Navalha (projeto "Grade"): Space Grotesk Bold nos
+ * títulos e Geist nos textos e na interface. Vale só dentro da landing
+ * (.lp-root); painel e sites das barbearias seguem com as fontes deles.
+ */
+.lp-root {
+  font-family: 'Geist Variable', 'Geist', system-ui, sans-serif;
+}
+.lp-root .font-display {
+  font-family: 'Space Grotesk', 'Geist Variable', system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html:has(.lp-root) {
     scroll-behavior: smooth;
