@@ -25,7 +25,7 @@
     },
     {
       "titulo": "WhatsApp e lembretes",
-      "texto": "Confirmações e lembretes saem sozinhos antes de cada horário."
+      "texto": "O lembrete sai sozinho antes de cada horário, na antecedência que você escolher."
     },
     {
       "titulo": "Caixa e relatórios",
@@ -68,8 +68,8 @@
       "resposta": "Cada barbearia ganha um site próprio, com serviços, profissionais e planos. O cliente escolhe o serviço, o profissional e um horário livre pelo celular, e o horário entra direto na agenda."
     },
     {
-      "pergunta": "O cliente recebe confirmação e lembrete?",
-      "resposta": "Sim, nos planos que incluem mensagens de WhatsApp: a confirmação e o lembrete do horário saem automaticamente, sem ninguém digitar mensagem."
+      "pergunta": "O cliente recebe lembrete do horário?",
+      "resposta": "Sim, nos planos que incluem mensagens de WhatsApp: o lembrete sai automaticamente, na antecedência que a barbearia escolher, sem ninguém digitar mensagem. Se a barbearia cancelar o horário, o cliente também recebe o aviso."
     },
     {
       "pergunta": "Como recebo os pagamentos online?",

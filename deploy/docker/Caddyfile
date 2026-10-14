@@ -23,7 +23,12 @@
         Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://www.google.com https://www.gstatic.com https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:; frame-src https://www.google.com https://maps.google.com; worker-src 'self' blob:; manifest-src 'self'"
     }
 
-    @sensitive path /api/*
+    # API sem cache. Exceção: /api/fotos/*, que o Laravel marca (foto do
+    # profissional pública e imutável; a do cliente privada e com link assinado).
+    @sensitive {
+        path /api/*
+        not path /api/fotos/*
+    }
     header @sensitive Cache-Control "no-store, private"
 
     # PWA ---------------------------------------------------------------

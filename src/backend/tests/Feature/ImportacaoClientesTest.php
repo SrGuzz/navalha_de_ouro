@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Cliente;
+use App\Models\ClienteNota;
 use App\Models\TenantAuditLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -71,8 +72,9 @@ class ImportacaoClientesTest extends TestCase
         $bruno = Cliente::where('nome', 'Bruno Lima')->sole();
         $this->assertSame('(11) 92222-2222', $bruno->telefone);
         $this->assertSame('bruno@example.com', $bruno->email);
-        $this->assertSame('Prefere sábado', $bruno->observacoes);
-        $this->assertSame($dono->name, $bruno->observacoes_atualizadas_por);
+        // A observação da planilha vira uma nota da equipe, em nome de quem importou.
+        $nota = ClienteNota::where('cliente_id', $bruno->id)->sole();
+        $this->assertSame(['Prefere sábado', $dono->name, false], [$nota->texto, $nota->autor_nome, $nota->privada]);
         $this->assertNull($bruno->password);
         $this->assertSame('52998224725', Cliente::where('nome', 'Carla')->sole()->cpf);
         $this->assertSame('(21) 93333-3333', Cliente::where('nome', 'Carla')->sole()->telefone);

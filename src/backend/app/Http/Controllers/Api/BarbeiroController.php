@@ -37,7 +37,7 @@ class BarbeiroController extends Controller
             $query->where('ativo', true);
         }
 
-        return BarbeiroResource::collection($query->orderBy('nome')->get());
+        return BarbeiroResource::collection($query->with(['foto', 'usuarios:id,barbeiro_id,foto_google_url'])->orderBy('nome')->get());
     }
 
     public function store(Request $request)

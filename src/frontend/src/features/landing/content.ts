@@ -56,7 +56,7 @@ export const PILARES: Pilar[] = [
   { Icon: Users, label: 'Clientes', detalhe: 'histórico e preferências de cada um' },
   { Icon: Repeat, label: 'Assinaturas', detalhe: 'planos com cobrança recorrente' },
   { Icon: CreditCard, label: 'Pagamentos', detalhe: 'PIX e cartão com baixa automática' },
-  { Icon: MessageCircle, label: 'WhatsApp', detalhe: 'confirmações e lembretes' },
+  { Icon: MessageCircle, label: 'WhatsApp', detalhe: 'lembrete antes de cada horário' },
 ]
 
 export type EtapaHistoriaId = 'antes' | 'agenda' | 'cliente' | 'pagamento' | 'confirmacao'
@@ -99,10 +99,10 @@ export const HISTORIA: EtapaHistoria[] = [
   },
   {
     id: 'confirmacao',
-    tag: 'Confirmação',
+    tag: 'Lembrete',
     titulo: 'E o cliente não esquece o horário.',
     texto:
-      'Confirmação e lembrete pelo WhatsApp antes do atendimento. Menos cadeira vazia e nenhuma mensagem digitada à mão.',
+      'Lembrete pelo WhatsApp antes do atendimento, na antecedência que você escolher. Menos cadeira vazia e nenhuma mensagem digitada à mão.',
   },
 ]
 
@@ -153,7 +153,7 @@ export const RECURSOS: Recurso[] = [
   {
     id: 'whatsapp',
     titulo: 'WhatsApp e lembretes',
-    texto: 'Confirmações e lembretes saem sozinhos antes de cada horário.',
+    texto: 'O lembrete sai sozinho antes de cada horário, na antecedência que você escolher.',
     span: 'md:col-span-1 lg:col-span-2',
   },
   {
@@ -301,9 +301,9 @@ export const PERGUNTAS_FREQUENTES: PerguntaFrequente[] = [
       'Cada barbearia ganha um site próprio, com serviços, profissionais e planos. O cliente escolhe o serviço, o profissional e um horário livre pelo celular, e o horário entra direto na agenda.',
   },
   {
-    pergunta: 'O cliente recebe confirmação e lembrete?',
+    pergunta: 'O cliente recebe lembrete do horário?',
     resposta:
-      'Sim, nos planos que incluem mensagens de WhatsApp: a confirmação e o lembrete do horário saem automaticamente, sem ninguém digitar mensagem.',
+      'Sim, nos planos que incluem mensagens de WhatsApp: o lembrete sai automaticamente, na antecedência que a barbearia escolher, sem ninguém digitar mensagem. Se a barbearia cancelar o horário, o cliente também recebe o aviso.',
   },
   {
     pergunta: 'Como recebo os pagamentos online?',

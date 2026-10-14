@@ -20,6 +20,7 @@ use App\Models\ScheduleException;
 use App\Models\Servico;
 use App\Models\Tenant;
 use App\Models\TenantAuditLog;
+use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
@@ -340,12 +341,11 @@ class AgendamentoController extends Controller
             ]);
         });
 
-        // Confirmação por WhatsApp (evento → listener → job → fila) quando o
-        // agendamento tem um cliente vinculado — MAS não quando o horário ainda
-        // aguarda pagamento ONLINE (PIX / link antecipado). Nesses casos o
-        // agendamento só está de fato confirmado depois que o pagamento entra
-        // (PaymentPaid → ConfirmAppointment → AppointmentConfirmed); disparar
-        // aqui mandaria "confirmado" para o cliente sem ele ter pago.
+        // Horário confirmado (AppointmentConfirmed) quando tem cliente — MAS não
+        // quando ainda aguarda pagamento ONLINE (PIX / link antecipado): aí ele só
+        // está confirmado depois que o pagamento entra (PaymentPaid →
+        // ConfirmAppointment). O WhatsApp não manda confirmação: o cliente recebe
+        // só o lembrete, na antecedência da barbearia.
         $aguardaPagamentoOnline = ! ($agendamento->pago ?? false)
             && in_array($agendamento->forma_pagamento, ['pix', 'antecipado'], true);
 
@@ -500,7 +500,9 @@ class AgendamentoController extends Controller
             if ($mudouStatus && $novoStatus === 'cancelado') {
                 $this->devolverCreditoSePago($agendamento, $retemSinal);
 
-                if ($agendamento->cliente_id) {
+                // Aviso de cancelamento no WhatsApp só quando a barbearia cancela:
+                // quem cancelou pelo site já sabe (e é uma mensagem a menos).
+                if ($agendamento->cliente_id && $actor instanceof User) {
                     AppointmentCancelled::dispatch($agendamento->tenant_id, $agendamento->id);
                 }
                 // Horário com PIX que nunca foi pago não chegou a avisar ninguém.

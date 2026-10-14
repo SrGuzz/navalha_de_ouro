@@ -13,12 +13,14 @@ use App\Http\Controllers\Api\CepController;
 use App\Http\Controllers\Api\ClienteAuthController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\ClienteEmailVerificationController;
+use App\Http\Controllers\Api\ClienteNotaController;
 use App\Http\Controllers\Api\ComandaController;
 use App\Http\Controllers\Api\ComissaoController;
 use App\Http\Controllers\Api\CustomerCardController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DespesaController;
 use App\Http\Controllers\Api\ExtratoClienteController;
+use App\Http\Controllers\Api\FotoController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\ImportacaoClientesController;
 use App\Http\Controllers\Api\ListaEsperaController;
@@ -97,6 +99,9 @@ Route::post('/agendamentos/{agendamento}/pagamentos', [PaymentController::class,
 Route::get('/pagamentos/metodos', [PaymentController::class, 'metodos']);
 Route::get('/pagamentos/{payment}', [PaymentController::class, 'show']);
 
+// Fotos: a do profissional é pública; a do cliente só com link assinado (a API entrega).
+Route::get('/fotos/{foto}', [FotoController::class, 'show'])->middleware('throttle:240,1')->name('fotos.show');
+
 // Notificações do app: chave pública para o navegador se inscrever.
 Route::get('/push/chave', [PushController::class, 'chave'])->middleware('throttle:60,1');
 
@@ -114,6 +119,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::patch('/auth/me/preferencias', [AuthController::class, 'atualizarPreferencias']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    // Foto do cliente: a equipe ou o próprio cliente.
+    Route::post('/clientes/{cliente}/foto', [FotoController::class, 'salvarCliente'])->middleware('throttle:20,1');
+    Route::delete('/clientes/{cliente}/foto', [FotoController::class, 'removerCliente'])->middleware('throttle:20,1');
 
     // Notificações do app (Web Push): o aparelho de quem está logado, equipe ou cliente.
     Route::post('/push/inscricoes', [PushController::class, 'inscrever'])->middleware('throttle:30,1');
@@ -161,6 +170,15 @@ Route::middleware('auth:sanctum')->group(function () {
 |     (RBAC por perfil espelha a matriz da sidebar; dono acessa tudo.)
 */
 Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
+    // Foto do profissional: dono e gerente, ou o próprio profissional.
+    Route::post('/barbeiros/{barbeiro}/foto', [FotoController::class, 'salvarBarbeiro'])->middleware('throttle:20,1');
+    Route::delete('/barbeiros/{barbeiro}/foto', [FotoController::class, 'removerBarbeiro'])->middleware('throttle:20,1');
+
+    // Notas internas do cliente: várias, com autor; a privada só o autor vê.
+    Route::get('/clientes/{cliente}/notas', [ClienteNotaController::class, 'index']);
+    Route::post('/clientes/{cliente}/notas', [ClienteNotaController::class, 'store'])->middleware('throttle:60,1');
+    Route::patch('/clientes/{cliente}/notas/{nota}', [ClienteNotaController::class, 'update'])->middleware('throttle:60,1');
+    Route::delete('/clientes/{cliente}/notas/{nota}', [ClienteNotaController::class, 'destroy'])->middleware('throttle:60,1');
     Route::get('/clientes', [ClienteController::class, 'index']);
     Route::get('/clientes-limite', [ClienteController::class, 'limite']);
     Route::post('/clientes', [ClienteController::class, 'store']);

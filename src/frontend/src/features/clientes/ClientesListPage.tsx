@@ -16,6 +16,7 @@ import { NewClienteDialog } from './NewClienteDialog'
 import { ImportarClientesDialog } from './ImportarClientesDialog'
 import { useAuthStore } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 
 const columnHelper = createColumnHelper<Cliente>()
 
@@ -68,7 +69,7 @@ export function ClientesListPage() {
         cell: (info) => (
           <div className="flex items-center gap-2.5">
             <div className="flex size-7.5 flex-none items-center justify-center rounded-full bg-surface-3 text-[11px] font-bold text-gold">
-              {initials(info.getValue())}
+              <ConteudoDoAvatar fotoUrl={info.row.original.fotoUrl}>{initials(info.getValue())}</ConteudoDoAvatar>
             </div>
             <span className="font-semibold">{info.getValue()}</span>
           </div>

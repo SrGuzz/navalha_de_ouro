@@ -25,6 +25,7 @@ import { mensagemErro } from '@/lib/http'
 import { initials } from '@/lib/format'
 import { useIsMobile } from '@/lib/use-media-query'
 import type { Notificacao, Perfil } from '@/types/domain'
+import { MinhaFotoDialog } from './MinhaFotoDialog'
 
 const NIVEL_DOT: Record<Notificacao['nivel'], string> = {
   sucesso: 'bg-green',
@@ -72,6 +73,7 @@ export function AdminTopbar() {
 
   const { data: notificacoes = [] } = useNotificacoes(!!admin)
   const [lidas, setLidas] = useState<Set<string>>(() => lerLidas())
+  const [minhaFoto, setMinhaFoto] = useState(false)
   const naoLidas = useMemo(() => notificacoes.filter((n) => !lidas.has(n.id)).length, [notificacoes, lidas])
 
   function persistirLidas(next: Set<string>) {
@@ -255,12 +257,21 @@ export function AdminTopbar() {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
+          {admin?.barbeiroId && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setMinhaFoto(true)} className="text-[13px]">
+                Minha foto
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={sair} className="text-red-soft focus:text-red-soft">
             Sair da conta
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {admin?.barbeiroId && <MinhaFotoDialog barbeiroId={admin.barbeiroId} open={minhaFoto} onOpenChange={setMinhaFoto} />}
     </header>
   )
 }

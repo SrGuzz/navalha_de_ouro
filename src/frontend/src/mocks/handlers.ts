@@ -4,6 +4,7 @@ import { extratoHandlers } from './extrato'
 import { relatoriosClientesHandlers } from './relatoriosClientes'
 import { relatoriosPainelHandlers } from './relatoriosPainel'
 import { despesasHandlers } from './despesas'
+import { notasHandlers } from './notas'
 import { barbeiros as barbeirosSeed } from './data/barbeiros'
 import { servicos as servicosSeed } from './data/servicos'
 import { clientes as clientesSeed } from './data/clientes'
@@ -120,6 +121,7 @@ const appointmentSettings = {
   slotMinutes: 30,
   allowCancellation: true,
   cancellationLimitHours: 2,
+  reminderLeadMinutes: 1440,
   allowReschedule: true,
   allowNoPreference: true,
   requireVerifiedPhone: false,
@@ -399,6 +401,7 @@ export const handlers = [
   ...relatoriosClientesHandlers,
   ...relatoriosPainelHandlers,
   ...despesasHandlers,
+  ...notasHandlers,
 
   // Limite de clientes do plano (dev: sem limite).
   http.get('/api/clientes-limite', async () => HttpResponse.json({ used: clientes.length, limit: null })),
@@ -970,6 +973,32 @@ export const handlers = [
     const item = listaEspera.find((p) => p.id === params.id)
     if (item) item.status = 'cancelado'
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  // Fotos (demo): a foto enviada (data URL já reduzida) fica na memória e vale como fotoUrl.
+  http.post('/api/clientes/:id/foto', async ({ params, request }) => {
+    const { imagem } = (await request.json()) as { imagem: string }
+    const cliente = clientes.find((c) => c.id === params.id)
+    if (!cliente) return new HttpResponse(null, { status: 404 })
+    Object.assign(cliente, { fotoUrl: imagem, fotoPropria: true })
+    return HttpResponse.json({ fotoUrl: imagem, fotoPropria: true })
+  }),
+  http.delete('/api/clientes/:id/foto', ({ params }) => {
+    const cliente = clientes.find((c) => c.id === params.id)
+    if (cliente) Object.assign(cliente, { fotoUrl: null, fotoPropria: false })
+    return HttpResponse.json({ fotoUrl: null, fotoPropria: false })
+  }),
+  http.post('/api/barbeiros/:id/foto', async ({ params, request }) => {
+    const { imagem } = (await request.json()) as { imagem: string }
+    const barbeiro = barbeiros.find((b) => b.id === params.id)
+    if (!barbeiro) return new HttpResponse(null, { status: 404 })
+    Object.assign(barbeiro, { fotoUrl: imagem, fotoPropria: true })
+    return HttpResponse.json({ fotoUrl: imagem, fotoPropria: true })
+  }),
+  http.delete('/api/barbeiros/:id/foto', ({ params }) => {
+    const barbeiro = barbeiros.find((b) => b.id === params.id)
+    if (barbeiro) Object.assign(barbeiro, { fotoUrl: null, fotoPropria: false })
+    return HttpResponse.json({ fotoUrl: null, fotoPropria: false })
   }),
 
   http.get('/api/clientes/:id', async ({ params }) => {

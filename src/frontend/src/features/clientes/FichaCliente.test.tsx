@@ -1,49 +1,81 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { Cliente } from '@/types/domain'
+import type { NotaCliente } from './api'
 import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 
-const h = vi.hoisted(() => ({ mutate: vi.fn(), bloquear: vi.fn(), isPending: false }))
+const h = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  bloquear: vi.fn(),
+  salvarNota: vi.fn(),
+  apagarNota: vi.fn(),
+  isPending: false,
+  notas: [] as NotaCliente[],
+}))
 
 vi.mock('./api', () => ({
   useUpdateCliente: () => ({ mutate: h.mutate, isPending: h.isPending }),
   useBloqueioCliente: () => ({ mutate: h.bloquear, isPending: false }),
+  useNotasCliente: () => ({ data: h.notas, isLoading: false, isError: false, refetch: vi.fn() }),
+  useSalvarNota: () => ({ mutate: h.salvarNota, isPending: false }),
+  useApagarNota: () => ({ mutate: h.apagarNota, isPending: false }),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const CLIENTE: Cliente = {
   id: 'c1', nome: 'Thiago Prado', clienteDesde: '2024-01-01', visitas: 3, faltas: 0, fidelidadeSelos: 2, creditos: 0,
-  observacoes: 'Prefere o fim da tarde.', observacoesAtualizadasEm: '2026-10-01T15:00:00-03:00', observacoesAtualizadasPor: 'Rafael',
   preferencias: { maquina: 'Pente 2', barbeiroPreferidoId: 'b1' },
 }
+
+const nota = (over: Partial<NotaCliente>): NotaCliente => ({
+  id: 'n1', texto: 'Prefere o fim da tarde.', privada: false, autor: 'Rafael', minha: false, podeApagar: false,
+  criadaEm: '2026-10-01T15:00:00-03:00', editadaEm: null, ...over,
+})
 
 describe('Ficha do cliente — notas e preferências', () => {
   afterEach(() => vi.clearAllMocks())
 
-  it('edita e salva as notas internas, mostrando quem editou por último', () => {
+  it('lista as notas com autor e adiciona uma nova, da equipe ou só minha', () => {
+    h.notas = [nota({}), nota({ id: 'n2', texto: 'Gosta de futebol.', privada: true, minha: true, podeApagar: true, autor: 'Eu' })]
     render(<NotasCliente cliente={CLIENTE} />)
-    expect(screen.getByText(/só a equipe vê/i)).toBeInTheDocument()
-    expect(screen.getByText(/por Rafael/)).toBeInTheDocument()
 
-    const salvar = screen.getByRole('button', { name: 'Salvar notas' })
-    expect(salvar).toBeDisabled()
+    const lista = screen.getByRole('list', { name: 'Notas do cliente' })
+    const daEquipe = within(lista).getByText('Prefere o fim da tarde.').closest('li')!
+    expect(within(daEquipe).getByText('Rafael')).toBeInTheDocument()
+    // Nota de outra pessoa: sem editar nem apagar.
+    expect(within(daEquipe).queryByRole('button', { name: 'Editar' })).toBeNull()
+    const minha = within(lista).getByText('Gosta de futebol.').closest('li')!
+    expect(within(minha).getByText('Você')).toBeInTheDocument()
+    expect(within(minha).getByText(/Só você vê/)).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Notas internas do cliente'), { target: { value: '  Alergia a álcool.  ' } })
-    fireEvent.click(salvar)
-    expect(h.mutate).toHaveBeenCalledWith({ id: 'c1', patch: { observacoes: 'Alergia a álcool.' } }, expect.anything())
+    const adicionar = screen.getByRole('button', { name: 'Adicionar nota' })
+    expect(adicionar).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Nova nota sobre o cliente'), { target: { value: '  Alergia a álcool.  ' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Só eu vejo a nova nota' }))
+    fireEvent.click(adicionar)
+    expect(h.salvarNota).toHaveBeenCalledWith({ texto: 'Alergia a álcool.', privada: true }, expect.anything())
   })
 
-  it('descarta o rascunho e permite apagar as notas', () => {
+  it('o autor edita, troca quem vê e apaga a própria nota', () => {
+    h.notas = [nota({ minha: true, podeApagar: true })]
+    h.salvarNota.mockImplementation((_dados: unknown, opcoes?: { onSuccess?: () => void }) => opcoes?.onSuccess?.())
     render(<NotasCliente cliente={CLIENTE} />)
-    const campo = screen.getByLabelText('Notas internas do cliente')
 
-    fireEvent.change(campo, { target: { value: 'outra coisa' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
-    expect(campo).toHaveValue('Prefere o fim da tarde.')
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(screen.getByLabelText('Editar nota'), { target: { value: 'Prefere sábado.' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Só eu vejo esta nota' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(h.salvarNota).toHaveBeenCalledWith({ id: 'n1', texto: 'Prefere sábado.', privada: true }, expect.anything())
 
-    fireEvent.change(campo, { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar notas' }))
-    expect(h.mutate).toHaveBeenCalledWith({ id: 'c1', patch: { observacoes: '' } }, expect.anything())
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apagar' }))
+    expect(h.apagarNota).toHaveBeenCalledWith('n1', expect.anything())
+  })
+
+  it('sem notas, avisa que não há nenhuma', () => {
+    h.notas = []
+    render(<NotasCliente cliente={CLIENTE} />)
+    expect(screen.getByText('Nenhuma nota ainda.')).toBeInTheDocument()
   })
 
   it('edita as preferências sem perder o barbeiro preferido', () => {

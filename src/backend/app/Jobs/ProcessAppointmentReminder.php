@@ -65,10 +65,17 @@ class ProcessAppointmentReminder implements ShouldQueue
                 return;
             }
 
+            // Horário cancelado, concluído ou que virou falta: o lembrete não vale mais.
+            if (! in_array($agendamento->status, ['agendado', 'confirmado'], true)) {
+                $reminder->markCancelled();
+
+                return;
+            }
+
             // Revalida IMEDIATAMENTE antes do envio: o horário do lembrete ainda
             // corresponde ao agendamento atual? Se o Job foi despachado e o
             // agendamento mudou depois, este lembrete é obsoleto — não envia.
-            $lead = (int) config('whatsapp.reminder.lead_hours', 24);
+            $lead = ReminderSchedule::antecedenciaMin($tenant);
             $tz = app(CurrentTenant::class)->timezone();
             $esperado = ReminderSchedule::scheduledFor($agendamento, $lead, $tz);
             if (! $reminder->scheduled_for->equalTo($esperado)) {

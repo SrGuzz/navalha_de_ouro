@@ -25,7 +25,7 @@ class ClienteController extends Controller
 
     public function index()
     {
-        return ClienteResource::collection(Cliente::orderBy('nome')->get());
+        return ClienteResource::collection(Cliente::with('foto')->orderBy('nome')->get());
     }
 
     public function show(Request $request, Cliente $cliente)
@@ -115,7 +115,6 @@ class ClienteController extends Controller
                     ->where(fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id())),
             ],
             'email' => ['sometimes', 'nullable', 'email'],
-            'observacoes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'preferencias' => ['sometimes', 'nullable', 'array:maquina,estilo,barba,barbeiroPreferidoId'],
             'preferencias.maquina' => ['nullable', 'string', 'max:80'],
             'preferencias.estilo' => ['nullable', 'string', 'max:80'],
@@ -125,7 +124,6 @@ class ClienteController extends Controller
             'fidelidadeSelos' => ['sometimes', 'integer'],
             'creditos' => ['sometimes', 'numeric'],
         ], [
-            'observacoes.max' => 'As notas podem ter até 2.000 caracteres.',
             'preferencias.*.max' => 'Use até 80 caracteres em cada preferência.',
         ]);
 
@@ -149,20 +147,9 @@ class ClienteController extends Controller
             'creditos' => $data['creditos'] ?? null,
         ], fn ($v) => $v !== null));
 
-        // Notas e preferências aceitam ser apagadas (null), por isso ficam fora
-        // do filtro acima. Só a equipe chega aqui com esses campos.
-        if (array_key_exists('observacoes', $data)) {
-            $nota = trim((string) $data['observacoes']) ?: null;
-            if ($nota !== $cliente->observacoes) {
-                $cliente->update([
-                    'observacoes' => $nota,
-                    'observacoes_atualizadas_em' => now(),
-                    'observacoes_atualizadas_por' => mb_substr((string) $actor->name, 0, 120),
-                ]);
-                // Sem o texto no log: a nota pode ter dado pessoal.
-                TenantAudit::log('client_notes_updated', 'cliente', $cliente->id, ['length' => mb_strlen($nota ?? '')]);
-            }
-        }
+        // Preferências aceitam ser apagadas (null), por isso ficam fora do
+        // filtro acima. Só a equipe chega aqui com esse campo. As notas internas
+        // têm rota própria (ClienteNotaController).
         if (array_key_exists('preferencias', $data)) {
             $prefs = array_filter(array_map(
                 fn ($v) => is_string($v) ? (trim($v) ?: null) : null,

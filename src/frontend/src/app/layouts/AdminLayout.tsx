@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/auth-store'
 import { SUBSCRIPTION_INACTIVE_EVENT } from '@/lib/http'
 import { billingKeys, useBillingStatus, type BillingStatus } from '@/features/faturas/api'
 import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
+import { AvisoAtendimentoAgora } from '@/features/agenda/AvisoAtendimentoAgora'
 
 const BREAKPOINT = '(max-width: 1024px)'
 
@@ -106,6 +107,8 @@ function PainelCompleto({ situacao }: { situacao: BillingStatus | undefined }) {
         <main className="min-w-0 flex-1 p-4 sm:p-5 lg:p-6.5">
           <Outlet />
         </main>
+        {/* Profissional: aviso do atendimento que está acontecendo ao abrir o app. */}
+        <AvisoAtendimentoAgora />
       </div>
     </div>
   )

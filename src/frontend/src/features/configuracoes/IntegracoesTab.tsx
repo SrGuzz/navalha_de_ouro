@@ -193,7 +193,7 @@ export function IntegracoesTab() {
           // próprio) é só a origem. Antes, o modo central aparecia cinza e
           // parecia desligado, mesmo enviando normalmente.
           selo={<SeloConfig tom={whatsapp?.configured ? 'ok' : 'neutro'}>{seloWhatsapp}</SeloConfig>}
-          descricao="Confirmações, lembretes 24h antes e links de pagamento enviados automaticamente."
+          descricao="Lembrete antes de cada horário, aviso quando a barbearia cancela e links de pagamento, enviados automaticamente."
         >
           <div className="space-y-3">
             {whatsapp && (
@@ -227,7 +227,7 @@ export function IntegracoesTab() {
               <div className="flex items-start gap-2 rounded-lg border border-red/40 bg-red/5 px-3 py-2.5 text-[12px] leading-relaxed text-red-soft">
                 <TriangleAlert className="mt-0.5 size-4 flex-none" aria-hidden />
                 <span>
-                  Limite de mensagens do plano atingido. Confirmações e lembretes não serão enviados até o próximo mês — altere o
+                  Limite de mensagens do plano atingido. Lembretes e avisos não serão enviados até o próximo mês — altere o
                   plano para enviar mais.
                 </span>
               </div>

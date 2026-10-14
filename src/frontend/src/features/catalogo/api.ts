@@ -6,6 +6,23 @@ export function useBarbeiros() {
   return useQuery({ queryKey: ['barbeiros'], queryFn: () => apiGet<Barbeiro[]>('/api/barbeiros') })
 }
 
+/** Envia (data URL já reduzida) ou remove a foto do profissional. */
+export function useFotoBarbeiro(barbeiroId: string) {
+  const qc = useQueryClient()
+  const atualizar = () => qc.invalidateQueries({ queryKey: ['barbeiros'] })
+  const enviar = useMutation({
+    mutationFn: (imagem: string) => apiPost<{ fotoUrl: string | null; fotoPropria: boolean }>(`/api/barbeiros/${barbeiroId}/foto`, { imagem }),
+    onSuccess: atualizar,
+    meta: { erroTratado: true },
+  })
+  const remover = useMutation({
+    mutationFn: () => apiDelete(`/api/barbeiros/${barbeiroId}/foto`),
+    onSuccess: atualizar,
+    meta: { erroTratado: true },
+  })
+  return { enviar, remover }
+}
+
 // Inclui os desligados — só a tela de Equipe usa, para conseguir reativá-los.
 // A chave começa com 'barbeiros' para as mutações abaixo invalidarem as duas.
 export function useBarbeirosTodos() {

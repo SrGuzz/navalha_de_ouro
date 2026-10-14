@@ -11,10 +11,11 @@ export interface AppointmentRescheduleHistoryItem {
   createdAt: string | null
 }
 
-export function useAgendamentos(data: string) {
+export function useAgendamentos(data: string, enabled = true) {
   return useQuery({
     queryKey: ['agendamentos', data],
     queryFn: () => apiGet<Agendamento[]>(`/api/agendamentos?data=${data}`),
+    enabled,
   })
 }
 

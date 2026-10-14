@@ -2,10 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Barbeiro;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Barbeiro */
+/** @mixin Barbeiro */
 class BarbeiroResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -15,6 +16,9 @@ class BarbeiroResource extends JsonResource
             'nome' => $this->nome,
             'iniciais' => $this->iniciais,
             'cor' => $this->cor,
+            // Foto enviada ou, sem ela, a da conta Google do profissional.
+            'fotoUrl' => $this->fotoUrl(),
+            'fotoPropria' => $this->foto !== null,
             'especialidades' => $this->especialidades,
             'notaMedia' => $this->nota_media,
             'avaliacoes' => $this->avaliacoes,

@@ -26,10 +26,10 @@ class ClienteResource extends JsonResource
             'clienteDesde' => optional($this->cliente_desde)->format('Y-m-d'),
             'visitas' => $this->visitas,
             'faltas' => $this->faltas,
-            'observacoes' => $equipe ? $this->observacoes : null,
-            'observacoesAtualizadasEm' => $equipe ? $this->observacoes_atualizadas_em?->toIso8601String() : null,
-            'observacoesAtualizadasPor' => $equipe ? $this->observacoes_atualizadas_por : null,
             'preferencias' => $equipe ? $this->preferencias : null,
+            // Foto só para a equipe e para o próprio cliente (o link da enviada é assinado).
+            'fotoUrl' => $equipe || $this->eOProprio($request) ? $this->fotoUrl() : null,
+            'fotoPropria' => $equipe || $this->eOProprio($request) ? $this->foto !== null : null,
             'planoId' => $this->plano_id,
             'fidelidadeSelos' => $this->fidelidade_selos,
             'creditos' => $this->creditos,
@@ -41,5 +41,12 @@ class ClienteResource extends JsonResource
             'bloqueadoEm' => $equipe ? $this->bloqueado_em?->toIso8601String() : null,
             'bloqueioMotivo' => $equipe ? $this->bloqueio_motivo : null,
         ], fn ($v) => $v !== null);
+    }
+
+    private function eOProprio(Request $request): bool
+    {
+        $ator = $request->user();
+
+        return $ator instanceof Cliente && $ator->id === $this->id;
     }
 }

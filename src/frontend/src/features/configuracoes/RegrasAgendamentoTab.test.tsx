@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ConfiguracoesPage } from './ConfiguracoesPage'
@@ -10,6 +10,7 @@ const settings = {
   slotMinutes: 30,
   allowCancellation: true,
   cancellationLimitHours: 2,
+  reminderLeadMinutes: 1440,
   allowReschedule: true,
   allowNoPreference: true,
   requireVerifiedPhone: false,
@@ -68,6 +69,20 @@ describe('Configurações > Regras de agendamento (persistidas)', () => {
     expect(escritas[0].method).toBe('PATCH')
     expect(escritas[0].url).toContain('/api/configuracoes/agendamento')
     expect(escritas[0].body.slotMinutes).toBe(20)
+  })
+
+  it('escolhe quanto tempo antes sai o lembrete pelo WhatsApp', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Regras de agendamento' }))
+    const lembrete = await screen.findByRole('group', { name: 'Antecedência do lembrete' })
+    expect(within(lembrete).getByRole('button', { name: '1 dia antes' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(lembrete).getByRole('button', { name: '2h antes' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar regras' }))
+
+    await waitFor(() => expect(escritas).toHaveLength(1))
+    expect(escritas[0].body.reminderLeadMinutes).toBe(120)
   })
 
   it('altera os interruptores e persiste o novo valor', async () => {

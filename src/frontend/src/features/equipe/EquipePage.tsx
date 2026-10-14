@@ -13,6 +13,7 @@ import { BarbeiroDialog } from './BarbeiroDialog'
 import { FolgasSection } from './FolgasSection'
 import { useComissoes } from './comissoes-api'
 import type { Barbeiro } from '@/types/domain'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 
 export function EquipePage() {
   const perfil = useSessionStore((s) => s.perfil)
@@ -91,7 +92,7 @@ export function EquipePage() {
                 className="mx-auto mb-2.5 flex size-14 items-center justify-center rounded-full border-2 bg-surface-3 text-base font-bold"
                 style={{ borderColor: b.cor, color: b.cor }}
               >
-                {b.iniciais}
+                <ConteudoDoAvatar fotoUrl={b.fotoUrl}>{b.iniciais}</ConteudoDoAvatar>
               </div>
               <div className="text-[14.5px] font-bold">{b.nome}</div>
               {b.ativo ? (

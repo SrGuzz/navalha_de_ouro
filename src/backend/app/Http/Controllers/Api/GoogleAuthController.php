@@ -87,12 +87,12 @@ class GoogleAuthController extends Controller
         if ($perfil === null) {
             return $erro('google');
         }
-        [$email, $nome] = $perfil;
+        [$email, $nome, $foto] = $perfil;
 
         return match ($destino) {
             'cadastro' => $this->concluirCadastro($email, $nome),
-            'equipe' => $this->concluirEquipe($tenant, $email) ?? $erro('google_sem_conta'),
-            default => $this->concluirCliente($tenant, $email, $nome) ?? $erro('limite_clientes'),
+            'equipe' => $this->concluirEquipe($tenant, $email, $foto) ?? $erro('google_sem_conta'),
+            default => $this->concluirCliente($tenant, $email, $nome, $foto) ?? $erro('limite_clientes'),
         };
     }
 
@@ -134,7 +134,7 @@ class GoogleAuthController extends Controller
         return redirect('https://accounts.google.com/o/oauth2/v2/auth?'.$query);
     }
 
-    /** @return array{0: string, 1: string}|null [e-mail verificado, nome] */
+    /** @return array{0: string, 1: string, 2: ?string}|null [e-mail verificado, nome, foto da conta] */
     private function perfilDoGoogle(string $code): ?array
     {
         $tokenResp = Http::asForm()->post('https://oauth2.googleapis.com/token', [
@@ -158,10 +158,14 @@ class GoogleAuthController extends Controller
             return null;
         }
 
-        return [mb_strtolower((string) $email), (string) ($perfil->json('name') ?? '')];
+        // Foto da conta Google: só um endereço https do Google (vira a foto padrão).
+        $foto = (string) ($perfil->json('picture') ?? '');
+        $foto = preg_match('#^https://[a-z0-9.-]+\.(googleusercontent|google)\.com/#i', $foto) && strlen($foto) <= 500 ? $foto : null;
+
+        return [mb_strtolower((string) $email), (string) ($perfil->json('name') ?? ''), $foto];
     }
 
-    private function concluirCliente(Tenant $tenant, string $email, string $nome)
+    private function concluirCliente(Tenant $tenant, string $email, string $nome, ?string $foto = null)
     {
         // Escopado automaticamente ao tenant do contexto (definido no callback).
         $cliente = Cliente::whereRaw('LOWER(email) = ?', [$email])->first();
@@ -174,10 +178,15 @@ class GoogleAuthController extends Controller
             $cliente = Cliente::create([
                 'nome' => $nome ?: 'Cliente Google',
                 'email' => $email,
+                'foto_google_url' => $foto,
                 // Sem telefone/senha: conta via Google; completa depois na conta.
                 'cliente_desde' => now()->toDateString(),
                 'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
             ]);
+        }
+
+        if ($foto && $cliente->foto_google_url !== $foto) {
+            $cliente->update(['foto_google_url' => $foto]);
         }
 
         $token = $cliente->createToken('cliente-google')->plainTextToken;
@@ -188,11 +197,15 @@ class GoogleAuthController extends Controller
     }
 
     /** Painel: só quem já é da equipe desta barbearia com esse e-mail. Nunca cria conta. */
-    private function concluirEquipe(Tenant $tenant, string $email)
+    private function concluirEquipe(Tenant $tenant, string $email, ?string $foto = null)
     {
         $user = User::where('tenant_id', $tenant->id)->whereRaw('LOWER(email) = ?', [$email])->first();
         if (! $user) {
             return null;
+        }
+
+        if ($foto && $user->foto_google_url !== $foto) {
+            $user->update(['foto_google_url' => $foto]);
         }
 
         $token = $user->createToken('spa-google')->plainTextToken;

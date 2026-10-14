@@ -5,7 +5,10 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatDateShort } from '@/lib/format'
 import type { Cliente, PreferenciasCliente } from '@/types/domain'
-import { useBloqueioCliente, useUpdateCliente } from './api'
+import { Lock } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useApagarNota, useBloqueioCliente, useNotasCliente, useSalvarNota, useUpdateCliente, type NotaCliente } from './api'
 
 const LIMITE_NOTAS = 2000
 
@@ -17,25 +20,39 @@ const CAMPOS_PREFERENCIA: { campo: 'maquina' | 'estilo' | 'barba'; rotulo: strin
 
 
 /**
- * Notas internas da ficha: só a equipe vê (o backend não as envia ao cliente).
- * Um texto livre por cliente, com quem editou por último.
+ * Notas internas da ficha: só a equipe vê (o cliente nunca). Várias por
+ * cliente, cada uma com quem escreveu e quando. Quem escreve escolhe se a
+ * equipe vê ou só ele; só o autor edita.
  */
 export function NotasCliente({ cliente }: { cliente: Cliente }) {
-  const salvar = useUpdateCliente()
-  // null = espelha o servidor; string = rascunho em edição.
-  const [rascunho, setRascunho] = useState<string | null>(null)
-  const texto = rascunho ?? cliente.observacoes ?? ''
-  const alterado = rascunho !== null && rascunho.trim() !== (cliente.observacoes ?? '').trim()
+  const { data: notas, isLoading, isError, refetch } = useNotasCliente(cliente.id)
+  const salvar = useSalvarNota(cliente.id)
+  const apagar = useApagarNota(cliente.id)
+  const [texto, setTexto] = useState('')
+  const [privada, setPrivada] = useState(false)
+  const [editando, setEditando] = useState<{ id: string; texto: string; privada: boolean } | null>(null)
+  const [paraApagar, setParaApagar] = useState<NotaCliente | null>(null)
 
-  function enviar() {
+  function adicionar() {
+    const limpo = texto.trim()
+    if (!limpo || salvar.isPending) return
     salvar.mutate(
-      { id: cliente.id, patch: { observacoes: texto.trim() } },
+      { texto: limpo, privada },
       {
         onSuccess: () => {
-          toast.success(texto.trim() ? 'Notas salvas.' : 'Notas apagadas.')
-          setRascunho(null)
+          toast.success(privada ? 'Nota salva. Só você vê.' : 'Nota salva.')
+          setTexto('')
+          setPrivada(false)
         },
       },
+    )
+  }
+
+  function salvarEdicao() {
+    if (!editando || !editando.texto.trim() || salvar.isPending) return
+    salvar.mutate(
+      { id: editando.id, texto: editando.texto.trim(), privada: editando.privada },
+      { onSuccess: () => { toast.success('Nota atualizada.'); setEditando(null) } },
     )
   }
 
@@ -45,36 +62,123 @@ export function NotasCliente({ cliente }: { cliente: Cliente }) {
         <h2 id="notas-titulo" className="text-[13px] font-semibold">
           Notas internas
         </h2>
-        <span className="text-[11px] text-muted-foreground">Só a equipe vê</span>
+        <span className="text-[11px] text-muted-foreground">O cliente não vê</span>
       </div>
+
       <Textarea
-        aria-label="Notas internas do cliente"
+        aria-label="Nova nota sobre o cliente"
         value={texto}
         maxLength={LIMITE_NOTAS}
-        rows={4}
+        rows={3}
         placeholder="Ex.: prefere o fim da tarde, alergia a pós-barba com álcool, sempre pede café."
-        onChange={(e) => setRascunho(e.target.value)}
+        onChange={(e) => setTexto(e.target.value)}
         className="text-[13px]"
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground">
-          {cliente.observacoesAtualizadasEm
-            ? `Atualizado em ${formatDateShort(new Date(cliente.observacoesAtualizadasEm))}${
-                cliente.observacoesAtualizadasPor ? ` por ${cliente.observacoesAtualizadasPor}` : ''
-              }`
-            : `${texto.length}/${LIMITE_NOTAS}`}
-        </span>
-        <div className="flex gap-2">
-          {alterado && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setRascunho(null)} disabled={salvar.isPending}>
-              Descartar
-            </Button>
-          )}
-          <Button type="button" size="sm" onClick={enviar} disabled={!alterado || salvar.isPending}>
-            {salvar.isPending ? 'Salvando…' : 'Salvar notas'}
-          </Button>
-        </div>
+        <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <Switch checked={privada} onCheckedChange={setPrivada} aria-label="Só eu vejo a nova nota" />
+          {privada ? 'Só você vê' : 'A equipe vê'}
+        </label>
+        <Button type="button" size="sm" onClick={adicionar} disabled={!texto.trim() || salvar.isPending}>
+          {salvar.isPending && !editando ? 'Salvando…' : 'Adicionar nota'}
+        </Button>
       </div>
+
+      {isError ? (
+        <p className="mt-3 text-[12px] text-red-soft">
+          Não foi possível carregar as notas.{' '}
+          <button type="button" onClick={() => refetch()} className="font-semibold underline">
+            Tentar de novo
+          </button>
+        </p>
+      ) : isLoading ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">Carregando notas…</p>
+      ) : notas && notas.length > 0 ? (
+        <ul className="mt-3 flex flex-col gap-2" aria-label="Notas do cliente">
+          {notas.map((n) => (
+            <li key={n.id} className="rounded-lg border border-border bg-surface-1 p-3">
+              <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="font-semibold text-ink">{n.minha ? 'Você' : n.autor}</span>
+                <span>{formatDateShort(new Date(n.criadaEm))}</span>
+                {n.editadaEm && <span>· editada</span>}
+                {n.privada && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-px">
+                    <Lock className="size-3" aria-hidden /> Só você vê
+                  </span>
+                )}
+              </div>
+              {editando?.id === n.id ? (
+                <div className="flex flex-col gap-2">
+                  <Textarea
+                    aria-label="Editar nota"
+                    value={editando.texto}
+                    maxLength={LIMITE_NOTAS}
+                    rows={3}
+                    onChange={(e) => setEditando({ ...editando, texto: e.target.value })}
+                    className="text-[13px]"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                      <Switch
+                        checked={editando.privada}
+                        onCheckedChange={(v) => setEditando({ ...editando, privada: v })}
+                        aria-label="Só eu vejo esta nota"
+                      />
+                      {editando.privada ? 'Só você vê' : 'A equipe vê'}
+                    </label>
+                    <div className="flex gap-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setEditando(null)} disabled={salvar.isPending}>
+                        Cancelar
+                      </Button>
+                      <Button type="button" size="sm" onClick={salvarEdicao} disabled={!editando.texto.trim() || salvar.isPending}>
+                        Salvar
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="text-[13px] leading-relaxed break-words whitespace-pre-line">{n.texto}</p>
+                  {(n.minha || n.podeApagar) && (
+                    <div className="mt-1.5 flex gap-3">
+                      {n.minha && (
+                        <button
+                          type="button"
+                          onClick={() => setEditando({ id: n.id, texto: n.texto, privada: n.privada })}
+                          className="text-[12px] font-semibold text-gold hover:underline"
+                        >
+                          Editar
+                        </button>
+                      )}
+                      {n.podeApagar && (
+                        <button type="button" onClick={() => setParaApagar(n)} className="text-[12px] font-semibold text-red-soft hover:underline">
+                          Apagar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-[12px] text-muted-foreground">Nenhuma nota ainda.</p>
+      )}
+
+      <ConfirmDialog
+        open={!!paraApagar}
+        onOpenChange={(aberto) => !aberto && setParaApagar(null)}
+        title="Apagar nota?"
+        description="A nota sai da ficha do cliente para todo mundo."
+        confirmLabel="Apagar"
+        destructive
+        onConfirm={() => {
+          if (!paraApagar) return
+          apagar.mutate(paraApagar.id, { onSuccess: () => toast.success('Nota apagada.') })
+          setParaApagar(null)
+        }}
+      />
     </section>
   )
 }

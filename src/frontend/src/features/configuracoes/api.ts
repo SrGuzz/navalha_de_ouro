@@ -86,6 +86,8 @@ export interface AppointmentSettings {
   slotMinutes: number
   allowCancellation: boolean
   cancellationLimitHours: number
+  /** Quanto tempo antes do horário sai o lembrete pelo WhatsApp (minutos). */
+  reminderLeadMinutes: number
   allowReschedule: boolean
   allowNoPreference: boolean
   requireVerifiedPhone: boolean

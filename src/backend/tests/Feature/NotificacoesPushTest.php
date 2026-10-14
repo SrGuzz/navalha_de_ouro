@@ -283,7 +283,7 @@ class NotificacoesPushTest extends TestCase
             'id' => 'ag1', 'cliente_id' => 'c1', 'barbeiro_id' => 'b1', 'servico_nome' => 'Corte',
             'data' => '2026-07-02', 'inicio_min' => 600, 'duracao_min' => 45, 'status' => 'confirmado',
         ]);
-        $agendado = ReminderSchedule::scheduledFor($ag, 24, app(CurrentTenant::class)->timezone());
+        $agendado = ReminderSchedule::scheduledFor($ag, 24 * 60, app(CurrentTenant::class)->timezone());
         $lembrete = AppointmentReminder::create([
             'agendamento_id' => 'ag1', 'type' => ReminderType::Reminder24h->value,
             'scheduled_for' => $agendado, 'status' => ReminderStatus::Dispatched->value, 'attempts' => 0,

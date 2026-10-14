@@ -31,7 +31,6 @@ class SendDueAppointmentReminders extends Command
 
     public function handle(CurrentTenant $currentTenant): int
     {
-        $lead = (int) config('whatsapp.reminder.lead_hours', 24);
         $tipo = ReminderType::Reminder24h;
         $total = 0;
 
@@ -39,10 +38,12 @@ class SendDueAppointmentReminders extends Command
         $tenants = Tenant::all()->filter(fn (Tenant $t) => $t->status->podeOperar());
 
         foreach ($tenants as $tenant) {
-            $total += $currentTenant->run($tenant, function () use ($tenant, $currentTenant, $lead, $tipo) {
+            $total += $currentTenant->run($tenant, function () use ($tenant, $currentTenant, $tipo) {
+                // Antecedência escolhida pela barbearia (minutos).
+                $lead = ReminderSchedule::antecedenciaMin($tenant);
                 $tz = $currentTenant->timezone();
                 $agora = Carbon::now($tz);
-                $limite = $agora->copy()->addHours($lead);
+                $limite = $agora->copy()->addMinutes($lead);
 
                 $this->materializar($tipo, $lead, $tz, $agora, $limite);
 

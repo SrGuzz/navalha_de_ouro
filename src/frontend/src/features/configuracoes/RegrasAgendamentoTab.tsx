@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Clock,
   Hourglass,
+  MessageCircle,
   RefreshCw,
   ShieldCheck,
   Smartphone,
@@ -23,6 +24,8 @@ import { BarraDeAcoes, CarregandoConfig, EscolhaConfig, ItemResumo, LayoutConfig
 const SLOTS = [15, 20, 30, 45, 60]
 const ANTECEDENCIAS = [0, 30, 60, 120] // minutos
 const CANCELAMENTOS = [1, 2, 4, 24] // horas
+// Antecedência do lembrete pelo WhatsApp (minutos), as mesmas do backend (ReminderSchedule::ANTECEDENCIAS_MIN).
+const LEMBRETES = [30, 60, 120, 180, 360, 720, 1440, 2880]
 const JANELA_MIN = 1
 const JANELA_MAX = 365
 
@@ -32,12 +35,19 @@ function rotuloMin(min: number): string {
   return `${min / 60}h`
 }
 
+/** "30 min antes", "2h antes", "1 dia antes". */
+function rotuloLembrete(min: number): string {
+  if (min >= 1440) return min === 1440 ? '1 dia antes' : `${min / 1440} dias antes`
+  return `${rotuloMin(min)} antes`
+}
+
 const CAMPOS: (keyof AppointmentSettings)[] = [
   'slotMinutes',
   'minAdvanceMinutes',
   'maxAdvanceDays',
   'allowCancellation',
   'cancellationLimitHours',
+  'reminderLeadMinutes',
   'allowReschedule',
   'allowNoPreference',
   'requireVerifiedPhone',
@@ -105,6 +115,7 @@ export function RegrasAgendamentoTab() {
                 rotulo="Cancelamento pelo cliente"
                 valor={atual.allowCancellation ? `Até ${atual.cancellationLimitHours}h antes` : 'Não permitido'}
               />
+              <ItemResumo icone={MessageCircle} rotulo="Lembrete pelo WhatsApp" valor={rotuloLembrete(atual.reminderLeadMinutes)} />
               <ItemResumo icone={RefreshCw} rotulo="Remarcação pelo cliente" valor={permitido(atual.allowReschedule)} />
               <ItemResumo icone={Users} rotulo="Sem preferência de profissional" valor={permitido(atual.allowNoPreference)} />
               <ItemResumo icone={Smartphone} rotulo="Telefone verificado" valor={atual.requireVerifiedPhone ? 'Exigido' : 'Não exigido'} />
@@ -221,6 +232,25 @@ export function RegrasAgendamentoTab() {
               disabled={desabilitado}
             />
           </div>
+        </SecaoConfig>
+
+        <SecaoConfig
+          id="regras-lembrete"
+          icone={MessageCircle}
+          titulo="Lembrete pelo WhatsApp"
+          descricao="Quanto tempo antes do horário o cliente recebe o lembrete."
+        >
+          <EscolhaConfig
+            rotulo="Antecedência do lembrete"
+            opcoes={LEMBRETES.map((v) => ({ valor: v, rotulo: rotuloLembrete(v) }))}
+            valor={atual.reminderLeadMinutes}
+            onChange={(v) => set({ reminderLeadMinutes: v })}
+            disabled={desabilitado}
+          />
+          <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
+            O cliente recebe uma mensagem por horário: este lembrete. Horário marcado em cima da hora recebe o lembrete na
+            hora. Se a barbearia cancelar, ele recebe também o aviso de cancelamento; quando ele mesmo cancela pelo site, não.
+          </p>
         </SecaoConfig>
 
         <SecaoConfig

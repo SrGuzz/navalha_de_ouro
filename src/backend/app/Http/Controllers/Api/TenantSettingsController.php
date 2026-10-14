@@ -18,6 +18,7 @@ use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TemasDoSite;
 use App\Support\Tenant\TenantAudit;
+use App\Support\WhatsApp\ReminderSchedule;
 use App\Support\WhatsApp\WhatsAppStatus;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,6 +48,7 @@ class TenantSettingsController extends Controller
             'slotMinutes' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'allowCancellation' => ['sometimes', 'boolean'],
             'cancellationLimitHours' => ['sometimes', 'integer', 'min:0', 'max:168'],
+            'reminderLeadMinutes' => ['sometimes', 'integer', Rule::in(ReminderSchedule::ANTECEDENCIAS_MIN)],
             'allowReschedule' => ['sometimes', 'boolean'],
             'allowNoPreference' => ['sometimes', 'boolean'],
             'requireVerifiedPhone' => ['sometimes', 'boolean'],
@@ -59,6 +61,7 @@ class TenantSettingsController extends Controller
             'slot_minutes' => $data['slotMinutes'] ?? null,
             'allow_cancellation' => array_key_exists('allowCancellation', $data) ? $data['allowCancellation'] : null,
             'cancellation_limit_hours' => $data['cancellationLimitHours'] ?? null,
+            'lembrete_antecedencia_min' => $data['reminderLeadMinutes'] ?? null,
             'allow_reschedule' => array_key_exists('allowReschedule', $data) ? $data['allowReschedule'] : null,
             'allow_no_preference' => array_key_exists('allowNoPreference', $data) ? $data['allowNoPreference'] : null,
             'require_verified_phone' => array_key_exists('requireVerifiedPhone', $data) ? $data['requireVerifiedPhone'] : null,
@@ -327,6 +330,7 @@ class TenantSettingsController extends Controller
             'slotMinutes' => (int) ($tenant->slot_minutes ?: 30),
             'allowCancellation' => (bool) $tenant->allow_cancellation,
             'cancellationLimitHours' => (int) $tenant->cancellation_limit_hours,
+            'reminderLeadMinutes' => ReminderSchedule::antecedenciaMin($tenant),
             'allowReschedule' => (bool) $tenant->allow_reschedule,
             'allowNoPreference' => (bool) $tenant->allow_no_preference,
             'requireVerifiedPhone' => (bool) $tenant->require_verified_phone,

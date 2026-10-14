@@ -12,10 +12,11 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/format'
 import { DIAS_CURTOS, DIAS_LONGOS, formatarMinutos, rotuloEscala } from '@/lib/expediente'
-import { useCreateBarbeiro, useUpdateBarbeiro } from '@/features/catalogo/api'
+import { useBarbeirosTodos, useCreateBarbeiro, useFotoBarbeiro, useUpdateBarbeiro } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { useSessionStore } from '@/store/session-store'
 import type { Barbeiro } from '@/types/domain'
+import { FotoEditavel } from '@/components/shared/FotoAvatar'
 
 /** Meia em meia hora, das 6h às 23h. */
 const OPCOES_HORA = Array.from({ length: 35 }, (_, i) => 360 + i * 30)
@@ -196,12 +197,16 @@ export function BarbeiroDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3.5">
           <div className="flex items-center gap-3.5">
-            <div
-              className="flex size-14 flex-none items-center justify-center rounded-full border-2 bg-surface-3 text-base font-bold"
-              style={{ borderColor: cor, color: cor }}
-            >
-              {iniciaisPreview || '—'}
-            </div>
+            {barbeiro ? (
+              <FotoDoBarbeiro barbeiro={barbeiro} iniciais={iniciaisPreview || '—'} cor={cor} />
+            ) : (
+              <div
+                className="flex size-14 flex-none items-center justify-center rounded-full border-2 bg-surface-3 text-base font-bold"
+                style={{ borderColor: cor, color: cor }}
+              >
+                {iniciaisPreview || '—'}
+              </div>
+            )}
             <div className="flex-1">
               <Label htmlFor="barbeiro-nome" className="mb-1.5 text-xs font-semibold">
                 Nome
@@ -461,5 +466,25 @@ export function BarbeiroDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Foto do profissional no cadastro (lê a versão atual da lista, que a troca de foto atualiza). */
+function FotoDoBarbeiro({ barbeiro, iniciais, cor }: { barbeiro: Barbeiro; iniciais: string; cor: string }) {
+  const { data: todos } = useBarbeirosTodos()
+  const atual = todos?.find((b) => b.id === barbeiro.id) ?? barbeiro
+  const foto = useFotoBarbeiro(barbeiro.id)
+  return (
+    <FotoEditavel
+      nome={atual.nome}
+      fotoUrl={atual.fotoUrl}
+      fotoPropria={atual.fotoPropria}
+      iniciais={iniciais}
+      className="size-14 border-2 bg-surface-3 text-base font-bold"
+      style={{ borderColor: cor, color: cor }}
+      onEnviar={(imagem) => foto.enviar.mutateAsync(imagem)}
+      onRemover={() => foto.remover.mutateAsync()}
+      pendente={foto.enviar.isPending || foto.remover.isPending}
+    />
   )
 }

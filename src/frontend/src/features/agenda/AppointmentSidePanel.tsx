@@ -163,7 +163,7 @@ export function AppointmentSidePanel({
                   Observações do barbeiro
                 </div>
                 <div className="rounded-lg border border-border bg-surface-3 p-3 text-[13px] leading-relaxed text-foreground/85">
-                  {agendamento.observacoes || cliente?.observacoes || 'Sem observações registradas.'}
+                  {agendamento.observacoes || 'Sem observações registradas.'}
                 </div>
               </div>
 

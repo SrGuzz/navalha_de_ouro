@@ -10,6 +10,7 @@ use App\Models\AppointmentReminder;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\WhatsApp\ReminderSchedule;
+use Illuminate\Support\Carbon;
 
 /**
  * Reage a um reagendamento: cancela (sem apagar) os lembretes do horário antigo
@@ -33,7 +34,7 @@ class RebuildAppointmentReminders
                 return;
             }
 
-            $lead = (int) config('whatsapp.reminder.lead_hours', 24);
+            $lead = ReminderSchedule::antecedenciaMin($tenant);
             $tz = app(CurrentTenant::class)->timezone();
             $tipo = ReminderType::Reminder24h;
             $novoScheduledFor = ReminderSchedule::scheduledFor($agendamento, $lead, $tz);
@@ -44,7 +45,7 @@ class RebuildAppointmentReminders
     }
 
     /** Cancela os lembretes ainda não enviados de horários DIFERENTES do novo. */
-    private function cancelarAntigos(string $agendamentoId, ReminderType $tipo, \Illuminate\Support\Carbon $novoScheduledFor): void
+    private function cancelarAntigos(string $agendamentoId, ReminderType $tipo, Carbon $novoScheduledFor): void
     {
         $cancelaveis = array_map(
             fn (ReminderStatus $s) => $s->value,
@@ -60,7 +61,7 @@ class RebuildAppointmentReminders
     }
 
     /** Garante um lembrete ATIVO para o novo horário (sem duplicar). */
-    private function garantirNovo(string $agendamentoId, ReminderType $tipo, \Illuminate\Support\Carbon $novoScheduledFor): void
+    private function garantirNovo(string $agendamentoId, ReminderType $tipo, Carbon $novoScheduledFor): void
     {
         $reminder = AppointmentReminder::firstOrCreate(
             ['agendamento_id' => $agendamentoId, 'type' => $tipo->value, 'scheduled_for' => $novoScheduledFor],

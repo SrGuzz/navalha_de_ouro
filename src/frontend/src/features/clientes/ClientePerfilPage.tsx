@@ -4,7 +4,7 @@ import { montarSelecao } from '@/features/booking/selecao'
 import { rotuloFormaPagamento } from '@/lib/pagamento'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
-import { useCliente } from './api'
+import { useCliente, useFotoCliente } from './api'
 import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 import { usePlanos, useServicos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
@@ -13,11 +13,13 @@ import { formatBRL, formatDateShort, initials } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ExtratoCliente } from '@/features/extrato/ExtratoPage'
 import { useAuthStore } from '@/store/auth-store'
+import { FotoEditavel } from '@/components/shared/FotoAvatar'
 
 export function ClientePerfilPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data: cliente, isLoading } = useCliente(id)
+  const foto = useFotoCliente(id ?? '')
   const { data: planos = [] } = usePlanos()
   const { data: servicos = [] } = useServicos()
   const { data: assinantes = [] } = useAssinantes()
@@ -64,9 +66,16 @@ export function ClientePerfilPage() {
       </button>
 
       <div className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex size-14.5 items-center justify-center rounded-full border-2 border-gold bg-surface-3 text-lg font-bold text-gold">
-          {initials(cliente.nome)}
-        </div>
+        <FotoEditavel
+          nome={cliente.nome}
+          fotoUrl={cliente.fotoUrl}
+          fotoPropria={cliente.fotoPropria}
+          iniciais={initials(cliente.nome)}
+          className="size-14.5 border-2 border-gold bg-surface-3 text-lg font-bold text-gold"
+          onEnviar={(imagem) => foto.enviar.mutateAsync(imagem)}
+          onRemover={() => foto.remover.mutateAsync()}
+          pendente={foto.enviar.isPending || foto.remover.isPending}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-display text-[22px] text-ink">{cliente.nome}</span>

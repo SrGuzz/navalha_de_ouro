@@ -3,21 +3,10 @@
 namespace App\Providers;
 
 use App\Enums\PaymentMethod;
-use App\Events\AppointmentCancelled;
-use App\Events\AppointmentConfirmed;
-use App\Events\AppointmentRescheduled;
 use App\Events\MembershipPlanChanged;
 use App\Events\MembershipStarted;
-use App\Events\PaymentCreated;
 use App\Events\PaymentPaid;
-use App\Events\TenantProvisioned;
 use App\Jobs\SendMembershipEmail;
-use App\Listeners\ConfirmAppointment;
-use App\Listeners\RebuildAppointmentReminders;
-use App\Listeners\RecordTenantProvisioned;
-use App\Listeners\SendAppointmentCancellationWhatsApp;
-use App\Listeners\SendAppointmentConfirmationWhatsApp;
-use App\Listeners\SendPaymentInstructions;
 use App\Models\Agendamento;
 use App\Models\Payment;
 use App\Models\Tenant;
@@ -67,18 +56,18 @@ class AppServiceProvider extends ServiceProvider
         // então removemos o envelope { "data": ... } padrão das API Resources.
         JsonResource::withoutWrapping();
 
-        // Notificações de WhatsApp são desacopladas via eventos → Job → fila.
-        Event::listen(AppointmentConfirmed::class, SendAppointmentConfirmationWhatsApp::class);
-        Event::listen(AppointmentCancelled::class, SendAppointmentCancellationWhatsApp::class);
-
-        // Reagendamento: reconstrói os lembretes (síncrono — roda na transação
-        // do Controller para manter agendamento e lembretes consistentes).
-        Event::listen(AppointmentRescheduled::class, RebuildAppointmentReminders::class);
-
-        // Pagamentos: cobrança criada → instruções; pago → confirma agendamento.
-        // Payment e WhatsApp seguem desacoplados (nada de chamar a Meta direto).
-        Event::listen(PaymentCreated::class, SendPaymentInstructions::class);
-        Event::listen(PaymentPaid::class, ConfirmAppointment::class);
+        // As classes de app/Listeners entram pela descoberta automática de
+        // eventos do Laravel (não registre de novo aqui: rodariam duas vezes):
+        // - SendAppointmentCancellationWhatsApp: aviso de cancelamento, que o
+        //   controller só dispara quando quem cancela é a barbearia. O WhatsApp do
+        //   cliente é uma mensagem por horário (o lembrete, na antecedência da
+        //   barbearia, em appointment_reminders); não há mensagem de confirmação;
+        // - RebuildAppointmentReminders: reagendamento reconstrói os lembretes
+        //   (síncrono, na transação do controller);
+        // - SendPaymentInstructions e ConfirmAppointment: cobrança criada →
+        //   instruções; pago → confirma o agendamento;
+        // - RecordTenantProvisioned: efeitos do onboarding.
+        // Closures (abaixo) não são descobertas e ficam registradas aqui.
         // Pago com a comanda já aberta: os serviços do horário ficam quitados.
         // Closure (e não classe em app/Listeners) pelo mesmo motivo dos e-mails abaixo.
         Event::listen(PaymentPaid::class, function (PaymentPaid $e) {
@@ -106,9 +95,6 @@ class AppServiceProvider extends ServiceProvider
                 });
             }
         });
-
-        // Onboarding: observabilidade/efeitos após o tenant ser provisionado.
-        Event::listen(TenantProvisioned::class, RecordTenantProvisioned::class);
 
         // Assinatura do cliente: e-mails de boas-vindas e de troca de plano
         // (evento → Job → fila; falha de e-mail nunca afeta a contratação).

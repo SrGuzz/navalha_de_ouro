@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { CreditCard, ChevronRight, ReceiptText, Star } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { useCliente } from '@/features/clientes/api'
+import { useCliente, useFotoCliente } from '@/features/clientes/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useAvaliacoesDoCliente, useCreateAvaliacao } from '@/features/avaliacoes/api'
 import { useAgendamentosDoCliente } from '@/features/agenda/api'
@@ -26,6 +26,7 @@ import { useOnline } from '@/pwa/context'
 import { atualizarPerfilCliente, logoutCliente } from '@/features/auth/api'
 import { PhoneVerificationPanel } from '@/features/auth/PhoneVerificationPanel'
 import { useBookingStore } from './store'
+import { FotoEditavel } from '@/components/shared/FotoAvatar'
 
 /** "15 set" a partir de "2026-09-15". */
 function dataCurta(iso: string): string {
@@ -58,6 +59,7 @@ export function ContaPage() {
   const { data: meusAgendamentos = [] } = useAgendamentosDoCliente(clienteId)
   const { data: avaliacoes = [] } = useAvaliacoesDoCliente(clienteId)
   const criarAvaliacao = useCreateAvaliacao()
+  const foto = useFotoCliente(clienteId ?? '')
 
   const [stars, setStars] = useState(0)
   const [comentario, setComentario] = useState('')
@@ -193,9 +195,16 @@ export function ContaPage() {
   return (
     <div className="px-5 pt-14 pb-6 md:px-6 md:pt-8 md:pb-12">
       <div className="mb-5 flex items-center gap-3">
-        <div className="flex size-11 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-3 font-bold text-gold">
-          {initials(cliente.nome)}
-        </div>
+        <FotoEditavel
+          nome={cliente.nome}
+          fotoUrl={cliente.fotoUrl}
+          fotoPropria={cliente.fotoPropria}
+          iniciais={initials(cliente.nome)}
+          className="size-11 border-[1.5px] border-gold bg-surface-3 font-bold text-gold"
+          onEnviar={(imagem) => foto.enviar.mutateAsync(imagem)}
+          onRemover={() => foto.remover.mutateAsync()}
+          pendente={foto.enviar.isPending || foto.remover.isPending}
+        />
         <div className="flex-1">
           <div className="text-base font-bold">Olá, {cliente.nome.split(' ')[0]}</div>
           {assinatura && <div className="text-[11.5px] text-gold">⭐ Assinante — {assinatura.planoNome}</div>}

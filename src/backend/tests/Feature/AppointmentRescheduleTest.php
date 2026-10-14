@@ -59,7 +59,7 @@ class AppointmentRescheduleTest extends TestCase
 
     private function schedFor(Tenant $tenant, string $agId): Carbon
     {
-        return app(CurrentTenant::class)->run($tenant, fn () => ReminderSchedule::scheduledFor(Agendamento::find($agId), 24, self::TZ));
+        return app(CurrentTenant::class)->run($tenant, fn () => ReminderSchedule::scheduledFor(Agendamento::find($agId), 24 * 60, self::TZ));
     }
 
     private function fresh(Tenant $tenant, string $id): AppointmentReminder

@@ -1,6 +1,64 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { Cliente } from '@/types/domain'
+
+/** Nota interna do cliente (só a equipe vê; a privada, só quem escreveu). */
+export interface NotaCliente {
+  id: string
+  texto: string
+  privada: boolean
+  autor: string
+  /** Escrita por quem está logado: pode editar e trocar quem vê. */
+  minha: boolean
+  podeApagar: boolean
+  criadaEm: string
+  editadaEm: string | null
+}
+
+export function useNotasCliente(clienteId: string) {
+  return useQuery({ queryKey: ['clientes', clienteId, 'notas'], queryFn: () => apiGet<NotaCliente[]>(`/api/clientes/${clienteId}/notas`) })
+}
+
+export function useSalvarNota(clienteId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...dados }: { id?: string; texto: string; privada: boolean }) =>
+      id
+        ? apiPatch<NotaCliente>(`/api/clientes/${clienteId}/notas/${id}`, dados)
+        : apiPost<NotaCliente>(`/api/clientes/${clienteId}/notas`, dados),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['clientes', clienteId, 'notas'] }),
+  })
+}
+
+export function useApagarNota(clienteId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/clientes/${clienteId}/notas/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['clientes', clienteId, 'notas'] }),
+  })
+}
+
+interface RespostaFoto {
+  fotoUrl: string | null
+  fotoPropria: boolean
+}
+
+/** Envia (data URL já reduzida) ou remove a foto do cliente. */
+export function useFotoCliente(clienteId: string) {
+  const qc = useQueryClient()
+  const atualizar = () => qc.invalidateQueries({ queryKey: ['clientes'] })
+  const enviar = useMutation({
+    mutationFn: (imagem: string) => apiPost<RespostaFoto>(`/api/clientes/${clienteId}/foto`, { imagem }),
+    onSuccess: atualizar,
+    meta: { erroTratado: true },
+  })
+  const remover = useMutation({
+    mutationFn: () => apiDelete(`/api/clientes/${clienteId}/foto`),
+    onSuccess: atualizar,
+    meta: { erroTratado: true },
+  })
+  return { enviar, remover }
+}
 
 export function useClientes() {
   return useQuery({ queryKey: ['clientes'], queryFn: () => apiGet<Cliente[]>('/api/clientes') })

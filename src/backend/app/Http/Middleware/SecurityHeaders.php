@@ -25,7 +25,11 @@ class SecurityHeaders
         $response->headers->set('Cross-Origin-Resource-Policy', 'same-site');
         $response->headers->set('X-XSS-Protection', '0');
 
-        if ($request->is('api/*')) {
+        if ($request->is('api/fotos/*')) {
+            // Fotos (cliente/profissional): o FotoController decide o cache — cada
+            // troca gera outro endereço e a do cliente só abre com link assinado.
+            $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+        } elseif ($request->is('api/*')) {
             $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');

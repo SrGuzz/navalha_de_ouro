@@ -52,8 +52,8 @@ class PaymentEventsTest extends TestCase
         $ag = app(CurrentTenant::class)->run($this->tenant, fn () => Agendamento::find($payment->agendamento_id));
         $this->assertSame('confirmado', $ag->status);
         $this->assertTrue((bool) $ag->pago);
-        // Confirmação por WhatsApp encadeada (reaproveita a pipeline da Fase D).
-        Queue::assertPushed(SendAppointmentWhatsApp::class);
+        // Sem mensagem de confirmação no WhatsApp: o cliente recebe só o lembrete.
+        Queue::assertNotPushed(SendAppointmentWhatsApp::class);
     }
 
     public function test_nao_confirma_quando_desativado(): void

@@ -44,7 +44,7 @@ class ProcessAppointmentReminderTest extends TestCase
                 'agendamento_id' => $ag->id,
                 'type' => ReminderType::Reminder24h->value,
                 // scheduled_for coerente com o agendamento (o Job revalida isso).
-                'scheduled_for' => ReminderSchedule::scheduledFor($ag, 24, app(CurrentTenant::class)->timezone()),
+                'scheduled_for' => ReminderSchedule::scheduledFor($ag, 24 * 60, app(CurrentTenant::class)->timezone()),
                 'status' => $status->value,
                 'attempts' => 0,
             ]);

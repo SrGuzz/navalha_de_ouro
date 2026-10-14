@@ -12,7 +12,7 @@ export const clientes: Cliente[] = [
     planoId: 'p2',
     fidelidadeSelos: 7,
     creditos: 55,
-    observacoes: 'Assinante Clube. Barba com toalha quente.',
+    // notas internas agora vêm de /api/clientes/:id/notas
     preferencias: {
       maquina: 'Nº 1 na lateral, tesoura em cima',
       estilo: 'Degradê médio, risco à esquerda',
@@ -60,7 +60,7 @@ export const clientes: Cliente[] = [
     faltas: 3,
     fidelidadeSelos: 1,
     creditos: 0,
-    observacoes: '3ª falta — bloquear agendamento sem sinal.',
+    // notas internas agora vêm de /api/clientes/:id/notas
   },
   {
     id: 'c6',
@@ -113,7 +113,7 @@ export const clientes: Cliente[] = [
     faltas: 2,
     fidelidadeSelos: 2,
     creditos: 0,
-    observacoes: 'Cliente com 2 faltas — sinal obrigatório.',
+    // notas internas agora vêm de /api/clientes/:id/notas
   },
   {
     id: 'c11',
@@ -194,7 +194,7 @@ export const clientes: Cliente[] = [
     faltas: 0,
     fidelidadeSelos: 3,
     creditos: 0,
-    observacoes: 'Pai e filho, 2 cadeiras seguidas.',
+    // notas internas agora vêm de /api/clientes/:id/notas
   },
   {
     id: 'c19',

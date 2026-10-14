@@ -18,6 +18,7 @@ import { usePlanosDoCliente } from './usePlanosDoCliente'
 import { InstallBanner } from '@/pwa/InstallBanner'
 import { EmPreparacao } from './EmPreparacao'
 import { tituloDaVitrine, useTituloDaPagina } from '@/lib/seo'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 
 const MAX_PLANOS_NA_HOME = 2
 /** Na home só os mais agendados; o catálogo completo fica em /servicos. */
@@ -249,7 +250,7 @@ export function SitePage() {
                 className="mx-auto mb-2 flex size-12 items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-sm font-bold"
                 style={{ borderColor: b.cor, color: b.cor }}
               >
-                {b.iniciais}
+                <ConteudoDoAvatar fotoUrl={b.fotoUrl}>{b.iniciais}</ConteudoDoAvatar>
               </div>
               <div className="text-[12.5px] font-semibold">{b.nome}</div>
               <div className="mt-0.5 text-[10.5px] text-gold">★ {formatNota(b.notaMedia)}</div>

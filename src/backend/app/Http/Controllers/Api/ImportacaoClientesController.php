@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
+use App\Models\ClienteNota;
 use App\Rules\Cpf;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
@@ -102,23 +103,30 @@ class ImportacaoClientesController extends Controller
         }
 
         if (! $simular && $novos !== []) {
-            $autor = mb_substr((string) $request->user()?->name, 0, 120);
+            $autor = $request->user();
             DB::transaction(function () use ($novos, $autor) {
                 foreach ($novos as $c) {
-                    Cliente::create([
+                    $cliente = Cliente::create([
                         'nome' => $c['nome'],
                         'telefone' => $c['telefone'],
                         'email' => $c['email'],
                         'cpf' => $c['cpf'],
-                        'observacoes' => $c['observacoes'],
-                        'observacoes_atualizadas_em' => $c['observacoes'] ? now() : null,
-                        'observacoes_atualizadas_por' => $c['observacoes'] ? $autor : null,
                         'cliente_desde' => now()->toDateString(),
                         'visitas' => 0,
                         'faltas' => 0,
                         'fidelidade_selos' => 0,
                         'creditos' => 0,
                     ]);
+                    // A observação da planilha vira uma nota da equipe, em nome de quem importou.
+                    if ($c['observacoes']) {
+                        ClienteNota::create([
+                            'cliente_id' => $cliente->id,
+                            'user_id' => $autor?->id,
+                            'autor_nome' => mb_substr((string) ($autor?->name ?: 'Equipe'), 0, 120),
+                            'texto' => mb_substr($c['observacoes'], 0, ClienteNota::LIMITE),
+                            'privada' => false,
+                        ]);
+                    }
                 }
             });
             TenantAudit::log('clients_imported', 'cliente', null, ['criados' => count($novos), 'ignorados' => count($ignorados)]);

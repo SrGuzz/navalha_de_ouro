@@ -24,6 +24,7 @@ import { useMembershipBenefit } from '@/features/assinaturas/api'
 import { EntrarListaEspera } from '@/features/lista-espera/EntrarListaEspera'
 import { formatBRL, formatNota } from '@/lib/format'
 import { MAX_ADICIONAIS, montarSelecao } from './selecao'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 
 const TITULOS = ['Escolha o serviço', 'Escolha o profissional', 'Data e horário', 'Confirme seu agendamento']
 
@@ -424,7 +425,7 @@ export function BookingWizardPage() {
                     className="mx-auto mb-2 flex size-13 items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-[15px] font-bold"
                     style={{ borderColor: b.cor, color: b.cor }}
                   >
-                    {b.iniciais}
+                    <ConteudoDoAvatar fotoUrl={'fotoUrl' in b ? b.fotoUrl : null}>{b.iniciais}</ConteudoDoAvatar>
                   </div>
                   <div className="text-[13.5px] font-semibold">{b.nome}</div>
                   <div className="mt-0.5 text-[11px] text-gold">{b.notaMedia ? `★ ${formatNota(b.notaMedia)}` : 'mais horários'}</div>

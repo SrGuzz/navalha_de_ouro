@@ -44,7 +44,7 @@ export function BookingSuccessPage() {
       ? `Uso registrado no ${beneficio.planName ?? 'seu plano'} — benefício ilimitado neste ciclo.`
       : `Uso registrado no ${beneficio?.planName ?? 'seu plano'} — ${beneficio?.used ?? 1} de ${beneficio?.limit ?? '—'} uso(s) neste ciclo.`
     : isPago
-      ? `Seu horário está garantido.${barbearia?.regras?.whatsappAtivo ? ' Os detalhes também chegam no seu WhatsApp.' : ''} ${resumoCancelamento(barbearia?.regras)}`
+      ? `Seu horário está garantido.${barbearia?.regras?.whatsappAtivo ? ' Você recebe um lembrete no WhatsApp antes do horário.' : ''} ${resumoCancelamento(barbearia?.regras)}`
       : `Você paga na barbearia. ${resumoCancelamento(barbearia?.regras)}`
   const pagLabel = isPlano
     ? `Incluído no ${beneficio?.planName ?? 'plano'} — R$ 0,00`

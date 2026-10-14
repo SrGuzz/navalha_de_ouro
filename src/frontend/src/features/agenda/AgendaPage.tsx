@@ -33,6 +33,7 @@ import { useListaEspera } from '@/features/lista-espera/api'
 import { useExcecoesAgenda } from '@/features/equipe/folgas-api'
 import { formatarMinutos } from '@/lib/expediente'
 import type { Agendamento } from '@/types/domain'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 
 type Modo = 'dia' | 'semana' | 'mes'
 
@@ -274,7 +275,7 @@ export function AgendaPage() {
                       className="flex size-5 items-center justify-center rounded-full border-[1.5px] text-[9px] font-bold"
                       style={{ borderColor: b.cor, color: b.cor }}
                     >
-                      {b.iniciais}
+                      <ConteudoDoAvatar fotoUrl={b.fotoUrl}>{b.iniciais}</ConteudoDoAvatar>
                     </span>
                     {b.nome}
                   </button>
@@ -306,7 +307,7 @@ export function AgendaPage() {
                     className="flex size-7.5 flex-none items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-[11px] font-bold"
                     style={{ borderColor: b.cor, color: b.cor }}
                   >
-                    {b.iniciais}
+                    <ConteudoDoAvatar fotoUrl={b.fotoUrl}>{b.iniciais}</ConteudoDoAvatar>
                   </div>
                   <div className="min-w-0">
                     <div className="truncate text-[13px] font-semibold">{b.nome}</div>

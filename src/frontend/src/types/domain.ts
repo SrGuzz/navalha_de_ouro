@@ -81,6 +81,10 @@ export interface Barbeiro {
   nome: string
   iniciais: string
   cor: string
+  /** Foto enviada ou, sem ela, a da conta Google do profissional. */
+  fotoUrl?: string | null
+  /** Tem foto enviada (dá para remover). */
+  fotoPropria?: boolean
   especialidades: string
   notaMedia: number
   avaliacoes: number
@@ -143,10 +147,10 @@ export interface Cliente {
   clienteDesde: string
   visitas: number
   faltas: number
-  /** Notas internas: só chegam para a equipe. */
-  observacoes?: string
-  observacoesAtualizadasEm?: string
-  observacoesAtualizadasPor?: string
+  /** Foto enviada ou a da conta Google (só para a equipe e o próprio cliente). */
+  fotoUrl?: string | null
+  fotoPropria?: boolean
+  /** Preferências de atendimento: só chegam para a equipe. As notas internas têm rota própria. */
   preferencias?: PreferenciasCliente
   planoId?: string
   fidelidadeSelos: number
