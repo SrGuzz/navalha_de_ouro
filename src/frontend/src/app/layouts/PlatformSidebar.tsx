@@ -18,6 +18,7 @@ import { useAuthStore } from '@/store/auth-store'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
 import { useUIStore } from '@/store/ui-store'
 import { MobileNavSheet } from './MobileNavSheet'
+import { AwCodeLogo } from '@/features/landing/components/Marcas'
 
 const ITEMS = [
   { to: '/platform', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -49,9 +50,7 @@ function PlatformNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <div className="flex items-center gap-2.5 border-b border-border px-4.5 py-4">
-        <div className="flex size-8.5 flex-none items-center justify-center rounded-full border-[1.2px] border-gold font-display text-base text-gold">
-          N
-        </div>
+        <AwCodeLogo tamanho={18} className="flex-none" />
         <div className="min-w-0">
           <div className="truncate font-display text-sm tracking-wide text-ink">PLATAFORMA</div>
           <div className="text-[10px] tracking-wide text-muted-2">ADMINISTRAÇÃO</div>

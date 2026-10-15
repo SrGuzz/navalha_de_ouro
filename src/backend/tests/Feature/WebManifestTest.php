@@ -87,8 +87,12 @@ class WebManifestTest extends TestCase
         $this->assertTrue($icones->contains(fn ($i) => $i['sizes'] === '192x192' && $i['purpose'] === 'any'));
         $this->assertTrue($icones->contains(fn ($i) => $i['sizes'] === '512x512' && $i['purpose'] === 'any'));
         $this->assertTrue($icones->contains(fn ($i) => $i['sizes'] === '512x512' && $i['purpose'] === 'maskable'));
+        foreach ($icones as $icone) {
+            $this->assertStringEndsWith('?v=navalha-grade-2', $icone['src']);
+        }
 
         $this->assertSame(['/agendar', '/agendamentos', '/conta'], array_column($resp->json('shortcuts'), 'url'));
+        $this->assertSame($resp->json('icons.0.src'), $resp->json('shortcuts.0.icons.0.src'));
     }
 
     public function test_headers_de_tipo_vary_e_cache_curto(): void

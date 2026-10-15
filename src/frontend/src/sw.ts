@@ -26,7 +26,9 @@ setCacheNameDetails({ prefix: CACHE_PREFIX, suffix: CACHE_VERSION })
 
 // Filtro de segurança extra sobre o que o build injetou.
 const entradas = self.__WB_MANIFEST.filter((e) => isPrecacheable(typeof e === 'string' ? e : e.url))
-precacheAndRoute(entradas)
+// A revisão do conteúdo continua no precache do Workbox; `v` identifica a
+// marca para caches externos. Só arquivos estáticos filtrados acima casam.
+precacheAndRoute(entradas, { ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/] })
 cleanupOutdatedCaches()
 
 const OFFLINE_SEM_SHELL = new Response(
@@ -66,7 +68,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(n.title, {
       body: n.body,
       tag: n.tag ?? undefined,
-      icon: '/pwa-192x192.png',
+      icon: '/pwa-192x192.png?v=navalha-grade-2',
       data: { url: n.url },
     }),
   )

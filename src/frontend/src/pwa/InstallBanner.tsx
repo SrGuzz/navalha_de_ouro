@@ -33,7 +33,7 @@ export function InstallBanner({ className }: { className?: string }) {
         aria-label="Instalar aplicativo"
         className={cn('flex items-center gap-3 rounded-2xl border border-gold/30 bg-gold-soft p-3', className)}
       >
-        <img src="/pwa-192x192.png" alt="" width={40} height={40} className="size-10 flex-none rounded-xl" />
+        <img src="/pwa-192x192.png?v=navalha-grade-2" alt="" width={40} height={40} className="size-10 flex-none rounded-xl" />
         <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-foreground/85">
           Instale o app{nomeApp ? ` da ${nomeApp}` : ''} e agende direto da tela inicial.
         </p>

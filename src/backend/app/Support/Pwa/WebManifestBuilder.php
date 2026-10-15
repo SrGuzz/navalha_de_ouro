@@ -136,7 +136,7 @@ class WebManifestBuilder
             'short_name' => $nome,
             'description' => $descricao,
             'url' => $url,
-            'icons' => [['src' => '/pwa-192x192.png', 'sizes' => '192x192', 'type' => 'image/png']],
+            'icons' => [config('pwa.icons.0')],
         ];
     }
 }

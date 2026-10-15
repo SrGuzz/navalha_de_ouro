@@ -21,7 +21,7 @@ return [
     'contato_email' => env('SEO_CONTATO_EMAIL', 'contato@navalhacode.com.br'),
 
     // Imagem padrão de compartilhamento (caminho público do build do SPA).
-    'imagem' => '/pwa-512x512.png',
+    'imagem' => '/pwa-512x512.png?v=navalha-grade-2',
 
     // Dados das páginas públicas ficam em cache (segundos) para não consultar o
     // banco a cada visita; mudanças na barbearia aparecem depois desse tempo.

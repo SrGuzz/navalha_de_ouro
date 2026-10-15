@@ -11,6 +11,18 @@ uma origem e uma instalação independentes:
 
 ## Como funciona
 
+### Identidade Navalha — Grade
+
+Os ícones compartilhados usam a marca Grade, gerados no Windows por
+`scripts/generate-brand-icons.ps1` a partir de `public/favicon.svg`. O ícone
+maskable mantém o desenho dentro do círculo seguro central. O gerador também
+atualiza o fallback ICO do frontend e do backend; não usa fontes nem rede.
+As referências do manifesto, atalhos, instalação, iOS e Web Push usam
+`?v=navalha-grade-2`. O precache ignora apenas esse parâmetro de versão (além
+dos parâmetros de rastreamento padrão), sem adicionar cache de API/runtime.
+Apps já instalados podem exigir aceitar a atualização; o iOS pode manter o
+ícone da tela inicial até reinstalar o atalho.
+
 - **Manifesto dinâmico** — `GET /manifest.webmanifest` é gerado pelo Laravel
   pelo `Host` (`App\Http\Controllers\Pwa\WebManifestController`). A resolução
   do Host usa o mesmo `TenantHostResolver` do middleware `ResolveTenant`:

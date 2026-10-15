@@ -49,6 +49,9 @@ final class HtmlComSeo
             $head[] = '<meta name="twitter:card" content="summary" />';
             $head[] = '<meta name="twitter:title" content="'.$e($p->titulo).'" />';
             $head[] = '<meta name="twitter:description" content="'.$e($p->descricao).'" />';
+            if ($p->imagem) {
+                $head[] = '<meta name="twitter:image" content="'.$e($p->imagem).'" />';
+            }
         }
         foreach ($p->verificacoes as $nome => $valor) {
             $head[] = '<meta name="'.$e($nome).'" content="'.$e((string) $valor).'" />';

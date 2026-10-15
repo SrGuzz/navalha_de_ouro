@@ -15,9 +15,9 @@ return [
     'background_color' => '#101010',
 
     'icons' => [
-        ['src' => '/pwa-192x192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-        ['src' => '/pwa-512x512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-        ['src' => '/pwa-maskable-512x512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+        ['src' => '/pwa-192x192.png?v=navalha-grade-2', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+        ['src' => '/pwa-512x512.png?v=navalha-grade-2', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+        ['src' => '/pwa-maskable-512x512.png?v=navalha-grade-2', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
     ],
 
     // Painel central (app.<domínio>).

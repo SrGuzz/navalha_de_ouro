@@ -95,7 +95,8 @@ class SeoTest extends TestCase
         $this->assertStringContainsString('<title>Navalha: sistema para barbearia com agenda online | AW Code</title>', $html);
         $this->assertStringContainsString('<link rel="canonical" href="https://awcode.test/" />', $html);
         $this->assertStringContainsString('<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />', $html);
-        $this->assertStringContainsString('<meta property="og:image" content="https://awcode.test/pwa-512x512.png" />', $html);
+        $this->assertStringContainsString('<meta property="og:image" content="https://awcode.test/pwa-512x512.png?v=navalha-grade-2" />', $html);
+        $this->assertStringContainsString('<meta name="twitter:image" content="https://awcode.test/pwa-512x512.png?v=navalha-grade-2" />', $html);
         // Conteúdo essencial no HTML, para quem não roda JavaScript.
         $this->assertStringContainsString('<h1>A tecnologia que coloca sua barbearia no controle.</h1>', $html);
         $this->assertStringContainsString('<h3>Como meus clientes agendam?</h3>', $html);

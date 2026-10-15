@@ -14,7 +14,7 @@ export const COR_TEMA = '#101010'
 export const NOME_PLATAFORMA = 'AW Code — Administração'
 export const NOME_CURTO_PLATAFORMA = 'AW Admin'
 /** Ícones compartilhados; quando houver marca por barbearia, troque aqui. */
-export const APPLE_TOUCH_ICON = '/apple-touch-icon-180x180.png'
+export const APPLE_TOUCH_ICON = '/apple-touch-icon-180x180.png?v=navalha-grade-2'
 
 export function contextoAtual(): PwaContexto {
   if (isApexDomain()) return 'corporate'

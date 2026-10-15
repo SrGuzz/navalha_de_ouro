@@ -6,6 +6,14 @@ Laravel entrega antes do JavaScript.
 
 ## Como funciona
 
+### Imagem de compartilhamento
+
+`config/seo.php` aponta para `/pwa-512x512.png?v=navalha-grade-2`, com a marca
+Navalha Grade (não o favicon 32px). `HtmlComSeo` emite a mesma imagem em
+`og:image` e `twitter:image`. Ao trocar a identidade, regenere os bitmaps e
+mude a versão da URL: prévias já guardadas pelo WhatsApp podem continuar
+mostrando a imagem anterior; a publicação não invalida mensagens existentes.
+
 O front é um SPA React (Vite) sem renderização no servidor. Antes, todo endereço
 recebia o mesmo `index.html` vazio: título "Navalha de Ouro", sem descrição, sem
 canônica, sem dados estruturados e sem texto. Também saía `200` para caminhos
