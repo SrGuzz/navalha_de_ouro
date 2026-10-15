@@ -651,4 +651,29 @@ class SaasRecurringBillingTest extends TestCase
             'saas_subscription_id' => $sub->id, 'event' => 'remote_subscription_check_failed',
         ]);
     }
+
+    public function test_busca_pela_referencia_sem_resposta_nao_cria_outra_recorrencia(): void
+    {
+        // A criação anterior pode ter dado certo no Asaas sem resposta aqui:
+        // com a busca falhando, criar de novo seria cobrar em dobro.
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/subscriptions*' => fn ($request) => $request->method() === 'GET'
+                ? Http::response(['errors' => [['code' => '503']]], 503)
+                : Http::response(['id' => 'sub_dupla', 'status' => 'ACTIVE'], 200),
+        ]);
+        $plano = $this->planoPago();
+        $sub = $this->assinaturaTrial($this->tenant, $plano, trialEncerrado: true);
+
+        app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $plano, $sub);
+
+        $this->assertSame(0, $this->postsDeAssinatura());
+        $sub->refresh();
+        $this->assertNull($sub->provider_subscription_id);
+        $this->assertStringStartsWith('creation_failed', (string) $sub->remote_setup_error);
+        $this->assertDatabaseHas('saas_billing_audit_logs', [
+            'saas_subscription_id' => $sub->id, 'event' => 'remote_subscription_lookup_failed',
+        ]);
+    }
 }

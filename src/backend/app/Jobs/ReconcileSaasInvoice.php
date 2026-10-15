@@ -49,10 +49,11 @@ class ReconcileSaasInvoice implements ShouldQueue
 
         $dados = (array) ($resultado->data['payment'] ?? []);
         $novo = AsaasSaasStatusMapper::fromStatus($resultado->status);
+        // A consulta é o estado atual: valor/vencimento ajustados no Asaas entram.
         if ($novo !== null) {
-            $synchronizer->syncInvoice($invoice->id, $novo, $dados);
+            $synchronizer->syncInvoice($invoice->id, $novo, $dados, valoresAtuais: true);
         } else {
-            $synchronizer->atualizarDetalhes($invoice->id, $dados);
+            $synchronizer->atualizarDetalhes($invoice->id, $dados, valoresAtuais: true);
         }
 
         // Cobrança no cartão com resultado incerto que não virou pagamento: só

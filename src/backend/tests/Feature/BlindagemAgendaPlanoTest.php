@@ -38,7 +38,7 @@ class BlindagemAgendaPlanoTest extends TestCase
         $this->travelTo(Carbon::parse('2026-09-20 09:00:00', config('tenant.timezone')));
 
         $this->garantirBarbeiro();
-        $this->cliente = Cliente::factory()->create(['telefone' => '(11) 98888-0000']);
+        $this->cliente = Cliente::factory()->create(['telefone' => '(11) 98888-0000', 'creditos' => 0]);
         $this->corte = Servico::create([
             'id' => (string) Str::ulid(), 'nome' => 'Corte', 'duracao_min' => 30, 'preco' => 50,
             'comissao_pct' => 40, 'tipo' => 'servico', 'ativo' => true, 'cobre_por_assinatura' => true,

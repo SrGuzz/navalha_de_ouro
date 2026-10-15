@@ -95,7 +95,7 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
                 return SaasBillingResult::ok(
                     (string) data_get($ativa, 'id'),
                     (string) data_get($ativa, 'status'),
-                    ['found' => true, 'reusable' => true, 'deleted' => false],
+                    ['found' => true, 'reusable' => true, 'deleted' => false, 'value' => data_get($ativa, 'value')],
                 );
             }
 
@@ -376,6 +376,58 @@ class AsaasSaasBillingProvider implements SaasBillingProvider
                     'expirationDate' => data_get($resp->json(), 'expirationDate'),
                 ])
                 : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function createPayment(string $customerId, int $amountCents, string $dueDate, string $description, string $externalReference): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->post('/payments', [
+                'customer' => $customerId,
+                'billingType' => 'UNDEFINED',
+                'value' => round($amountCents / 100, 2),
+                'dueDate' => $dueDate,
+                'description' => mb_substr($description, 0, 500),
+                'externalReference' => $externalReference,
+            ]);
+
+            return $resp->successful()
+                ? SaasBillingResult::ok((string) data_get($resp->json(), 'id'), (string) data_get($resp->json(), 'status'), [
+                    'payment' => self::normalizarPagamento((array) $resp->json()),
+                ])
+                : $this->falha($resp);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function findPaymentByExternalReference(string $externalReference): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->get('/payments', ['externalReference' => $externalReference]);
+            if (! $resp->successful()) {
+                return $this->falha($resp);
+            }
+
+            $achada = collect((array) data_get($resp->json(), 'data', []))
+                ->first(fn ($p) => ! (bool) data_get($p, 'deleted', false));
+
+            return $achada
+                ? SaasBillingResult::ok((string) data_get($achada, 'id'), (string) data_get($achada, 'status'), ['payment' => self::normalizarPagamento((array) $achada)])
+                : SaasBillingResult::ok(null, null, ['payment' => null]);
+        } catch (\Throwable $e) {
+            return SaasBillingResult::fail('http_exception', $e->getMessage());
+        }
+    }
+
+    public function deletePayment(string $paymentId): SaasBillingResult
+    {
+        try {
+            $resp = $this->client->request()->delete("/payments/{$paymentId}");
+
+            return $resp->successful() ? SaasBillingResult::ok($paymentId, 'DELETED') : $this->falha($resp);
         } catch (\Throwable $e) {
             return SaasBillingResult::fail('http_exception', $e->getMessage());
         }

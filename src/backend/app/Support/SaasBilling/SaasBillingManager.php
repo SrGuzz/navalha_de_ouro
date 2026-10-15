@@ -18,6 +18,7 @@ use App\Models\SaasSubscription;
 use App\Models\Tenant;
 use App\Support\SaasBilling\Contracts\SaasBillingProvider;
 use App\Support\SaasBilling\Providers\AsaasSaasBillingProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -136,6 +137,10 @@ class SaasBillingManager
         if (! $sub) {
             throw new \RuntimeException('Tenant não possui assinatura vigente para trocar de plano.');
         }
+        // Valor combinado: só a AW Code troca o plano (o dono apagaria o valor).
+        if ($actorType === 'tenant_owner' && $sub->temPrecoCombinado()) {
+            throw new \RuntimeException('Esta barbearia tem valor combinado: a troca de plano é feita pela AW Code.');
+        }
         // Valor combinado é da troca feita pela AW Code; o plano novo sem valor
         // combinado volta ao preço de tabela.
         if ($precoCombinado !== null && (float) $novoPlano->preco <= 0) {
@@ -155,6 +160,7 @@ class SaasBillingManager
         }
 
         $planoAnterior = $anterior ? SaasPlan::find($anterior) : null;
+        $precoAnterior = $sub->contracted_price !== null ? (float) $sub->contracted_price : null;
         $eraGratis = $planoAnterior === null || (float) $planoAnterior->preco <= 0;
         $viraGratis = (float) $novoPlano->preco <= 0;
         $valorNovo = $precoCombinado ?? (float) $novoPlano->preco;
@@ -229,6 +235,15 @@ class SaasBillingManager
             'remote_cancelled' => $recorrenciaEncerrada ?: null,
             'contracted_price' => $precoCombinado,
         ], fn ($v) => $v !== null), $actorType, $actorId);
+        // Histórico do valor combinado (card da plataforma) também registra a
+        // troca de plano que definiu ou apagou o valor.
+        if ($precoAnterior !== $precoCombinado) {
+            SaasAudit::log('contracted_price_set', $tenant->id, $sub->id, [
+                'from' => $precoAnterior, 'to' => $precoCombinado, 'catalog' => (string) $novoPlano->preco,
+                'motivo' => $precoCombinado !== null ? ($motivoPreco ?? 'Troca de plano') : "Troca para o plano {$novoPlano->nome}: volta ao preço do plano",
+                'via' => 'plan_change',
+            ], $actorType, $actorId);
+        }
         event(new SaasPlanChanged($tenant->id, $sub->id, $anterior, $novoPlano->id));
 
         return $sub->fresh();
@@ -344,8 +359,12 @@ class SaasBillingManager
 
         $anterior = $sub->saas_plan_id;
         $agora = now();
+        // O provider recebeu o preço de tabela do plano agendado (ou encerrou a
+        // recorrência, no grátis): um valor combinado antigo não vale mais.
+        $precoAnterior = $sub->contracted_price !== null ? (float) $sub->contracted_price : null;
         $sub->update(array_merge(
             ['saas_plan_id' => $novo->id, 'pending_saas_plan_id' => null, 'pending_plan_effective_at' => null],
+            $precoAnterior !== null ? $this->camposDoPrecoCombinado(null, '', null) : [],
             (float) $novo->preco <= 0 ? [
                 'status' => SaasSubscriptionStatus::Active, 'grace_period_ends_at' => null,
                 'current_period_start' => $agora, 'current_period_end' => $novo->billingInterval()->advance($agora),
@@ -353,6 +372,12 @@ class SaasBillingManager
         ));
 
         SaasAudit::log('plan_changed', $sub->tenant_id, $sub->id, ['from' => $anterior, 'to' => $novo->id, 'effective_at' => 'scheduled']);
+        if ($precoAnterior !== null) {
+            SaasAudit::log('contracted_price_set', $sub->tenant_id, $sub->id, [
+                'from' => $precoAnterior, 'to' => null, 'catalog' => (string) $novo->preco,
+                'motivo' => "Troca agendada para o plano {$novo->nome}: volta ao preço do plano", 'via' => 'scheduled_plan_change',
+            ]);
+        }
         event(new SaasPlanChanged($sub->tenant_id, $sub->id, $anterior, $novo->id));
 
         return true;
@@ -449,7 +474,9 @@ class SaasBillingManager
             if (! $plano || (float) $plano->preco <= 0) {
                 throw new \RuntimeException('Plano grátis não tem cobrança: troque para um plano pago antes de combinar um valor.');
             }
-            if ($sub->trocaAgendada()) {
+            // Qualquer troca agendada, inclusive a que já venceu e o ciclo diário
+            // ainda não aplicou: o valor iria para o plano que está saindo.
+            if ($sub->pending_saas_plan_id !== null) {
                 throw new \RuntimeException('Há uma troca de plano agendada. Cancele a troca antes de combinar um valor.');
             }
 
@@ -466,7 +493,17 @@ class SaasBillingManager
                     $plano->billingInterval()->asaasCycle(),
                     atualizarPendentes: false,
                 );
-                if (! $resultado->success) {
+                // Sem resposta (timeout/5xx) não é recusa: confere no Asaas se o
+                // valor novo entrou antes de decidir.
+                if (! $resultado->success && $this->resultadoIncerto($resultado)) {
+                    $remoto = $this->provider()->getSubscription($sub->provider_subscription_id);
+                    $aplicado = $remoto->success && is_numeric($remoto->data['value'] ?? null)
+                        && (int) round(((float) $remoto->data['value']) * 100) === (int) round($cobrar * 100);
+                    if (! $aplicado) {
+                        SaasAudit::log('contracted_price_uncertain', $tenant->id, $sub->id, ['to' => $valor, 'code' => $resultado->errorCode], $actorType, $actorId);
+                        throw new \RuntimeException('O Asaas não respondeu a tempo e não deu para confirmar o novo valor. Nada mudou aqui: confira a assinatura no Asaas antes de tentar de novo.');
+                    }
+                } elseif (! $resultado->success) {
                     SaasAudit::log('contracted_price_failed', $tenant->id, $sub->id, ['to' => $valor, 'code' => $resultado->errorCode], $actorType, $actorId);
                     throw new \RuntimeException('O Asaas recusou o novo valor: '.($resultado->errorCode ?? 'erro desconhecido'));
                 }
@@ -482,6 +519,14 @@ class SaasBillingManager
         } finally {
             $lock->release();
         }
+    }
+
+    /** Timeout/exceção HTTP, 429 ou 5xx: o provider pode ter aplicado a mudança. */
+    private function resultadoIncerto(SaasBillingResult $r): bool
+    {
+        $codigo = (string) $r->errorCode;
+
+        return $codigo === 'http_exception' || $codigo === '429' || (bool) preg_match('/^5\d\d$/', $codigo);
     }
 
     /** @return array<string, mixed> */
@@ -686,6 +731,15 @@ class SaasBillingManager
             // Idempotência contra retry/crash: reaproveita a remota já existente,
             // MAS só se ainda estiver viva no provider (ACTIVE, não cancelada).
             $existente = $provider->findSubscriptionByExternalReference($sub->id);
+            if (! $existente->success) {
+                // Sem resposta da busca não dá para saber se a recorrência já
+                // existe (criação anterior incerta): não cria outra. Fica como
+                // falha de criação, e a próxima tentativa confere de novo.
+                $sub->update(['remote_setup_error' => mb_substr('creation_failed:lookup_'.($existente->errorCode ?? 'erro'), 0, 120)]);
+                SaasAudit::log('remote_subscription_lookup_failed', $tenant->id, $sub->id, ['code' => $existente->errorCode]);
+
+                return;
+            }
             $reutilizavel = $existente->success && ($existente->data['reusable'] ?? false);
             $subscriptionId = $reutilizavel ? $existente->id : null;
             $reaproveitada = $reutilizavel;
@@ -697,6 +751,10 @@ class SaasBillingManager
                     'remote_status' => $existente->status,
                     'deleted' => $existente->data['deleted'] ?? null,
                 ]);
+            }
+
+            if ($reutilizavel) {
+                $this->alinharValorReaproveitado($tenant, $plan, $sub, $existente);
             }
 
             $vencimento = $this->remoteSubscriptionNextDueDate($sub);
@@ -755,6 +813,26 @@ class SaasBillingManager
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Recorrência achada pela referência (criação anterior incerta): um valor
+     * combinado gravado nesse meio-tempo ainda não chegou ao Asaas. Vale para
+     * as próximas cobranças, como em definirPrecoCombinado.
+     */
+    private function alinharValorReaproveitado(Tenant $tenant, SaasPlan $plan, SaasSubscription $sub, SaasBillingResult $existente): void
+    {
+        $remoto = $existente->data['value'] ?? null;
+        $esperado = (int) round($sub->valorCobrado($plan) * 100);
+        if (! is_numeric($remoto) || (int) round(((float) $remoto) * 100) === $esperado) {
+            return;
+        }
+
+        $r = $this->provider()->updateSubscription((string) $existente->id, $esperado, $plan->billingInterval()->asaasCycle());
+        SaasAudit::log('remote_subscription_value_aligned', $tenant->id, $sub->id, [
+            'provider_subscription_id' => $existente->id, 'from' => (string) $remoto,
+            'to' => number_format($esperado / 100, 2, '.', ''), 'updated' => $r->success, 'code' => $r->errorCode,
+        ]);
     }
 
     /** Trial ainda correndo: a recorrência (e a 1ª cobrança) só nasce depois dele. */
@@ -824,10 +902,11 @@ class SaasBillingManager
 
             $dados = AsaasSaasBillingProvider::normalizarPagamento((array) $pagamento);
             $novo = AsaasSaasStatusMapper::fromStatus((string) data_get($pagamento, 'status'));
+            // A listagem é o estado atual: valor/vencimento ajustados no Asaas entram.
             if ($novo !== null) {
-                $synchronizer->syncInvoice($invoice->id, $novo, $dados);
+                $synchronizer->syncInvoice($invoice->id, $novo, $dados, valoresAtuais: true);
             } else {
-                $synchronizer->atualizarDetalhes($invoice->id, $dados);
+                $synchronizer->atualizarDetalhes($invoice->id, $dados, valoresAtuais: true);
             }
         }
 
@@ -874,7 +953,12 @@ class SaasBillingManager
         }
 
         $lock = Cache::lock('saas-customer:'.$tenant->id, 60);
-        if (! $lock->block(25)) {
+        try {
+            $obtido = $lock->block(25);
+        } catch (LockTimeoutException) {
+            $obtido = false; // espera esgotada = mesma falha tratável de "em processamento"
+        }
+        if (! $obtido) {
             throw new \RuntimeException('Falha ao criar customer de billing: em processamento');
         }
 

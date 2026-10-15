@@ -52,10 +52,12 @@ class AsaasSaasWebhookHandler
         $dados = AsaasSaasBillingProvider::normalizarPagamento((array) data_get($payload, 'payment', []));
 
         $novo = AsaasSaasStatusMapper::fromEvent($evento);
+        // PAYMENT_UPDATED traz o estado atual (valor/vencimento editados no Asaas).
+        $atualizacao = $evento === 'PAYMENT_UPDATED';
         if ($invoice && $novo) {
             $this->synchronizer->syncInvoice($invoice->id, $novo, $dados);
         } elseif ($invoice) {
-            $this->synchronizer->atualizarDetalhes($invoice->id, $dados);
+            $this->synchronizer->atualizarDetalhes($invoice->id, $dados, $atualizacao);
         }
 
         if ($invoice && in_array($evento, ['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS'], true)) {
@@ -87,8 +89,9 @@ class AsaasSaasWebhookHandler
             return $invoice;
         }
 
+        // Cobrança extra cujo webhook chegou antes de gravarmos o id remoto.
         if (! $providerSubscriptionId) {
-            return null;
+            return SaasExtraChargeService::faturaDaReferencia(data_get($payload, 'payment.externalReference'), $providerPaymentId, data_get($payload, 'event'));
         }
 
         $sub = SaasSubscription::where('provider_subscription_id', $providerSubscriptionId)->first();

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\SaasInvoiceStatus;
 use App\Enums\SaasSubscriptionStatus;
+use App\Jobs\EnviarCobrancaExtra;
 use App\Jobs\ReconcileSaasInvoice;
 use App\Jobs\ReconcileSaasSubscriptionInvoices;
 use App\Models\SaasInvoice;
@@ -34,6 +35,8 @@ class ReconcilePendingSaasInvoices extends Command
         $pendentes = SaasInvoice::whereNotNull('provider_payment_id')
             ->where(function ($q) use ($limite) {
                 $q->where(fn ($p) => $p->where('status', SaasInvoiceStatus::Pending->value)->where('created_at', '>=', $limite))
+                    // Extra pode vencer bem depois da emissão: confere enquanto estiver em aberto.
+                    ->orWhere(fn ($p) => $p->where('purpose', SaasInvoice::PURPOSE_EXTRA)->where('status', SaasInvoiceStatus::Pending->value))
                     ->orWhere('status', SaasInvoiceStatus::Expired->value)
                     ->orWhereIn('card_charge_state', ['processing', 'verifying']);
             })
@@ -42,6 +45,11 @@ class ReconcilePendingSaasInvoices extends Command
         foreach ($pendentes as $invoice) {
             ReconcileSaasInvoice::dispatch($invoice->id);
         }
+
+        // Extras cujo envio ao Asaas ficou sem resposta: procura e, se faltar, cria.
+        SaasInvoice::where('purpose', SaasInvoice::PURPOSE_EXTRA)->whereNull('provider_payment_id')
+            ->where('status', SaasInvoiceStatus::Pending->value)->where('created_at', '<=', now()->subMinutes(2))
+            ->pluck('id')->each(fn (string $id) => EnviarCobrancaExtra::dispatch($id));
 
         // 2) Descobre cobranças de assinaturas vigentes sem fatura local.
         $ocupamVaga = array_map(

@@ -43,6 +43,8 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::post('/tenants/{tenant}/subscription', [SaasSubscriptionController::class, 'subscribe']);
     Route::post('/tenants/{tenant}/subscription/change-plan', [SaasSubscriptionController::class, 'changePlan']);
     Route::post('/tenants/{tenant}/subscription/contracted-price', [SaasSubscriptionController::class, 'precoCombinado']);
+    Route::post('/tenants/{tenant}/extra-invoices', [SaasSubscriptionController::class, 'cobrancaExtra']);
+    Route::post('/saas-invoices/{saasInvoice}/cancel-extra', [SaasSubscriptionController::class, 'cancelarCobrancaExtra']);
     Route::post('/tenants/{tenant}/subscription/grant-trial', [SaasSubscriptionController::class, 'grantTrial']);
     Route::post('/tenants/{tenant}/subscription/suspend', [SaasSubscriptionController::class, 'suspend']);
     Route::post('/tenants/{tenant}/subscription/reactivate', [SaasSubscriptionController::class, 'reactivate']);

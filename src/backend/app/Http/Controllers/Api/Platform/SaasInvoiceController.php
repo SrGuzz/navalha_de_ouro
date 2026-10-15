@@ -90,6 +90,9 @@ class SaasInvoiceController extends Controller
             'dueAt' => $i->due_at?->toIso8601String(),
             'paidAt' => $i->paid_at?->toIso8601String(),
             'invoiceUrl' => $i->invoice_url,
+            // 'extra' = cobrança avulsa (não é mensalidade).
+            'purpose' => $i->purpose ?? SaasInvoice::PURPOSE_SUBSCRIPTION,
+            'description' => $i->description,
         ] + SaasInvoicePresenter::formas($i);
     }
 }

@@ -104,6 +104,11 @@ class SaasPlanChangeService
         }
 
         $this->comLock($tenant, function () use ($tenant, $plano, $opcao, $actorId) {
+            // Confere de novo dentro do lock: a AW Code pode ter combinado um
+            // valor entre a consulta acima e agora (a troca apagaria o valor).
+            if ($this->manager->assinaturaVigente($tenant)?->temPrecoCombinado()) {
+                throw new SaasBillingActionException('Sua barbearia tem um valor combinado com a AW Code. Para trocar de plano, fale com a gente.', 422, 'negotiated_price');
+            }
             $opcao['schedules']
                 ? $this->manager->scheduleDowngrade($tenant, $plano, 'tenant_owner', $actorId)
                 : $this->manager->changePlan($tenant, $plano, 'tenant_owner', $actorId);
@@ -141,6 +146,8 @@ class SaasPlanChangeService
 
         try {
             $acao();
+        } catch (SaasBillingActionException $e) {
+            throw $e; // mensagem já segura para o dono
         } catch (\RuntimeException) {
             // Erro cru do provider nunca vai para a tela; nada mudou localmente.
             throw new SaasBillingActionException('Não foi possível trocar o plano agora. Tente novamente em instantes.', 503, 'provider_error');
@@ -197,6 +204,8 @@ class SaasPlanChangeService
             'maxWhatsappMessages' => $p->max_whatsapp_messages,
             'features' => $this->recursos($p),
             'current' => $mesmo,
+            // Plano atual com valor combinado: o que a barbearia paga de fato.
+            'chargedPrice' => $mesmo && $sub?->temPrecoCombinado() ? number_format($sub->valorCobrado($p), 2, '.', '') : null,
             // Escolher este plano agenda a troca para o fim do período pago?
             'schedules' => ! $mesmo && $agenda,
             'blockers' => $mesmo ? [] : $bloqueios,

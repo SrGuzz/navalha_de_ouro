@@ -37,7 +37,12 @@ export function descreverEvento(e: InvoiceEvent): string {
     case 'invoice_overdue': return 'Fatura vencida'
     case 'invoice_cancelled': return 'Fatura cancelada'
     case 'invoice_refunded': return 'Pagamento estornado'
-    default: return e.type
+    case 'amount_adjusted':
+    case 'due_date_adjusted':
+    case 'extra_creation_uncertain':
+    case 'extra_creation_failed':
+      return e.message ?? e.type
+    default: return e.message ?? e.type
   }
 }
 

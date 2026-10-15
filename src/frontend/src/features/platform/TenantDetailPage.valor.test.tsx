@@ -10,6 +10,9 @@ const h = vi.hoisted(() => ({
   combinado: null as string | null,
   setContractedPrice: vi.fn(),
   changeTenantPlan: vi.fn(),
+  createExtraInvoice: vi.fn(),
+  cancelExtraInvoice: vi.fn(),
+  extras: [] as { id: string; amount: string; status: string; dueAt: string | null; paidAt: null; purpose: 'extra'; description: string; emitida: boolean }[],
 }))
 
 function detalhe(): TenantDetail {
@@ -34,9 +37,9 @@ vi.mock('./api', () => ({
     { id: 'pro', nome: 'Pro', preco: '199.90' },
     { id: 'max', nome: 'Max', preco: '299.90' },
   ]),
-  getTenantBilling: vi.fn(async () => ({ invoices: [] })),
-  createExtraInvoice: vi.fn(),
-  cancelExtraInvoice: vi.fn(),
+  getTenantBilling: vi.fn(async () => ({ invoices: h.extras })),
+  createExtraInvoice: h.createExtraInvoice,
+  cancelExtraInvoice: h.cancelExtraInvoice,
   suspendTenant: vi.fn(),
   activateTenant: vi.fn(),
   changeTenantPlan: h.changeTenantPlan,
@@ -70,6 +73,9 @@ beforeEach(() => {
   h.combinado = null
   h.setContractedPrice.mockReset()
   h.changeTenantPlan.mockReset()
+  h.createExtraInvoice.mockReset()
+  h.cancelExtraInvoice.mockReset()
+  h.extras = []
 })
 
 describe('TenantDetailPage — valor combinado', () => {
@@ -120,5 +126,44 @@ describe('TenantDetailPage — valor combinado', () => {
     await user.click(within(dialogo).getByRole('button', { name: 'Trocar plano' }))
 
     await waitFor(() => expect(h.changeTenantPlan).toHaveBeenCalledWith('navalha', 'max', { precoCombinado: 239.9, motivo: 'Upgrade com desconto' }))
+  })
+
+  it('emite uma cobrança extra e lista com o cancelamento', async () => {
+    const user = userEvent.setup()
+    h.createExtraInvoice.mockImplementation(async () => {
+      h.extras = [{ id: 'x1', amount: '450.00', status: 'pending', dueAt: '2026-10-20T00:00:00Z', paidAt: null, purpose: 'extra', description: 'Consultoria de implantação', emitida: true }]
+      return { id: 'x1', status: 'pending', emitida: true }
+    })
+    h.cancelExtraInvoice.mockResolvedValue({ id: 'x1', status: 'cancelled' })
+    renderPage()
+
+    const emitir = await screen.findByRole('button', { name: 'Emitir cobrança' })
+    await user.type(screen.getByLabelText('Descrição (o dono vê)'), 'Consultoria de implantação')
+    await user.type(screen.getByLabelText('Valor (R$)'), '450,00')
+    expect(emitir).toBeDisabled()
+    await user.type(screen.getByLabelText('Vencimento'), '2026-10-20')
+    await user.click(emitir)
+
+    await waitFor(() => expect(h.createExtraInvoice).toHaveBeenCalledWith('navalha', { valor: 450, descricao: 'Consultoria de implantação', vencimento: '2026-10-20' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar Consultoria de implantação' }))
+    // Ação irreversível no Asaas: pede confirmação antes.
+    expect(h.cancelExtraInvoice).not.toHaveBeenCalled()
+    const dialogo = await screen.findByRole('dialog', { name: 'Cancelar esta cobrança extra?' })
+    await user.click(within(dialogo).getByRole('button', { name: 'Cancelar cobrança' }))
+    await waitFor(() => expect(h.cancelExtraInvoice).toHaveBeenCalledWith('x1'))
+  })
+
+  it('valor com ponto de milhar (12.500) vale doze mil e quinhentos e aparece no botão', async () => {
+    const user = userEvent.setup()
+    h.createExtraInvoice.mockResolvedValue({ id: 'x2', status: 'pending', emitida: true })
+    renderPage()
+
+    await screen.findByRole('button', { name: 'Emitir cobrança' })
+    await user.type(screen.getByLabelText('Descrição (o dono vê)'), 'Projeto de implantação')
+    await user.type(screen.getByLabelText('Valor (R$)'), '12.500')
+    await user.type(screen.getByLabelText('Vencimento'), '2026-10-20')
+    await user.click(screen.getByRole('button', { name: /Emitir cobrança de R\$\s12\.500,00/ }))
+
+    await waitFor(() => expect(h.createExtraInvoice).toHaveBeenCalledWith('navalha', { valor: 12500, descricao: 'Projeto de implantação', vencimento: '2026-10-20' }))
   })
 })

@@ -42,7 +42,9 @@ class SaasPlanController extends Controller
         // A renovação usa o ciclo do plano: trocar mensal↔anual com assinaturas
         // vigentes daria um ano a quem pagou um mês (e vice-versa).
         if ($data['billingInterval'] !== $saasPlan->billingInterval()->value
-            && SaasSubscription::where('saas_plan_id', $saasPlan->id)->whereNull('ended_at')->exists()) {
+            // Conta também quem tem rebaixamento agendado para este plano.
+            && SaasSubscription::where(fn ($q) => $q->where('saas_plan_id', $saasPlan->id)->orWhere('pending_saas_plan_id', $saasPlan->id))
+                ->whereNull('ended_at')->exists()) {
             throw ValidationException::withMessages([
                 'billingInterval' => 'Este plano tem assinaturas: o ciclo de cobrança não pode mudar. Crie um plano novo com o outro ciclo.',
             ]);

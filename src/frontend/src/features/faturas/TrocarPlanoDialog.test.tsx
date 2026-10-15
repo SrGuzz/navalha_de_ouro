@@ -144,4 +144,16 @@ describe('TrocarPlanoDialog — o servidor decide, a tela mostra antes de confir
     expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível trocar o plano agora.')
     expect(h.refetch).toHaveBeenCalled()
   })
+
+  it('com valor combinado, o plano atual mostra o valor cobrado (não o de tabela)', () => {
+    h.dados = opcoes({
+      blocked: { reason: 'negotiated_price', message: 'Sua barbearia tem um valor combinado com a AW Code. Para trocar de plano, fale com a gente.' },
+      plans: [plano({ id: 'pro', nome: 'Pro', preco: '199.90', current: true, chargedPrice: '149.90' })],
+    })
+    abrir()
+
+    const atual = screen.getByRole('radio', { name: /Pro.*plano atual/ })
+    expect(atual).toHaveTextContent(/149,90\/mês · valor combinado/)
+    expect(atual).not.toHaveTextContent(/199,90/)
+  })
 })

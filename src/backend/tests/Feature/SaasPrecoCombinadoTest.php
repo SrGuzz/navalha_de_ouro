@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\SaasSubscriptionStatus;
 use App\Enums\UserType;
+use App\Models\SaasBillingAuditLog;
+use App\Models\SaasBillingProfile;
 use App\Models\SaasInvoice;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
@@ -12,6 +14,7 @@ use App\Support\CurrentTenant;
 use App\Support\Platform\PlatformMetrics;
 use App\Support\SaasBilling\SaasBillingManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -33,6 +36,7 @@ class SaasPrecoCombinadoTest extends TestCase
         config()->set('saas_billing.asaas.environment', 'sandbox');
         config()->set('saas_billing.asaas.api_key', 'PLAT_KEY');
         $this->tenant->update(['cnpj' => '11222333000181']);
+        Http::preventStrayRequests();
     }
 
     private function plano(string $nome, string $preco, string $intervalo = 'monthly'): SaasPlan
@@ -226,5 +230,163 @@ class SaasPrecoCombinadoTest extends TestCase
         $this->patchJson("/api/platform/saas-plans/{$pro->id}", [
             'nome' => 'Pro', 'preco' => 199.9, 'billingInterval' => 'yearly', 'trialDays' => 0,
         ])->assertUnprocessable()->assertJsonValidationErrorFor('billingInterval');
+    }
+
+    public function test_dono_nao_apaga_o_valor_combinado_mesmo_em_corrida(): void
+    {
+        // A tela leu os planos antes de a AW Code combinar o valor; a troca chega depois.
+        Http::fake();
+        $pro = $this->plano('Pro', '199.90');
+        $max = $this->plano('Max', '299.90');
+        $sub = $this->assinatura($pro, 'sub_1', ['contracted_price' => '149.90']);
+
+        try {
+            app(SaasBillingManager::class)->changePlan($this->tenant, $max, 'tenant_owner');
+            $this->fail('A troca pelo dono deveria ser recusada.');
+        } catch (\RuntimeException) {
+        }
+
+        Http::assertNothingSent();
+        $sub->refresh();
+        $this->assertSame($pro->id, $sub->saas_plan_id);
+        $this->assertSame('149.90', $sub->contracted_price);
+    }
+
+    public function test_troca_pela_plataforma_espera_outra_mudanca_de_plano(): void
+    {
+        Http::fake();
+        $pro = $this->plano('Pro', '199.90');
+        $max = $this->plano('Max', '299.90');
+        $sub = $this->assinatura($pro);
+        Cache::lock('saas-plan-change:'.$this->tenant->id, 120)->get(); // valor combinado/dono em andamento
+        $this->admin();
+
+        $this->postJson("/api/platform/tenants/{$this->tenant->id}/subscription/change-plan", ['saasPlanId' => $max->id])->assertStatus(409);
+
+        Http::assertNothingSent();
+        $this->assertSame($pro->id, $sub->refresh()->saas_plan_id);
+    }
+
+    public function test_valor_combinado_recusado_com_troca_agendada_ja_vencida(): void
+    {
+        Http::fake();
+        $pro = $this->plano('Pro', '199.90');
+        $gratis = $this->plano('Free', '0.00');
+        // A data já passou, mas o ciclo diário ainda não aplicou a troca.
+        $sub = $this->assinatura($pro, null, ['pending_saas_plan_id' => $gratis->id, 'pending_plan_effective_at' => now()->subHours(3)]);
+        $this->admin();
+
+        $this->postJson("/api/platform/tenants/{$this->tenant->id}/subscription/contracted-price", [
+            'valor' => 99, 'motivo' => 'Desconto de parceria',
+        ])->assertUnprocessable();
+
+        $this->assertNull($sub->refresh()->contracted_price);
+        Http::assertNothingSent();
+    }
+
+    public function test_troca_agendada_aplicada_limpa_o_valor_combinado(): void
+    {
+        $pro = $this->plano('Pro', '199.90');
+        $gratis = $this->plano('Free', '0.00');
+        $sub = $this->assinatura($pro, null, [
+            'contracted_price' => '149.90', 'pending_saas_plan_id' => $gratis->id, 'pending_plan_effective_at' => now()->subHour(),
+        ]);
+
+        $this->assertTrue(app(SaasBillingManager::class)->applyScheduledChange($sub));
+
+        $sub->refresh();
+        $this->assertSame($gratis->id, $sub->saas_plan_id);
+        $this->assertNull($sub->contracted_price);
+        $this->assertSame(0.0, $sub->valorCobrado($gratis));
+        $log = SaasBillingAuditLog::where('event', 'contracted_price_set')->latest('id')->first();
+        $this->assertNull($log->meta['to']);
+    }
+
+    public function test_ciclo_do_plano_com_rebaixamento_agendado_para_ele_nao_muda(): void
+    {
+        $pro = $this->plano('Pro', '199.90');
+        $basico = $this->plano('Basico', '99.90');
+        $this->assinatura($pro, 'sub_1', ['pending_saas_plan_id' => $basico->id, 'pending_plan_effective_at' => now()->addDays(10)]);
+        $this->admin();
+
+        $this->patchJson("/api/platform/saas-plans/{$basico->id}", [
+            'nome' => 'Basico', 'preco' => 99.9, 'billingInterval' => 'yearly', 'trialDays' => 0,
+        ])->assertUnprocessable()->assertJsonValidationErrorFor('billingInterval');
+    }
+
+    public function test_recorrencia_reaproveitada_recebe_o_valor_combinado(): void
+    {
+        // A criação anterior ficou sem resposta, mas o Asaas criou a recorrência
+        // com o preço de tabela; o valor foi combinado nesse meio-tempo.
+        Http::fake([
+            '*/subscriptions/sub_rem' => Http::response(['id' => 'sub_rem', 'status' => 'ACTIVE', 'value' => 99], 200),
+            '*/subscriptions?*' => Http::response(['data' => [['id' => 'sub_rem', 'status' => 'ACTIVE', 'value' => 199.9]]], 200),
+            '*' => Http::response(['data' => []], 200),
+        ]);
+        SaasBillingProfile::create(['tenant_id' => $this->tenant->id, 'provider' => 'asaas', 'provider_customer_id' => 'cus_1']);
+        $pro = $this->plano('Pro', '199.90');
+        $sub = $this->assinatura($pro, null, ['contracted_price' => '99.00']);
+
+        app(SaasBillingManager::class)->ensureRemoteSubscription($this->tenant, $pro, $sub);
+
+        $this->assertSame('sub_rem', $sub->refresh()->provider_subscription_id);
+        $this->assertSame(99.0, $this->valorEnviado('sub_rem'));
+        Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions'));
+    }
+
+    public function test_valor_combinado_sem_resposta_do_asaas_confere_antes_de_decidir(): void
+    {
+        $valorRemoto = 149.9;
+        Http::fake(['*/subscriptions/sub_1' => function ($r) use (&$valorRemoto) {
+            return $r->method() === 'POST'
+                ? Http::response(['errors' => [['code' => '504']]], 504)
+                : Http::response(['id' => 'sub_1', 'status' => 'ACTIVE', 'value' => $valorRemoto], 200);
+        }]);
+        $sub = $this->assinatura($this->plano('Pro', '199.90'));
+        $this->admin();
+        $url = "/api/platform/tenants/{$this->tenant->id}/subscription/contracted-price";
+
+        // O valor novo entrou no Asaas apesar do timeout: grava.
+        $this->postJson($url, ['valor' => 149.9, 'motivo' => 'Contrato anual com desconto'])->assertOk();
+        $this->assertSame('149.90', $sub->refresh()->contracted_price);
+
+        // Não entrou: nada muda aqui e a mensagem não afirma recusa.
+        $resposta = $this->postJson($url, ['valor' => 129.9, 'motivo' => 'Novo desconto anual'])->assertUnprocessable();
+        $this->assertStringContainsString('não respondeu', (string) $resposta->json('message'));
+        $this->assertSame('149.90', $sub->refresh()->contracted_price);
+        $this->assertDatabaseHas('saas_billing_audit_logs', ['event' => 'contracted_price_uncertain']);
+    }
+
+    public function test_historico_do_valor_combinado_inclui_a_troca_de_plano(): void
+    {
+        Http::fake(['*/subscriptions/*' => Http::response(['status' => 'ACTIVE'], 200)]);
+        $pro = $this->plano('Pro', '199.90');
+        $max = $this->plano('Max', '299.90');
+        $this->assinatura($pro, 'sub_1', ['contracted_price' => '149.90']);
+        $this->admin();
+        $troca = "/api/platform/tenants/{$this->tenant->id}/subscription/change-plan";
+
+        $this->postJson($troca, ['saasPlanId' => $max->id, 'precoCombinado' => 239.9, 'motivo' => 'Upgrade com desconto'])->assertOk();
+        $this->getJson("/api/platform/tenants/{$this->tenant->id}")->assertOk()
+            ->assertJsonPath('subscription.historicoPreco.0.para', 239.9)
+            ->assertJsonPath('subscription.historicoPreco.0.motivo', 'Upgrade com desconto');
+
+        $this->travel(1)->minutes();
+        $this->postJson($troca, ['saasPlanId' => $pro->id])->assertOk();
+        $this->getJson("/api/platform/tenants/{$this->tenant->id}")->assertOk()
+            ->assertJsonPath('subscription.historicoPreco.0.de', 239.9)
+            ->assertJsonPath('subscription.historicoPreco.0.para', null);
+    }
+
+    public function test_plano_atual_mostra_ao_dono_o_valor_combinado(): void
+    {
+        $pro = $this->plano('Pro', '199.90');
+        $this->plano('Max', '299.90');
+        $this->assinatura($pro, 'sub_1', ['contracted_price' => '149.90']);
+        $this->atuarComoDono();
+
+        $planos = collect($this->getJson('/api/billing/plans')->assertOk()->json('plans'));
+        $this->assertSame('149.90', $planos->firstWhere('id', $pro->id)['chargedPrice']);
+        $this->assertNull($planos->firstWhere('nome', 'Max')['chargedPrice']);
     }
 }

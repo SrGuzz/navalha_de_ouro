@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SaasInvoiceStatus;
 use App\Models\Concerns\HasStringId;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,8 +21,28 @@ class SaasInvoice extends Model
         'amount', 'status', 'due_at', 'paid_at', 'cancelled_at', 'expired_at',
         'billing_type', 'paid_billing_type', 'invoice_url', 'bank_slip_url', 'period_start', 'period_end',
         'refunded_at', 'card_charge_state', 'card_charge_attempted_at', 'card_charge_error',
-        'issued_billing_type', 'paid_card_brand', 'paid_card_last4',
+        'issued_billing_type', 'paid_card_brand', 'paid_card_last4', 'purpose', 'description',
     ];
+
+    /** Mensalidade do plano (renova o período; atraso bloqueia o acesso). */
+    public const PURPOSE_SUBSCRIPTION = 'subscription';
+
+    /** Cobrança avulsa da AW Code: não renova período nem bloqueia o acesso. */
+    public const PURPOSE_EXTRA = 'extra';
+
+    public function ehExtra(): bool
+    {
+        return $this->purpose === self::PURPOSE_EXTRA;
+    }
+
+    /**
+     * O que o dono vê em Faturas: extra só depois de emitida no Asaas (a
+     * recusada ou ainda sem confirmação não é cobrança para ele).
+     */
+    public function scopeVisivelAoDono(Builder $q): Builder
+    {
+        return $q->where(fn ($q) => $q->where('purpose', '!=', self::PURPOSE_EXTRA)->orWhereNotNull('provider_payment_id'));
+    }
 
     protected $casts = [
         'amount' => 'decimal:2',

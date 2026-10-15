@@ -24,6 +24,7 @@ function detalhe(): TenantDetail {
 vi.mock('./api', () => ({
   getTenant: vi.fn(async () => detalhe()),
   listPlans: vi.fn(async () => []),
+  getTenantBilling: vi.fn(async () => ({ invoices: [] })),
   suspendTenant: h.suspendTenant,
   activateTenant: h.activateTenant,
   changeTenantPlan: vi.fn(),

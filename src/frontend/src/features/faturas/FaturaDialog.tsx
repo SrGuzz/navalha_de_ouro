@@ -65,6 +65,7 @@ export function FaturaDialog({
   const pagar = usePayInvoice(faturaId)
   const enviando = useRef(false)
   const { data: fatura, isLoading, error, refetch, isFetching } = useInvoice(faturaId, acompanhando)
+  const extra = fatura?.purpose === 'extra'
 
   useEffect(() => {
     if (!faturaId) {
@@ -130,8 +131,10 @@ export function FaturaDialog({
     <Dialog open={!!faturaId} onOpenChange={(v) => !pendente && onOpenChange(v)}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle className="font-display text-lg">Fatura da mensalidade</DialogTitle>
-          <DialogDescription>Cobrança da assinatura da plataforma — não é nota fiscal.</DialogDescription>
+          <DialogTitle className="font-display text-lg">{extra ? 'Cobrança avulsa' : 'Fatura da mensalidade'}</DialogTitle>
+          <DialogDescription>
+            {extra ? 'Cobrança extra da AW Code' : 'Cobrança da assinatura da plataforma'} — não é nota fiscal.
+          </DialogDescription>
         </DialogHeader>
 
         {isLoading && (
@@ -147,8 +150,8 @@ export function FaturaDialog({
               <div>
                 <div className="font-display text-2xl text-ink">{formatarValor(fatura.amount)}</div>
                 <div className="text-[12.5px] text-muted-foreground">
-                  {fatura.planName ?? 'Plano'}
-                  {fatura.currentContract === false && ' · contrato anterior'}
+                  {extra ? (fatura.description ?? 'Cobrança extra') : (fatura.planName ?? 'Plano')}
+                  {!extra && fatura.currentContract === false && ' · contrato anterior'}
                 </div>
               </div>
               <AnimatePresence mode="wait" initial={false}>

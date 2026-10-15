@@ -11,9 +11,12 @@ import { useBillingPlans, useCancelScheduledPlan, useChangePlan, type PlanOption
 import { formatarData, formatarValor } from './rotulos'
 
 function preco(p: PlanOption): string {
+  const periodo = p.billingInterval === 'yearly' ? 'ano' : 'mês'
+  // Plano atual com valor combinado: mostra o que a barbearia paga (igual ao card Assinatura).
+  if (p.current && p.chargedPrice) return `${formatarValor(p.chargedPrice)}/${periodo} · valor combinado`
   if (p.priceOnRequest || p.preco === null) return 'Sob consulta'
   if (Number(p.preco) <= 0) return 'Grátis'
-  return `${formatarValor(p.preco)}/${p.billingInterval === 'yearly' ? 'ano' : 'mês'}`
+  return `${formatarValor(p.preco)}/${periodo}`
 }
 
 function limites(p: PlanOption): string {

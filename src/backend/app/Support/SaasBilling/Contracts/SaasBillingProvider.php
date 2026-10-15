@@ -92,6 +92,19 @@ interface SaasBillingProvider
      */
     public function updatePaymentBillingType(string $paymentId, string $billingType): SaasBillingResult;
 
+    /**
+     * Cobrança avulsa, fora da recorrência (ex.: consultoria). Forma UNDEFINED:
+     * o dono escolhe PIX, boleto ou cartão. NÃO é idempotente no provider: em
+     * resultado incerto, procure pelo externalReference antes de criar outra.
+     */
+    public function createPayment(string $customerId, int $amountCents, string $dueDate, string $description, string $externalReference): SaasBillingResult;
+
+    /** Cobrança pelo externalReference: id = a encontrada (null = nenhuma); data['payment'] normalizada. */
+    public function findPaymentByExternalReference(string $externalReference): SaasBillingResult;
+
+    /** Remove uma cobrança avulsa ainda não paga. */
+    public function deletePayment(string $paymentId): SaasBillingResult;
+
     /** QR Code PIX da cobrança: data = {encodedImage, payload, expirationDate}. */
     public function getPixQrCode(string $paymentId): SaasBillingResult;
 

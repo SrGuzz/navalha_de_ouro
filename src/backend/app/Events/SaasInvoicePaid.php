@@ -11,7 +11,8 @@ class SaasInvoicePaid
 
     public function __construct(
         public string $tenantId,
-        public string $subscriptionId,
+        // Nulo na cobrança extra (não pertence a uma assinatura).
+        public ?string $subscriptionId,
         public string $invoiceId,
     ) {}
 }

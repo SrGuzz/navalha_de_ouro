@@ -33,6 +33,7 @@ const getTenant = vi.fn(async (id: string) => detail(id))
 vi.mock('./api', () => ({
   getTenant: (id: string) => getTenant(id),
   listPlans: vi.fn(async () => []),
+  getTenantBilling: vi.fn(async () => ({ invoices: [] })),
   suspendTenant: vi.fn(),
   activateTenant: vi.fn(),
   changeTenantPlan: vi.fn(),

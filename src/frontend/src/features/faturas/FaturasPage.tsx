@@ -115,8 +115,17 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
                   <td className="px-3 py-2.5">{formatarData(f.dueAt)}</td>
                   <td className="px-3 py-2.5 text-muted-foreground">{periodo}</td>
                   <td className="px-3 py-2.5">
-                    {f.planName ?? '—'}
-                    {f.currentContract === false && <span className="ml-1.5 text-[11px] text-muted-2">(anterior)</span>}
+                    {f.purpose === 'extra' ? (
+                      <span>
+                        {f.description ?? 'Cobrança extra'}
+                        <span className="ml-1.5 text-[11px] text-muted-2">(avulsa)</span>
+                      </span>
+                    ) : (
+                      <>
+                        {f.planName ?? '—'}
+                        {f.currentContract === false && <span className="ml-1.5 text-[11px] text-muted-2">(anterior)</span>}
+                      </>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold text-ink">{formatarValor(f.amount)}</td>
                   <td className="px-3 py-2.5 text-muted-foreground">{rotuloForma(f.issuedMethod)}</td>
@@ -160,8 +169,8 @@ function Historico({ onAbrir }: { onAbrir: (id: string) => void }) {
                   <Pill classe={st.classe}>{st.label}</Pill>
                 </div>
                 <div className="mt-1 text-[12.5px] text-muted-foreground">
-                  Vence {formatarData(f.dueAt)} · {f.planName ?? 'Plano'}
-                  {f.currentContract === false && ' (anterior)'}
+                  Vence {formatarData(f.dueAt)} · {f.purpose === 'extra' ? `${f.description ?? 'Cobrança extra'} (avulsa)` : (f.planName ?? 'Plano')}
+                  {f.purpose !== 'extra' && f.currentContract === false && ' (anterior)'}
                 </div>
                 <div className="mt-0.5 text-[12px] text-muted-2">
                   {periodo !== '—' && <>Período {periodo} · </>}

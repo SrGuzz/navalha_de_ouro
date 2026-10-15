@@ -311,4 +311,26 @@ describe('FaturasPage', () => {
     await waitFor(() => expect(posts.some((p) => p.url.endsWith('/api/billing/plan'))).toBe(true))
     expect(posts.find((p) => p.url.endsWith('/api/billing/plan'))?.body).toEqual({ saasPlanId: 'premium' })
   })
+
+  it('cobrança extra abre como avulsa, com a descrição e sem "contrato anterior"', async () => {
+    const user = userEvent.setup()
+    const extra = fatura({ id: 'f-extra', status: 'pending', purpose: 'extra', description: 'Consultoria de implantação', planName: null, currentContract: null, availableMethod: 'PIX' })
+    LISTA.data.push(extra)
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      url.includes('/api/billing/invoices/f-extra')
+        ? json({ ...extra, instructions: { available: true, pix: PIX, boleto: null }, history: [] })
+        : base(url, init)))
+    try {
+      renderPage()
+
+      const dialogo = await abrirFatura(user, 4)
+      expect(await within(dialogo).findByText('Cobrança avulsa')).toBeInTheDocument()
+      expect(within(dialogo).getByText('Consultoria de implantação')).toBeInTheDocument()
+      expect(within(dialogo).queryByText(/contrato anterior/)).not.toBeInTheDocument()
+      expect(within(dialogo).queryByText('Fatura da mensalidade')).not.toBeInTheDocument()
+    } finally {
+      LISTA.data.pop()
+    }
+  })
 })

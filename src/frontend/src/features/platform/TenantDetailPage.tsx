@@ -9,20 +9,119 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  activateTenant, changeTenantPlan, getTenant, grantTrial, listPlans, retryTenantProvisioning, setContractedPrice, subscribeTenantPlan, suspendTenant,
-  type TenantDetail, type UsagePair,
+  activateTenant, cancelExtraInvoice, changeTenantPlan, createExtraInvoice, getTenant, getTenantBilling, grantTrial, listPlans, retryTenantProvisioning,
+  setContractedPrice, subscribeTenantPlan, suspendTenant, type TenantDetail, type UsagePair,
 } from './api'
 import { PageHeader, StatusBadge, Money } from './components'
 import { QueryError } from '@/components/shared/QueryError'
 import { formatBRL, formatDateShort } from '@/lib/format'
 import { mensagemErro } from '@/lib/http'
 
-/** "1.299,90", "129,90" ou "129.90" → número; vazio ou inválido → null. */
+/** "1.299,90", "129,90", "129.90" ou "12.500" (milhar) → número; vazio ou inválido → null. */
 function lerValor(texto: string): number | null {
   const t = texto.trim()
   if (t === '') return null
-  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
+  // Sem vírgula, ponto seguido de grupos de 3 dígitos é milhar (12.500 = doze mil e quinhentos).
+  const semVirgula = /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : semVirgula)
   return Number.isFinite(n) ? n : null
+}
+
+const STATUS_EXTRA: Record<string, string> = {
+  pending: 'Em aberto', paid: 'Paga', expired: 'Vencida', cancelled: 'Cancelada', refunded: 'Estornada',
+}
+
+/**
+ * Cobrança extra avulsa (consultoria, implantação…): o dono paga em Faturas.
+ * Não renova o período nem bloqueia o painel quando vence.
+ */
+function CobrancasExtras({ tenantId }: { tenantId: string }) {
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['platform', 'tenant', tenantId, 'billing'], queryFn: () => getTenantBilling(tenantId) })
+  const extras = (data?.invoices ?? []).filter((i) => i.purpose === 'extra')
+  const [valor, setValor] = useState('')
+  const [descricao, setDescricao] = useState('')
+  const [vencimento, setVencimento] = useState('')
+  const atualizar = () => qc.invalidateQueries({ queryKey: ['platform', 'tenant', tenantId, 'billing'] })
+  const emitir = useMutation({
+    mutationFn: () => createExtraInvoice(tenantId, { valor: lerValor(valor) ?? 0, descricao: descricao.trim(), vencimento }),
+    onSuccess: (r) => {
+      toast.success(r.emitida ? 'Cobrança extra emitida. O dono já pode pagar em Faturas.' : 'Cobrança registrada. Estamos confirmando com o Asaas.')
+      setValor('')
+      setDescricao('')
+      setVencimento('')
+      atualizar()
+    },
+    meta: { erroTratado: true },
+  })
+  const [paraCancelar, setParaCancelar] = useState<(typeof extras)[number] | null>(null)
+  const cancelar = useMutation({
+    mutationFn: (id: string) => cancelExtraInvoice(id),
+    onSuccess: () => { toast.success('Cobrança extra cancelada.'); setParaCancelar(null); atualizar() },
+  })
+  const numero = lerValor(valor)
+  const pronto = numero !== null && descricao.trim().length >= 5 && vencimento !== ''
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-4">
+      <div className="mb-3 text-[11.5px] tracking-wide text-muted-2 uppercase">Cobrança extra</div>
+      <div className="space-y-2">
+        <label htmlFor="extra-descricao" className="block text-[12px] text-muted-foreground">Descrição (o dono vê)</label>
+        <Input id="extra-descricao" value={descricao} onChange={(e) => setDescricao(e.target.value.slice(0, 255))} placeholder="Ex.: Consultoria de implantação" className="h-9" />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label htmlFor="extra-valor" className="mb-1 block text-[12px] text-muted-foreground">Valor (R$)</label>
+            <Input id="extra-valor" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="450,00" className="h-9" />
+          </div>
+          <div className="flex-1">
+            <label htmlFor="extra-vencimento" className="mb-1 block text-[12px] text-muted-foreground">Vencimento</label>
+            <Input id="extra-vencimento" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className="h-9" />
+          </div>
+        </div>
+        <p className="text-[11.5px] text-muted-2">Não renova o período nem bloqueia o painel se vencer.</p>
+        {emitir.isError && <p role="alert" className="text-[12px] text-red-soft">{mensagemErro(emitir.error)}</p>}
+        <Button size="sm" disabled={!pronto || emitir.isPending} onClick={() => emitir.mutate()}>
+          {emitir.isPending ? 'Emitindo…' : pronto ? `Emitir cobrança de ${formatBRL(numero ?? 0)}` : 'Emitir cobrança'}
+        </Button>
+      </div>
+
+      {extras.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t border-border pt-3 text-[12.5px]">
+          {extras.map((x) => (
+            <li key={x.id} className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-ink">{x.description ?? 'Cobrança extra'}</div>
+                <div className="text-muted-foreground">
+                  {formatBRL(Number(x.amount))}
+                  {x.dueAt && ` · vence ${formatDateShort(new Date(x.dueAt))}`}
+                  {' · '}
+                  {x.emitida === false && x.status === 'pending' ? 'confirmando com o Asaas' : (STATUS_EXTRA[x.status] ?? x.status)}
+                </div>
+              </div>
+              {(x.status === 'pending' || x.status === 'expired') && (
+                <Button size="sm" variant="ghost" disabled={cancelar.isPending} onClick={() => setParaCancelar(x)} aria-label={`Cancelar ${x.description ?? 'cobrança extra'}`}>
+                  Cancelar
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={paraCancelar !== null}
+        onOpenChange={(aberto) => !aberto && setParaCancelar(null)}
+        title="Cancelar esta cobrança extra?"
+        description={paraCancelar
+          ? `${paraCancelar.description ?? 'Cobrança extra'} · ${formatBRL(Number(paraCancelar.amount))}. A cobrança é apagada no Asaas e o link deixa de valer para o dono. Para cobrar de novo, será preciso emitir outra.`
+          : ''}
+        confirmLabel={cancelar.isPending ? 'Cancelando…' : 'Cancelar cobrança'}
+        onConfirm={() => paraCancelar && cancelar.mutate(paraCancelar.id)}
+        pending={cancelar.isPending}
+        closeOnConfirm={false}
+      />
+    </div>
+  )
 }
 
 /**
@@ -307,11 +406,12 @@ export function TenantDetailPage() {
         </div>
       </div>
 
-      {tenant.subscription && (
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        {tenant.subscription && (
           <ValorCombinado key={tenant.subscription.id + (tenant.subscription.precoCombinado ?? '')} tenantId={id} sub={tenant.subscription} onSalvo={invalidate} />
-        </div>
-      )}
+        )}
+        <CobrancasExtras tenantId={id} />
+      </div>
 
       <ConfirmDialog
         open={trocaComValor}

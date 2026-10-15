@@ -43,15 +43,15 @@ class SaasSubscriptionSynchronizer
     /**
      * @param  array<string, mixed>  $dados  cobrança normalizada do provider (opcional)
      */
-    public function syncInvoice(string $invoiceId, SaasInvoiceStatus $novo, array $dados = []): void
+    public function syncInvoice(string $invoiceId, SaasInvoiceStatus $novo, array $dados = [], bool $valoresAtuais = false): void
     {
-        $eventos = DB::transaction(function () use ($invoiceId, $novo, $dados) {
+        $eventos = DB::transaction(function () use ($invoiceId, $novo, $dados, $valoresAtuais) {
             $invoice = SaasInvoice::whereKey($invoiceId)->lockForUpdate()->first();
             if (! $invoice) {
                 return [];
             }
 
-            $this->aplicarDetalhes($invoice, $dados);
+            $this->aplicarDetalhes($invoice, $dados, $valoresAtuais);
 
             if ($invoice->status === $novo) {
                 return []; // idempotência
@@ -79,13 +79,17 @@ class SaasSubscriptionSynchronizer
         }
     }
 
-    /** Atualiza só os detalhes informados pelo provider (links, forma prevista). */
-    public function atualizarDetalhes(string $invoiceId, array $dados): void
+    /**
+     * Atualiza só os detalhes informados pelo provider (links, forma prevista).
+     * `$valoresAtuais`: os dados são o estado atual da cobrança (consulta ou
+     * PAYMENT_UPDATED) e podem trazer valor/vencimento ajustados no Asaas.
+     */
+    public function atualizarDetalhes(string $invoiceId, array $dados, bool $valoresAtuais = false): void
     {
-        DB::transaction(function () use ($invoiceId, $dados) {
+        DB::transaction(function () use ($invoiceId, $dados, $valoresAtuais) {
             $invoice = SaasInvoice::whereKey($invoiceId)->lockForUpdate()->first();
             if ($invoice) {
-                $this->aplicarDetalhes($invoice, $dados);
+                $this->aplicarDetalhes($invoice, $dados, $valoresAtuais);
             }
         });
     }
@@ -93,10 +97,19 @@ class SaasSubscriptionSynchronizer
     /**
      * @param  array<string, mixed>  $dados
      */
-    private function aplicarDetalhes(SaasInvoice $invoice, array $dados): void
+    private function aplicarDetalhes(SaasInvoice $invoice, array $dados, bool $valoresAtuais = false): void
     {
         if ($dados === []) {
             return;
+        }
+
+        // Valor/vencimento ajustados direto no Asaas numa cobrança em aberto:
+        // a fatura local acompanha (paga/cancelada nunca muda), com histórico.
+        if ($valoresAtuais
+            && in_array($invoice->status, [SaasInvoiceStatus::Pending, SaasInvoiceStatus::Expired], true)
+            && in_array(strtoupper((string) data_get($dados, 'status')), ['PENDING', 'OVERDUE'], true)) {
+            $this->aplicarAjuste($invoice, $dados);
+            $this->reabrirSeProrrogada($invoice, $dados);
         }
 
         $campos = array_filter([
@@ -113,6 +126,71 @@ class SaasSubscriptionSynchronizer
         if ($campos !== []) {
             $invoice->update($campos);
         }
+    }
+
+    /** @param  array<string, mixed>  $dados */
+    private function aplicarAjuste(SaasInvoice $invoice, array $dados): void
+    {
+        $valor = data_get($dados, 'value');
+        if (is_numeric($valor)) {
+            $novo = number_format((float) $valor, 2, '.', '');
+            if ($novo !== (string) $invoice->amount) {
+                $antes = (string) $invoice->amount;
+                $invoice->update(['amount' => $novo]);
+                SaasInvoiceEvent::registrar($invoice, 'amount_adjusted', ['message' => "Valor ajustado de R$ {$antes} para R$ {$novo}."]);
+                SaasAudit::log('invoice_amount_adjusted', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id, 'from' => $antes, 'to' => $novo]);
+            }
+        }
+
+        $venc = data_get($dados, 'dueDate');
+        if (is_string($venc) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $venc) && $invoice->due_at?->toDateString() !== $venc) {
+            $antes = $invoice->due_at?->toDateString();
+            $invoice->update(['due_at' => Carbon::parse($venc)]);
+            SaasInvoiceEvent::registrar($invoice, 'due_date_adjusted', ['message' => 'Vencimento ajustado de '.($antes ?? '—')." para {$venc}."]);
+            SaasAudit::log('invoice_due_date_adjusted', $invoice->tenant_id, $invoice->saas_subscription_id, ['invoice_id' => $invoice->id, 'from' => $antes, 'to' => $venc]);
+        }
+    }
+
+    /**
+     * Vencida cujo vencimento foi prorrogado no Asaas (a cobrança voltou a
+     * PENDING com data de hoje em diante): volta a ficar em aberto. Sem outra
+     * fatura vencida, a assinatura sai do atraso (só past_due; suspensão e
+     * cancelamento não mudam aqui). Paga/cancelada nunca chegam aqui.
+     *
+     * @param  array<string, mixed>  $dados
+     */
+    private function reabrirSeProrrogada(SaasInvoice $invoice, array $dados): void
+    {
+        $hoje = now(config('tenant.timezone', 'America/Sao_Paulo'))->toDateString();
+        if ($invoice->status !== SaasInvoiceStatus::Expired
+            || strtoupper((string) data_get($dados, 'status')) !== 'PENDING'
+            || $invoice->due_at === null || $invoice->due_at->toDateString() < $hoje) {
+            return;
+        }
+
+        $invoice->update(['status' => SaasInvoiceStatus::Pending, 'expired_at' => null]);
+        SaasInvoiceEvent::registrar($invoice, 'invoice_reopened', ['message' => 'Vencimento prorrogado no Asaas: a fatura voltou a ficar em aberto.']);
+        SaasAudit::log('invoice_reopened', $invoice->tenant_id, $invoice->saas_subscription_id, [
+            'invoice_id' => $invoice->id, 'due_at' => $invoice->due_at->toDateString(),
+        ]);
+
+        $sub = $invoice->saas_subscription_id
+            ? SaasSubscription::whereKey($invoice->saas_subscription_id)->lockForUpdate()->first()
+            : null;
+        if (! $sub || $sub->status !== SaasSubscriptionStatus::PastDue) {
+            return;
+        }
+        $outrasVencidas = SaasInvoice::where('saas_subscription_id', $sub->id)
+            ->whereKeyNot($invoice->id)
+            ->where('status', SaasInvoiceStatus::Expired->value)
+            ->exists();
+        if ($outrasVencidas) {
+            return;
+        }
+
+        $volta = $sub->trial_ends_at?->isFuture() ? SaasSubscriptionStatus::Trialing : SaasSubscriptionStatus::Active;
+        $sub->update(['status' => $volta, 'grace_period_ends_at' => null]);
+        SaasAudit::log('subscription_past_due_cleared', $sub->tenant_id, $sub->id, ['invoice_id' => $invoice->id, 'to' => $volta->value]);
     }
 
     /**

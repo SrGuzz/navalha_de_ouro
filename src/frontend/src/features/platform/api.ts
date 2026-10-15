@@ -125,6 +125,28 @@ export function retryTenantProvisioning(id: string) {
 export function changeTenantPlan(id: string, saasPlanId: string, combinado?: { precoCombinado: number; motivo: string }) {
   return apiPost(`/api/platform/tenants/${id}/subscription/change-plan`, { saasPlanId, ...combinado })
 }
+export interface TenantBillingInvoice {
+  id: string
+  amount: string
+  status: string
+  dueAt: string | null
+  paidAt: string | null
+  purpose?: 'subscription' | 'extra'
+  description?: string | null
+  /** false = envio ao Asaas ainda sem confirmação (conferido automaticamente). */
+  emitida?: boolean
+}
+export function getTenantBilling(id: string) {
+  return apiGet<{ invoices: TenantBillingInvoice[] }>(`/api/platform/tenants/${id}/billing`)
+}
+/** Cobrança extra avulsa: não renova período nem bloqueia o acesso. */
+export function createExtraInvoice(id: string, payload: { valor: number; descricao: string; vencimento: string }) {
+  return apiPost<{ id: string; status: string; emitida: boolean }>(`/api/platform/tenants/${id}/extra-invoices`, payload)
+}
+export function cancelExtraInvoice(invoiceId: string) {
+  return apiPost<{ id: string; status: string }>(`/api/platform/saas-invoices/${invoiceId}/cancel-extra`, {})
+}
+
 /** Valor combinado com a barbearia; null volta ao preço do plano. Vale para as próximas cobranças. */
 export function setContractedPrice(id: string, valor: number | null, motivo: string) {
   return apiPost(`/api/platform/tenants/${id}/subscription/contracted-price`, { valor, motivo })

@@ -49,8 +49,12 @@ export interface Invoice {
   cardCharge: 'processing' | 'verifying' | 'failed' | null
   cardChargeError: string | null
   createdAt: string | null
+  /** 'extra' = cobrança avulsa da AW Code (não é mensalidade). */
+  purpose?: 'subscription' | 'extra'
+  description?: string | null
   planName?: string | null
-  currentContract?: boolean
+  /** null = cobrança extra (não pertence a contrato). */
+  currentContract?: boolean | null
   history?: InvoiceEvent[]
 }
 
@@ -187,6 +191,8 @@ export interface PlanOption {
   /** Recursos do plano (online_payments, custom_whatsapp, advanced_reports…). */
   features: string[]
   current: boolean
+  /** Plano atual com valor combinado com a AW Code: o valor cobrado de fato. */
+  chargedPrice?: string | null
   /** Escolher este plano agenda a troca para o fim do período já pago. */
   schedules: boolean
   blockers: PlanBlocker[]

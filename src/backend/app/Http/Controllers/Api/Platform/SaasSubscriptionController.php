@@ -8,8 +8,12 @@ use App\Models\SaasInvoice;
 use App\Models\SaasPlan;
 use App\Models\SaasSubscription;
 use App\Models\Tenant;
+use App\Support\SaasBilling\SaasBillingActionException;
 use App\Support\SaasBilling\SaasBillingManager;
+use App\Support\SaasBilling\SaasExtraChargeService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Painel da plataforma: assinaturas/faturas dos tenants + ações administrativas
@@ -69,6 +73,8 @@ class SaasSubscriptionController extends Controller
                 ->map(fn (SaasInvoice $i) => [
                     'id' => $i->id, 'amount' => $i->amount, 'status' => $i->status->value,
                     'dueAt' => $i->due_at?->toIso8601String(), 'paidAt' => $i->paid_at?->toIso8601String(),
+                    'purpose' => $i->purpose ?? SaasInvoice::PURPOSE_SUBSCRIPTION, 'description' => $i->description,
+                    'emitida' => filled($i->provider_payment_id),
                 ]),
         ]);
     }
@@ -94,9 +100,60 @@ class SaasSubscriptionController extends Controller
         $plan = SaasPlan::findOrFail($data['saasPlanId']);
         $preco = isset($data['precoCombinado']) ? round((float) $data['precoCombinado'], 2) : null;
 
-        return $this->tentar(fn () => $this->resumo(
-            $this->billing->changePlan($tenant, $plan, 'platform_admin', (string) $request->user()->id, $preco, $data['motivo'] ?? null)->loadMissing('saasPlan')
-        ));
+        // Mesmo lock da troca pelo dono e do valor combinado: uma por vez.
+        $lock = Cache::lock('saas-plan-change:'.$tenant->id, 120);
+        if (! $lock->get()) {
+            return response()->json(['message' => 'Já há uma mudança de plano desta barbearia em andamento. Tente de novo em instantes.'], 409);
+        }
+
+        try {
+            return $this->tentar(fn () => $this->resumo(
+                $this->billing->changePlan($tenant, $plan, 'platform_admin', (string) $request->user()->id, $preco, $data['motivo'] ?? null)->loadMissing('saasPlan')
+            ));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Cobrança extra avulsa (consultoria etc.): não renova período nem bloqueia o acesso. */
+    public function cobrancaExtra(Request $request, Tenant $tenant, SaasExtraChargeService $extras)
+    {
+        $data = $request->validate([
+            'valor' => ['required', 'numeric', 'min:'.self::VALOR_MINIMO, 'max:100000'],
+            'descricao' => ['required', 'string', 'min:5', 'max:255'],
+            // "Hoje" no fuso das barbearias (à noite, em UTC, já seria amanhã).
+            'vencimento' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.SaasExtraChargeService::hoje()],
+        ], [
+            // Mensagens próprias da extra antes das gerais (o + não sobrescreve).
+            'valor.min' => 'A cobrança precisa ser de pelo menos R$ 5,00.',
+            'valor.required' => 'Informe o valor da cobrança.',
+            'descricao.required' => 'Descreva a cobrança (aparece para o dono e no Asaas).',
+            'descricao.min' => 'Descreva a cobrança com um pouco mais de detalhe.',
+            'vencimento.after_or_equal' => 'O vencimento não pode ser no passado.',
+        ] + self::MENSAGENS);
+
+        try {
+            $invoice = $extras->emitir($tenant, round((float) $data['valor'], 2), trim($data['descricao']),
+                Carbon::parse($data['vencimento']), 'platform_admin', (string) $request->user()->id);
+        } catch (SaasBillingActionException $e) {
+            return response()->json(['message' => $e->getMessage(), 'code' => $e->reason], $e->status);
+        }
+
+        return response()->json([
+            'id' => $invoice->id, 'status' => $invoice->status->value, 'amount' => $invoice->amount,
+            'emitida' => filled($invoice->provider_payment_id),
+        ], 201);
+    }
+
+    public function cancelarCobrancaExtra(Request $request, SaasInvoice $saasInvoice, SaasExtraChargeService $extras)
+    {
+        try {
+            $invoice = $extras->cancelar($saasInvoice, 'platform_admin', (string) $request->user()->id);
+        } catch (SaasBillingActionException $e) {
+            return response()->json(['message' => $e->getMessage(), 'code' => $e->reason], $e->status);
+        }
+
+        return response()->json(['id' => $invoice->id, 'status' => $invoice->status->value]);
     }
 
     /** Valor combinado com a barbearia (null volta ao preço do plano). Vale para as próximas cobranças. */

@@ -52,9 +52,12 @@ class BillingController extends Controller
         $plan = PlanFeatureManager::for($tenant)->plan();
         $perfil = SaasBillingProfile::where('tenant_id', $tenant->id)->where('provider', config('saas_billing.provider'))->first();
 
-        $invoices = $sub
-            ? SaasInvoice::where('saas_subscription_id', $sub->id)->orderByDesc('created_at')->get()
-            : collect();
+        // Mensalidades da assinatura atual + cobranças extras da barbearia.
+        $invoices = SaasInvoice::where(fn ($q) => $q
+            ->when($sub, fn ($q) => $q->where('saas_subscription_id', $sub->id))
+            ->orWhere(fn ($q) => $q->where('tenant_id', $tenant->id)->where('purpose', SaasInvoice::PURPOSE_EXTRA)))
+            ->visivelAoDono()
+            ->orderByDesc('created_at')->get();
         $pago = $plan && (float) $plan->preco > 0;
 
         // Próximo vencimento: fatura em aberto mais antiga ou, sem ela, o fim do
@@ -130,6 +133,7 @@ class BillingController extends Controller
         $atual = $tenant->currentSaasSubscription()?->id;
 
         $pagina = SaasInvoice::where('tenant_id', $tenant->id)
+            ->visivelAoDono()
             ->with('subscription:id,saas_plan_id')
             ->orderByDesc('due_at')->orderByDesc('created_at')
             ->paginate(10);
@@ -140,7 +144,8 @@ class BillingController extends Controller
         return response()->json([
             'data' => $pagina->getCollection()->map(fn (SaasInvoice $i) => $this->fatura($i) + [
                 'planName' => $planos[$i->subscription?->saas_plan_id] ?? null,
-                'currentContract' => $i->saas_subscription_id === $atual,
+                // Extra não pertence a contrato nenhum.
+                'currentContract' => $i->ehExtra() ? null : $i->saas_subscription_id === $atual,
             ])->values(),
             'meta' => [
                 'currentPage' => $pagina->currentPage(),
@@ -163,7 +168,7 @@ class BillingController extends Controller
 
         return response()->json($this->fatura($fatura) + [
             'planName' => $plano?->nome,
-            'currentContract' => $fatura->saas_subscription_id === $tenant->currentSaasSubscription()?->id,
+            'currentContract' => $fatura->ehExtra() ? null : $fatura->saas_subscription_id === $tenant->currentSaasSubscription()?->id,
             'instructions' => $instrucoes,
             'history' => SaasInvoicePaymentService::historico($fatura),
         ]);
@@ -300,7 +305,7 @@ class BillingController extends Controller
     private function faturaDoTenant(Tenant $tenant, string $id): SaasInvoice
     {
         // Escopo explícito por tenant: fatura de outra barbearia = 404.
-        return SaasInvoice::where('tenant_id', $tenant->id)->whereKey($id)->with('subscription:id,saas_plan_id')->firstOrFail();
+        return SaasInvoice::where('tenant_id', $tenant->id)->visivelAoDono()->whereKey($id)->with('subscription:id,saas_plan_id')->firstOrFail();
     }
 
     private function executar(callable $acao): JsonResponse
@@ -332,6 +337,9 @@ class BillingController extends Controller
             'invoiceUrl' => $i->invoice_url,
             'bankSlipUrl' => $i->bank_slip_url,
             'createdAt' => $i->created_at?->toIso8601String(),
+            // 'extra' = cobrança avulsa da AW Code (não é mensalidade).
+            'purpose' => $i->purpose ?? SaasInvoice::PURPOSE_SUBSCRIPTION,
+            'description' => $i->description,
             // Emitida × disponível agora × efetivamente paga — nunca deduzidas da
             // preferência atual nem da escolha na tela.
         ] + SaasInvoicePresenter::formas($i);
