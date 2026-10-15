@@ -1427,6 +1427,12 @@ export const handlers = [
     })
   }),
 
+  // Unidades da rede: o modo demo é uma barbearia independente (sem rede).
+  http.get('/api/rede/unidades', async () => {
+    await delay()
+    return HttpResponse.json({ rede: null, unidades: [] })
+  }),
+
   // Notificações derivadas dos dados do mock (espelha o backend).
   http.get('/api/notificacoes', async () => {
     await delay()

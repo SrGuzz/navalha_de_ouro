@@ -26,6 +26,7 @@ function stubFetch() {
       chamadas.push(url)
       if (url.includes('/api/billing/status')) return json(situacoes.length > 1 ? situacoes.shift() : situacoes[0])
       if (url.includes('/api/barbearia')) return json({ nome: 'Navalha', endereco: '' })
+      if (url.includes('/api/rede/unidades')) return json({ rede: null, unidades: [] })
       return json([])
     }),
   )

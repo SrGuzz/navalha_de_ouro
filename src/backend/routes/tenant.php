@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
 use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\PushController;
+use App\Http\Controllers\Api\RedeController;
 use App\Http\Controllers\Api\RelatorioClientesController;
 use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\RelatorioPainelController;
@@ -196,6 +197,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 
     // Busca do topo do painel: clientes, agendamentos e comandas (filtrados por perfil dentro).
     Route::get('/busca', [BuscaController::class, 'index'])->middleware('throttle:60,1');
+
+    // Trocar de unidade: só lista as unidades ativas da mesma rede (cada uma tem o próprio login).
+    Route::get('/rede/unidades', [RedeController::class, 'unidades'])->middleware('throttle:30,1');
 });
 
 /*

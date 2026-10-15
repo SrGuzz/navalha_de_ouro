@@ -20,6 +20,7 @@ import { useUIStore } from '@/store/ui-store'
 import { useAuthStore } from '@/store/auth-store'
 import { BuscaGlobal } from '@/features/busca/BuscaGlobal'
 import { useNotificacoes } from '@/features/notificacoes/api'
+import { useUnidadesDaRede } from '@/features/rede/api'
 import { logoutAdmin, salvarModoDoPainel } from '@/features/auth/api'
 import { mensagemErro } from '@/lib/http'
 import { initials } from '@/lib/format'
@@ -72,6 +73,9 @@ export function AdminTopbar() {
   const role = ROLE_INFO[perfil]
 
   const { data: notificacoes = [] } = useNotificacoes(!!admin)
+  const { data: rede } = useUnidadesDaRede(!!admin)
+  // Só faz sentido trocar quando a rede tem outra unidade além desta.
+  const unidades = rede && rede.unidades.length > 1 ? rede.unidades : []
   const [lidas, setLidas] = useState<Set<string>>(() => lerLidas())
   const [minhaFoto, setMinhaFoto] = useState(false)
   const naoLidas = useMemo(() => notificacoes.filter((n) => !lidas.has(n.id)).length, [notificacoes, lidas])
@@ -257,6 +261,33 @@ export function AdminTopbar() {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
+          {unidades.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[10.5px] tracking-wide text-muted-2 uppercase">Trocar de unidade</DropdownMenuLabel>
+              {unidades.map((u) => (
+                <DropdownMenuItem
+                  key={u.id}
+                  disabled={u.atual}
+                  // Abre o endereço da outra barbearia (recarrega a página). Com
+                  // alterações não salvas, o aviso do navegador continua valendo.
+                  onSelect={() => window.location.assign(u.url)}
+                  className="justify-between text-[13px] data-[disabled]:opacity-100"
+                >
+                  <span className="min-w-0">
+                    <div className={`truncate ${u.atual ? 'font-semibold text-ink-gold' : ''}`}>{u.nome}</div>
+                    {(u.atual || u.matriz) && (
+                      <div className="text-[11px] text-muted-2">
+                        {[u.matriz && 'Matriz', u.atual && 'Você está aqui'].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </span>
+                  {u.atual && <Check className="size-3.5 flex-none text-gold" />}
+                </DropdownMenuItem>
+              ))}
+              <p className="px-2 pt-0.5 pb-1.5 text-[11px] text-muted-2">Cada unidade tem o próprio login.</p>
+            </>
+          )}
           {admin?.barbeiroId && (
             <>
               <DropdownMenuSeparator />
