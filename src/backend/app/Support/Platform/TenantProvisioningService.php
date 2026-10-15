@@ -38,7 +38,8 @@ class TenantProvisioningService
      */
     public function provision(array $data): ProvisionResult
     {
-        $result = DB::transaction(function () use ($data) {
+        // Trava do nome: o subdomínio não pode estar sendo pego por uma rede agora.
+        $result = SubdomainValidator::reservar((string) $data['subdomain'], fn () => DB::transaction(function () use ($data) {
             $provisionDomain = (bool) config('domain_provisioning.enabled');
             $tenant = Tenant::create([
                 'id' => $data['id'],
@@ -86,7 +87,7 @@ class TenantProvisioningService
             }
 
             return [new ProvisionResult($tenant->fresh(), $owner, $publicToken), $planoPago];
-        });
+        }));
         [$result, $planoPago] = $result;
 
         // Fora da transação (pós-commit): dispara efeitos colaterais.

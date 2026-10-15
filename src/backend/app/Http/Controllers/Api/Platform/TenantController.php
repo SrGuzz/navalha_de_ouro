@@ -11,12 +11,15 @@ use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Rules\Subdomain;
 use App\Support\DomainProvisioning\ProvisioningTracking;
+use App\Support\Platform\EnderecoIndisponivel;
 use App\Support\Platform\PlatformAudit;
+use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\SaasBilling\UsageLimitManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Gestão de tenants pela plataforma. Sem exclusão física — ciclo de vida por
@@ -31,8 +34,10 @@ class TenantController extends Controller
         // Filtros no servidor. O filtro por status de assinatura usa join com a
         // vigente (whereHas evita carregar coleção). Tenants de sistema ficam ocultos.
         $query = Tenant::query()
-            ->with('domainProvisioning')
+            ->with(['domainProvisioning', 'organization:id,nome'])
             ->where('is_system', false)
+            // Candidatas a entrar numa rede: só as independentes.
+            ->when($request->boolean('semRede'), fn ($q) => $q->whereNull('organization_id'))
             ->when($request->filled('busca'), function ($q) use ($request) {
                 $termo = '%'.$request->string('busca').'%';
                 $q->where(fn ($w) => $w->where('nome', 'like', $termo)->orWhere('subdomain', 'like', $termo));
@@ -58,6 +63,11 @@ class TenantController extends Controller
         return response()->json([
             ...$this->resumo($tenant),
             'databaseStrategy' => $tenant->database_strategy->value,
+            'organization' => $tenant->organization ? [
+                'id' => $tenant->organization->id,
+                'nome' => $tenant->organization->nome,
+                'matriz' => $tenant->organization->primary_tenant_id === $tenant->id,
+            ] : null,
             'onlinePaymentEnabled' => (bool) $tenant->online_payment_enabled,
             'subscription' => $sub ? [
                 'id' => $sub->id,
@@ -119,7 +129,11 @@ class TenantController extends Controller
         $data['owner']['convite'] = true;
 
         // Criação centralizada (a mesma do onboarding público).
-        $tenant = $provisioning->provision($data)->tenant;
+        try {
+            $tenant = $provisioning->provision($data)->tenant;
+        } catch (EnderecoIndisponivel $e) {
+            throw ValidationException::withMessages(['subdomain' => $e->getMessage()]);
+        }
 
         PlatformAudit::log($request->user()->id, 'tenant_created', 'tenant', $tenant->id, ['nome' => $tenant->nome]);
 
@@ -148,11 +162,17 @@ class TenantController extends Controller
             ], 422);
         }
 
-        $tenant->update(array_filter([
+        $gravar = fn () => $tenant->update(array_filter([
             'nome' => $data['nome'] ?? null,
             'timezone' => $data['timezone'] ?? null,
             'subdomain' => $data['subdomain'] ?? null,
         ], fn ($v) => $v !== null));
+        try {
+            // Novo endereço: trava o nome contra uma rede pegando o mesmo agora.
+            $trocaEndereco ? SubdomainValidator::reservar($data['subdomain'], $gravar, ignorarTenant: $tenant->id) : $gravar();
+        } catch (EnderecoIndisponivel $e) {
+            throw ValidationException::withMessages(['subdomain' => $e->getMessage()]);
+        }
 
         PlatformAudit::log($request->user()->id, 'tenant_updated', 'tenant', $tenant->id,
             $trocaEndereco ? ['subdomain' => ['from' => $anterior, 'to' => $data['subdomain']]] : []);
@@ -238,6 +258,7 @@ class TenantController extends Controller
             'timezone' => $tenant->timezone,
             'whatsappMode' => $tenant->whatsapp_mode->value,
             'saasPlanId' => $tenant->saas_plan_id,
+            'organization' => $tenant->organization ? ['id' => $tenant->organization->id, 'nome' => $tenant->organization->nome] : null,
             'criadoEm' => $tenant->created_at?->toIso8601String(),
             'domainProvisioning' => $provisioning ? [
                 'status' => $provisioning->status->value,

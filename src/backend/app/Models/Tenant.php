@@ -183,6 +183,12 @@ class Tenant extends Model
         return $this->hasOne(TenantDomainProvisioning::class);
     }
 
+    /** Rede à qual a unidade pertence (null = barbearia independente). */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
     public function saasSubscriptions(): HasMany
     {
         return $this->hasMany(SaasSubscription::class);

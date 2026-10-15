@@ -300,6 +300,16 @@ export function TenantDetailPage() {
               {tenant.subscription ? <StatusBadge status={tenant.subscription.status} /> : <span className="text-muted-2">—</span>}
             </div>
             <div className="flex justify-between"><span className="text-muted-foreground">Plano</span><span className="text-ink">{nomePlanoAtual ?? '—'}</span></div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Rede</span>
+              {tenant.organization ? (
+                <Link to={`/platform/redes/${tenant.organization.id}`} className="truncate text-ink hover:text-gold">
+                  {tenant.organization.nome}{tenant.organization.matriz ? ' (matriz)' : ''}
+                </Link>
+              ) : (
+                <span className="text-muted-2">Independente</span>
+              )}
+            </div>
             <div className="flex justify-between"><span className="text-muted-foreground">Pagamentos online</span><span className="text-ink">{tenant.onlinePaymentEnabled ? 'Ativo' : 'Inativo'}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">WhatsApp</span><span className="text-ink">{tenant.whatsappMode}</span></div>
             {tenant.domainProvisioning && (

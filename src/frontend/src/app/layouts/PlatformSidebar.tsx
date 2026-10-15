@@ -12,6 +12,7 @@ import {
   ScrollText,
   LogOut,
   Menu,
+  Network,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/auth-store'
@@ -23,6 +24,7 @@ import { AwCodeLogo } from '@/features/landing/components/Marcas'
 const ITEMS = [
   { to: '/platform', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/platform/tenants', label: 'Tenants', icon: Building2 },
+  { to: '/platform/redes', label: 'Redes', icon: Network },
   { to: '/platform/planos', label: 'Planos', icon: Package },
   { to: '/platform/assinaturas', label: 'Assinaturas', icon: CreditCard },
   { to: '/platform/faturas', label: 'Faturas SaaS', icon: ReceiptText },

@@ -38,6 +38,8 @@ const PaymentsPage = lazyPage(() => import("@/features/platform/PaymentsPage"), 
 const WhatsAppPage = lazyPage(() => import("@/features/platform/WhatsAppPage"), "WhatsAppPage");
 const AdminsPage = lazyPage(() => import("@/features/platform/AdminsPage"), "AdminsPage");
 const AuditPage = lazyPage(() => import("@/features/platform/AuditPage"), "AuditPage");
+const OrganizationsPage = lazyPage(() => import("@/features/platform/OrganizationsPage"), "OrganizationsPage");
+const OrganizationDetailPage = lazyPage(() => import("@/features/platform/OrganizationsPage"), "OrganizationDetailPage");
 const AdminLoginPage = lazyPage(() => import("@/features/auth/AdminLoginPage"), "AdminLoginPage");
 const OnboardingPage = lazyPage(() => import("@/features/onboarding/OnboardingPage"), "OnboardingPage");
 const ProvisioningPage = lazyPage(() => import("@/features/onboarding/ProvisioningPage"), "ProvisioningPage");
@@ -121,6 +123,8 @@ export const router = createBrowserRouter([
           { index: true, element: <PlatformDashboardPage /> },
           { path: "tenants", element: <TenantsPage /> },
           { path: "tenants/:id", element: <TenantDetailPage /> },
+          { path: "redes", element: <OrganizationsPage /> },
+          { path: "redes/:id", element: <OrganizationDetailPage /> },
           { path: "planos", element: <PlansPage /> },
           { path: "assinaturas", element: <SubscriptionsPage /> },
           { path: "faturas", element: <InvoicesPage /> },

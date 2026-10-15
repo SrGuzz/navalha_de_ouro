@@ -20,6 +20,7 @@ use App\Support\Onboarding\CadastroDuplicado;
 use App\Support\Onboarding\EmailVerification;
 use App\Support\PhoneVerification\PhoneVerificationDiagnostics;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
+use App\Support\Platform\EnderecoIndisponivel;
 use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\SystemTenant;
 use App\Support\Platform\TenantProvisioningService;
@@ -316,8 +317,9 @@ class OnboardingController extends Controller
                     'document' => filled($data['billingDocument'] ?? null) ? CpfCnpj::digits($data['billingDocument']) : null,
                 ],
             ]);
-        } catch (QueryException $e) {
-            // Corrida/double-submit: subdomínio ou e-mail já usados nesse instante.
+        } catch (QueryException|EnderecoIndisponivel $e) {
+            // Corrida/double-submit: subdomínio ou e-mail já usados nesse instante
+            // (por outra barbearia ou pelo endereço de uma rede).
             throw ValidationException::withMessages(['barbearia.subdomain' => 'Este subdomínio acabou de ser registrado. Tente outro.']);
         }
 

@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { PlatformUser } from '@/store/auth-store'
 import type { AvailableMethod, BillingType as SaasBillingType, InvoiceEvent, PaymentInstructions } from '@/features/faturas/api'
 
@@ -85,6 +85,8 @@ export interface TenantRow {
 }
 export interface TenantDetail extends TenantRow {
   onlinePaymentEnabled: boolean
+  /** Rede à qual a barbearia pertence (null = independente). */
+  organization?: { id: string; nome: string; matriz: boolean } | null
   subscription: {
     id: string
     status: string
@@ -156,6 +158,49 @@ export function subscribeTenantPlan(id: string, saasPlanId: string) {
 }
 export function grantTrial(id: string, saasPlanId: string, dias: number) {
   return apiPost(`/api/platform/tenants/${id}/subscription/grant-trial`, { saasPlanId, dias })
+}
+
+// --- Redes (organizações) ---
+export interface OrganizationRow {
+  id: string
+  nome: string
+  /** Endereço reservado para a rede; divide o mesmo espaço dos subdomínios das barbearias. */
+  slug: string | null
+  status: 'active' | 'disabled'
+  matrizId: string | null
+  matrizNome: string | null
+  unidades: number
+}
+export interface OrganizationUnit {
+  id: string
+  nome: string
+  subdomain: string
+  status: string
+  matriz: boolean
+}
+export interface OrganizationDetail extends OrganizationRow {
+  unidadesLista: OrganizationUnit[]
+}
+export function listOrganizations() {
+  return apiGet<OrganizationRow[]>('/api/platform/organizations')
+}
+export function getOrganization(id: string) {
+  return apiGet<OrganizationDetail>(`/api/platform/organizations/${id}`)
+}
+export function createOrganization(payload: { nome: string; slug?: string }) {
+  return apiPost<OrganizationDetail>('/api/platform/organizations', payload)
+}
+export function updateOrganization(
+  id: string,
+  patch: { nome?: string; slug?: string | null; status?: OrganizationRow['status']; matrizId?: string | null },
+) {
+  return apiPatch<OrganizationDetail>(`/api/platform/organizations/${id}`, patch)
+}
+export function addOrganizationUnit(id: string, tenantId: string) {
+  return apiPost<OrganizationDetail>(`/api/platform/organizations/${id}/units`, { tenantId })
+}
+export function removeOrganizationUnit(id: string, tenantId: string) {
+  return apiDelete(`/api/platform/organizations/${id}/units/${tenantId}`)
 }
 
 // --- Plans ---

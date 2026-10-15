@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Platform\DashboardController;
+use App\Http\Controllers\Api\Platform\OrganizationController;
 use App\Http\Controllers\Api\Platform\PaymentObservabilityController;
 use App\Http\Controllers\Api\Platform\PlatformAdminController;
 use App\Http\Controllers\Api\Platform\PlatformAuditController;
@@ -48,6 +49,14 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::post('/tenants/{tenant}/subscription/grant-trial', [SaasSubscriptionController::class, 'grantTrial']);
     Route::post('/tenants/{tenant}/subscription/suspend', [SaasSubscriptionController::class, 'suspend']);
     Route::post('/tenants/{tenant}/subscription/reactivate', [SaasSubscriptionController::class, 'reactivate']);
+
+    // Redes de barbearias (organização → unidades). Sem exclusão física.
+    Route::get('/organizations', [OrganizationController::class, 'index']);
+    Route::post('/organizations', [OrganizationController::class, 'store']);
+    Route::get('/organizations/{organization}', [OrganizationController::class, 'show']);
+    Route::patch('/organizations/{organization}', [OrganizationController::class, 'update']);
+    Route::post('/organizations/{organization}/units', [OrganizationController::class, 'attach']);
+    Route::delete('/organizations/{organization}/units/{tenant}', [OrganizationController::class, 'detach']);
 
     // Planos SaaS (CRUD sem exclusão física).
     Route::get('/saas-plans', [SaasPlanController::class, 'index']);
