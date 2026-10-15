@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\Organization;
+use App\Models\SaasPlan;
 use App\Models\Tenant;
 use App\Rules\Subdomain;
 use App\Support\Platform\EnderecoIndisponivel;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\SubdomainValidator;
+use App\Support\Rede\CoberturaDaMatriz;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +84,11 @@ class OrganizationController extends Controller
             $antes = $org->only(self::CAMPOS_AUDITADOS);
 
             if (array_key_exists('matrizId', $data) && $data['matrizId'] !== $org->primary_tenant_id) {
+                // Filiais pagas pela matriz atual ficariam sem quem pague.
+                if ($org->primary_tenant_id !== null
+                    && Tenant::where('saas_billing_owner_id', $org->primary_tenant_id)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['matrizId' => 'Há unidades pagas pela matriz atual. Tire a cobertura delas antes de trocar a matriz.']);
+                }
                 if ($data['matrizId'] !== null) {
                     // Trava a unidade: não pode sair da rede enquanto vira matriz.
                     $matriz = Tenant::whereKey($data['matrizId'])->lockForUpdate()->first();
@@ -172,6 +179,28 @@ class OrganizationController extends Controller
     }
 
     /**
+     * A matriz passa a pagar a mensalidade da plataforma por esta unidade
+     * (cobrir) ou deixa de pagar; nesse caso a AW Code escolhe na mesma ação
+     * o plano próprio da unidade (nunca volta ao acesso grátis).
+     */
+    public function cobertura(Request $request, Organization $organization, Tenant $tenant, CoberturaDaMatriz $cobertura)
+    {
+        $data = $request->validate([
+            'cobrir' => ['required', 'boolean'],
+            'saasPlanId' => ['required_if:cobrir,false', 'nullable', 'string', 'exists:saas_plans,id'],
+        ], [
+            'saasPlanId.required_if' => 'Escolha o plano que a unidade vai pagar.',
+            'saasPlanId.exists' => 'Plano não encontrado.',
+        ]);
+
+        $request->boolean('cobrir')
+            ? $cobertura->cobrir($organization, $tenant, $this->ator($request))
+            : $cobertura->descobrir($organization, $tenant, SaasPlan::findOrFail($data['saasPlanId']), $this->ator($request));
+
+        return response()->json($this->detalhe($organization->fresh()));
+    }
+
+    /**
      * Grava numa transação; com endereço novo, sob a trava do nome (o mesmo
      * espaço dos subdomínios), conferindo de novo dentro dela.
      *
@@ -243,13 +272,16 @@ class OrganizationController extends Controller
         $o->loadMissing('matriz:id,nome');
 
         return $this->resumo($o) + [
-            'unidadesLista' => $o->tenants()->orderBy('nome')->get(['id', 'nome', 'subdomain', 'status'])
+            'unidadesLista' => $o->tenants()->orderBy('nome')->get(['id', 'nome', 'subdomain', 'status', 'saas_billing_owner_id'])
                 ->map(fn (Tenant $t) => [
                     'id' => $t->id,
                     'nome' => $t->nome,
                     'subdomain' => $t->subdomain,
                     'status' => $t->status?->value ?? (string) $t->status,
                     'matriz' => $t->id === $o->primary_tenant_id,
+                    // Mensalidade paga pela matriz; senão, a situação da própria.
+                    'coberta' => $t->coberta(),
+                    'assinaturaPropria' => $t->currentSaasSubscription()?->status->value,
                 ])->values(),
         ];
     }

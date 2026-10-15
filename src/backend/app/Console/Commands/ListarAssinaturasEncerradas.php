@@ -20,7 +20,8 @@ class ListarAssinaturasEncerradas extends Command
 
     public function handle(): int
     {
-        $linhas = Tenant::query()->where('is_system', false)
+        // Filial paga pela matriz não está sem assinatura.
+        $linhas = Tenant::query()->where('is_system', false)->whereNull('saas_billing_owner_id')
             ->whereHas('saasSubscriptions', fn ($q) => $q->whereNotNull('ended_at'))
             ->whereDoesntHave('saasSubscriptions', fn ($q) => $q->whereNull('ended_at'))
             ->orderBy('nome')->get()

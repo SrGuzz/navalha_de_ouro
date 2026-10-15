@@ -12,7 +12,7 @@ import { DadosCobrancaDialog } from './DadosCobrancaDialog'
 import { FaturaDialog } from './FaturaDialog'
 import { FormaPagamentoDialog } from './FormaPagamentoDialog'
 import { TrocarPlanoDialog } from './TrocarPlanoDialog'
-import { aberta, formatarData, formatarValor, mensagemRestricao, rotuloForma, STATUS_ASSINATURA, statusExibido } from './rotulos'
+import { aberta, formatarData, formatarValor, mensagemRestricao, mensagemRestricaoDaRede, rotuloForma, STATUS_ASSINATURA, statusExibido } from './rotulos'
 
 const ICONE_FORMA = { PIX: QrCode, BOLETO: Barcode, CREDIT_CARD: CreditCard } as const
 
@@ -53,7 +53,9 @@ function Pill({ classe, children }: { classe: string; children: ReactNode }) {
 function AvisoRestricao({ dados }: { dados: BillingOverview }) {
   const reason = dados.restriction.reason
   if (!reason) return null
-  const m = mensagemRestricao(reason, dados.restriction.graceEndsAt, dados.subscription?.currentPeriodEnd)
+  const m = dados.coberta
+    ? mensagemRestricaoDaRede(reason, dados.coberta.matrizNome)
+    : mensagemRestricao(reason, dados.restriction.graceEndsAt, dados.subscription?.currentPeriodEnd)
   return (
     <div
       role={m.grave ? 'alert' : 'status'}
@@ -225,13 +227,20 @@ export function FaturasPage() {
 
   const sub = data.subscription
   const plano = data.plan
-  const pago = !!plano && !plano.free
+  const coberta = data.coberta ?? null
+  // Filial coberta: a forma de pagamento da mensalidade fica com a matriz.
+  const pago = !coberta && !!plano && !plano.free
   const IconeForma = ICONE_FORMA[data.paymentMethod.preferred]
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Faturas" subtitle="Mensalidade da plataforma, forma de pagamento e histórico de cobranças." />
 
+      {coberta && (
+        <div role="status" className="mb-4 rounded-2xl border border-gold/40 bg-gold/5 p-4 text-[13px] text-foreground/90">
+          Esta unidade é paga pela matriz <b className="text-ink">{coberta.matrizNome ?? 'da rede'}</b>. A mensalidade e as faturas ficam no painel da matriz.
+        </div>
+      )}
       <AvisoRestricao dados={data} />
 
       {pago && sub?.setupIssue === 'missing_billing_data' && (
@@ -252,7 +261,12 @@ export function FaturasPage() {
           icone={Receipt}
           acao={sub ? <Button size="sm" variant="outline" onClick={() => setPlanoAberto(true)}>Trocar plano</Button> : undefined}
         >
-          {sub && plano ? (
+          {coberta ? (
+            <div>
+              {plano && <div className="font-display text-xl text-ink">{plano.nome}</div>}
+              <p className="text-[12.5px] text-muted-foreground">Plano da rede, pago pela matriz {coberta.matrizNome ?? ''}.</p>
+            </div>
+          ) : sub && plano ? (
             <div className="divide-y divide-border/50">
               <div className="flex items-center justify-between gap-2 pb-2.5">
                 <div>
@@ -271,6 +285,11 @@ export function FaturasPage() {
                 {sub.currentPeriodEnd && sub.status !== 'trialing' && <Item rotulo="Período atual até">{formatarData(sub.currentPeriodEnd)}</Item>}
                 {sub.gracePeriodEndsAt && sub.status === 'past_due' && <Item rotulo="Tolerância até">{formatarData(sub.gracePeriodEndsAt)}</Item>}
               </div>
+              {(data.unidadesCobertas?.length ?? 0) > 0 && (
+                <p className="pt-2 text-[12.5px] text-muted-foreground">
+                  Também cobre: <span className="text-ink">{data.unidadesCobertas?.join(', ')}</span>
+                </p>
+              )}
               {sub.scheduledChange && (
                 <div role="status" className="mt-2 rounded-xl border border-gold/40 bg-gold/5 p-3 text-[12.5px] text-foreground/90">
                   Troca para o plano <b className="text-ink">{sub.scheduledChange.planName}</b> agendada para{' '}
@@ -321,7 +340,7 @@ export function FaturasPage() {
               )}
             </div>
           ) : (
-            <p className="text-[13px] text-muted-foreground">Não há cobrança no plano atual.</p>
+            <p className="text-[13px] text-muted-foreground">{coberta ? 'A mensalidade é paga pela matriz.' : 'Não há cobrança no plano atual.'}</p>
           )}
         </Cartao>
 

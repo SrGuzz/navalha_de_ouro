@@ -53,11 +53,13 @@ class UsageLimitManager
             return null;
         }
 
-        $sub = $this->tenant->currentSaasSubscription();
+        $sub = $this->tenant->assinaturaQueCobre();
         $data = $sub?->pending_plan_effective_at?->copy()->timezone($this->tenant->timezone ?: config('tenant.timezone'))->format('d/m/Y');
         $rotulo = $recurso === 'barbers' ? ($limite === 1 ? 'profissional ativo' : 'profissionais ativos') : ($limite === 1 ? 'acesso ao painel' : 'acessos ao painel');
 
-        return "A troca para o plano {$agendado->nome}, agendada para {$data}, permite até {$limite} {$rotulo}. Cancele a troca em Faturas para cadastrar mais.";
+        $saida = $this->tenant->coberta() ? 'Fale com o dono da matriz para cadastrar mais.' : 'Cancele a troca em Faturas para cadastrar mais.';
+
+        return "A troca para o plano {$agendado->nome}, agendada para {$data}, permite até {$limite} {$rotulo}. {$saida}";
     }
 
     private function limiteParaNovos(string $recurso): ?int

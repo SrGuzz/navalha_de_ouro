@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -27,6 +27,8 @@ const h = vi.hoisted(() => ({
   addOrganizationUnit: vi.fn(),
   updateOrganization: vi.fn(),
   removeOrganizationUnit: vi.fn(),
+  listPlans: vi.fn(),
+  setUnitCoverage: vi.fn(),
 }))
 
 vi.mock('./api', () => h)
@@ -45,8 +47,19 @@ function renderEm(rota: string) {
   )
 }
 
+beforeAll(() => {
+  // O Select do Radix usa estas APIs do navegador, que o jsdom não tem.
+  Element.prototype.hasPointerCapture ??= () => false
+  Element.prototype.releasePointerCapture ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+})
+
 beforeEach(() => {
   Object.values(h).forEach((f) => f.mockReset())
+  h.listPlans.mockResolvedValue([
+    { id: 'b', nome: 'Basico', preco: '99.90', ativo: true },
+    { id: 'velho', nome: 'Plano antigo', preco: '49.90', ativo: false },
+  ])
   h.listOrganizations.mockResolvedValue([linha])
   h.getOrganization.mockResolvedValue(detalhe())
   h.listTenants.mockResolvedValue({
@@ -331,5 +344,65 @@ describe('Redes de barbearias (plataforma) — detalhe', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não encontramos o que você procura.')
     expect(screen.getByRole('link', { name: '← Voltar para redes' })).toHaveAttribute('href', '/platform/redes')
+  })
+
+  it('a matriz passa a pagar uma filial só depois de confirmar', async () => {
+    const user = userEvent.setup()
+    h.getOrganization.mockResolvedValue(detalhe({
+      unidadesLista: [
+        { id: 'm', nome: 'Premium Centro', subdomain: 'centro', status: 'active', matriz: true, coberta: false, assinaturaPropria: 'active' },
+        { id: 'f', nome: 'Premium Shopping', subdomain: 'shopping', status: 'active', matriz: false, coberta: false, assinaturaPropria: 'active' },
+      ],
+    }))
+    h.setUnitCoverage.mockResolvedValue(detalhe())
+    renderEm('/platform/redes/r1')
+
+    // A matriz não tem a ação (ela paga a própria assinatura).
+    expect(await screen.findByRole('button', { name: 'A matriz paga Premium Shopping' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'A matriz paga Premium Centro' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'A matriz paga Premium Shopping' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'A matriz vai pagar esta unidade?' })
+    expect(dialogo).toHaveTextContent('A assinatura própria dela será encerrada')
+    expect(h.setUnitCoverage).not.toHaveBeenCalled()
+    await user.click(within(dialogo).getByRole('button', { name: 'Matriz paga' }))
+    await waitFor(() => expect(h.setUnitCoverage).toHaveBeenCalledWith('r1', 'f', { cobrir: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('deixar de cobrir exige escolher o plano da unidade', async () => {
+    const user = userEvent.setup()
+    h.getOrganization.mockResolvedValue(detalhe({
+      unidadesLista: [
+        { id: 'm', nome: 'Premium Centro', subdomain: 'centro', status: 'active', matriz: true, coberta: false },
+        { id: 'f', nome: 'Premium Shopping', subdomain: 'shopping', status: 'active', matriz: false, coberta: true, assinaturaPropria: null },
+      ],
+    }))
+    h.setUnitCoverage.mockResolvedValue(detalhe())
+    renderEm('/platform/redes/r1')
+
+    expect(await screen.findByText('Paga pela matriz')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Deixar de cobrir Premium Shopping' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Deixar de cobrir esta unidade?' })
+    await user.click(within(dialogo).getByRole('button', { name: 'Deixar de cobrir' }))
+    expect(h.setUnitCoverage).not.toHaveBeenCalled()
+
+    await user.click(within(dialogo).getByRole('combobox'))
+    // Plano inativo não aparece.
+    expect(screen.queryByRole('option', { name: 'Plano antigo' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('option', { name: 'Basico' }))
+    await user.click(within(dialogo).getByRole('button', { name: 'Deixar de cobrir' }))
+    await waitFor(() => expect(h.setUnitCoverage).toHaveBeenCalledWith('r1', 'f', { cobrir: false, saasPlanId: 'b' }))
+  })
+
+  it('recusa da cobertura fica no diálogo', async () => {
+    const user = userEvent.setup()
+    h.setUnitCoverage.mockRejectedValue(new ApiError(422, 'A matriz precisa ter uma assinatura da plataforma em dia para pagar as filiais.', {}))
+    renderEm('/platform/redes/r1')
+
+    await user.click(await screen.findByRole('button', { name: 'A matriz paga Premium Shopping' }))
+    const dialogo = await screen.findByRole('dialog')
+    await user.click(within(dialogo).getByRole('button', { name: 'Matriz paga' }))
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('A matriz precisa ter uma assinatura da plataforma em dia')
   })
 })

@@ -14,6 +14,11 @@ class OrganizationGuards
     /** @return list<string> */
     public static function bloqueiosParaSair(Tenant $tenant): array
     {
-        return [];
+        $bloqueios = [];
+        if ($tenant->coberta()) {
+            $bloqueios[] = 'Esta unidade é paga pela matriz. Tire a cobertura antes de tirá-la da rede.';
+        }
+
+        return $bloqueios;
     }
 }

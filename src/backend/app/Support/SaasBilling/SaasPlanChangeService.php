@@ -105,7 +105,14 @@ class SaasPlanChangeService
 
         $this->comLock($tenant, function () use ($tenant, $plano, $opcao, $actorId) {
             // Confere de novo dentro do lock: a AW Code pode ter combinado um
-            // valor entre a consulta acima e agora (a troca apagaria o valor).
+            // valor (a troca apagaria o valor) ou passado a unidade para a
+            // matriz entre a consulta acima e agora.
+            if ($tenant->fresh()?->coberta()) {
+                throw new SaasBillingActionException('Esta unidade é paga pela matriz da rede. A troca de plano é feita na matriz.', 422, 'covered');
+            }
+            if ($this->manager->pagaFiliais($tenant)) {
+                throw new SaasBillingActionException('Sua barbearia paga também as unidades da rede. Para trocar de plano, fale com a AW Code.', 422, 'network_payer');
+            }
             if ($this->manager->assinaturaVigente($tenant)?->temPrecoCombinado()) {
                 throw new SaasBillingActionException('Sua barbearia tem um valor combinado com a AW Code. Para trocar de plano, fale com a gente.', 422, 'negotiated_price');
             }
@@ -221,6 +228,11 @@ class SaasPlanChangeService
     {
         $emAtraso = ['reason' => 'overdue', 'message' => 'Pague a mensalidade em aberto para poder trocar de plano.'];
 
+        if ($tenant->coberta()) {
+            $matriz = $tenant->pagador?->nome;
+
+            return ['reason' => 'covered', 'message' => 'Esta unidade é paga pela matriz'.($matriz ? " {$matriz}" : '').'. A troca de plano é feita na matriz.'];
+        }
         if ($sub === null) {
             $ultima = $tenant->currentSaasSubscription();
 
@@ -233,6 +245,9 @@ class SaasPlanChangeService
             };
         }
 
+        if ($this->manager->pagaFiliais($tenant)) {
+            return ['reason' => 'network_payer', 'message' => 'Sua barbearia paga também as unidades da rede. Para trocar de plano, fale com a AW Code.'];
+        }
         if ($sub->temPrecoCombinado()) {
             return ['reason' => 'negotiated_price', 'message' => 'Sua barbearia tem um valor combinado com a AW Code. Para trocar de plano, fale com a gente.'];
         }

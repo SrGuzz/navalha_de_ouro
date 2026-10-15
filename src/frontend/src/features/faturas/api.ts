@@ -24,6 +24,8 @@ export interface BillingStatus {
   graceEndsAt: string | null
   /** Vem do papel autenticado no servidor (não do perfil visual). */
   canManage: boolean
+  /** Nome da matriz que paga a mensalidade desta unidade (null = paga a própria). */
+  coberta?: string | null
 }
 
 export interface Invoice {
@@ -125,6 +127,10 @@ export interface BillingOverview {
   } | null
   paymentMethod: PaymentMethod
   billingProfile: BillingProfile
+  /** Filial paga pela matriz da rede: a mensalidade e as faturas ficam no painel da matriz. */
+  coberta?: { matrizNome: string | null } | null
+  /** Matriz: unidades cuja mensalidade está incluída na dela. */
+  unidadesCobertas?: string[]
 }
 
 export interface InvoicePage {

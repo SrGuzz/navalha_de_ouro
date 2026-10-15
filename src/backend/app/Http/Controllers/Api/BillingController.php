@@ -97,6 +97,7 @@ class BillingController extends Controller
                 'nome' => $plan->nome,
                 'preco' => $plan->preco,
                 // O que a barbearia paga por período (valor combinado com a AW Code, se houver).
+                // Filial coberta não vê o valor combinado da matriz (só o preço do plano).
                 'valorCobrado' => number_format($sub ? $sub->valorCobrado($plan) : (float) $plan->preco, 2, '.', ''),
                 'valorCombinado' => (bool) $sub?->temPrecoCombinado(),
                 'billingInterval' => $plan->billingInterval()->value,
@@ -111,6 +112,10 @@ class BillingController extends Controller
                 'whatsapp_messages' => UsageLimitManager::for($tenant)->usage('whatsapp_messages'),
             ],
             'invoices' => $invoices->map(fn (SaasInvoice $i) => $this->fatura($i)),
+            // Filial paga pela matriz: só o nome dela (nunca faturas ou valor da matriz).
+            'coberta' => $tenant->coberta() ? ['matrizNome' => $tenant->pagador?->nome] : null,
+            // Matriz: unidades cuja mensalidade está incluída na dela.
+            'unidadesCobertas' => Tenant::where('saas_billing_owner_id', $tenant->id)->orderBy('nome')->pluck('nome')->values(),
         ]);
     }
 
@@ -123,6 +128,8 @@ class BillingController extends Controller
         return response()->json(SubscriptionGate::for($tenant)->situacao() + [
             // Permissão vem da identidade autenticada (papel no servidor).
             'canManage' => $user instanceof User && $user->hasRole('dono'),
+            // Nome da matriz que paga esta unidade (o aviso manda falar com ela).
+            'coberta' => $tenant->coberta() ? $tenant->pagador?->nome : null,
         ]);
     }
 

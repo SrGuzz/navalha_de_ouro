@@ -68,6 +68,8 @@ class TenantController extends Controller
                 'nome' => $tenant->organization->nome,
                 'matriz' => $tenant->organization->primary_tenant_id === $tenant->id,
             ] : null,
+            // Mensalidade paga pela matriz da rede (a assinatura própria fica vazia).
+            'cobertaPor' => $tenant->pagador ? ['id' => $tenant->pagador->id, 'nome' => $tenant->pagador->nome] : null,
             'onlinePaymentEnabled' => (bool) $tenant->online_payment_enabled,
             'subscription' => $sub ? [
                 'id' => $sub->id,

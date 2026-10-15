@@ -22,13 +22,17 @@ class SubscriptionGate
 
     public function allowsPlatformAccess(): bool
     {
-        $sub = $this->tenant->currentSaasSubscription();
+        // Filial coberta: vale a assinatura da matriz (atraso da matriz para a
+        // rede inteira, com a mesma tolerância).
+        $sub = $this->tenant->assinaturaQueCobre();
 
         // Sem assinatura vigente: só não bloqueia quem NUNCA teve assinatura
         // (tenant ainda fora do billing). Assinatura que terminou não volta a
-        // liberar o acesso de graça.
+        // liberar o acesso de graça, nem a unidade que já foi paga pela matriz.
         if (! $sub) {
-            return ! $this->assinaturaEncerrada();
+            return ! $this->tenant->coberta()
+                && $this->tenant->saas_gerenciado_em === null
+                && ! $this->assinaturaEncerrada();
         }
 
         return match ($sub->status) {
@@ -49,7 +53,7 @@ class SubscriptionGate
      */
     public function situacao(): array
     {
-        $sub = $this->tenant->currentSaasSubscription();
+        $sub = $this->tenant->assinaturaQueCobre();
         $acesso = $this->allowsPlatformAccess();
         $motivo = match ($sub?->status) {
             null => $acesso ? null : 'canceled',

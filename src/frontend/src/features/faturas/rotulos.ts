@@ -89,6 +89,16 @@ export function formatarValor(valor: string | number | null | undefined): string
 }
 
 /** Texto da restrição para o dono (o que aconteceu e o que fazer). */
+/** Filial paga pela matriz: a pendência é da matriz, não desta unidade. */
+export function mensagemRestricaoDaRede(reason: RestrictionReason, matrizNome?: string | null): { titulo: string; texto: string; grave: boolean } {
+  const matriz = matrizNome ? `matriz ${matrizNome}` : 'matriz da rede'
+  if (reason === 'suspended_admin') return mensagemRestricao(reason)
+  if (reason === 'past_due_grace' || reason === 'canceled_until_period_end') {
+    return { titulo: 'Mensalidade da rede pendente', texto: `Esta unidade é paga pela ${matriz}. Avise o responsável para evitar a restrição do painel.`, grave: false }
+  }
+  return { titulo: 'Painel restrito', texto: `A mensalidade da rede, paga pela ${matriz}, está pendente. Avise o responsável pela matriz.`, grave: true }
+}
+
 export function mensagemRestricao(reason: RestrictionReason, graceEndsAt?: string | null, periodEnd?: string | null): { titulo: string; texto: string; grave: boolean } {
   switch (reason) {
     case 'past_due_grace':

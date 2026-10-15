@@ -87,6 +87,8 @@ export interface TenantDetail extends TenantRow {
   onlinePaymentEnabled: boolean
   /** Rede à qual a barbearia pertence (null = independente). */
   organization?: { id: string; nome: string; matriz: boolean } | null
+  /** Mensalidade paga pela matriz da rede (a assinatura própria fica vazia). */
+  cobertaPor?: { id: string; nome: string } | null
   subscription: {
     id: string
     status: string
@@ -177,6 +179,10 @@ export interface OrganizationUnit {
   subdomain: string
   status: string
   matriz: boolean
+  /** A matriz paga a mensalidade da plataforma por esta unidade. */
+  coberta?: boolean
+  /** Situação da assinatura própria vigente (null = nenhuma). */
+  assinaturaPropria?: string | null
 }
 export interface OrganizationDetail extends OrganizationRow {
   unidadesLista: OrganizationUnit[]
@@ -201,6 +207,10 @@ export function addOrganizationUnit(id: string, tenantId: string) {
 }
 export function removeOrganizationUnit(id: string, tenantId: string) {
   return apiDelete(`/api/platform/organizations/${id}/units/${tenantId}`)
+}
+/** A matriz passa a pagar a unidade (cobrir) ou deixa de pagar; nesse caso, o plano próprio dela. */
+export function setUnitCoverage(id: string, tenantId: string, payload: { cobrir: true } | { cobrir: false; saasPlanId: string }) {
+  return apiPost<OrganizationDetail>(`/api/platform/organizations/${id}/units/${tenantId}/cobertura`, payload)
 }
 
 // --- Plans ---

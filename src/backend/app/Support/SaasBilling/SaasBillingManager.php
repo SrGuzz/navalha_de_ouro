@@ -45,6 +45,7 @@ class SaasBillingManager
     /** Cria a assinatura do tenant. Garante no máximo uma vigente. */
     public function subscribe(Tenant $tenant, SaasPlan $plan, string $actorType = 'system', ?string $actorId = null): SaasSubscription
     {
+        $this->recusarSeCoberta($tenant);
         if ($this->assinaturaVigente($tenant)) {
             throw new \RuntimeException('Tenant já possui uma assinatura SaaS vigente.');
         }
@@ -133,6 +134,7 @@ class SaasBillingManager
         ?float $precoCombinado = null,
         ?string $motivoPreco = null,
     ): SaasSubscription {
+        $this->recusarSeCoberta($tenant);
         $sub = $this->assinaturaVigente($tenant);
         if (! $sub) {
             throw new \RuntimeException('Tenant não possui assinatura vigente para trocar de plano.');
@@ -140,6 +142,10 @@ class SaasBillingManager
         // Valor combinado: só a AW Code troca o plano (o dono apagaria o valor).
         if ($actorType === 'tenant_owner' && $sub->temPrecoCombinado()) {
             throw new \RuntimeException('Esta barbearia tem valor combinado: a troca de plano é feita pela AW Code.');
+        }
+        // Matriz que paga filiais: o plano vale para a rede toda.
+        if ($actorType === 'tenant_owner' && $this->pagaFiliais($tenant)) {
+            throw new \RuntimeException('Esta barbearia paga também unidades da rede: a troca de plano é feita pela AW Code.');
         }
         // Valor combinado é da troca feita pela AW Code; o plano novo sem valor
         // combinado volta ao preço de tabela.
@@ -258,12 +264,13 @@ class SaasBillingManager
      */
     public function scheduleDowngrade(Tenant $tenant, SaasPlan $novoPlano, string $actorType = 'system', ?string $actorId = null): SaasSubscription
     {
+        $this->recusarSeCoberta($tenant);
         $sub = $this->assinaturaVigente($tenant);
         if (! $sub || ! $sub->current_period_end?->isFuture()) {
             throw new \RuntimeException('Tenant não possui período pago em curso para agendar a troca.');
         }
-        if ($sub->temPrecoCombinado()) {
-            throw new \RuntimeException('Esta barbearia tem valor combinado: a troca de plano é feita pela AW Code.');
+        if ($sub->temPrecoCombinado() || $this->pagaFiliais($tenant)) {
+            throw new \RuntimeException('Esta barbearia tem valor combinado ou paga unidades da rede: a troca de plano é feita pela AW Code.');
         }
 
         $viraGratis = (float) $novoPlano->preco <= 0;
@@ -460,6 +467,7 @@ class SaasBillingManager
         string $actorType = 'platform_admin',
         ?string $actorId = null,
     ): SaasSubscription {
+        $this->recusarSeCoberta($tenant);
         $lock = Cache::lock('saas-plan-change:'.$tenant->id, 120);
         if (! $lock->get()) {
             throw new \RuntimeException('Já há uma mudança de plano desta barbearia em andamento. Tente de novo em instantes.');
@@ -565,6 +573,105 @@ class SaasBillingManager
         return $sub->fresh();
     }
 
+    /**
+     * A matriz passa a pagar esta unidade: encerra a assinatura própria dela.
+     * Remote-first: cancela a recorrência no Asaas (que remove junto as
+     * cobranças em aberto dela); se o Asaas não confirmar, nada muda aqui
+     * (SaasBillingActionException). Devolve a assinatura encerrada, ou null
+     * quando a unidade não tinha uma.
+     */
+    public function encerrarParaCobertura(Tenant $tenant, string $matrizId, string $actorType = 'platform_admin', ?string $actorId = null): ?SaasSubscription
+    {
+        $sub = $tenant->currentSaasSubscription();
+        if (! $sub) {
+            return null;
+        }
+
+        // Mesmo lock da criação da recorrência: uma criação em curso (fim do
+        // trial) não grava o id remoto depois deste encerramento.
+        $lock = Cache::lock('saas-remote-subscription:'.$sub->id, 90);
+        if (! $lock->get()) {
+            throw new SaasBillingActionException('A cobrança desta unidade está sendo configurada agora. Tente de novo em instantes.', 409, 'busy');
+        }
+
+        try {
+            $sub->refresh();
+            $remota = $sub->provider_subscription_id;
+            $plano = SaasPlan::find($sub->saas_plan_id);
+            // Sem id local, uma criação incerta pode ter deixado a recorrência no
+            // Asaas: procura pela referência antes de encerrar.
+            if (! $remota && ($sub->remote_setup_error !== null || (float) $plano?->preco > 0)) {
+                $achada = $this->provider()->findSubscriptionByExternalReference($sub->id);
+                if (! $achada->success) {
+                    throw new SaasBillingActionException('Não deu para conferir a assinatura desta unidade no Asaas. Nada mudou: tente de novo em instantes.', 502, 'provider_error');
+                }
+                $remota = ($achada->data['reusable'] ?? false) ? $achada->id : null;
+            }
+            if ($remota && ! $this->cancelarRecorrencia($remota)) {
+                SaasAudit::log('network_cover_cancel_failed', $tenant->id, $sub->id, ['provider_subscription_id' => $remota], $actorType, $actorId);
+                throw new SaasBillingActionException('O Asaas não confirmou o cancelamento da assinatura própria desta unidade. Nada mudou: tente de novo em instantes.', 502, 'provider_error');
+            }
+
+            return $this->gravarEncerramentoPorCobertura($tenant, $sub, $matrizId, (bool) $remota, $actorType, $actorId);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Cancela a recorrência; resposta incerta confere se ela já não existe mais. */
+    private function cancelarRecorrencia(string $id): bool
+    {
+        $resultado = $this->provider()->cancelSubscription($id);
+        if ($resultado->success || $this->providerSubscriptionNotFound($resultado)) {
+            return true;
+        }
+        $remota = $this->provider()->getSubscription($id);
+        if (! $remota->success) {
+            return $this->providerSubscriptionNotFound($remota);
+        }
+
+        return strtoupper((string) $remota->status) !== 'ACTIVE';
+    }
+
+    private function gravarEncerramentoPorCobertura(Tenant $tenant, SaasSubscription $sub, string $matrizId, bool $remotaCancelada, string $actorType, ?string $actorId): SaasSubscription
+    {
+        try {
+            $sub->update([
+                'status' => SaasSubscriptionStatus::Canceled,
+                'cancelled_at' => $sub->cancelled_at ?? now(),
+                'ended_at' => now(),
+                'pending_saas_plan_id' => null,
+                'pending_plan_effective_at' => null,
+            ]);
+        } catch (\Throwable $e) {
+            // Remoto já cancelado + local falhou: registra para conferência.
+            SaasAudit::log('subscription_cover_desync', $tenant->id, $sub->id, ['remote_cancelled' => $remotaCancelada], $actorType, $actorId);
+            throw $e;
+        }
+        $this->cancelarFaturasEmAberto($sub);
+        SaasAudit::log('subscription_ended_network_cover', $tenant->id, $sub->id, [
+            'matriz' => $matrizId,
+            'remote_cancelled' => $remotaCancelada,
+        ], $actorType, $actorId);
+
+        return $sub->fresh();
+    }
+
+    /** A assinatura desta barbearia paga também unidades da rede. */
+    public function pagaFiliais(Tenant $tenant): bool
+    {
+        return Tenant::where('saas_billing_owner_id', $tenant->id)->exists();
+    }
+
+    /** Unidade paga pela matriz não tem cobrança própria da plataforma. */
+    private function recusarSeCoberta(Tenant $tenant): void
+    {
+        // Lê do banco: o model da rota pode ser de antes de uma cobertura.
+        if (Tenant::whereKey($tenant->id)->value('saas_billing_owner_id') !== null) {
+            throw new \RuntimeException('Esta unidade é paga pela matriz da rede.');
+        }
+    }
+
     /** Ação ADMIN: suspende o acesso (restrição, sem apagar dados). */
     public function suspend(Tenant $tenant, string $actorType = 'platform_admin', ?string $actorId = null): SaasSubscription
     {
@@ -608,6 +715,7 @@ class SaasBillingManager
     /** Ação ADMIN: concede/estende trial. */
     public function grantTrial(Tenant $tenant, SaasPlan $plan, int $dias, string $actorType = 'platform_admin', ?string $actorId = null): SaasSubscription
     {
+        $this->recusarSeCoberta($tenant);
         $sub = $this->assinaturaVigente($tenant);
 
         if ($sub) {
@@ -677,6 +785,10 @@ class SaasBillingManager
 
         try {
             $sub->refresh();
+            // Encerrada (ex.: a matriz passou a pagar a unidade): nada a criar.
+            if ($sub->ended_at !== null || Tenant::whereKey($tenant->id)->value('saas_billing_owner_id') !== null) {
+                return;
+            }
             $provider = $this->provider();
 
             if ($sub->provider_subscription_id) {

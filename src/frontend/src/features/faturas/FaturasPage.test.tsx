@@ -79,6 +79,7 @@ const PAGAR = /^Pagar R\$\s129,90$/
 const PIX = { qrCode: null, copyPaste: 'PIX-COPIA-E-COLA', expiresAt: null }
 
 let posts: { url: string; body: unknown }[] = []
+let visaoGeral: Record<string, unknown> = OVERVIEW
 let respostaForma: () => Response | Promise<Response> = () => json({ message: 'ok', paymentMethod: OVERVIEW.paymentMethod })
 let respostaPagar: (body: { method: string }) => Response | Promise<Response>
 /** Estado da fatura aberta no "servidor". */
@@ -115,7 +116,7 @@ function stubFetch() {
         })
       }
       if (url.includes('/api/billing/invoices')) return json(LISTA)
-      if (url.includes('/api/billing')) return json(OVERVIEW)
+      if (url.includes('/api/billing')) return json(visaoGeral)
       return json({})
     }),
   )
@@ -143,6 +144,7 @@ describe('FaturasPage', () => {
   beforeEach(() => {
     stubBrowserApis({ reducedMotion: true })
     posts = []
+    visaoGeral = OVERVIEW
     disponivel = 'CREDIT_CARD'
     respostaForma = () => json({ message: 'ok', paymentMethod: OVERVIEW.paymentMethod })
     respostaPagar = () => json({ state: 'ready', message: 'ok', invoice: LISTA.data[0] })
@@ -298,6 +300,30 @@ describe('FaturasPage', () => {
     expect(screen.getByLabelText('Nome impresso no cartão')).toHaveValue('DONO TESTE')
     expect(screen.getByLabelText('CVV')).toHaveValue('')
   })
+  it('filial paga pela matriz: aviso, sem troca de plano nem forma de pagamento', async () => {
+    visaoGeral = {
+      ...OVERVIEW,
+      restriction: { access: false, reason: 'past_due', graceEndsAt: null },
+      subscription: null,
+      coberta: { matrizNome: 'Navalha Matriz' },
+      unidadesCobertas: [],
+    }
+    renderPage()
+
+    expect(await screen.findByText(/A mensalidade e as faturas ficam no painel da matriz/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('paga pela matriz Navalha Matriz')
+    expect(screen.getByText(/Plano da rede, pago pela matriz Navalha Matriz/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Trocar plano' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Alterar' })).not.toBeInTheDocument()
+  })
+
+  it('matriz mostra as unidades que a mensalidade cobre', async () => {
+    visaoGeral = { ...OVERVIEW, coberta: null, unidadesCobertas: ['Navalha Centro', 'Navalha Sul'] }
+    renderPage()
+
+    expect(await screen.findByText('Navalha Centro, Navalha Sul')).toBeInTheDocument()
+  })
+
   it('o dono troca o plano pela própria tela de Faturas', async () => {
     const user = userEvent.setup()
     renderPage()

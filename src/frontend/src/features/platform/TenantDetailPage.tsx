@@ -310,6 +310,12 @@ export function TenantDetailPage() {
                 <span className="text-muted-2">Independente</span>
               )}
             </div>
+            {tenant.cobertaPor && (
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Mensalidade</span>
+                <span className="truncate text-ink">Paga pela matriz {tenant.cobertaPor.nome}</span>
+              </div>
+            )}
             <div className="flex justify-between"><span className="text-muted-foreground">Pagamentos online</span><span className="text-ink">{tenant.onlinePaymentEnabled ? 'Ativo' : 'Inativo'}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">WhatsApp</span><span className="text-ink">{tenant.whatsappMode}</span></div>
             {tenant.domainProvisioning && (

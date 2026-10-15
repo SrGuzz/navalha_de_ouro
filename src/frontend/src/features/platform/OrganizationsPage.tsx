@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { QueryError } from '@/components/shared/QueryError'
 import { mensagemErro } from '@/lib/http'
 import {
-  addOrganizationUnit, createOrganization, getOrganization, listOrganizations, listTenants, removeOrganizationUnit, updateOrganization,
+  addOrganizationUnit, createOrganization, getOrganization, listOrganizations, listPlans, listTenants, removeOrganizationUnit, setUnitCoverage, updateOrganization,
   type OrganizationDetail, type OrganizationRow, type OrganizationUnit,
 } from './api'
 import { EmptyState, PageHeader, StatusBadge } from './components'
@@ -178,6 +179,10 @@ export function OrganizationDetailPage() {
   /** Troca de matriz aguardando confirmação: `novaMatriz` null = deixar a rede sem matriz. */
   const [matrizPedida, setMatrizPedida] = useState<{ unidade: OrganizationUnit; novaMatriz: string | null } | null>(null)
   const [confirmarDesativar, setConfirmarDesativar] = useState(false)
+  /** Mudança de quem paga a unidade aguardando confirmação. */
+  const [coberturaPedida, setCoberturaPedida] = useState<{ unidade: OrganizationUnit; cobrir: boolean } | null>(null)
+  const [planoProprio, setPlanoProprio] = useState('')
+  const planos = useQuery({ queryKey: ['platform', 'plans'], queryFn: listPlans, enabled: coberturaPedida?.cobrir === false })
 
   const termo = busca.trim()
   // semRede: só barbearias independentes; quem está em outra rede não é candidata.
@@ -215,6 +220,21 @@ export function OrganizationDetailPage() {
     },
     meta: { erroTratado: true },
   })
+  const cobertura = useMutation({
+    mutationFn: ({ tenantId, cobrir, saasPlanId }: { tenantId: string; cobrir: boolean; saasPlanId?: string }) =>
+      setUnitCoverage(id, tenantId, cobrir ? { cobrir: true } : { cobrir: false, saasPlanId: saasPlanId ?? '' }),
+    onSuccess: (_d, { cobrir }) => {
+      toast.success(cobrir ? 'A matriz passou a pagar esta unidade.' : 'A unidade voltou a pagar a própria mensalidade.')
+      setCoberturaPedida(null)
+      atualizar()
+    },
+    meta: { erroTratado: true },
+  })
+  const pedirCobertura = (unidade: OrganizationUnit, cobrir: boolean) => {
+    cobertura.reset()
+    setPlanoProprio('')
+    setCoberturaPedida({ unidade, cobrir })
+  }
   const pedirMatriz = (unidade: OrganizationUnit, novaMatriz: string | null) => {
     trocarMatriz.reset()
     setMatrizPedida({ unidade, novaMatriz })
@@ -241,7 +261,8 @@ export function OrganizationDetailPage() {
 
   const naRede = new Set(org.unidadesLista.map((u) => u.id))
   const resultados = (candidatas.data?.data ?? []).filter((t) => !naRede.has(t.id))
-  const unidadeOcupada = trocarMatriz.isPending || tirar.isPending
+  const unidadeOcupada = trocarMatriz.isPending || tirar.isPending || cobertura.isPending
+  const matrizNome = org.matrizNome ?? 'a matriz'
 
   return (
     <div>
@@ -263,6 +284,7 @@ export function OrganizationDetailPage() {
                   <div className="min-w-0">
                     <Link to={`/platform/tenants/${u.id}`} className="font-semibold text-ink hover:text-gold">{u.nome}</Link>
                     {u.matriz && <span className="ml-2 rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-semibold text-gold">Matriz</span>}
+                    {u.coberta && <span className="ml-2 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-ink">Paga pela matriz</span>}
                     <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
                       <span>{u.subdomain}</span>
                       <StatusBadge status={u.status} />
@@ -280,7 +302,18 @@ export function OrganizationDetailPage() {
                     </Button>
                   )}
                   {!u.matriz && (
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {org.matrizId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={unidadeOcupada}
+                          onClick={() => pedirCobertura(u, !u.coberta)}
+                          aria-label={u.coberta ? `Deixar de cobrir ${u.nome}` : `A matriz paga ${u.nome}`}
+                        >
+                          {u.coberta ? 'Deixar de cobrir' : 'Matriz paga esta unidade'}
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"
@@ -403,6 +436,47 @@ export function OrganizationDetailPage() {
         onConfirm={() => { if (matrizPedida) trocarMatriz.mutate(matrizPedida.novaMatriz) }}
       >
         {trocarMatriz.isError && <p role="alert" className="text-[12px] text-red-soft">{mensagemErro(trocarMatriz.error)}</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={coberturaPedida !== null}
+        onOpenChange={(aberto) => { if (!aberto) setCoberturaPedida(null) }}
+        title={coberturaPedida?.cobrir ? 'A matriz vai pagar esta unidade?' : 'Deixar de cobrir esta unidade?'}
+        description={
+          !coberturaPedida
+            ? ''
+            : coberturaPedida.cobrir
+              ? `${coberturaPedida.unidade.nome} passa a usar o plano de ${matrizNome}, que paga a mensalidade. ${
+                  coberturaPedida.unidade.assinaturaPropria
+                    ? 'A assinatura própria dela será encerrada e as cobranças em aberto dela, canceladas no Asaas.'
+                    : 'Ela não tem assinatura própria em andamento.'
+                } Lembre de ajustar o valor combinado da matriz.`
+              : `${coberturaPedida.unidade.nome} volta a pagar a própria mensalidade, sem teste grátis. Escolha o plano dela.`
+        }
+        confirmLabel={coberturaPedida?.cobrir ? 'Matriz paga' : 'Deixar de cobrir'}
+        destructive={!coberturaPedida?.cobrir}
+        pending={cobertura.isPending}
+        closeOnConfirm={false}
+        onConfirm={() => {
+          if (!coberturaPedida || (!coberturaPedida.cobrir && !planoProprio)) return
+          cobertura.mutate({ tenantId: coberturaPedida.unidade.id, cobrir: coberturaPedida.cobrir, saasPlanId: planoProprio })
+        }}
+      >
+        {coberturaPedida?.cobrir === false && (
+          <div>
+            <label htmlFor="plano-proprio" className="mb-1 block text-[12px] text-muted-foreground">Plano da unidade</label>
+            <Select value={planoProprio} onValueChange={setPlanoProprio}>
+              <SelectTrigger id="plano-proprio" className="h-9 w-full"><SelectValue placeholder="Selecionar plano" /></SelectTrigger>
+              <SelectContent>
+                {(planos.data ?? []).filter((p) => p.ativo).map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!planoProprio && <p className="mt-1 text-[11.5px] text-muted-2">Escolha o plano para continuar.</p>}
+          </div>
+        )}
+        {cobertura.isError && <p role="alert" className="text-[12px] text-red-soft">{mensagemErro(cobertura.error)}</p>}
       </ConfirmDialog>
 
       <ConfirmDialog

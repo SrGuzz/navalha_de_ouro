@@ -126,6 +126,7 @@ class Tenant extends Model
         'auto_confirm_after_payment' => 'boolean',
         'payment_expiration_minutes' => 'integer',
         'is_system' => 'boolean',
+        'saas_gerenciado_em' => 'datetime',
         'accepted_terms_at' => 'datetime',
         'onboarding_completed_at' => 'datetime',
         'min_advance_minutes' => 'integer',
@@ -194,10 +195,34 @@ class Tenant extends Model
         return $this->hasMany(SaasSubscription::class);
     }
 
-    /** Assinatura vigente (não encerrada). É a que dita features/limites/acesso. */
+    /** Assinatura vigente (não encerrada) DESTA unidade. */
     public function currentSaasSubscription(): ?SaasSubscription
     {
         return $this->saasSubscriptions()->whereNull('ended_at')->latest('created_at')->first();
+    }
+
+    /**
+     * Unidade que paga a plataforma por esta (a matriz da rede). Fora de
+     * $fillable: só a plataforma muda, pela ação de cobertura.
+     */
+    public function pagador(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class, 'saas_billing_owner_id');
+    }
+
+    /** A mensalidade desta unidade é paga pela matriz da rede. */
+    public function coberta(): bool
+    {
+        return $this->saas_billing_owner_id !== null;
+    }
+
+    /**
+     * Assinatura que dita acesso, recursos e limites: a da matriz quando a
+     * unidade é coberta (sem ela, nenhuma — nunca a antiga da filial).
+     */
+    public function assinaturaQueCobre(): ?SaasSubscription
+    {
+        return $this->coberta() ? $this->pagador?->currentSaasSubscription() : $this->currentSaasSubscription();
     }
 
     /**

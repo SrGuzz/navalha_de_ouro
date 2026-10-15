@@ -57,6 +57,7 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::patch('/organizations/{organization}', [OrganizationController::class, 'update']);
     Route::post('/organizations/{organization}/units', [OrganizationController::class, 'attach']);
     Route::delete('/organizations/{organization}/units/{tenant}', [OrganizationController::class, 'detach']);
+    Route::post('/organizations/{organization}/units/{tenant}/cobertura', [OrganizationController::class, 'cobertura']);
 
     // Planos SaaS (CRUD sem exclusão física).
     Route::get('/saas-plans', [SaasPlanController::class, 'index']);
