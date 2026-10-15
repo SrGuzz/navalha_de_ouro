@@ -14,6 +14,7 @@ import {
   type OrganizationDetail, type OrganizationRow, type OrganizationUnit,
 } from './api'
 import { EmptyState, PageHeader, StatusBadge } from './components'
+import { AcessosAoConsolidado, CopiarConfiguracoes } from './RedeConfiguracoes'
 
 const NOME_MIN = 3
 const NOME_MAX = 120
@@ -403,6 +404,13 @@ export function OrganizationDetailPage() {
             <p className="mt-2 text-[11.5px] text-muted-2">{AVISO_SITUACAO}</p>
           </section>
         </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="md:col-span-2">
+          <CopiarConfiguracoes key={org.id} org={org} />
+        </div>
+        <AcessosAoConsolidado key={org.id} org={org} />
       </div>
 
       <ConfirmDialog

@@ -59,12 +59,41 @@ class RelatoriosDeFaturamento extends RelatorioDoPainel
         return [
             'kpis' => [
                 ...$atual,
-                'ticketMedio' => $vendas > 0 ? self::r2(($atual['servicosBalcao'] + $atual['servicosSite'] + $atual['produtos']) / $vendas) : null,
+                'ticketMedio' => self::ticketMedio($atual['servicosBalcao'] + $atual['servicosSite'] + $atual['produtos'], $vendas),
                 'vendas' => $vendas,
             ],
             'anterior' => $anterior,
             'meses' => array_map(fn ($m) => ['mes' => $m['mes'], ...$this->composicao($entre($m['de'], $m['ate']))], $meses),
         ];
+    }
+
+    /**
+     * Receita, vendas e ticket médio do período (até hoje), como o Resumo
+     * mostra, e os brutos sem arredondar (`receitaBruta` e `baseDoTicketBruta`,
+     * serviços + produtos sem mensalidades nem estornos) para quem soma
+     * unidades arredondar só no fim.
+     *
+     * @return array{receita: float, vendas: int, ticketMedio: ?float, receitaBruta: float, baseDoTicketBruta: float}
+     */
+    public function totais(): array
+    {
+        $bruta = $this->composicaoBruta(Recebimentos::entre($this->de, $this->referencia, $this->tz));
+        $c = self::arredondar($bruta);
+        $vendas = Recebimentos::vendas($this->de, $this->referencia, $this->tz);
+
+        return [
+            'receita' => $c['receita'],
+            'vendas' => $vendas,
+            'ticketMedio' => self::ticketMedio($c['servicosBalcao'] + $c['servicosSite'] + $c['produtos'], $vendas),
+            'receitaBruta' => $bruta['servicosBalcao'] + $bruta['servicosSite'] + $bruta['produtos'] + $bruta['mensalidades'] - $bruta['estornos'],
+            'baseDoTicketBruta' => $bruta['servicosBalcao'] + $bruta['servicosSite'] + $bruta['produtos'],
+        ];
+    }
+
+    /** Ticket médio: serviços + produtos ÷ vendas (mensalidades e estornos ficam fora). */
+    public static function ticketMedio(float $servicosEProdutos, int $vendas): ?float
+    {
+        return $vendas > 0 ? self::r2($servicosEProdutos / $vendas) : null;
     }
 
     /**
@@ -76,6 +105,17 @@ class RelatoriosDeFaturamento extends RelatorioDoPainel
      * @return array{receita: float, servicosBalcao: float, servicosSite: float, produtos: float, mensalidades: float, estornos: float}
      */
     private function composicao(Collection $recebimentos): array
+    {
+        return self::arredondar($this->composicaoBruta($recebimentos));
+    }
+
+    /**
+     * As partes de `composicao`, sem arredondar.
+     *
+     * @param  Collection<int, array<string, mixed>>  $recebimentos
+     * @return array{servicosBalcao: float, servicosSite: float, produtos: float, mensalidades: float, estornos: float}
+     */
+    private function composicaoBruta(Collection $recebimentos): array
     {
         $partes = $this->partesDasComandas($recebimentos->pluck('comandaId')->filter()->unique()->values()->all());
         $c = ['servicosBalcao' => 0.0, 'servicosSite' => 0.0, 'produtos' => 0.0, 'mensalidades' => 0.0, 'estornos' => 0.0];
@@ -95,6 +135,16 @@ class RelatoriosDeFaturamento extends RelatorioDoPainel
                 $c['servicosBalcao'] += $r['valor'] * (1 - $fracaoProdutos);
             }
         }
+
+        return $c;
+    }
+
+    /**
+     * @param  array{servicosBalcao: float, servicosSite: float, produtos: float, mensalidades: float, estornos: float}  $c
+     * @return array{receita: float, servicosBalcao: float, servicosSite: float, produtos: float, mensalidades: float, estornos: float}
+     */
+    private static function arredondar(array $c): array
+    {
         $c = array_map(fn ($v) => self::r2($v), $c);
 
         return ['receita' => self::r2($c['servicosBalcao'] + $c['servicosSite'] + $c['produtos'] + $c['mensalidades'] - $c['estornos'])] + $c;

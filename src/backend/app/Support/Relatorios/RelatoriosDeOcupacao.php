@@ -58,6 +58,38 @@ class RelatoriosDeOcupacao extends RelatorioDoPainel
         return $uso;
     }
 
+    /**
+     * Minutos disponíveis e vendidos no período (até hoje), a base da taxa.
+     *
+     * @return array{disponivel: int, vendido: int}
+     */
+    public function minutos(): array
+    {
+        [$disp, $vend] = self::somarUso($this->usoPorDia($this->de, $this->referencia));
+
+        return ['disponivel' => $disp, 'vendido' => $vend];
+    }
+
+    /**
+     * @param  array<string, array<string, array{0: int, 1: int}>>  $uso
+     * @return array{0: int, 1: int} [disponível, vendido], de todos ou de um profissional
+     */
+    private static function somarUso(array $uso, ?string $barbeiro = null): array
+    {
+        $disp = 0;
+        $vend = 0;
+        foreach ($uso as $porBarbeiro) {
+            foreach ($porBarbeiro as $b => [$d, $v]) {
+                if ($barbeiro === null || $barbeiro === $b) {
+                    $disp += $d;
+                    $vend += $v;
+                }
+            }
+        }
+
+        return [$disp, $vend];
+    }
+
     /** Receita média por hora atendida: valor dos serviços concluídos ÷ horas deles. */
     private function receitaPorHora(): ?float
     {
@@ -75,20 +107,7 @@ class RelatoriosDeOcupacao extends RelatorioDoPainel
         $uso = $this->usoPorDia($this->de, $this->referencia);
         [$antDe, $antAte] = $this->anterior();
         $usoAnterior = $this->usoPorDia($antDe, $antAte);
-        $somar = function (array $uso, ?string $barbeiro = null): array {
-            $disp = 0;
-            $vend = 0;
-            foreach ($uso as $porBarbeiro) {
-                foreach ($porBarbeiro as $b => [$d, $v]) {
-                    if ($barbeiro === null || $barbeiro === $b) {
-                        $disp += $d;
-                        $vend += $v;
-                    }
-                }
-            }
-
-            return [$disp, $vend];
-        };
+        $somar = fn (array $uso, ?string $barbeiro = null): array => self::somarUso($uso, $barbeiro);
 
         [$disp, $vend] = $somar($uso);
         [$dispAnt, $vendAnt] = $somar($usoAnterior);

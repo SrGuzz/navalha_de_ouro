@@ -200,6 +200,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 
     // Trocar de unidade: só lista as unidades ativas da mesma rede (cada uma tem o próprio login).
     Route::get('/rede/unidades', [RedeController::class, 'unidades'])->middleware('throttle:30,1');
+    // Consolidado da rede: o menu pergunta se mostra (a resposta é conferida de novo a cada pedido).
+    Route::get('/rede/consolidado/acesso', [RedeController::class, 'acessoConsolidado'])->middleware('throttle:60,1');
 });
 
 /*
@@ -275,6 +277,8 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,recepcao'])->group
 */
 Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::patch('/barbearia', [BarbeariaController::class, 'update']);
+    // Relatório consolidado da rede (só na matriz, com acesso liberado pela AW Code).
+    Route::get('/rede/consolidado', [RedeController::class, 'consolidado'])->middleware('throttle:30,1');
     // Busca de CEP para o formulário de endereço (ViaCEP pelo servidor).
     Route::get('/cep/{cep}', [CepController::class, 'show'])->middleware('throttle:30,1');
 

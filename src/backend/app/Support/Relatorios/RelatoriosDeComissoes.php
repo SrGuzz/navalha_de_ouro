@@ -82,6 +82,15 @@ class RelatoriosDeComissoes extends RelatorioDoPainel
         return [$prod, $com];
     }
 
+    /**
+     * Comissão do período sem arredondar (a do KPI de Profissionais, que
+     * arredonda só a soma): quem soma unidades arredonda só no fim.
+     */
+    public function comissaoBruta(): float
+    {
+        return $this->somar($this->concluidos($this->de, $this->ate))[1];
+    }
+
     // ============================================================ profissional
 
     private function porProfissional(): array

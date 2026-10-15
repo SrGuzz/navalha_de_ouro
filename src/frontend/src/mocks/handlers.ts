@@ -1433,6 +1433,16 @@ export const handlers = [
     return HttpResponse.json({ rede: null, unidades: [] })
   }),
 
+  // Consolidado da rede: sem rede no demo, o dono não tem acesso (o menu não mostra "Rede").
+  http.get('/api/rede/consolidado/acesso', async () => {
+    await delay()
+    return HttpResponse.json({ pode: false })
+  }),
+  http.get('/api/rede/consolidado', async () => {
+    await delay()
+    return HttpResponse.json({ message: 'O relatório da rede não está liberado para você.' }, { status: 403 })
+  }),
+
   // Notificações derivadas dos dados do mock (espelha o backend).
   http.get('/api/notificacoes', async () => {
     await delay()

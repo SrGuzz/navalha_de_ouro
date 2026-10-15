@@ -89,6 +89,19 @@ class RelatoriosDeAssinaturas extends RelatorioDoPainel
         return $entrou !== null && $entrou <= $dia && ($saiu === null || $saiu > $dia);
     }
 
+    /**
+     * MRR e assinantes ativos agora (o MRR da aba Recorrente): mensalidade de
+     * cada assinatura ativa, trimestral e anual divididas pelos meses.
+     *
+     * @return array{mrr: float, ativas: int}
+     */
+    public function mrrAtual(): array
+    {
+        $ativas = $this->todas()->where('status', 'ativo');
+
+        return ['mrr' => (float) $ativas->sum(fn ($a) => $this->mensal($a)), 'ativas' => $ativas->count()];
+    }
+
     // ============================================================= recorrente
 
     private function recorrente(): array
@@ -136,7 +149,7 @@ class RelatoriosDeAssinaturas extends RelatorioDoPainel
             ];
         }, $this->meses());
 
-        $mrr = $ativas->sum(fn ($a) => $this->mensal($a));
+        $mrr = $this->mrrAtual()['mrr'];
 
         return [
             'kpis' => [

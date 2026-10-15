@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\Platform\DashboardController;
+use App\Http\Controllers\Api\Platform\OrganizationConfigCopyController;
 use App\Http\Controllers\Api\Platform\OrganizationController;
+use App\Http\Controllers\Api\Platform\OrganizationReportAccessController;
 use App\Http\Controllers\Api\Platform\PaymentObservabilityController;
 use App\Http\Controllers\Api\Platform\PlatformAdminController;
 use App\Http\Controllers\Api\Platform\PlatformAuditController;
@@ -58,6 +60,11 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::post('/organizations/{organization}/units', [OrganizationController::class, 'attach']);
     Route::delete('/organizations/{organization}/units/{tenant}', [OrganizationController::class, 'detach']);
     Route::post('/organizations/{organization}/units/{tenant}/cobertura', [OrganizationController::class, 'cobertura']);
+    // Copiar configurações da matriz para filiais (prévia ou aplicar) e acesso ao consolidado.
+    Route::post('/organizations/{organization}/copiar-configuracoes', [OrganizationConfigCopyController::class, 'store'])->middleware('throttle:30,1');
+    Route::get('/organizations/{organization}/acessos-consolidado', [OrganizationReportAccessController::class, 'index']);
+    Route::post('/organizations/{organization}/acessos-consolidado', [OrganizationReportAccessController::class, 'store']);
+    Route::delete('/organizations/{organization}/acessos-consolidado/{user}', [OrganizationReportAccessController::class, 'destroy']);
 
     // Planos SaaS (CRUD sem exclusão física).
     Route::get('/saas-plans', [SaasPlanController::class, 'index']);

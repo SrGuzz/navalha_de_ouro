@@ -1,11 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Lock } from 'lucide-react'
-import { endOfMonth, format, startOfMonth, subMonths } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { baixarCsv } from '@/lib/csv'
 import { cn } from '@/lib/utils'
 import { useRelatorios } from './api'
@@ -14,6 +11,8 @@ import { RelatoriosClientes } from './clientes/RelatoriosClientes'
 import { RelatoriosComissoes } from './comissoes/RelatoriosComissoes'
 import { Carregando } from './comum/GrupoDeRelatorios'
 import type { Csv } from './comum/exportar'
+import { textoDoPeriodo, useMesesRecentes } from './comum/periodo'
+import { SeletorDeMes } from './comum/SeletorDeMes'
 import { RelatoriosFaturamento } from './faturamento/RelatoriosFaturamento'
 import { RelatoriosOcupacao } from './ocupacao/RelatoriosOcupacao'
 import { RelatoriosProdutos } from './produtos/RelatoriosProdutos'
@@ -40,24 +39,8 @@ function grupoLembrado(): Grupo {
   }
 }
 
-function capitalizar(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 export function RelatoriosPage() {
-  const meses = useMemo(
-    () =>
-      Array.from({ length: 6 }, (_, i) => {
-        const d = subMonths(startOfMonth(new Date()), i)
-        return {
-          key: format(d, 'yyyy-MM'),
-          label: capitalizar(format(d, "MMMM 'de' yyyy", { locale: ptBR })),
-          de: format(startOfMonth(d), 'yyyy-MM-dd'),
-          ate: format(endOfMonth(d), 'yyyy-MM-dd'),
-        }
-      }),
-    [],
-  )
+  const meses = useMesesRecentes()
 
   // Link de outra tela (ex.: Despesas › "Ver o lucro do mês"): ?grupo=faturamento&aba=lucro&mes=2026-10.
   const [params] = useSearchParams()
@@ -97,21 +80,10 @@ export function RelatoriosPage() {
     <div>
       <PageHeader
         title="Relatórios"
-        subtitle={`Período: ${format(new Date(`${mes.de}T00:00:00`), 'dd/MM')} — ${format(new Date(`${mes.ate}T00:00:00`), 'dd/MM/yyyy')}`}
+        subtitle={textoDoPeriodo(mes)}
         actions={
           <>
-            <Select value={mesKey} onValueChange={setMesKey}>
-              <SelectTrigger className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {meses.map((m) => (
-                  <SelectItem key={m.key} value={m.key}>
-                    {m.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SeletorDeMes meses={meses} value={mesKey} onChange={setMesKey} />
             <button
               onClick={exportar}
               disabled={!podeExportar}

@@ -29,6 +29,10 @@ const h = vi.hoisted(() => ({
   removeOrganizationUnit: vi.fn(),
   listPlans: vi.fn(),
   setUnitCoverage: vi.fn(),
+  copyMatrixSettings: vi.fn(),
+  listConsolidatedAccess: vi.fn(),
+  grantConsolidatedAccess: vi.fn(),
+  revokeConsolidatedAccess: vi.fn(),
 }))
 
 vi.mock('./api', () => h)
@@ -61,6 +65,7 @@ beforeEach(() => {
     { id: 'velho', nome: 'Plano antigo', preco: '49.90', ativo: false },
   ])
   h.listOrganizations.mockResolvedValue([linha])
+  h.listConsolidatedAccess.mockResolvedValue({ donos: [] })
   h.getOrganization.mockResolvedValue(detalhe())
   h.listTenants.mockResolvedValue({
     data: [

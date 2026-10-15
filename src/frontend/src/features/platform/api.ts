@@ -213,6 +213,59 @@ export function setUnitCoverage(id: string, tenantId: string, payload: { cobrir:
   return apiPost<OrganizationDetail>(`/api/platform/organizations/${id}/units/${tenantId}/cobertura`, payload)
 }
 
+/** Grupos de configurações que a AW Code copia da matriz para as unidades (pagamento, aparência, horários e catálogo ficam fora). */
+export type GrupoDeConfiguracao = 'agendamento' | 'lembrete' | 'faltas' | 'fidelidade'
+/** Valor efetivo de um campo, como a tela de Configurações mostra. */
+export type ValorDeConfiguracao = number | boolean | string | null
+export interface CopiaUnidade {
+  id: string
+  nome: string
+  /** Prévia: 'diferencas' | 'igual'. Ao aplicar: 'aplicado' | 'sem_mudancas' | 'pulado' (havia diferença, mas tudo foi pulado). */
+  resultado: 'diferencas' | 'igual' | 'aplicado' | 'sem_mudancas' | 'pulado'
+  mudancas: { grupo: GrupoDeConfiguracao; campo: string; de: ValorDeConfiguracao; para: ValorDeConfiguracao }[]
+  pulados: { grupo: GrupoDeConfiguracao; campo: string; motivo: string }[]
+}
+export interface CopiaDeConfiguracoes {
+  previa: boolean
+  matriz: { id: string; nome: string }
+  grupos: GrupoDeConfiguracao[]
+  unidades: CopiaUnidade[]
+  /** Identifica a matriz, os valores dela nos grupos pedidos e a escolha. A cópia envia de volta a da prévia; se mudou, 422 (errors.versao). */
+  versao: string
+}
+/** `previa: true` só compara (nada é gravado); `false` copia de verdade, com a `versao` da prévia confirmada. */
+export function copyMatrixSettings(id: string, payload: { grupos: GrupoDeConfiguracao[]; unidades: string[]; previa: boolean; versao?: string }) {
+  return apiPost<CopiaDeConfiguracoes>(`/api/platform/organizations/${id}/copiar-configuracoes`, payload)
+}
+
+/**
+ * Donos atuais da matriz e quem já recebeu acesso ao relatório consolidado da rede.
+ * Uma concessão ativa continua cadastrada mesmo quando a pessoa deixa de poder
+ * usá-la (não é mais dona, a matriz mudou...): `elegivel` false + `motivo`.
+ */
+export interface AcessosConsolidado {
+  donos: {
+    userId: string
+    nome: string
+    email: string
+    /** Concessão ativa (não revogada). */
+    ativo: boolean
+    concedidoEm: string | null
+    /** Dono ativo da matriz atual de uma rede ativa: só assim o acesso vale. */
+    elegivel: boolean
+    motivo: string | null
+  }[]
+}
+export function listConsolidatedAccess(id: string) {
+  return apiGet<AcessosConsolidado>(`/api/platform/organizations/${id}/acessos-consolidado`)
+}
+export function grantConsolidatedAccess(id: string, userId: string) {
+  return apiPost<AcessosConsolidado>(`/api/platform/organizations/${id}/acessos-consolidado`, { userId })
+}
+export function revokeConsolidatedAccess(id: string, userId: string) {
+  return apiDelete(`/api/platform/organizations/${id}/acessos-consolidado/${encodeURIComponent(userId)}`)
+}
+
 // --- Plans ---
 export interface PlanRow {
   id: string

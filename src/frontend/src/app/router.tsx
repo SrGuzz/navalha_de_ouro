@@ -71,6 +71,7 @@ const EquipePage = lazyPage(() => import("@/features/equipe/EquipePage"), "Equip
 const CaixaPage = lazyPage(() => import("@/features/caixa/CaixaPage"), "CaixaPage");
 const EstoquePage = lazyPage(() => import("@/features/estoque/EstoquePage"), "EstoquePage");
 const RelatoriosPage = lazyPage(() => import("@/features/relatorios/RelatoriosPage"), "RelatoriosPage");
+const ConsolidadoPage = lazyPage(() => import("@/features/rede/ConsolidadoPage"), "ConsolidadoPage");
 const DespesasPage = lazyPage(() => import("@/features/despesas/DespesasPage"), "DespesasPage");
 const ConfiguracoesPage = lazyPage(() => import("@/features/configuracoes/ConfiguracoesPage"), "ConfiguracoesPage");
 const FaturasPage = lazyPage(() => import("@/features/faturas/FaturasPage"), "FaturasPage");
@@ -156,6 +157,15 @@ export const router = createBrowserRouter([
           { path: "estoque", element: <EstoquePage /> },
           { path: "despesas", element: <DespesasPage /> },
           { path: "relatorios", element: <RelatoriosPage /> },
+          // Consolidado da rede: dono da matriz com acesso liberado pela AW Code (o servidor confere a cada consulta).
+          {
+            path: "rede",
+            element: (
+              <RequireDono description="Somente o dono da matriz, com acesso liberado pela AW Code, vê o relatório consolidado da rede.">
+                <ConsolidadoPage />
+              </RequireDono>
+            ),
+          },
           { path: "configuracoes", element: <ConfiguracoesPage /> },
           // Mensalidade da plataforma: só o dono (também é a área liberada quando o painel está restrito).
           { path: "faturas", element: <RequireDono><FaturasPage /></RequireDono> },

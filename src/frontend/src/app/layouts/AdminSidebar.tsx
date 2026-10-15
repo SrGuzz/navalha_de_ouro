@@ -12,6 +12,7 @@ import {
   Settings,
   Receipt,
   HandCoins,
+  Network,
 } from 'lucide-react'
 import { getNavItems } from '@/store/session-store'
 import type { Perfil } from '@/types/domain'
@@ -19,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/store/ui-store'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { useAuthStore } from '@/store/auth-store'
+import { useAcessoConsolidado } from '@/features/rede/api'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
 import { NotificacoesButton } from '@/pwa/NotificacoesButton'
 import { MobileNavSheet } from './MobileNavSheet'
@@ -34,6 +36,7 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
   estoque: Package,
   despesas: HandCoins,
   relatorios: BarChart3,
+  rede: Network,
   config: Settings,
   faturas: Receipt,
 }
@@ -46,6 +49,12 @@ function AdminNav({ perfil, collapsed, onNavigate }: { perfil: Perfil; collapsed
   // Faturas depende do papel AUTENTICADO (servidor), não do perfil visual.
   const donoAutenticado = useAuthStore((s) => s.admin?.perfil === 'dono')
   const navItems = getNavItems(perfil).filter((i) => i.id !== 'faturas' || donoAutenticado)
+  // Consolidado da rede: só o dono da matriz com acesso liberado (o servidor decide).
+  const { data: consolidado } = useAcessoConsolidado(donoAutenticado)
+  if (donoAutenticado && consolidado?.pode) {
+    const depois = navItems.findIndex((i) => i.id === 'relatorios')
+    navItems.splice(depois + 1, 0, { id: 'rede', label: 'Rede', path: '/admin/rede' })
+  }
   const { data: barbearia } = useBarbearia()
 
   // Nome/inicial/endereço vêm da barbearia configurada (não mais hardcoded).

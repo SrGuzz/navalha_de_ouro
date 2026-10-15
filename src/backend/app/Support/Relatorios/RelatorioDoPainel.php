@@ -117,7 +117,8 @@ abstract class RelatorioDoPainel
         return CarbonImmutable::parse((string) $instante, 'UTC')->setTimezone($this->tz)->toDateString();
     }
 
-    protected static function pct(int|float $parte, int|float $todo): ?float
+    /** Percentual de brutos (o consolidado da rede usa a mesma conta). */
+    public static function pct(int|float $parte, int|float $todo): ?float
     {
         return $todo > 0 ? round($parte / $todo * 100, 1) : null;
     }
