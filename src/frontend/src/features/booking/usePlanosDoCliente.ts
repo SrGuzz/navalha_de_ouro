@@ -1,6 +1,7 @@
 import { usePlanos } from '@/features/catalogo/api'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useBarbearia } from '@/features/configuracoes/api'
+import { useVinculoDeRede } from '@/features/rede/plano-rede-api'
 import { useAuthStore } from '@/store/auth-store'
 
 /**
@@ -15,6 +16,12 @@ export function usePlanosDoCliente() {
   const vendaFechada = barbearia?.regras?.vendePlanos === false
   const cliente = useAuthStore((s) => s.cliente)
   const { data: assinaturas = [], isLoading: carregandoAssinatura } = useAssinantes({ enabled: !!cliente })
+  // Plano de outra unidade da rede vinculado a esta conta: não se contrata plano
+  // local ao mesmo tempo. A tela só explica; quem recusa de fato é o servidor.
+  const { data: rede, isSuccess: redeConhecida, isFetching: buscandoRede, isFetchedAfterMount: redeConferida, error: erroRede, refetch: refetchRede } = useVinculoDeRede(!!cliente)
+  const verificandoRede = !!cliente && (buscandoRede || !redeConhecida || !redeConferida || typeof rede?.impedePlanoLocal !== 'boolean')
+  const impedePlanoLocal = !!cliente && rede?.impedePlanoLocal === true
+  const planoDeRede = rede?.vinculo ? { planoNome: rede.vinculo.planoNome, origemNome: rede.vinculo.origemNome } : null
 
   const assinaturaAtual = assinaturas.find(
     (assinatura) => assinatura.clienteId === cliente?.id && assinatura.status !== 'cancelado',
@@ -23,7 +30,7 @@ export function usePlanosDoCliente() {
   // fallback para não exibir "Assinar" enquanto a consulta ainda carrega.
   const planoAtualId = assinaturaAtual?.planoId ?? cliente?.planoId
   const temAssinaturaAtual = !!assinaturaAtual || !!cliente?.planoId
-  const verificandoAssinatura = !!cliente && carregandoAssinatura && !planoAtualId
+  const verificandoAssinatura = !!cliente && ((carregandoAssinatura && !planoAtualId) || verificandoRede)
   const planos = vendaFechada && !temAssinaturaAtual ? [] : catalogo
 
   // "Mais popular" é o plano com mais assinantes ativos — só quando há um
@@ -35,5 +42,5 @@ export function usePlanosDoCliente() {
       ? lider.id
       : undefined
 
-  return { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada }
+  return { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada, planoDeRede, impedePlanoLocal, erroRede, refetchRede }
 }

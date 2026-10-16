@@ -23,7 +23,7 @@ function renderPage() {
 
 describe('SubscriptionManagementPage', () => {
   beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token-cliente' })
+    useAuthStore.setState({ clienteToken: 'token-cliente', cliente: { id: 'cliente-1', nome: 'Cliente Teste' } as never })
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = String(input)
       if (url.includes('/api/assinantes')) return json([{
@@ -33,6 +33,8 @@ describe('SubscriptionManagementPage', () => {
         proximaCobranca: '2026-10-06', nextDueDate: '2026-10-06',
         paymentMethod: { id: 'card-1', brand: 'Visa', lastFour: '4444' },
       }])
+      if (url.includes('/api/rede/vinculo')) return json({ vinculo: null, podeVincular: false, motivo: null, impedePlanoLocal: false })
+      if (url.includes('/api/assinatura/rede')) return json({ disponivel: false, unidades: [] })
       if (url.includes('/api/cartoes')) return json([{
         id: 'card-1', brand: 'Visa', lastFour: '4444', expiryMonth: 12,
         expiryYear: 2030, holderName: 'CLIENTE TESTE', isDefault: true,

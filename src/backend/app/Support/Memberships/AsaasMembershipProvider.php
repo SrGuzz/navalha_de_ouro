@@ -157,6 +157,9 @@ class AsaasMembershipProvider
         }
 
         $message = (string) data_get($response->json(), 'errors.0.description', $fallback);
+        if (in_array($response->status(), [400, 401, 403, 404, 422], true)) {
+            throw new MembershipProviderRejectedException($message !== '' ? $message : $fallback);
+        }
         throw new MembershipBillingException($message !== '' ? $message : $fallback);
     }
 

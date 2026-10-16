@@ -90,11 +90,11 @@ export function NewAppointmentDialog({
   const clienteId = watch('clienteId')
   const servicoId = watch('servicoId')
   const horarioSelecionado = watch('horario')
-  const beneficio = useMembershipBenefit(servicoId, dataSelecionada, clienteId)
+  const beneficio = useMembershipBenefit(servicoId, dataSelecionada, clienteId, horarioSelecionado ? horaParaMinutos(horarioSelecionado) : undefined)
   const adicionais = watch('adicionais')
   const selecao = montarSelecao(servicos, servicoId, adicionais ?? [])
   // Serviços adicionais não entram no plano: com eles, o horário é pago.
-  const planoDisponivel = !!beneficio.data?.canUse && selecao.extras.length === 0
+  const planoDisponivel = !!beneficio.data?.canUse && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
 
   const { data: metodos } = useMetodosPagamento(servicoId || undefined, selecao.adicionaisIds)
   const pixDisponivel = metodos?.pix === true
@@ -187,6 +187,7 @@ export function NewAppointmentDialog({
   }, [horarioSelecionado, slots, setValue])
 
   function onSubmit(values: FormValues) {
+    if (values.formaPagamento === 'plano' && !planoDisponivel) return
     const cliente = clientes.find((c) => c.id === values.clienteId)
     const servico = servicos.find((s) => s.id === values.servicoId)
     if (!cliente || !servico) return
@@ -420,6 +421,11 @@ export function NewAppointmentDialog({
                 >
                   <div className={cn('text-[13px] font-semibold', formaPagamento === 'plano' && 'text-ink-gold')}>
                     Usar {beneficio.data.planName}
+                    {beneficio.data.origem === 'rede' && (
+                      <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                        (plano da unidade {beneficio.data.redeOrigemNome ?? 'de origem'})
+                      </span>
+                    )}
                   </div>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">
                     {beneficio.data.unlimited

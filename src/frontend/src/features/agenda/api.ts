@@ -88,6 +88,7 @@ export function useCreateAgendamento() {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['agendamentos'] })
       qc.invalidateQueries({ queryKey: ['membership-benefit'] })
+      qc.invalidateQueries({ queryKey: ['rede', 'vinculo'] })
     },
   })
 }

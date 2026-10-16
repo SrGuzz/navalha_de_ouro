@@ -22,6 +22,8 @@ class Agendamento extends Model
         'id', 'tenant_id', 'cliente_id', 'cliente_nome', 'servico_id', 'servico_nome',
         'barbeiro_id', 'data', 'inicio_min', 'duracao_min', 'status', 'pago',
         'assinante', 'observacoes', 'forma_pagamento', 'servicos_adicionais',
+        // Uso do plano: assinatura que deu o benefício e, na filial, o serviço da origem consumido.
+        'assinatura_id', 'servico_origem_id',
     ];
 
     protected $casts = [

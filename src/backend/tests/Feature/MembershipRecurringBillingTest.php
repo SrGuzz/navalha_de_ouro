@@ -152,6 +152,19 @@ class MembershipRecurringBillingTest extends TestCase
         Http::assertSentCount(4); // customer + busca + tokenização + assinatura
     }
 
+    public function test_troca_inadimplente_recusada_antes_http_libera_apenas_sua_intencao(): void
+    {
+        $this->fakeAsaas();
+        $id = $this->postJson('/api/assinantes', $this->payload())->assertCreated()->json('id');
+        Assinatura::findOrFail($id)->update(['status' => 'inadimplente']);
+        $outro = Plano::create(['nome' => 'Outro plano', 'preco_mensal' => 120, 'ciclo' => 'mensal']);
+        $this->postJson('/api/assinantes', ['planoId' => $outro->id, 'cardId' => Assinatura::findOrFail($id)->customer_card_id])
+            ->assertUnprocessable()->assertJsonPath('errors.subscription.0', 'Regularize a assinatura atual antes de trocar de plano.');
+        $this->assertNull($this->cliente->fresh()->membership_intent_token);
+        $this->assertNull($this->cliente->fresh()->membership_intent_plano_id);
+        Http::assertSentCount(4);
+    }
+
     public function test_cliente_troca_plano_mantendo_a_assinatura_e_o_cartao_atual(): void
     {
         $this->fakeAsaas();

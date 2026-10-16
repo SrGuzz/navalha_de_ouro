@@ -16,6 +16,7 @@ use App\Support\Payments\PaymentCredentials;
 use App\Support\Payments\PaymentCustomer;
 use App\Support\Payments\PaymentNotConfiguredException;
 use App\Support\Payments\Providers\AsaasPaymentProvider;
+use App\Support\Rede\PlanoEmRede;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -61,6 +62,16 @@ class MembershipManager
         return $conta->credit_card_enabled ? null : 'no_card';
     }
 
+    /**
+     * Trava de contratação do cliente nesta barbearia. Resgatar código de plano
+     * de rede usa a MESMA trava (PlanoEmRede): nenhum dos dois passa entre a
+     * checagem e a gravação do outro.
+     */
+    public static function chaveDaTrava(Tenant $tenant, Cliente $cliente): string
+    {
+        return "membership:subscribe:{$tenant->id}:{$cliente->id}";
+    }
+
     /** @param array<string, mixed>|null $cardData */
     public function subscribe(
         Cliente $cliente,
@@ -70,99 +81,142 @@ class MembershipManager
         ?CustomerCard $savedCard = null,
     ): Assinatura {
         return app(CurrentTenant::class)->run($this->tenant, function () use ($cliente, $plano, $cardData, $remoteIp, $savedCard) {
-            return Cache::lock("membership:subscribe:{$this->tenant->id}:{$cliente->id}", 75)->block(10, function () use ($cliente, $plano, $cardData, $remoteIp, $savedCard) {
+            return Cache::lock(self::chaveDaTrava($this->tenant, $cliente), 75)->block(10, function () use ($cliente, $plano, $cardData, $remoteIp, $savedCard) {
                 if ($savedCard !== null && $savedCard->cliente_id !== $cliente->id) {
                     throw new MembershipBillingException('Cartão inválido.');
                 }
+                [$intentToken, $recovering] = $this->iniciarIntencao($cliente, $plano);
+                $remoteMutationStarted = false;
+                try {
 
-                $existing = Assinatura::where('cliente_id', $cliente->id)
-                    ->whereIn('status', ['ativo', 'inadimplente'])
-                    ->with(['card.account', 'plano'])
-                    ->latest()
-                    ->first();
+                    $existing = Assinatura::where('cliente_id', $cliente->id)
+                        ->whereIn('status', ['ativo', 'inadimplente'])
+                        ->with(['card.account', 'plano'])
+                        ->latest()
+                        ->first();
 
-                if ($existing?->provider_subscription_id) {
-                    if ($existing->plano_id !== $plano->id) {
-                        return $this->changeExistingPlan(
-                            $cliente,
-                            $existing,
-                            $plano,
-                            $cardData,
-                            $remoteIp,
-                            $savedCard,
-                        );
-                    }
+                    if ($existing?->provider_subscription_id) {
+                        if ($existing->plano_id !== $plano->id) {
+                            if ($recovering) {
+                                throw new MembershipBillingException('A troca anterior precisa ser conferida com o provedor antes de uma nova tentativa. Nenhuma nova cobrança foi solicitada.');
+                            }
 
-                    return $existing->load('card'); // retry idempotente
-                }
-
-                $account = $savedCard?->account ?? $this->activeAccount();
-                $creds = $this->credentials($account);
-                $customerId = $this->providerCustomer($account, $creds, $cliente);
-                $externalReference = "membership:{$this->tenant->id}:{$cliente->id}";
-                $provider = app(AsaasMembershipProvider::class);
-
-                // Recupera uma criação remota cujo retorno tenha se perdido.
-                $remote = $provider->findActiveSubscription($creds, $externalReference);
-                $card = $savedCard;
-                if ($remote === null) {
-                    if ($card === null) {
-                        if ($cardData === null) {
-                            throw new MembershipBillingException('Escolha um cartão salvo ou informe um novo cartão.');
+                            return $this->changeExistingPlan(
+                                $cliente,
+                                $existing,
+                                $plano,
+                                $cardData,
+                                $remoteIp,
+                                $savedCard,
+                                $intentToken,
+                                $remoteMutationStarted,
+                            );
                         }
-                        $card = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
+
+                        DB::transaction(function () use ($cliente, $existing, $intentToken) {
+                            $this->revalidarExclusividade($cliente, $existing, $intentToken);
+                            $this->limparIntencao($cliente, $intentToken);
+                        });
+
+                        return $existing->load('card'); // retry idempotente
                     }
-                    try {
-                        $remote = $provider->createSubscription(
-                            $creds,
-                            $customerId,
-                            (string) $card->provider_token,
-                            (int) round(((float) $plano->preco_mensal) * 100),
-                            $this->cycle($plano->ciclo),
-                            now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
-                            "{$this->tenant->nome} — {$plano->nome}",
-                            $externalReference,
-                            $remoteIp,
-                        );
-                    } catch (\Throwable $e) {
-                        // A tokenização acontece antes da assinatura. Se o provider
-                        // recusar a recorrência, não deixe um cartão órfão na carteira.
-                        $card->delete();
-                        throw $e;
+
+                    $card = $recovering
+                        ? CustomerCard::where('cliente_id', $cliente->id)->find($cliente->fresh()->membership_intent_card_id)
+                        : $savedCard;
+                    $account = $card?->account ?? $this->activeAccount();
+                    $creds = $this->credentials($account);
+                    $externalReference = "membership:{$this->tenant->id}:{$cliente->id}";
+                    $provider = app(AsaasMembershipProvider::class);
+
+                    // Recupera uma criação remota cujo retorno tenha se perdido.
+                    $remote = $provider->findActiveSubscription($creds, $externalReference);
+                    if ($remote !== null) {
+                        // Já existe uma cobrança remota, mesmo quando esta
+                        // chamada só a encontrou: falha local não libera intenção.
+                        $remoteMutationStarted = true;
                     }
+                    if ($remote === null) {
+                        if ($recovering) {
+                            throw new MembershipBillingException('A contratação anterior ainda não pôde ser confirmada. Tente novamente para consultar o resultado; nenhuma nova cobrança foi solicitada.');
+                        }
+                        $customerId = $this->providerCustomer($account, $creds, $cliente);
+                        if ($card === null) {
+                            if ($cardData === null) {
+                                throw new MembershipBillingException('Escolha um cartão salvo ou informe um novo cartão.');
+                            }
+                            $card = $this->tokenizeAndSaveCard($account, $creds, $cliente, $customerId, $cardData, $remoteIp);
+                        }
+                        try {
+                            $this->confirmarIntencao($cliente, $intentToken);
+                            Cliente::whereKey($cliente->id)->where('membership_intent_token', $intentToken)
+                                ->update(['membership_intent_card_id' => $card->id]);
+                            $remoteMutationStarted = true;
+                            $remote = $provider->createSubscription(
+                                $creds,
+                                $customerId,
+                                (string) $card->provider_token,
+                                (int) round(((float) $plano->preco_mensal) * 100),
+                                $this->cycle($plano->ciclo),
+                                now($this->tenant->timezone ?: config('tenant.timezone'))->toDateString(),
+                                "{$this->tenant->nome} — {$plano->nome}",
+                                $externalReference,
+                                $remoteIp,
+                            );
+                        } catch (\Throwable $e) {
+                            if ($e instanceof MembershipProviderRejectedException) {
+                                if ($savedCard === null) {
+                                    $card->delete();
+                                }
+                                $remoteMutationStarted = false;
+                            }
+                            // Resultado incerto: conserva a intenção e o cartão para
+                            // reconciliação. Timeout não significa ausência de cobrança.
+                            throw $e;
+                        }
+                    }
+
+                    $providerId = (string) data_get($remote, 'id');
+                    if ($providerId === '') {
+                        throw new MembershipBillingException('O provedor não retornou o identificador da assinatura.');
+                    }
+                    $nextDueDate = (string) data_get($remote, 'nextDueDate', now()->toDateString());
+
+                    $subscription = DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate, $intentToken) {
+                        $this->revalidarExclusividade($cliente, $existing, $intentToken);
+                        $subscription = $existing ?? new Assinatura(['id' => (string) Str::ulid()]);
+                        $subscription->fill([
+                            'cliente_id' => $cliente->id,
+                            'plano_id' => $plano->id,
+                            'contracted_price' => $plano->preco_mensal,
+                            'billing_cycle' => $plano->ciclo,
+                            'status' => 'ativo',
+                            'uso_ciclo_label' => '0/1 serviços',
+                            'proxima_cobranca' => $nextDueDate,
+                            'provider' => 'asaas',
+                            'provider_subscription_id' => $providerId,
+                            'customer_card_id' => $card?->id,
+                            'next_due_date' => $nextDueDate,
+                            'canceled_at' => null,
+                        ])->save();
+                        $cliente->update(['plano_id' => $plano->id]);
+                        $this->limparIntencao($cliente, $intentToken);
+
+                        return $subscription->fresh()->load('card');
+                    });
+
+                    // Após o commit: boas-vindas ao novo assinante.
+                    $this->notificar(fn () => MembershipStarted::dispatch($this->tenant->id, $subscription->id));
+
+                    return $subscription;
+                } catch (\Throwable $error) {
+                    // Só falhas anteriores à mutação remota são conclusivas.
+                    // Crash/resultado incerto nunca são liberados por idade.
+                    if (! $remoteMutationStarted && ! $recovering) {
+                        $this->limparIntencao($cliente, $intentToken);
+                    }
+                    throw $error;
                 }
-
-                $providerId = (string) data_get($remote, 'id');
-                if ($providerId === '') {
-                    throw new MembershipBillingException('O provedor não retornou o identificador da assinatura.');
-                }
-                $nextDueDate = (string) data_get($remote, 'nextDueDate', now()->toDateString());
-
-                $subscription = DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate) {
-                    $subscription = $existing ?? new Assinatura(['id' => (string) Str::ulid()]);
-                    $subscription->fill([
-                        'cliente_id' => $cliente->id,
-                        'plano_id' => $plano->id,
-                        'contracted_price' => $plano->preco_mensal,
-                        'billing_cycle' => $plano->ciclo,
-                        'status' => 'ativo',
-                        'uso_ciclo_label' => '0/1 serviços',
-                        'proxima_cobranca' => $nextDueDate,
-                        'provider' => 'asaas',
-                        'provider_subscription_id' => $providerId,
-                        'customer_card_id' => $card?->id,
-                        'next_due_date' => $nextDueDate,
-                        'canceled_at' => null,
-                    ])->save();
-                    $cliente->update(['plano_id' => $plano->id]);
-
-                    return $subscription->fresh()->load('card');
-                });
-
-                // Após o commit: boas-vindas ao novo assinante.
-                $this->notificar(fn () => MembershipStarted::dispatch($this->tenant->id, $subscription->id));
-
-                return $subscription;
             });
         });
     }
@@ -180,6 +234,8 @@ class MembershipManager
         ?array $cardData,
         string $remoteIp,
         ?CustomerCard $savedCard,
+        string $intentToken,
+        bool &$remoteMutationStarted,
     ): Assinatura {
         if ($subscription->status === 'inadimplente') {
             throw new MembershipBillingException('Regularize a assinatura atual antes de trocar de plano.');
@@ -211,6 +267,8 @@ class MembershipManager
         $cardChanged = $oldCard?->id !== $targetCard->id;
 
         try {
+            $this->confirmarIntencao($cliente, $intentToken);
+            $remoteMutationStarted = true;
             $provider->updateSubscriptionTerms(
                 $creds,
                 (string) $subscription->provider_subscription_id,
@@ -227,7 +285,8 @@ class MembershipManager
                 );
             }
 
-            DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard) {
+            DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard, $intentToken) {
+                $this->revalidarExclusividade($cliente, $subscription, $intentToken);
                 $subscription->update([
                     'plano_id' => $plano->id,
                     'contracted_price' => $plano->preco_mensal,
@@ -235,9 +294,12 @@ class MembershipManager
                     'customer_card_id' => $targetCard->id,
                 ]);
                 $cliente->update(['plano_id' => $plano->id]);
+                $this->limparIntencao($cliente, $intentToken);
             });
         } catch (\Throwable $error) {
-            $this->rollbackCustomerPlanChange(
+            // Recuperação nunca muta o provedor: compensar o que este request
+            // alterou não depende do token. Limpeza e cartão dependem dele.
+            $compensated = $this->rollbackCustomerPlanChange(
                 $provider,
                 $creds,
                 $subscription,
@@ -247,7 +309,15 @@ class MembershipManager
                 $cardChanged,
                 $remoteIp,
             );
-            $createdCard?->delete();
+            if ($compensated) {
+                DB::transaction(function () use ($cliente, $intentToken, $createdCard) {
+                    $locked = Cliente::whereKey($cliente->id)->lockForUpdate()->firstOrFail();
+                    if ($locked->membership_intent_token === $intentToken) {
+                        $createdCard?->delete();
+                        $this->limparIntencao($cliente, $intentToken);
+                    }
+                });
+            }
 
             if ($error instanceof MembershipBillingException) {
                 throw $error;
@@ -259,6 +329,74 @@ class MembershipManager
         $this->notificar(fn () => MembershipPlanChanged::dispatch($this->tenant->id, $subscription->id, $planoAnteriorNome));
 
         return $subscription->fresh()->load('card');
+    }
+
+    /**
+     * Revalidação durável na transação que grava a contratação/troca: trava a
+     * assinatura existente e a linha do cliente (ordem assinatura → cliente →
+     * vínculos). A intenção pré-HTTP impede novos resgates mesmo se o cache
+     * expirar. Nunca revoga um vínculo confirmado silenciosamente.
+     */
+    private function revalidarExclusividade(Cliente $cliente, ?Assinatura $existing, string $intentToken): void
+    {
+        if ($existing?->exists) {
+            Assinatura::whereKey($existing->id)->lockForUpdate()->first();
+        }
+        Cliente::whereKey($cliente->id)->lockForUpdate()->first();
+        $this->confirmarIntencao($cliente, $intentToken);
+        app(PlanoEmRede::class)->recusarSeVinculado($cliente);
+    }
+
+    /**
+     * Tx curta antes de qualquer HTTP. Retry toma ownership novo, mas só pode
+     * consultar a recorrência pela referência estável; não repete criação.
+     * Uma intenção abandonada sem resultado remoto permanece bloqueada para
+     * conferência: ausência numa consulta não prova que o request antigo acabou.
+     *
+     * @return array{string, bool}
+     */
+    private function iniciarIntencao(Cliente $cliente, Plano $plano): array
+    {
+        return DB::transaction(function () use ($cliente, $plano) {
+            $locked = Cliente::whereKey($cliente->id)->lockForUpdate()->firstOrFail();
+            app(PlanoEmRede::class)->recusarSeVinculado($locked);
+            $recovering = $locked->membership_intent_token !== null;
+            if ($recovering && $locked->membership_intent_plano_id !== $plano->id) {
+                throw new MembershipBillingException('Conclua a contratação anterior antes de escolher outro plano.');
+            }
+            // Uma troca em voo continua dona de seu token. Retry só informa o
+            // estado pendente; não invalida a finalização/compensação original.
+            if ($recovering && Assinatura::where('cliente_id', $cliente->id)
+                ->whereIn('status', ['ativo', 'inadimplente'])->whereNotNull('provider_subscription_id')
+                ->where('plano_id', '!=', $plano->id)->exists()) {
+                throw new MembershipBillingException('A troca anterior ainda está em andamento ou precisa ser conferida com o provedor. Nenhuma nova cobrança foi solicitada.');
+            }
+            $token = Str::random(64);
+            $locked->forceFill([
+                'membership_intent_token' => $token,
+                'membership_intent_plano_id' => $plano->id,
+                'membership_intent_started_at' => $locked->membership_intent_started_at ?? now(),
+            ])->save();
+
+            return [$token, $recovering];
+        });
+    }
+
+    private function confirmarIntencao(Cliente $cliente, string $token): void
+    {
+        if (! Cliente::whereKey($cliente->id)->where('membership_intent_token', $token)->exists()) {
+            throw new MembershipBillingException('Outra tentativa está recuperando esta contratação. Consulte novamente o resultado.');
+        }
+    }
+
+    private function limparIntencao(Cliente $cliente, string $token): void
+    {
+        Cliente::whereKey($cliente->id)->where('membership_intent_token', $token)->update([
+            'membership_intent_token' => null,
+            'membership_intent_plano_id' => null,
+            'membership_intent_card_id' => null,
+            'membership_intent_started_at' => null,
+        ]);
     }
 
     /**
@@ -286,15 +424,16 @@ class MembershipManager
         ?CustomerCard $oldCard,
         bool $cardChanged,
         string $remoteIp,
-    ): void {
+    ): bool {
         try {
-            if ($oldPrice > 0) {
-                $provider->updateSubscriptionTerms(
-                    $creds,
-                    (string) $subscription->provider_subscription_id,
-                    $oldPrice,
-                    $this->cycle($oldCycle),
-                );
+            $provider->updateSubscriptionTerms(
+                $creds,
+                (string) $subscription->provider_subscription_id,
+                $oldPrice,
+                $this->cycle($oldCycle),
+            );
+            if ($cardChanged && $oldCard === null) {
+                return false; // não há cartão anterior para restaurar
             }
             if ($cardChanged && $oldCard !== null) {
                 $provider->updateSubscriptionCard(
@@ -304,6 +443,8 @@ class MembershipManager
                     $remoteIp,
                 );
             }
+
+            return true;
         } catch (\Throwable $rollbackError) {
             Log::critical('Falha ao compensar troca de plano do cliente no Asaas.', [
                 'tenant_id' => $this->tenant->id,
@@ -311,6 +452,8 @@ class MembershipManager
                 'provider_subscription_id' => $subscription->provider_subscription_id,
                 'error' => $rollbackError->getMessage(),
             ]);
+
+            return false;
         }
     }
 
@@ -392,12 +535,17 @@ class MembershipManager
             }
 
             DB::transaction(function () use ($cliente, $subscription) {
+                // Mesma linha e ordem dos webhooks; relê o período pago depois
+                // do HTTP sem sobrescrever uma âncora confirmada no intervalo.
+                $subscription = Assinatura::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
                 $subscription->update(['status' => 'cancelado', 'canceled_at' => now()]);
-                app(MembershipEntitlementService::class)->liberarHorariosForaDoPeriodo($subscription);
                 if ($cliente->plano_id === $subscription->plano_id) {
                     $cliente->update(['plano_id' => null]);
                 }
             });
+            // Depois do commit, horário a horário (na origem e nas unidades da
+            // rede): não segura a assinatura enquanto trava agendamentos.
+            app(MembershipEntitlementService::class)->liberarHorariosForaDoPeriodo($subscription->fresh());
 
             return $subscription->fresh()->load('card');
         });

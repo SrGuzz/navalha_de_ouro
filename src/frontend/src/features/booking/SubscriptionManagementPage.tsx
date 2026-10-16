@@ -13,7 +13,11 @@ import {
   useRemoveCustomerCard,
 } from '@/features/assinaturas/api'
 import { CartaoVisual } from '@/components/shared/CartaoVisual'
+import { PlanoDeOutraUnidade } from '@/features/rede/PlanoDeOutraUnidade'
+import { UsarEmOutraUnidade } from '@/features/rede/UsarEmOutraUnidade'
+import { useVinculoDeRede } from '@/features/rede/plano-rede-api'
 import { formatBRL } from '@/lib/format'
+import { QueryError } from '@/components/shared/QueryError'
 
 const emptyCard = {
   number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '',
@@ -44,6 +48,10 @@ export function SubscriptionManagementPage() {
   const removeCard = useRemoveCustomerCard()
   const cancelMembership = useCancelMembership()
   const subscription = subscriptions.find((item) => item.status !== 'cancelado')
+  // Plano de outra unidade da rede vinculado a esta conta: não oferece plano local junto.
+  const { data: rede, isSuccess: redeConhecida, isFetching: buscandoRede, isFetchedAfterMount: redeConferida, error: erroRede, refetch: refetchRede } = useVinculoDeRede()
+  const verificandoRede = buscandoRede || !redeConhecida || !redeConferida || typeof rede?.impedePlanoLocal !== 'boolean'
+  const temPlanoDeRede = rede?.impedePlanoLocal === true
   const [showCardForm, setShowCardForm] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [form, setForm] = useState(emptyCard)
@@ -51,6 +59,7 @@ export function SubscriptionManagementPage() {
 
   function submitCard(event: React.FormEvent) {
     event.preventDefault()
+    if (verificandoRede || !online) return
     const [month, year] = form.expiry.split('/')
     if (!month || year?.length !== 2) {
       toast.error('Informe uma validade no formato MM/AA.')
@@ -74,7 +83,7 @@ export function SubscriptionManagementPage() {
   }
 
   // Sem conexão, toda ação de assinatura/cartão fica bloqueada (nada é enfileirado).
-  const busy = addCard.isPending || makeDefault.isPending || changeCard.isPending || removeCard.isPending || cancelMembership.isPending || !online
+  const busy = verificandoRede || addCard.isPending || makeDefault.isPending || changeCard.isPending || removeCard.isPending || cancelMembership.isPending || !online
 
   return (
     <div className="min-h-screen px-5 pb-10 pt-14">
@@ -87,6 +96,10 @@ export function SubscriptionManagementPage() {
           <p className="text-[11.5px] text-muted-foreground">Gerencie seu plano e suas formas de pagamento</p>
         </div>
       </div>
+
+      {erroRede ? <QueryError error={erroRede} onRetry={() => refetchRede()} /> : verificandoRede && (
+        <p role="status" className="mb-4 text-xs text-muted-foreground">Verificando plano de outra unidade…</p>
+      )}
 
       <section className="mb-4 rounded-2xl border border-border bg-surface-2 p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -147,13 +160,25 @@ export function SubscriptionManagementPage() {
             )}
           </div>
         ) : (
-          <div className="py-4 text-center">
-            <p className="text-sm font-semibold">Você não possui um plano ativo</p>
-            <p className="mt-1 text-xs text-muted-foreground">Escolha um plano na página inicial para começar.</p>
-            <button onClick={() => navigate('/')} className="mt-3 rounded-lg bg-gold px-4 py-2 text-xs font-bold text-primary-foreground">Ver planos</button>
-          </div>
+          temPlanoDeRede ? (
+            <div className="py-3 text-center">
+              <p className="text-sm font-semibold">Nenhum plano desta unidade</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Você usa o plano de outra unidade da rede (abaixo). Não é possível ter um plano desta unidade ao mesmo tempo.
+              </p>
+            </div>
+          ) : (
+            <div className="py-4 text-center">
+              <p className="text-sm font-semibold">Você não possui um plano ativo</p>
+              <p className="mt-1 text-xs text-muted-foreground">Escolha um plano na página inicial para começar.</p>
+              <button disabled={verificandoRede} onClick={() => navigate('/')} className="mt-3 rounded-lg bg-gold px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-60">Ver planos</button>
+            </div>
+          )
         )}
       </section>
+
+      <UsarEmOutraUnidade />
+      {redeConhecida && redeConferida && <PlanoDeOutraUnidade />}
 
       <section className="rounded-2xl border border-border bg-surface-2 p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -166,7 +191,7 @@ export function SubscriptionManagementPage() {
           </button>
         </div>
 
-        {showCardForm && (
+        {showCardForm && !verificandoRede && (
           <form onSubmit={submitCard} className="mb-4 rounded-xl border border-gold/25 bg-background/40 p-3.5">
             <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-gold"><ShieldCheck size={15} /> Novo cartão seguro</div>
             <CartaoVisual numero={form.number} nome={form.holderName} validade={form.expiry} cvv={form.ccv} verso={cvvEmFoco} className="mb-4" />
@@ -182,7 +207,7 @@ export function SubscriptionManagementPage() {
               <div><label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="wallet-postal">CEP</label><input id="wallet-postal" required value={form.postalCode} onChange={(e) => setForm((f) => ({ ...f, postalCode: formatPostalCode(e.target.value) }))} inputMode="numeric" maxLength={9} placeholder="00000-000" className="w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 text-sm outline-none focus:border-gold" /></div>
               <div><label className="mb-1 block text-[11px] text-muted-foreground" htmlFor="wallet-address-number">Número</label><input id="wallet-address-number" required value={form.addressNumber} onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value.slice(0, 20) }))} maxLength={20} className="w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 text-sm outline-none focus:border-gold" /></div>
             </div>
-            <button disabled={addCard.isPending || !online} type="submit" className="mt-3 w-full rounded-lg bg-gold py-2.5 text-xs font-bold text-primary-foreground disabled:opacity-60">
+            <button disabled={busy} type="submit" className="mt-3 w-full rounded-lg bg-gold py-2.5 text-xs font-bold text-primary-foreground disabled:opacity-60">
               {addCard.isPending ? 'Validando cartão…' : 'Salvar cartão'}
             </button>
           </form>

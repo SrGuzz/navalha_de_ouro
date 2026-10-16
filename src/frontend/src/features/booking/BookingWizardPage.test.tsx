@@ -48,6 +48,8 @@ const fx = vi.hoisted(() => ({
     cycleEndsAt: null,
     message: 'Você não possui uma assinatura ativa.',
   } as MembershipBenefit,
+  /** Reconsulta do benefício em andamento (o saldo anterior não pode valer). */
+  beneficioReconsultando: false,
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
@@ -69,7 +71,13 @@ vi.mock('@/features/auth/api', () => ({
   atualizarPerfilCliente: (...args: unknown[]) => fx.atualizarPerfil(...args),
 }))
 vi.mock('@/features/assinaturas/api', () => ({
-  useMembershipBenefit: () => ({ data: fx.membershipBenefit, isLoading: false, isError: false, refetch: vi.fn() }),
+  useMembershipBenefit: () => ({
+    data: fx.membershipBenefit,
+    isLoading: false,
+    isFetching: fx.beneficioReconsultando,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }))
 vi.mock('./payment-api', () => ({
   useMetodosPagamento: () => ({ data: fx.metodos }),
@@ -123,6 +131,7 @@ describe('BookingWizardPage', () => {
       cycleEndsAt: null,
       message: 'Você não possui uma assinatura ativa.',
     })
+    fx.beneficioReconsultando = false
     useBookingStore.getState().reset()
     useAuthStore.setState({ clienteToken: 't', cliente })
     fx.barbeirosCarregados = false
@@ -513,5 +522,72 @@ describe('BookingWizardPage', () => {
 
     expect(screen.queryByText('Pagar agora com PIX')).not.toBeInTheDocument()
     expect(screen.getByText('Pagar na barbearia')).toBeInTheDocument()
+  })
+
+  describe('plano de outra unidade da rede', () => {
+    const beneficioDeRede = {
+      isSubscriber: true,
+      subscriptionId: null,
+      subscriptionStatus: 'ativo',
+      planId: 'p-origem',
+      planName: 'Clube Rede',
+      serviceCovered: true,
+      canUse: true,
+      unlimited: false,
+      limit: 4,
+      used: 3,
+      remaining: 1,
+      cycleEndsAt: '2026-10-31',
+      message: null,
+      origem: 'rede',
+      redeOrigemNome: 'Unidade Centro',
+    } as const
+
+    it('mostra o saldo global e a unidade de origem e agenda pelo plano (servidor revalida)', async () => {
+      Object.assign(fx.membershipBenefit, beneficioDeRede)
+      const user = userEvent.setup()
+      renderWizard()
+      await irAtePagamento(user)
+
+      expect(screen.getByText('Incluído no Clube Rede — sem custo adicional')).toBeInTheDocument()
+      expect(screen.getByText('Plano da unidade Unidade Centro, usado nesta unidade.')).toBeInTheDocument()
+      expect(screen.getByText('1 de 4 uso(s) disponível(is) neste ciclo.')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+      const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; pago: boolean; servicoId: string }
+      expect(payload.formaPagamento).toBe('plano')
+      expect(payload.pago).toBe(false)
+      // Serviço LOCAL desta unidade: nada é trocado pelo da origem.
+      expect(payload.servicoId).toBe('s1')
+    })
+
+    it('saldo esgotado ou vínculo bloqueado: não oferece o plano e segue pelo fluxo avulso', async () => {
+      Object.assign(fx.membershipBenefit, {
+        ...beneficioDeRede,
+        canUse: false,
+        remaining: 0,
+        used: 4,
+        message: 'Você já usou todos os serviços do plano neste ciclo.',
+      })
+      const user = userEvent.setup()
+      renderWizard()
+      await irAtePagamento(user)
+
+      expect(screen.queryByRole('button', { name: 'Confirmar agendamento' })).not.toBeInTheDocument()
+      expect(screen.getByText('Você já usou todos os serviços do plano neste ciclo.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Pagar na barbearia/i })).toBeInTheDocument()
+    })
+
+    it('durante a reconsulta do benefício não usa o saldo anterior', async () => {
+      Object.assign(fx.membershipBenefit, beneficioDeRede)
+      fx.beneficioReconsultando = true
+      const user = userEvent.setup()
+      renderWizard()
+      await irAtePagamento(user)
+
+      expect(screen.getByText(/Consultando os benefícios do seu plano/)).toBeInTheDocument()
+      expect(screen.queryByText(/Incluído no Clube Rede/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Confirmar agendamento' })).not.toBeInTheDocument()
+    })
   })
 })

@@ -1252,6 +1252,8 @@ export const handlers = [
       cycleStartsAt: null,
       cycleEndsAt: null,
       message: item ? null : `Este serviço não está incluído no ${assinatura?.planoNome ?? 'plano'}.`,
+      origem: assinatura ? 'local' : null,
+      redeOrigemNome: null,
     }
     return HttpResponse.json(result)
   }),
@@ -1431,6 +1433,48 @@ export const handlers = [
   http.get('/api/rede/unidades', async () => {
     await delay()
     return HttpResponse.json({ rede: null, unidades: [] })
+  }),
+
+  // Plano em várias unidades (Fase 7): o demo é independente, então nada é
+  // liberado — só o mínimo para as telas não quebrarem sem API real.
+  http.get('/api/planos/:id/rede', async () => {
+    await delay()
+    return HttpResponse.json({ rede: null, servicosDoPlano: [], unidades: [], mapeamentos: [] })
+  }),
+  http.put('/api/planos/:id/rede', async () => {
+    await delay()
+    return HttpResponse.json(
+      { message: 'Esta barbearia não faz parte de uma rede.', errors: { mapeamentos: ['Esta barbearia não faz parte de uma rede.'] } },
+      { status: 422 },
+    )
+  }),
+  http.get('/api/assinatura/rede', async () => {
+    await delay()
+    return HttpResponse.json({ disponivel: false, motivo: null, assinaturaId: null, planoNome: null, fimDoCicloPago: null, unidades: [] })
+  }),
+  http.post('/api/assinatura/rede/codigos', async () => {
+    await delay()
+    return HttpResponse.json(
+      { message: 'Unidade inválida.', errors: { unidadeId: ['Escolha uma unidade que aceite o seu plano.'] } },
+      { status: 422 },
+    )
+  }),
+  http.delete('/api/assinatura/rede/vinculos/:unidadeId', async () => {
+    await delay()
+    return HttpResponse.json({ disponivel: false, motivo: null, assinaturaId: null, planoNome: null, fimDoCicloPago: null, unidades: [] })
+  }),
+  http.get('/api/rede/vinculo', async () => {
+    await delay()
+    return HttpResponse.json({ vinculo: null, podeVincular: false, motivo: null, impedePlanoLocal: false })
+  }),
+  http.post('/api/rede/vinculo', async () => {
+    await delay()
+    const msg = 'Código inválido ou expirado. Gere um novo na unidade onde você assina.'
+    return HttpResponse.json({ message: msg, errors: { codigo: [msg] } }, { status: 422 })
+  }),
+  http.delete('/api/rede/vinculo', async () => {
+    await delay()
+    return HttpResponse.json({ vinculo: null, podeVincular: false, motivo: null, impedePlanoLocal: false })
   }),
 
   // Consolidado da rede: sem rede no demo, o dono não tem acesso (o menu não mostra "Rede").

@@ -10,15 +10,20 @@ export function useAssinantes(options?: { enabled?: boolean }) {
   })
 }
 
-export function useMembershipBenefit(servicoId?: string, data?: string, clienteId?: string) {
+export function useMembershipBenefit(servicoId?: string, data?: string, clienteId?: string, inicioMin?: number) {
   const clienteQuery = clienteId ? `&clienteId=${encodeURIComponent(clienteId)}` : ''
+  const horarioQuery = inicioMin === undefined ? '' : `&inicioMin=${inicioMin}`
   return useQuery({
-    queryKey: ['membership-benefit', servicoId, data, clienteId],
+    queryKey: ['membership-benefit', servicoId, data, clienteId, inicioMin],
     queryFn: () =>
       apiGet<MembershipBenefit>(
-        `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}`,
+        `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}${horarioQuery}`,
       ),
     enabled: !!servicoId && !!data && (clienteId === undefined || !!clienteId),
+    // Saldo do plano (local ou de rede) sempre do servidor: revogação, estorno ou
+    // fim do ciclo pago não podem sobreviver em cache entre telas.
+    staleTime: 0,
+    gcTime: 0,
   })
 }
 

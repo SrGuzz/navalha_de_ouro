@@ -10,6 +10,9 @@ import { usePaymentSettings } from '@/features/configuracoes/api'
 import { AvisoVendaPlanos } from './AvisoVendaPlanos'
 import { useAssinantes, useDeletePlano, useUpdateAssinante, useUpdatePlano } from './api'
 import { PlanoDialog } from './PlanoDialog'
+import { PlanoRedeDialog } from './PlanoRedeDialog'
+import { useUnidadesDaRede } from '@/features/rede/api'
+import { useAuthStore } from '@/store/auth-store'
 import type { PlanoAssinatura, StatusAssinante } from '@/types/domain'
 
 const STATUS_STYLE: Record<StatusAssinante, string> = {
@@ -36,6 +39,11 @@ export function AssinaturasPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [planoEditando, setPlanoEditando] = useState<PlanoAssinatura | undefined>(undefined)
   const [planoAExcluir, setPlanoAExcluir] = useState<PlanoAssinatura | null>(null)
+  const [planoNaRede, setPlanoNaRede] = useState<PlanoAssinatura | null>(null)
+  // Só o dono configura em quais unidades da rede o plano vale (o servidor confere de novo).
+  const dono = useAuthStore((s) => s.admin?.perfil === 'dono')
+  const { data: rede } = useUnidadesDaRede(dono)
+  const emRede = dono && !!rede?.rede && rede.unidades.length > 1
 
   function alternarAtivo(p: PlanoAssinatura) {
     const ativar = p.ativo === false
@@ -128,7 +136,17 @@ export function AssinaturasPage() {
               <span className="text-muted-foreground">Assinantes ativos</span>
               <span className="font-bold text-gold">{p.assinantesAtivos}</span>
             </div>
-            <div className="mt-2.5 flex justify-end gap-1.5">
+            <div className="mt-2.5 flex flex-wrap justify-end gap-1.5">
+              {emRede && (
+                <button
+                  type="button"
+                  onClick={() => setPlanoNaRede(p)}
+                  aria-label={`Unidades da rede do ${p.nome}`}
+                  className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
+                >
+                  Unidades da rede
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => alternarAtivo(p)}
@@ -205,6 +223,13 @@ export function AssinaturasPage() {
       </div>
 
       <PlanoDialog open={dialogOpen} onOpenChange={setDialogOpen} plano={planoEditando} />
+      <PlanoRedeDialog
+        open={!!planoNaRede}
+        onOpenChange={(aberto) => {
+          if (!aberto) setPlanoNaRede(null)
+        }}
+        plano={planoNaRede}
+      />
     </div>
   )
 }

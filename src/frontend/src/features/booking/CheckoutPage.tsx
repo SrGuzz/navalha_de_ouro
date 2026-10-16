@@ -7,8 +7,10 @@ import { useAssinantes, useCreateMembership, useCustomerCards } from '@/features
 import { formatBRL } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { CartaoVisual } from '@/components/shared/CartaoVisual'
+import { useVinculoDeRede } from '@/features/rede/plano-rede-api'
 import { useAuthStore } from '@/store/auth-store'
 import { toast } from 'sonner'
+import { QueryError } from '@/components/shared/QueryError'
 
 export function CheckoutPage() {
   const { planoId } = useParams()
@@ -19,6 +21,10 @@ export function CheckoutPage() {
   const cliente = useAuthStore((s) => s.cliente)
   const { data: assinaturas = [], isLoading: carregandoAssinatura } = useAssinantes({ enabled: !!cliente })
   const { data: cartoes = [], isLoading: carregandoCartoes } = useCustomerCards()
+  // Plano de outra unidade vinculado: aqui só explica; o servidor recusa de qualquer forma.
+  const { data: rede, isSuccess: redeConhecida, isFetching: buscandoRede, isFetchedAfterMount: redeConferida, error: erroRede, refetch: refetchRede } = useVinculoDeRede(!!cliente)
+  const carregandoRede = buscandoRede || !redeConhecida || !redeConferida || typeof rede?.impedePlanoLocal !== 'boolean'
+  const planoDeRede = rede?.vinculo ?? null
   const plano = planos.find((p) => p.id === planoId)
   const assinaturaAtual = assinaturas.find(
     (assinatura) => assinatura.clienteId === cliente?.id && assinatura.status !== 'cancelado',
@@ -46,7 +52,7 @@ export function CheckoutPage() {
   if (!plano) return <EmptyState title="Plano não encontrado" />
 
   function assinar() {
-    if (!cliente || !plano) return
+    if (!cliente || !plano || carregandoRede || rede?.impedePlanoLocal) return
 
     if (formaPagamento !== 'novo') {
       criarAssinatura.mutate(
@@ -140,9 +146,25 @@ export function CheckoutPage() {
         </div>
       </div>
 
-      {carregandoAssinatura ? (
+      {erroRede ? (
+        <QueryError error={erroRede} onRetry={() => refetchRede()} />
+      ) : carregandoAssinatura || carregandoRede ? (
         <div className="rounded-xl border border-border bg-surface-2 p-5 text-center text-xs text-muted-foreground">
           Verificando sua assinatura…
+        </div>
+      ) : rede?.impedePlanoLocal ? (
+        <div className="rounded-2xl border border-border bg-surface-2 p-5 text-center">
+          <div className="text-sm font-bold">Você já usa um plano da rede</div>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            O {planoDeRede?.planoNome ?? 'plano'} da unidade {planoDeRede?.origemNome ?? 'de origem'} está vinculado à sua conta aqui. Não é
+            possível ter um plano desta unidade ao mesmo tempo: para assinar aqui, desfaça o vínculo antes.
+          </p>
+          <button
+            onClick={() => navigate('/conta/assinaturas')}
+            className="mt-4 w-full rounded-xl bg-gold py-3 text-sm font-bold text-primary-foreground"
+          >
+            Ver meu plano da rede
+          </button>
         </div>
       ) : mesmoPlano ? (
         <div className="rounded-2xl border border-gold/40 bg-gold-soft p-5 text-center">

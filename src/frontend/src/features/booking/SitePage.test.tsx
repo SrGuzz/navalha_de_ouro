@@ -48,6 +48,8 @@ function renderPage(responses?: {
     if (url.includes('/api/servicos')) return json(responses?.servicos ?? [])
     if (url.includes('/api/planos')) return json(responses?.planos ?? [])
     if (url.includes('/api/assinantes')) return json(responses?.assinaturas ?? [])
+    if (new URL(url, 'http://localhost').pathname === '/api/rede/vinculo')
+      return json({ vinculo: null, podeVincular: false, motivo: null, impedePlanoLocal: false })
     return json([])
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -156,7 +158,7 @@ describe('SitePage', () => {
       ],
     })
 
-    expect(await screen.findByRole('button', { name: 'Trocar para este plano' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Trocar para este plano' })).toBeEnabled()
   })
 
   it('não consulta assinatura privada para visitante', async () => {

@@ -109,9 +109,11 @@ export function BookingWizardPage() {
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio, passo)
   ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
-  const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado)
+  const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado, undefined, horario ? horaParaMinutos(horario) : undefined)
   // Serviços adicionais não entram no plano (o backend recusa): paga-se o horário.
-  const cobrePorAssinatura = beneficio.data?.canUse === true && selecao.extras.length === 0
+  // Durante uma reconsulta o saldo anterior não vale: espera a resposta do servidor.
+  const cobrePorAssinatura = beneficio.data?.canUse === true && !beneficio.isFetching && selecao.extras.length === 0
+  const planoDaRede = beneficio.data?.origem === 'rede'
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
 
   const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
@@ -549,7 +551,7 @@ export function BookingWizardPage() {
                 {atualizar.isPending ? 'Reagendando…' : 'Confirmar reagendamento'}
               </button>
             </>
-          ) : beneficio.isLoading ? (
+          ) : beneficio.isLoading || beneficio.isFetching ? (
             <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 p-4 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Consultando os benefícios do seu plano…
             </div>
@@ -568,6 +570,11 @@ export function BookingWizardPage() {
                 </div>
                 <div>
                   <div className="text-[13.5px] font-bold text-ink-gold">Incluído no {beneficio.data?.planName} — sem custo adicional</div>
+                  {planoDaRede && (
+                    <div className="mt-0.5 text-[11.5px] text-gold-text">
+                      Plano da unidade {beneficio.data?.redeOrigemNome ?? 'de origem'}, usado nesta unidade.
+                    </div>
+                  )}
                   <div className="mt-0.5 text-xs text-gold-text">
                     {beneficio.data?.unlimited
                       ? 'Uso ilimitado durante o ciclo atual.'

@@ -9,11 +9,15 @@ interface PlanoCardProps {
   popular: boolean
   temAssinaturaAtual: boolean
   verificandoAssinatura: boolean
+  /** Plano de outra unidade da rede já vinculado: não dá para assinar aqui junto. */
+  planoDeRede?: { planoNome: string; origemNome: string } | null
+  impedePlanoLocal?: boolean
 }
 
 /** Card de um plano na vitrine do cliente (home e página de planos). */
-export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verificandoAssinatura }: PlanoCardProps) {
+export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verificandoAssinatura, planoDeRede, impedePlanoLocal }: PlanoCardProps) {
   const navigate = useNavigate()
+  const bloqueadoPorRede = !atual && impedePlanoLocal === true
 
   return (
     <div
@@ -49,10 +53,12 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
       </ul>
       <button
         onClick={() => navigate(atual ? '/conta/assinaturas' : `/assinar/${plano.id}`)}
-        disabled={verificandoAssinatura}
+        disabled={verificandoAssinatura || bloqueadoPorRede}
+        title={bloqueadoPorRede ? `Você já usa o ${planoDeRede?.planoNome} da unidade ${planoDeRede?.origemNome}.` : undefined}
         aria-current={atual ? 'true' : undefined}
         className={cn(
-          'mt-auto w-full rounded-lg py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60',
+          'mt-auto w-full rounded-lg py-2 text-sm font-semibold disabled:opacity-60',
+          verificandoAssinatura && 'disabled:cursor-wait',
           atual
             ? 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/15'
             : popular
@@ -64,6 +70,8 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
           ? '✓ Plano atual'
           : verificandoAssinatura
             ? 'Verificando assinatura…'
+            : bloqueadoPorRede
+              ? 'Indisponível com plano da rede'
             : temAssinaturaAtual
               ? 'Trocar para este plano'
               : 'Assinar'}

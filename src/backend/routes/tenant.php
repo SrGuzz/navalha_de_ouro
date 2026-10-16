@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\NotificacaoController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PhoneVerificationController;
 use App\Http\Controllers\Api\PlanoController;
+use App\Http\Controllers\Api\PlanoRedeController;
 use App\Http\Controllers\Api\ProdutoController;
 use App\Http\Controllers\Api\PushController;
 use App\Http\Controllers\Api\RedeController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\Api\TemaSiteController;
 use App\Http\Controllers\Api\TenantReadinessController;
 use App\Http\Controllers\Api\TenantSettingsController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\VinculoRedeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -153,6 +155,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/assinantes', [AssinanteController::class, 'store'])->middleware('throttle:10,1');
     Route::delete('/assinantes/{assinante}', [AssinanteController::class, 'destroy'])->middleware('throttle:10,1');
     Route::patch('/assinantes/{assinante}/cartao', [AssinanteController::class, 'changeCard'])->middleware('throttle:10,1');
+
+    // Plano em outras unidades da rede (só Cliente; cada unidade tem o próprio login).
+    // Na origem: onde vale, código de uso único e desfazer vínculo.
+    Route::get('/assinatura/rede', [VinculoRedeController::class, 'origem'])->middleware('throttle:60,1');
+    Route::post('/assinatura/rede/codigos', [VinculoRedeController::class, 'gerarCodigo'])->middleware('throttle:10,1');
+    Route::delete('/assinatura/rede/vinculos/{unidade}', [VinculoRedeController::class, 'revogarNaOrigem'])->middleware('throttle:10,1');
+    // Na filial: usar o código, ver o saldo e desfazer o vínculo.
+    Route::get('/rede/vinculo', [VinculoRedeController::class, 'filial'])->middleware('throttle:60,1');
+    Route::post('/rede/vinculo', [VinculoRedeController::class, 'resgatar'])->middleware('throttle:10,1');
+    Route::delete('/rede/vinculo', [VinculoRedeController::class, 'revogarNaFilial'])->middleware('throttle:10,1');
 
     // Cartão (cliente → barbearia): à vista, com cartão da carteira; estorno automático ao cancelar.
     Route::post('/agendamentos/{agendamento}/pagamentos/cartao', [PaymentController::class, 'storeCard'])->middleware('throttle:10,1');
@@ -306,6 +318,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff:dono'])->group(function () {
     Route::post('/planos', [PlanoController::class, 'store']);
     Route::patch('/planos/{plano}', [PlanoController::class, 'update']);
     Route::delete('/planos/{plano}', [PlanoController::class, 'destroy']); // exclusão lógica
+    // Unidades da rede onde o plano vale e o serviço local de cada uma.
+    Route::get('/planos/{plano}/rede', [PlanoRedeController::class, 'show']);
+    Route::put('/planos/{plano}/rede', [PlanoRedeController::class, 'update'])->middleware('throttle:30,1');
     Route::patch('/assinantes/{assinante}', [AssinanteController::class, 'update']);
 
     Route::get('/usuarios', [UserController::class, 'index']);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth-store'
@@ -22,7 +23,7 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 }
 
-function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unknown[]; vendePlanos?: boolean }) {
+function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unknown[]; vendePlanos?: boolean; vinculoDeRede?: unknown; impedePlanoLocal?: boolean; rede?: () => Response | Promise<Response> }) {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = String(input)
     if (url.includes('/api/planos')) {
@@ -30,6 +31,7 @@ function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unkno
       return json(responses.planos)
     }
     if (url.includes('/api/assinantes')) return json(responses.assinaturas ?? [])
+    if (url.includes('/api/rede/vinculo')) return responses.rede ? responses.rede() : json({ vinculo: responses.vinculoDeRede ?? null, podeVincular: !responses.vinculoDeRede, motivo: null, impedePlanoLocal: responses.impedePlanoLocal ?? !!responses.vinculoDeRede })
     if (url.includes('/api/barbearia')) return json({ nome: 'Barbearia', regras: { vendePlanos: responses.vendePlanos ?? true } })
     return json([])
   }))
@@ -117,5 +119,50 @@ describe('PlanosPage', () => {
     useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, planoId: 'p1' } as never })
     renderPage({ planos: [plano('p1', 'Plano Ouro', 89.9)], vendePlanos: false })
     expect(await screen.findByText('Plano Ouro')).toBeInTheDocument()
+  })
+
+  it('com plano de outra unidade da rede vinculado, não oferece assinar plano local', async () => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    renderPage({
+      planos: [plano('p1', 'Plano Barba', 99)],
+      vinculoDeRede: { origemNome: 'Unidade Centro', planoNome: 'Clube Rede', status: 'ativo', motivo: null, fimDoCicloPago: null, servicos: [] },
+    })
+
+    const botao = await screen.findByRole('button', { name: 'Indisponível com plano da rede' })
+    expect(botao).toBeDisabled()
+    expect(botao).toHaveAttribute('title', 'Você já usa o Clube Rede da unidade Unidade Centro.')
+    expect(screen.queryByRole('button', { name: 'Assinar' })).not.toBeInTheDocument()
+  })
+
+  it('GET pendente ou 500 mantém contratação bloqueada; retry conhecido libera', async () => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    let responder!: (r: Response) => void
+    let chamadas = 0
+    renderPage({
+      planos: [plano('p1', 'Plano Barba', 99)],
+      rede: () => {
+        chamadas++
+        return chamadas === 1 ? new Promise((resolve) => { responder = resolve }) : json({ vinculo: null, podeVincular: true, motivo: null, impedePlanoLocal: false })
+      },
+    })
+    expect(await screen.findByRole('button', { name: 'Verificando assinatura…' })).toBeDisabled()
+    responder(new Response(JSON.stringify({ message: 'Não foi possível consultar a rede.' }), { status: 500, headers: { 'Content-Type': 'application/json' } }))
+    const retry = await screen.findByRole('button', { name: 'Tentar novamente' })
+    expect(screen.queryByRole('button', { name: 'Assinar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Verificando assinatura…' })).toBeDisabled()
+    await userEvent.setup().click(retry)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Assinar' })).toBeEnabled())
+    expect(chamadas).toBe(2)
+  })
+
+  it.each([true, false])('vínculo bloqueado respeita impedePlanoLocal=%s do servidor', async (impedePlanoLocal) => {
+    useAuthStore.setState({ clienteToken: 't', cliente })
+    renderPage({
+      planos: [plano('p1', 'Plano Barba', 99)], impedePlanoLocal,
+      vinculoDeRede: { origemNome: 'Centro', planoNome: 'Clube Rede', status: 'bloqueado', motivo: 'Ciclo encerrado.', fimDoCicloPago: null, servicos: [] },
+    })
+    const botao = await screen.findByRole('button', { name: impedePlanoLocal ? 'Indisponível com plano da rede' : 'Assinar' })
+    if (impedePlanoLocal) expect(botao).toBeDisabled()
+    else expect(botao).toBeEnabled()
   })
 })

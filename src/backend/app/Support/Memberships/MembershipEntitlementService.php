@@ -4,13 +4,19 @@ namespace App\Support\Memberships;
 
 use App\Models\Agendamento;
 use App\Models\Assinatura;
+use App\Models\AssinaturaVinculo;
 use App\Models\Cliente;
 use App\Models\PlanoServico;
+use App\Models\PlanoServicoUnidade;
+use App\Models\Scopes\TenantScope;
 use App\Models\Servico;
+use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Rede\PlanoEmRede;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Decide, no backend, se um serviço pode ser consumido pela assinatura. */
@@ -19,6 +25,11 @@ class MembershipEntitlementService
     /**
      * `$ignorarAgendamentoId`: na remarcação/reabertura, o próprio horário não
      * conta como uso (senão mudar de dia dentro do ciclo pareceria estourar).
+     * `$inicioMin`: hora do horário; na rede, data + hora locais viram a data
+     * no fuso da origem (sem ela, considera meio-dia — só para exibição).
+     *
+     * Chaves com `_` (assinatura e serviço da origem do uso) são internas: a
+     * reserva as grava no agendamento e a API não as devolve.
      *
      * @return array<string, mixed>
      */
@@ -28,8 +39,19 @@ class MembershipEntitlementService
         ?string $data = null,
         bool $lock = false,
         ?string $ignorarAgendamentoId = null,
+        ?int $inicioMin = null,
     ): array {
         $assinatura = $this->assinaturaVigente($cliente, $lock);
+        $rede = app(PlanoEmRede::class);
+        $vinculo = $rede->vinculoAtivo($cliente);
+
+        // Plano local e plano de rede ao mesmo tempo: nenhum dos dois é usado.
+        if ($assinatura && $vinculo && $rede->vinculoVigente($vinculo)) {
+            return $this->emptyResult('Seu cadastro tem um plano desta barbearia e um plano de outra unidade da rede ao mesmo tempo. Fale com a barbearia.');
+        }
+        if (! $assinatura && $vinculo) {
+            return $this->forServiceNaRede($cliente, $vinculo, $servicoId, $data, $lock, $ignorarAgendamentoId, $inicioMin);
+        }
         if (! $assinatura) {
             return $this->emptyResult('Você não possui uma assinatura ativa.');
         }
@@ -49,6 +71,10 @@ class MembershipEntitlementService
             'cycleStartsAt' => null,
             'cycleEndsAt' => null,
             'message' => null,
+            'origem' => 'local',
+            'redeOrigemNome' => null,
+            '_assinaturaId' => $assinatura->id,
+            '_servicoOrigemId' => null,
         ];
 
         if (! $servicoId) {
@@ -96,15 +122,149 @@ class MembershipEntitlementService
 
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
         $usados = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
-            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento))
+            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
             ->count();
 
+        return array_merge($base, $this->saldo($item, $usados, $inicio, $fim));
+    }
+
+    /**
+     * Cliente da filial vinculado ao plano de outra unidade: tudo é decidido
+     * sobre a assinatura da ORIGEM (travada, no contexto dela), só no ciclo
+     * pago e com o serviço local mapeado explicitamente pelo dono da origem.
+     *
+     * @return array<string, mixed>
+     */
+    private function forServiceNaRede(
+        Cliente $cliente,
+        AssinaturaVinculo $vinculo,
+        ?string $servicoId,
+        ?string $data,
+        bool $lock,
+        ?string $ignorarAgendamentoId,
+        ?int $inicioMin,
+    ): array {
+        $rede = app(PlanoEmRede::class);
+        $unidade = app(CurrentTenant::class)->getOrFail();
+        $tzLocal = app(CurrentTenant::class)->timezone();
+        $servico = $servicoId ? Servico::find($servicoId) : null;
+        $origem = Tenant::find($vinculo->origem_tenant_id);
+        if ($origem === null) {
+            return $this->emptyResult('O plano da rede não está disponível nesta unidade.');
+        }
+
+        return app(CurrentTenant::class)->run($origem, function () use (
+            $rede, $unidade, $tzLocal, $servico, $servicoId, $origem, $cliente, $vinculo, $data, $lock, $ignorarAgendamentoId, $inicioMin,
+        ) {
+            $query = Assinatura::with(['plano.itens'])->whereKey($vinculo->assinatura_id);
+            if ($lock) {
+                $query->lockForUpdate();
+            }
+            $assinatura = $query->first();
+            // Ordem: AS local → AS origem → Cliente local → vínculo. O conjunto
+            // vazio de AS locais não bloqueia um INSERT concorrente no PostgreSQL.
+            $conflitoLocal = app(CurrentTenant::class)->run($unidade, function () use ($cliente, $lock, $rede) {
+                if ($lock) {
+                    Cliente::whereKey($cliente->id)->lockForUpdate()->first();
+                }
+
+                return $rede->contratacaoLocalPendente($cliente) || $rede->temPlanoLocalEmVigor($cliente);
+            });
+            $vinculo = $lock ? AssinaturaVinculo::query()->whereKey($vinculo->id)->lockForUpdate()->first() : $vinculo;
+            if ($conflitoLocal) {
+                return $this->emptyResult('Há uma contratação ou um plano desta barbearia em vigor. Conclua a operação antes de usar o plano da rede.');
+            }
+            if (! $assinatura || ! $vinculo?->ativo() || $vinculo->tenant_id !== $unidade->id || $vinculo->cliente_id !== $cliente->id) {
+                return $this->emptyResult('Seu vínculo com o plano da rede não está mais ativo.');
+            }
+
+            $tzOrigem = app(CurrentTenant::class)->timezone();
+            $ciclo = $rede->cicloPago($assinatura, $tzOrigem);
+            $planoNome = $assinatura->plano?->nome;
+            $base = [
+                'isSubscriber' => true,
+                // O id da assinatura da origem não sai para a filial.
+                'subscriptionId' => null,
+                'subscriptionStatus' => $assinatura->status,
+                'planId' => null,
+                'planName' => $planoNome,
+                'serviceCovered' => false,
+                'canUse' => false,
+                'unlimited' => false,
+                'limit' => null,
+                'used' => 0,
+                'remaining' => 0,
+                'cycleStartsAt' => $ciclo ? $ciclo[0]->toDateString() : null,
+                'cycleEndsAt' => $ciclo && $ciclo[0]->lt($ciclo[1]) ? $ciclo[1]->copy()->subDay()->toDateString() : null,
+                'message' => null,
+                'origem' => 'rede',
+                'redeOrigemNome' => $origem->nome,
+                '_assinaturaId' => $assinatura->id,
+                '_servicoOrigemId' => null,
+            ];
+
+            $bloqueio = $rede->bloqueio($assinatura, $origem, $unidade);
+            if (! $servicoId) {
+                return array_merge($base, ['message' => $bloqueio]);
+            }
+            if (! $servico) {
+                return array_merge($base, ['message' => 'Serviço não encontrado.']);
+            }
+
+            $mapa = PlanoServicoUnidade::query()
+                ->where('tenant_id', $origem->id)
+                ->where('plano_id', $assinatura->plano_id)
+                ->where('unidade_tenant_id', $unidade->id)
+                ->where('servico_local_id', $servico->id)
+                ->first();
+            $item = $mapa ? $assinatura->plano?->itens->first(fn (PlanoServico $i) => $i->servico_id === $mapa->servico_origem_id) : null;
+            if (! $item) {
+                return array_merge($base, ['message' => "Este serviço não está incluído no {$planoNome} nesta unidade."]);
+            }
+            $base['serviceCovered'] = true;
+            $base['_servicoOrigemId'] = $item->servico_id;
+            if ($bloqueio !== null) {
+                return array_merge($base, ['message' => $bloqueio]);
+            }
+
+            [$inicio, $fim] = $ciclo;
+            $alvo = $data
+                ? PlanoEmRede::dataNaOrigem($data, $inicioMin ?? 720, $tzLocal, $tzOrigem)
+                : now($tzOrigem)->toDateString();
+            if ($alvo < $inicio->toDateString() || $alvo >= $fim->toDateString()) {
+                return array_merge($base, [
+                    'message' => 'O plano da rede vale para horários de '.$inicio->format('d/m').' a '.$fim->copy()->subDay()->format('d/m').' (período pago).',
+                ]);
+            }
+
+            $usados = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
+                ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
+                ->count();
+
+            return array_merge($base, $this->saldo($item, $usados, $inicio, $fim));
+        });
+    }
+
+    /**
+     * Usos de um item do plano no período [início, fim) da origem, em todas
+     * as unidades (mesma contagem da reserva). Para as telas do vínculo.
+     */
+    public function usosDoItem(Assinatura $assinatura, PlanoServico $item, Carbon $inicio, Carbon $fim): int
+    {
+        return $this->usosNoCiclo($assinatura, $inicio, $fim)
+            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
+            ->count();
+    }
+
+    /** @return array<string, mixed> */
+    private function saldo(PlanoServico $item, int $usados, Carbon $inicio, Carbon $fim): array
+    {
         $limite = $item->quantidade === null ? null : (int) $item->quantidade;
         $ilimitado = $limite === null;
         $restantes = $ilimitado ? null : max(0, $limite - $usados);
         $disponivel = $ilimitado || $restantes > 0;
 
-        return array_merge($base, [
+        return [
             'serviceCovered' => true,
             'canUse' => $disponivel,
             'unlimited' => $ilimitado,
@@ -116,7 +276,7 @@ class MembershipEntitlementService
             'message' => $disponivel
                 ? null
                 : "Você já utilizou todos os {$limite} usos deste serviço no ciclo atual.",
-        ]);
+        ];
     }
 
     /**
@@ -174,29 +334,83 @@ class MembershipEntitlementService
 
     /**
      * Assinatura cancelada: horários pelo plano marcados para depois do período
-     * pago passam a ser pagos na barbearia (o plano não cobre mais essas datas).
-     * Devolve quantos foram ajustados.
+     * pago passam a ser pagos na barbearia (o plano não cobre mais essas datas),
+     * na origem e nas outras unidades da rede (pelo id da assinatura e pela
+     * data na origem). Devolve quantos foram ajustados.
+     *
+     * Chame DEPOIS de gravar o cancelamento (fora da transação dele): cada
+     * horário é travado e relido antes da assinatura autoritativa, na mesma
+     * ordem agendamento → assinatura da remarcação. A lista inicial é apenas
+     * candidata: ownership, estado e período pago são revalidados sob locks.
+     * Repetir é seguro.
      */
     public function liberarHorariosForaDoPeriodo(Assinatura $assinatura): int
     {
-        $tz = app(CurrentTenant::class)->timezone();
-        $fim = $this->fimDoCicloPago($assinatura, $tz) ?? now($tz)->startOfDay();
+        $origem = Tenant::find($assinatura->tenant_id);
+        if ($origem === null) {
+            return 0;
+        }
+        $tzOrigem = $origem->timezone ?: config('tenant.timezone');
+        $fim = ($this->fimDoCicloPago($assinatura, $tzOrigem) ?? now($tzOrigem)->startOfDay())->toDateString();
+        $emAberto = ['agendado', 'aguardando_pagamento', 'confirmado'];
 
-        $horarios = Agendamento::where('cliente_id', $assinatura->cliente_id)
+        $candidatos = Agendamento::withoutGlobalScope(TenantScope::class)
             ->where('assinante', true)
             ->where('forma_pagamento', 'plano')
-            ->whereIn('status', ['agendado', 'aguardando_pagamento', 'confirmado'])
-            ->whereDate('data', '>=', $fim->toDateString())
-            ->get();
+            ->whereIn('status', $emAberto)
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('tenant_id', $origem->id)
+                    ->where('cliente_id', $assinatura->cliente_id)
+                    ->where(fn ($q) => $q->whereNull('assinatura_id')->orWhere('assinatura_id', $assinatura->id))
+                    ->whereDate('data', '>=', $fim))
+                ->orWhere(fn ($q) => $q->where('tenant_id', '!=', $origem->id)
+                    ->where('assinatura_id', $assinatura->id)
+                    ->whereDate('data', '>=', Carbon::parse($fim)->subDay()->toDateString())))
+            ->orderBy('id')
+            ->get(['id', 'tenant_id']);
 
-        foreach ($horarios as $agendamento) {
-            $agendamento->update(['assinante' => false, 'forma_pagamento' => 'local']);
-            TenantAudit::log('plan_appointment_released', 'agendamento', $agendamento->id, [
-                'assinatura' => $assinatura->id, 'data' => $agendamento->data?->toDateString(),
-            ]);
+        $liberados = 0;
+        foreach ($candidatos as $candidato) {
+            $tenant = $candidato->tenant_id === $origem->id ? $origem : Tenant::find($candidato->tenant_id);
+            if ($tenant === null) {
+                continue;
+            }
+            $liberados += (int) app(CurrentTenant::class)->run($tenant, fn () => DB::transaction(function () use ($candidato, $tenant, $origem, $assinatura, $tzOrigem, $emAberto) {
+                $agendamento = Agendamento::query()->whereKey($candidato->id)->lockForUpdate()->first();
+                if (! $agendamento || ! $agendamento->assinante || $agendamento->forma_pagamento !== 'plano'
+                    || ! in_array($agendamento->status, $emAberto, true)) {
+                    return false;
+                }
+                $atual = app(CurrentTenant::class)->run($origem, fn () => Assinatura::query()
+                    ->whereKey($assinatura->id)->lockForUpdate()->first());
+                if ($atual === null || $atual->status !== 'cancelado') {
+                    return false;
+                }
+                $legadoDaOrigem = $agendamento->assinatura_id === null && $tenant->id === $origem->id
+                    && $agendamento->cliente_id === $atual->cliente_id;
+                if (($agendamento->assinatura_id !== $atual->id && ! $legadoDaOrigem)
+                    || ($tenant->id === $origem->id && $agendamento->cliente_id !== $atual->cliente_id)) {
+                    return false;
+                }
+                $fim = ($this->fimDoCicloPago($atual, $tzOrigem) ?? now($tzOrigem)->startOfDay())->toDateString();
+                $dia = $tenant->id === $origem->id
+                    ? $agendamento->data->toDateString()
+                    : PlanoEmRede::dataNaOrigem($agendamento->data->toDateString(), (int) $agendamento->inicio_min, $tenant->timezone ?: config('tenant.timezone'), $tzOrigem);
+                if ($dia < $fim) {
+                    return false;
+                }
+
+                $agendamento->update(['assinante' => false, 'forma_pagamento' => 'local']);
+                TenantAudit::log('plan_appointment_released', 'agendamento', $agendamento->id, $tenant->id === $origem->id
+                    ? ['assinatura' => $assinatura->id, 'data' => $agendamento->data?->toDateString()]
+                    // Na filial, sem o id da assinatura da origem.
+                    : ['planoDaRede' => true, 'data' => $agendamento->data?->toDateString()]);
+
+                return true;
+            }));
         }
 
-        return $horarios->count();
+        return $liberados;
     }
 
     /** @return array<string, mixed> */
@@ -217,6 +431,10 @@ class MembershipEntitlementService
             'cycleStartsAt' => null,
             'cycleEndsAt' => null,
             'message' => $message,
+            'origem' => null,
+            'redeOrigemNome' => null,
+            '_assinaturaId' => null,
+            '_servicoOrigemId' => null,
         ];
     }
 
@@ -243,28 +461,70 @@ class MembershipEntitlementService
             'fim' => $fim->copy()->subDay()->toDateString(),
             'itens' => $plano->itens->map(fn (PlanoServico $item) => [
                 'servicoNome' => (string) $item->servico_nome,
-                'usados' => $agendamentos->filter(fn (Agendamento $a) => $this->itemCobreAgendamento($item, $a))->count(),
+                'usados' => $agendamentos->filter(fn (Agendamento $a) => $this->itemCobreAgendamento($item, $a, $assinatura))->count(),
                 'limite' => $item->quantidade === null ? null : (int) $item->quantidade,
             ])->values()->all(),
         ];
     }
 
     /**
-     * Agendamentos do cliente pagos pelo plano dentro do ciclo. Falta (no-show)
-     * CONTA como uso — a vaga foi reservada; só o cancelamento devolve o uso.
+     * Usos do plano dentro do ciclo (fuso da origem), em TODAS as unidades.
+     * Falta (no-show) CONTA como uso — a vaga foi reservada; só o cancelamento
+     * devolve o uso.
+     *
+     * - Na barbearia da assinatura: os usos do cliente dela pelo plano local —
+     *   com o id EXATO desta assinatura ou sem id (legado, de antes da
+     *   rede: continua contando, como sempre). Usos ligados a um plano de rede
+     *   de OUTRA barbearia não contam aqui.
+     * - Nas outras unidades: só os gravados com o id desta assinatura. Cada
+     *   um vira data na origem pela data + hora locais da unidade.
      *
      * @return Collection<int, Agendamento>
      */
     private function usosNoCiclo(Assinatura $assinatura, Carbon $inicio, Carbon $fim, ?string $ignorarAgendamentoId = null)
     {
-        return Agendamento::where('cliente_id', $assinatura->cliente_id)
-            ->where('assinante', true)
+        $pelosPlanos = fn ($q) => $q->where('assinante', true)
             ->where('forma_pagamento', 'plano')
             ->where('status', '!=', 'cancelado')
+            ->when($ignorarAgendamentoId, fn ($q) => $q->where('id', '!=', $ignorarAgendamentoId));
+        $colunas = ['id', 'tenant_id', 'servico_id', 'servico_nome', 'servico_origem_id', 'data', 'inicio_min'];
+
+        $naOrigem = Agendamento::withoutGlobalScope(TenantScope::class)
+            ->where('tenant_id', $assinatura->tenant_id)
+            ->where('cliente_id', $assinatura->cliente_id)
+            ->tap($pelosPlanos)
+            ->where(fn ($q) => $q->whereNull('assinatura_id')->orWhere('assinatura_id', $assinatura->id))
             ->whereDate('data', '>=', $inicio->toDateString())
             ->whereDate('data', '<', $fim->toDateString())
-            ->when($ignorarAgendamentoId, fn ($q) => $q->where('id', '!=', $ignorarAgendamentoId))
-            ->get(['servico_id', 'servico_nome']);
+            ->get($colunas);
+
+        // Margem de um dia para cada lado: o filtro exato é feito no fuso da origem.
+        $nasUnidades = Agendamento::withoutGlobalScope(TenantScope::class)
+            ->where('assinatura_id', $assinatura->id)
+            ->where('tenant_id', '!=', $assinatura->tenant_id)
+            ->tap($pelosPlanos)
+            ->whereDate('data', '>=', $inicio->copy()->subDay()->toDateString())
+            ->whereDate('data', '<', $fim->copy()->addDay()->toDateString())
+            ->get($colunas);
+        if ($nasUnidades->isEmpty()) {
+            return $naOrigem;
+        }
+
+        $tzOrigem = $inicio->getTimezone()->getName();
+        $fusos = Tenant::query()->whereIn('id', $nasUnidades->pluck('tenant_id')->unique()->values())->pluck('timezone', 'id');
+        $de = $inicio->toDateString();
+        $ate = $fim->toDateString();
+
+        return $naOrigem->concat($nasUnidades->filter(function (Agendamento $a) use ($fusos, $tzOrigem, $de, $ate) {
+            $dia = PlanoEmRede::dataNaOrigem(
+                $a->data->toDateString(),
+                (int) $a->inicio_min,
+                $fusos[$a->tenant_id] ?? null ?: config('tenant.timezone'),
+                $tzOrigem,
+            );
+
+            return $dia >= $de && $dia < $ate;
+        }))->values();
     }
 
     /**
@@ -307,8 +567,14 @@ class MembershipEntitlementService
         };
     }
 
-    private function itemCobreAgendamento(PlanoServico $item, Agendamento $agendamento): bool
+    private function itemCobreAgendamento(PlanoServico $item, Agendamento $agendamento, Assinatura $assinatura): bool
     {
+        // Uso em outra unidade: vale o serviço da origem gravado na reserva
+        // (mudar o mapeamento depois não tira o uso do saldo).
+        if ($agendamento->tenant_id !== $assinatura->tenant_id) {
+            return $item->servico_id !== null && $agendamento->servico_origem_id === $item->servico_id;
+        }
+
         if ($item->servico_id && $item->servico_id === $agendamento->servico_id) {
             return true;
         }

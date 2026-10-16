@@ -296,7 +296,9 @@ class AgendamentoController extends Controller
         // A checagem de conflito e a criação vivem na MESMA transação, com a linha
         // do barbeiro travada (lockForUpdate): duas reservas concorrentes do mesmo
         // horário serializam aqui, então a segunda revalida já vendo a primeira e
-        // é rejeitada — sem dupla marcação.
+        // é rejeitada — sem dupla marcação. Pelo plano, a ordem segue barbeiro →
+        // assinatura (local ou, na rede, a da origem): o último uso disputado por
+        // duas unidades serializa na linha da assinatura da origem.
         $agendamento = DB::transaction(function () use ($data, $clienteDoBeneficio) {
             Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
 
@@ -313,6 +315,8 @@ class AgendamentoController extends Controller
                     $data['servicoId'],
                     $data['data'],
                     true,
+                    null,
+                    (int) $data['inicioMin'],
                 );
 
                 if (! ($beneficio['canUse'] ?? false)) {
@@ -326,6 +330,10 @@ class AgendamentoController extends Controller
                 // para cancelamento não gerar crédito financeiro indevido.
                 $data['pago'] = false;
                 $data['status'] = 'confirmado';
+                // Uso novo registra a assinatura que deu o benefício e, na rede,
+                // o serviço da origem (a contagem global não depende do mapeamento).
+                $data['assinaturaId'] = $beneficio['_assinaturaId'] ?? null;
+                $data['servicoOrigemId'] = $beneficio['_servicoOrigemId'] ?? null;
             }
 
             return Agendamento::create([
@@ -343,6 +351,8 @@ class AgendamentoController extends Controller
                 'observacoes' => $data['observacoes'] ?? null,
                 'forma_pagamento' => $data['formaPagamento'] ?? null,
                 'servicos_adicionais' => $data['adicionais'] ?: null,
+                'assinatura_id' => $data['assinaturaId'] ?? null,
+                'servico_origem_id' => $data['servicoOrigemId'] ?? null,
             ]);
         });
 
@@ -470,8 +480,9 @@ class AgendamentoController extends Controller
             // plano, um uso): revalida sob o lock do barbeiro, como na criação.
             // Ordem dos locks: agendamento → barbeiro → assinatura.
             $reabrindo = $agendamento->status === 'cancelado' && $novoStatus !== null && $novoStatus !== 'cancelado';
+            $usoDoPlano = null;
             if ($remarcando || $reabrindo) {
-                $this->revalidarHorarioEPlano($agendamento, $data, $novoStatus, $reabrindo);
+                $usoDoPlano = $this->revalidarHorarioEPlano($agendamento, $data, $novoStatus, $reabrindo);
             }
 
             // Transição decidida sobre o valor travado (não sobre o que o request
@@ -491,6 +502,14 @@ class AgendamentoController extends Controller
                 'data' => $data['data'] ?? null,
                 'observacoes' => $data['observacoes'] ?? null,
             ], fn ($v) => $v !== null));
+            // Uso revalidado: o mesmo horário passa a apontar para a assinatura
+            // (e o serviço da origem) que o cobre agora — sem contar duas vezes.
+            if ($usoDoPlano !== null) {
+                $agendamento->forceFill([
+                    'assinatura_id' => $usoDoPlano['_assinaturaId'] ?? $agendamento->assinatura_id,
+                    'servico_origem_id' => $usoDoPlano['_servicoOrigemId'] ?? null,
+                ])->save();
+            }
 
             // Ao concluir, conta a visita e — se a barbearia tem o programa de
             // fidelidade ligado e o serviço conta selo — credita 1 selo até a meta
@@ -998,11 +1017,17 @@ class AgendamentoController extends Controller
     /**
      * Revalida, dentro da transação do PATCH, o horário que volta a ser ocupado
      * (remarcação ou reabertura) e, quando o horário usa o plano, o saldo do
-     * ciclo da nova data — sem contar o próprio horário.
+     * ciclo da nova data — sem contar o próprio horário. Devolve o benefício
+     * revalidado (null quando o plano não precisou ser conferido).
+     *
+     * Uso de plano de rede (gravado com o serviço da origem) revalida em toda
+     * remarcação: a hora local pode mudar a data no fuso da origem, e o
+     * mapeamento da unidade pode ter sido retirado.
      *
      * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|null
      */
-    private function revalidarHorarioEPlano(Agendamento $agendamento, array $data, ?string $novoStatus, bool $reabrindo): void
+    private function revalidarHorarioEPlano(Agendamento $agendamento, array $data, ?string $novoStatus, bool $reabrindo): ?array
     {
         $novaData = $data['data'] ?? $agendamento->data->toDateString();
         $novoInicio = (int) ($data['inicioMin'] ?? $agendamento->inicio_min);
@@ -1017,28 +1042,33 @@ class AgendamentoController extends Controller
 
         $usaPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
         $mudouDia = $novaData !== $agendamento->data->toDateString();
-        if (! $usaPlano || $statusFinal === 'cancelado' || ! ($mudouDia || $reabrindo)) {
-            return;
+        $daRede = $agendamento->servico_origem_id !== null;
+        $mudouHora = $novoInicio !== (int) $agendamento->inicio_min;
+        $mudouDuracao = $novaDuracao !== (int) $agendamento->duracao_min;
+        if (! $usaPlano || $statusFinal === 'cancelado' || ! ($mudouDia || $reabrindo || ($daRede && ($mudouHora || $mudouDuracao)))) {
+            return null;
         }
         // Reabrir um horário de data passada é correção de histórico pela equipe
         // (concluir, marcar falta): o ciclo já fechou; não depende da assinatura de hoje.
         $tz = app(CurrentTenant::class)->timezone();
         if (Carbon::parse($novaData, $tz)->lt(Carbon::now($tz)->startOfDay())) {
-            return;
+            return null;
         }
 
         $cliente = $agendamento->cliente_id ? Cliente::find($agendamento->cliente_id) : null;
         if (! $cliente || ! $agendamento->servico_id) {
-            return;
+            return null;
         }
 
         $beneficio = app(MembershipEntitlementService::class)
-            ->forService($cliente, $agendamento->servico_id, $novaData, true, $agendamento->id);
+            ->forService($cliente, $agendamento->servico_id, $novaData, true, $agendamento->id, $novoInicio);
         if (! ($beneficio['canUse'] ?? false)) {
             throw ValidationException::withMessages([
                 'formaPagamento' => $beneficio['message'] ?? 'O plano não cobre este horário.',
             ]);
         }
+
+        return $beneficio;
     }
 
     /** O cliente não cancela nem remarca pelo site um horário que já começou. */

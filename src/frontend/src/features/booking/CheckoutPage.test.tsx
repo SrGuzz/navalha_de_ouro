@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   cards: [] as Array<Record<string, unknown>>,
   subscriptions: [] as Array<Record<string, unknown>>,
+  vinculoDeRede: null as null | Record<string, unknown>,
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
@@ -32,6 +33,15 @@ vi.mock('@/features/assinaturas/api', () => ({
   useAssinantes: () => ({ data: mocks.subscriptions, isLoading: false }),
 }))
 
+vi.mock('@/features/rede/plano-rede-api', () => ({
+  useVinculoDeRede: () => ({
+    data: { vinculo: mocks.vinculoDeRede, podeVincular: false, motivo: null, impedePlanoLocal: !!mocks.vinculoDeRede },
+    isSuccess: true,
+    isFetching: false,
+    isFetchedAfterMount: true,
+  }),
+}))
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/assinar/plano-ouro']}>
@@ -47,6 +57,7 @@ describe('CheckoutPage', () => {
     mocks.mutate.mockReset()
     mocks.cards = []
     mocks.subscriptions = []
+    mocks.vinculoDeRede = null
     useAuthStore.setState({
       clienteToken: 'token',
       cliente: {
@@ -162,5 +173,19 @@ describe('CheckoutPage', () => {
 
     expect(await screen.findByText('Este já é o seu plano atual')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Assinar por/i })).not.toBeInTheDocument()
+  })
+
+  it('com plano de outra unidade da rede vinculado, explica e não oferece assinar aqui', async () => {
+    mocks.vinculoDeRede = {
+      origemNome: 'Unidade Centro', planoNome: 'Clube Rede', status: 'ativo', motivo: null,
+      fimDoCicloPago: '2026-10-31', servicos: [],
+    }
+    renderPage()
+
+    expect(screen.getByText('Você já usa um plano da rede')).toBeInTheDocument()
+    expect(screen.getByText(/O Clube Rede da unidade Unidade Centro está vinculado/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Assinar por/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver meu plano da rede' })).toBeInTheDocument()
+    expect(mocks.mutate).not.toHaveBeenCalled()
   })
 })

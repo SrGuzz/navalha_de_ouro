@@ -16,7 +16,7 @@ import { tituloDosPlanos, useTituloDaPagina } from '@/lib/seo'
 export function PlanosPage() {
   const navigate = useNavigate()
   const cliente = useAuthStore((s) => s.cliente)
-  const { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada } = usePlanosDoCliente()
+  const { planos, isLoading, error, refetch, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, vendaFechada, planoDeRede, impedePlanoLocal, erroRede, refetchRede } = usePlanosDoCliente()
   const { data: barbearia } = useBarbearia()
   useTituloDaPagina(barbearia?.nome?.trim() ? tituloDosPlanos(barbearia.nome.trim()) : null)
 
@@ -37,6 +37,8 @@ export function PlanosPage() {
           <p className="text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</p>
         </div>
       </div>
+
+      {erroRede && <QueryError error={erroRede} onRetry={() => refetchRede()} />}
 
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
@@ -60,6 +62,8 @@ export function PlanosPage() {
               popular={p.id === popularId}
               temAssinaturaAtual={temAssinaturaAtual}
               verificandoAssinatura={verificandoAssinatura}
+              planoDeRede={planoDeRede}
+              impedePlanoLocal={impedePlanoLocal}
             />
           ))}
         </div>

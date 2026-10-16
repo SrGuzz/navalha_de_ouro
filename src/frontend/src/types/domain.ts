@@ -254,6 +254,10 @@ export interface MembershipBenefit {
   cycleStartsAt: string | null
   cycleEndsAt: string | null
   message: string | null
+  /** 'rede' = plano de outra unidade vinculado a esta conta (saldo global da assinatura de origem). */
+  origem?: 'local' | 'rede' | null
+  /** Nome da unidade de origem quando `origem === 'rede'`; nunca dados do cliente de lá. */
+  redeOrigemNome?: string | null
 }
 
 export interface CustomerCard {

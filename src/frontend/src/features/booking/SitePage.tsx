@@ -19,6 +19,7 @@ import { InstallBanner } from '@/pwa/InstallBanner'
 import { EmPreparacao } from './EmPreparacao'
 import { tituloDaVitrine, useTituloDaPagina } from '@/lib/seo'
 import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
+import { QueryError } from '@/components/shared/QueryError'
 
 const MAX_PLANOS_NA_HOME = 2
 /** Na home só os mais agendados; o catálogo completo fica em /servicos. */
@@ -37,7 +38,7 @@ export function SitePage() {
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: barbearia, isError: erroBarbearia } = useBarbearia()
   const cliente = useAuthStore((s) => s.cliente)
-  const { planos, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId } = usePlanosDoCliente()
+  const { planos, planoAtualId, temAssinaturaAtual, verificandoAssinatura, popularId, planoDeRede, impedePlanoLocal, erroRede, refetchRede } = usePlanosDoCliente()
   const { data: destaques = [] } = useAvaliacoesDestaque()
   const reset = useBookingStore((s) => s.reset)
 
@@ -269,6 +270,7 @@ export function SitePage() {
             </Link>
           </div>
           <div className="mb-3 text-xs text-muted-foreground">Economize e garanta seu horário todo mês.</div>
+          {erroRede && <QueryError error={erroRede} onRetry={() => refetchRede()} />}
           <div className="flex flex-col gap-3.5 pt-1 lg:grid lg:auto-rows-fr lg:grid-cols-2">
             {destaquePlanos.map((p) => (
               <PlanoCard
@@ -278,6 +280,8 @@ export function SitePage() {
                 popular={p.id === popularId}
                 temAssinaturaAtual={temAssinaturaAtual}
                 verificandoAssinatura={verificandoAssinatura}
+                planoDeRede={planoDeRede}
+                impedePlanoLocal={impedePlanoLocal}
               />
             ))}
           </div>
