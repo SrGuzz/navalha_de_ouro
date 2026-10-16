@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Organization;
+use App\Support\Rede\SiteDaRede;
 use App\Support\Seo\ConteudoDaLanding;
 use App\Support\Seo\HtmlComSeo;
 use App\Support\Seo\SeoDaPagina;
@@ -25,7 +27,25 @@ class SeoController extends Controller
     public function __construct(
         private readonly TenantHostResolver $hosts,
         private readonly SeoDaPagina $seo,
+        private readonly SiteDaRede $redes,
     ) {}
+
+    /** Shell neutro do precache; no host de rede, /index.html é uma rota 404. */
+    public function shell(Request $request)
+    {
+        if ($this->redes->organizacaoDoHost($request->getHost()) !== null) {
+            return $this->spa($request);
+        }
+
+        $spa = config('seo.spa_index') ?? public_path('index.html');
+        abort_unless(is_file($spa), 404);
+
+        return response((string) file_get_contents($spa), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'no-cache',
+            'Vary' => 'Host',
+        ]);
+    }
 
     public function spa(Request $request)
     {
@@ -84,7 +104,16 @@ class SeoController extends Controller
             'User-agent: *',
         ];
 
-        if ($this->hosts->context($request->getHost()) === HostContext::Platform) {
+        $rede = $this->redes->organizacaoDoHost($request->getHost());
+        if ($rede !== null) {
+            // Site da rede: só a raiz existe; sem sitemap enquanto desativada.
+            $linhas[] = 'Allow: /';
+            $linhas[] = 'Disallow: /api/';
+            if ($rede->ativa()) {
+                $linhas[] = '';
+                $linhas[] = 'Sitemap: '.$this->redes->url($rede).'sitemap.xml';
+            }
+        } elseif ($this->hosts->context($request->getHost()) === HostContext::Platform) {
             // Painel da plataforma: nada para indexar (todas as páginas são noindex).
             $linhas[] = 'Disallow: /api/';
             $linhas[] = 'Disallow: /platform';
@@ -106,7 +135,8 @@ class SeoController extends Controller
 
     public function sitemap(Request $request): Response
     {
-        $urls = match ($this->hosts->context($request->getHost())) {
+        $rede = $this->redes->organizacaoDoHost($request->getHost());
+        $urls = $rede !== null ? $this->urlsDaRede($rede) : match ($this->hosts->context($request->getHost())) {
             HostContext::Corporate => array_map(fn ($c) => ['loc' => SeoDaPagina::urlInstitucional($c)], ['', ...array_keys(SeoDaPagina::LEGAIS)]),
             HostContext::Platform => null,
             HostContext::Tenant => $this->urlsDaBarbearia($request),
@@ -187,6 +217,18 @@ class SeoController extends Controller
         return $this->hosts->context($request->getHost()) === HostContext::Corporate
             ? rtrim(SeoDaPagina::urlInstitucional(), '/')
             : $request->getSchemeAndHttpHost();
+    }
+
+    /** @return list<array{loc: string}>|null */
+    private function urlsDaRede(Organization $rede): ?array
+    {
+        if (! $rede->ativa()) {
+            return null;
+        }
+        $temDisponivel = collect($this->redes->unidades($rede))->contains('situacao', SiteDaRede::DISPONIVEL);
+
+        // Sem unidade disponível a raiz é noindex: ainda nada para indexar.
+        return $temDisponivel ? [['loc' => $this->redes->url($rede)]] : [];
     }
 
     /** @return list<array{loc: string, lastmod?: string}>|null */

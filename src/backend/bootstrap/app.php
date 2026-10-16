@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\SiteDaRedeController;
 use App\Http\Controllers\Pwa\WebManifestController;
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\CheckTenantSubscription;
@@ -62,6 +63,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('api')
                 ->group(base_path('routes/health.php'));
 
+            // SITE DA REDE: diretório público resolvido só pelo Host
+            // (<slug-da-rede>.<domínio>). Sem ResolveTenant: o host da rede não
+            // é uma barbearia e não ganha contexto de tenant nem login.
+            Route::middleware(['api', 'throttle:60,1'])
+                ->get('/api/rede', SiteDaRedeController::class)
+                ->name('rede.site');
+
             // PWA: manifesto por Host. Fora do grupo web (sem sessão/cookies) e
             // sem ResolveTenant — o controller classifica o Host pelo mesmo
             // TenantHostResolver e decide entre barbearia, plataforma e apex.
@@ -78,6 +86,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::get('/sitemap.xml', [SeoController::class, 'sitemap']);
                 Route::get('/llms.txt', [SeoController::class, 'llms']);
             });
+            Route::get('/index.html', [SeoController::class, 'shell']);
             Route::fallback([SeoController::class, 'spa']);
         },
     )

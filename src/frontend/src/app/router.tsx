@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
 import { ClientLayout } from "./layouts/ClientLayout";
 import { RequireAdmin } from "./guards/RequireAdmin";
 import { RequireCliente } from "./guards/RequireCliente";
@@ -93,7 +93,12 @@ function RootRoute() {
   );
 }
 
-export const router = createBrowserRouter([
+/**
+ * Rotas dos endereços da AW Code, da plataforma e das barbearias. O endereço de
+ * uma rede usa outro router (features/site-da-rede), por isso este só é criado
+ * em criarRouterDoApp — nunca ao importar o módulo.
+ */
+export const rotasDoApp: RouteObject[] = [
   // Telas de login (rotas distintas: cliente x painel).
   { path: "/login", element: <ExigeSiteNoAr><ClienteLoginPage /></ExigeSiteNoAr> },
   { path: "/login/google", element: <GoogleCallbackPage /> },
@@ -207,4 +212,8 @@ export const router = createBrowserRouter([
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
-]);
+];
+
+export function criarRouterDoApp() {
+  return createBrowserRouter(rotasDoApp);
+}

@@ -1,14 +1,20 @@
 import { isApexDomain, isPlatformDomain } from '@/lib/domain'
+import { ehHostDeRede } from '@/lib/contextoDoHost'
 import { definirTituloPadrao } from '@/lib/seo'
 
 /**
  * Metadados do <head> por Host. O manifesto (/manifest.webmanifest) é gerado
  * pelo Laravel conforme o subdomínio; aqui só ligamos o link a ele e ajustamos
- * título, cor e as tags do iOS. O site institucional não recebe manifesto nem
- * as tags de "web app" — não é instalável.
+ * título, cor e as tags do iOS. O site institucional e o diretório de uma rede
+ * não recebem manifesto nem as tags de "web app" — não são instaláveis.
  */
 
-export type PwaContexto = 'corporate' | 'platform' | 'tenant'
+export type PwaContexto = 'corporate' | 'platform' | 'tenant' | 'network'
+
+/** Contextos sem PWA: sem manifesto, service worker nem convite de instalação. */
+export function contextoInstalavel(contexto: PwaContexto): boolean {
+  return contexto === 'platform' || contexto === 'tenant'
+}
 
 export const COR_TEMA = '#101010'
 export const NOME_PLATAFORMA = 'AW Code — Administração'
@@ -17,6 +23,8 @@ export const NOME_CURTO_PLATAFORMA = 'AW Admin'
 export const APPLE_TOUCH_ICON = '/apple-touch-icon-180x180.png?v=navalha-grade-2'
 
 export function contextoAtual(): PwaContexto {
+  // Marcador do servidor (nunca o nome do Host): ver lib/contextoDoHost.
+  if (ehHostDeRede()) return 'network'
   if (isApexDomain()) return 'corporate'
   if (isPlatformDomain()) return 'platform'
   return 'tenant'
@@ -53,11 +61,12 @@ function link(rel: string, href: string | null): void {
 export function aplicarHead(contexto: PwaContexto, manifestoHabilitado: boolean): void {
   meta('theme-color', COR_TEMA)
 
-  if (contexto === 'corporate') {
+  if (!contextoInstalavel(contexto)) {
     link('manifest', null)
     meta('apple-mobile-web-app-capable', null)
     meta('mobile-web-app-capable', null)
     meta('apple-mobile-web-app-title', null)
+    meta('apple-mobile-web-app-status-bar-style', null)
     return
   }
 

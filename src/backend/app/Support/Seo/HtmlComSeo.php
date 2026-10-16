@@ -27,6 +27,11 @@ final class HtmlComSeo
         $e = fn (?string $v) => htmlspecialchars((string) $v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         $head = ['<meta name="robots" content="'.$e($p->robots()).'" />'];
+        if ($p->contextoDoHost !== null) {
+            // Contexto decidido pelo servidor a partir do Host real; o SPA não
+            // deduz a rede pelo nome, query string nem X-Forwarded-Host.
+            $head[] = '<meta name="navalha:host-context" content="'.$e($p->contextoDoHost).'" />';
+        }
         if ($p->descricao !== '') {
             $head[] = '<meta name="description" content="'.$e($p->descricao).'" />';
         }
@@ -62,6 +67,9 @@ final class HtmlComSeo
         if ($p->conteudo) {
             $head[] = self::ESTILO;
         }
+
+        // O marcador só vem daqui: nenhum resto no index.html do build vale.
+        $html = (string) preg_replace('#[ \t]*<meta\b[^>]*\bname\s*=\s*["\']?navalha:host-context\b[^>]*>\s*#i', '', $html);
 
         $titulo = '<title>'.$e($p->titulo).'</title>';
         $html = preg_match('#<title>.*?</title>#s', $html) === 1

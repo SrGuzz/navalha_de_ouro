@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { PwaContext, type ModoInstalacao, type PwaValor } from './context'
-import { NOME_PLATAFORMA, aplicarHead, aplicarMarcaDaBarbearia, contextoAtual } from './head'
+import { NOME_PLATAFORMA, aplicarHead, aplicarMarcaDaBarbearia, contextoAtual, contextoInstalavel } from './head'
 import { isIosDevice, isStandaloneMode, type BeforeInstallPromptEvent } from './platform'
 import { pwaHabilitadaNoBuild, registrarServiceWorker, type AtualizarSw } from './register'
 
@@ -58,12 +58,13 @@ function useStandalone(): boolean {
 
 /**
  * Infraestrutura central da PWA: contexto do Host, instalação (Chromium e iOS),
- * modo instalado, conexão e aviso de nova versão. No site institucional fica
- * inerte — sem service worker e sem convite de instalação.
+ * modo instalado, conexão e aviso de nova versão. No site institucional (e no
+ * diretório de rede, que nem chega a montar este provider) fica inerte — sem
+ * service worker e sem convite de instalação.
  */
 export function PwaProvider({ children }: { children: ReactNode }) {
   const contexto = useMemo(contextoAtual, [])
-  const instalavel = contexto !== 'corporate'
+  const instalavel = contextoInstalavel(contexto)
   const online = useConexao()
   const standalone = useStandalone()
   const ios = useMemo(() => typeof navigator !== 'undefined' && isIosDevice(navigator), [])

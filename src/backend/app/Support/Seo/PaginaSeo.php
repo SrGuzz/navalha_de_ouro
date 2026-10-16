@@ -24,6 +24,8 @@ final class PaginaSeo
         public readonly ?string $conteudo = null,
         /** Metas de verificação de propriedade (Search Console, Bing), só no site institucional. */
         public readonly array $verificacoes = [],
+        /** Marcador confiável para o SPA (meta navalha:host-context); só 'network' no site da rede. */
+        public readonly ?string $contextoDoHost = null,
     ) {}
 
     public function robots(): string
@@ -34,7 +36,13 @@ final class PaginaSeo
     /** A mesma página, sem ir para a busca (ambiente de teste). */
     public function semIndexacao(): self
     {
-        return new self($this->titulo, $this->descricao, $this->canonica, false, $this->status, $this->siteNome, $this->imagem, $this->jsonLd, $this->conteudo, $this->verificacoes);
+        return new self($this->titulo, $this->descricao, $this->canonica, false, $this->status, $this->siteNome, $this->imagem, $this->jsonLd, $this->conteudo, $this->verificacoes, $this->contextoDoHost);
+    }
+
+    /** A mesma página, marcada como servida no site da rede. */
+    public function noSiteDaRede(): self
+    {
+        return new self($this->titulo, $this->descricao, $this->canonica, $this->indexavel, $this->status, $this->siteNome, $this->imagem, $this->jsonLd, $this->conteudo, $this->verificacoes, 'network');
     }
 
     /** Página que não deve ser indexada: título genérico, sem conteúdo nem dados estruturados. */

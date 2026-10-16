@@ -2,13 +2,19 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
 import './index.css'
-import { router } from '@/app/router'
+import { criarRouterDoApp } from '@/app/router'
 import { AppProviders } from '@/app/providers'
 import { setCurrentPath } from '@/pwa/route-store'
 import { aplicarAparenciaLembrada } from '@/lib/aparencia'
+import { ehHostDeRede } from '@/lib/contextoDoHost'
+import { SiteDaRedeApp } from '@/features/site-da-rede/SiteDaRedeApp'
+
+// Endereço de uma rede (marcado pelo servidor no HTML): só o diretório das
+// unidades, com router próprio — sem rotas, sessões, PWA nem dados de barbearia.
+const hostDeRede = ehHostDeRede()
 
 // Tema/cor da barbearia antes do primeiro desenho (sem piscar o escuro no site claro).
-aplicarAparenciaLembrada(window.location.pathname)
+if (!hostDeRede) aplicarAparenciaLembrada(window.location.pathname)
 
 // MSW (API mockada) só roda no dev server e apenas quando NÃO há backend real.
 // Em build de produção (import.meta.env.PROD) nunca mocka — mesmo com
@@ -18,16 +24,16 @@ aplicarAparenciaLembrada(window.location.pathname)
 const usarApiReal = !!import.meta.env.VITE_API_URL
 
 async function enableMocking() {
-  if (import.meta.env.PROD || usarApiReal) return
+  if (hostDeRede || import.meta.env.PROD || usarApiReal) return
   const { worker } = await import('@/mocks/browser')
   return worker.start({ onUnhandledRequest: 'bypass' })
 }
 
-// Componentes globais da PWA (aviso de atualização) ficam fora do RouterProvider.
-router.subscribe((estado) => setCurrentPath(estado.location.pathname))
-
-enableMocking().then(() => {
-  createRoot(document.getElementById('root')!).render(
+function montarApp() {
+  const router = criarRouterDoApp()
+  // Componentes globais da PWA (aviso de atualização) ficam fora do RouterProvider.
+  router.subscribe((estado) => setCurrentPath(estado.location.pathname))
+  return (
     <StrictMode>
       <AppProviders>
         {/* Telas do painel/plataforma chegam sob demanda (router.tsx): fundo neutro enquanto carregam. */}
@@ -35,6 +41,18 @@ enableMocking().then(() => {
           <RouterProvider router={router} />
         </Suspense>
       </AppProviders>
-    </StrictMode>,
+    </StrictMode>
+  )
+}
+
+enableMocking().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    hostDeRede ? (
+      <StrictMode>
+        <SiteDaRedeApp />
+      </StrictMode>
+    ) : (
+      montarApp()
+    ),
   )
 })

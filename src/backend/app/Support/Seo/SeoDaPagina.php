@@ -11,6 +11,7 @@ use App\Support\CurrentTenant;
 use App\Support\Endereco\Endereco;
 use App\Support\Expediente;
 use App\Support\Memberships\MembershipManager;
+use App\Support\Rede\SiteDaRede;
 use App\Support\Tenant\HostContext;
 use App\Support\Tenant\TenantHostResolver;
 use App\Support\Tenant\TenantReadinessService;
@@ -28,7 +29,9 @@ use Illuminate\Support\Str;
  * - painel da plataforma (app.): nada é indexado;
  * - site da barbearia: início, serviços e planos são indexáveis quando a
  *   barbearia já está pronta para receber agendamentos; login, conta,
- *   agendamento e painel nunca.
+ *   agendamento e painel nunca;
+ * - site da rede (<slug-da-rede>.<domínio>, ver SiteDaRede): só a raiz, com a
+ *   rede e as unidades; o HTML leva o marcador navalha:host-context=network.
  *
  * Caminho que o SPA não conhece responde 404 (com o SPA, para quem abriu).
  */
@@ -42,7 +45,10 @@ class SeoDaPagina
 
     private const DIAS_SCHEMA = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-    public function __construct(private readonly TenantHostResolver $hosts) {}
+    public function __construct(
+        private readonly TenantHostResolver $hosts,
+        private readonly SiteDaRede $redes,
+    ) {}
 
     public function para(Request $request): PaginaSeo
     {
@@ -52,7 +58,7 @@ class SeoDaPagina
         return match ($this->hosts->context($host)) {
             HostContext::Corporate => $this->institucional($caminho),
             HostContext::Platform => PaginaSeo::privada('Navalha — Administração', RotasDoSpa::conhece($caminho) ? 200 : 404),
-            HostContext::Tenant => $this->barbearia($request, $caminho),
+            HostContext::Tenant => $this->siteDaRede($host, $caminho) ?? $this->barbearia($request, $caminho),
         };
     }
 
@@ -126,6 +132,45 @@ class SeoDaPagina
                     'recursos' => array_values(array_filter(array_map(fn ($f) => $rotulos[$f] ?? null, $p->features ?? []))),
                 ])->all();
         });
+    }
+
+    // -- Site da rede ------------------------------------------------------------
+
+    /** null = o Host não é de uma rede (segue como barbearia). */
+    private function siteDaRede(string $host, string $caminho): ?PaginaSeo
+    {
+        $rede = $this->redes->organizacaoDoHost($host);
+        if ($rede === null) {
+            return null;
+        }
+        if (! $rede->ativa()) {
+            return PaginaSeo::privada('Rede indisponível', 404)->noSiteDaRede();
+        }
+
+        $nome = (string) $rede->nome;
+        // O site da rede é só o diretório: qualquer outro caminho não existe aqui.
+        if ($caminho !== '') {
+            return PaginaSeo::privada("Página não encontrada | {$nome}", 404, $nome)->noSiteDaRede();
+        }
+
+        $unidades = $this->redes->unidades($rede);
+        $disponiveis = array_values(array_filter($unidades, fn ($u) => $u['situacao'] === SiteDaRede::DISPONIVEL));
+        $url = $this->redes->url($rede);
+        $descricao = $disponiveis === []
+            ? "Conheça as unidades da {$nome}."
+            : 'Escolha uma unidade da '.$nome.' para ver serviços, horários e agendar: '.implode(', ', array_column($disponiveis, 'nome')).'.';
+
+        return (new PaginaSeo(
+            titulo: "{$nome} – Unidades",
+            descricao: Str::limit($descricao, 300),
+            canonica: $url,
+            // Sem unidade disponível não há o que mostrar na busca ainda.
+            indexavel: $disponiveis !== [],
+            siteNome: $nome,
+            imagem: $this->imagem($url),
+            jsonLd: DadosEstruturados::daRede($nome, $url, $disponiveis),
+            conteudo: view('seo.rede', ['nome' => $nome, 'unidades' => $unidades])->render(),
+        ))->noSiteDaRede();
     }
 
     // -- Site da barbearia -------------------------------------------------------

@@ -53,5 +53,9 @@
     # /manifest.webmanifest não existe como arquivo em public/: cai no
     # php_server e é gerado pelo Laravel por Host (nome de cada barbearia).
 
+    # O precache usa /index.html: o Laravel decide pelo Host se entrega o
+    # shell neutro ou o 404 da rede com marcador. Não servir o arquivo direto.
+    rewrite /index.html /index.php
+
     php_server
 }

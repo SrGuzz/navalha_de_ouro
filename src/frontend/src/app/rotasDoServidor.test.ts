@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { RouteObject } from 'react-router-dom'
-import { router } from './router'
+import { rotasDoApp } from './router'
 
 /**
  * O Laravel responde 404 (e noindex) para caminhos que o SPA não conhece
@@ -27,7 +27,7 @@ function casa(caminho: string, padrao: string): boolean {
 
 describe('rotas conhecidas pelo servidor', () => {
   it('toda rota do router está em rotas.json', () => {
-    const doRouter = caminhos(router.routes)
+    const doRouter = caminhos(rotasDoApp)
       .filter((c) => c !== '/*')
       .map((c) => c.replace(/^\//, '').replace(/:[^/]+/g, 'x'))
 

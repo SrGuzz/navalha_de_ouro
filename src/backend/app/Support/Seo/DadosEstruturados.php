@@ -148,6 +148,44 @@ final class DadosEstruturados
         ]];
     }
 
+    /**
+     * Site da rede: a organização e a lista das unidades disponíveis, cada uma
+     * com o link do servidor (as "em breve" ainda não têm página para indexar).
+     *
+     * @param  list<array{nome: string, endereco: ?string, url: ?string}>  $disponiveis
+     * @return list<array<string, mixed>>
+     */
+    public static function daRede(string $nome, string $url, array $disponiveis): array
+    {
+        $blocos = [[
+            '@context' => 'https://schema.org',
+            '@type' => 'Organization',
+            '@id' => $url.'#rede',
+            'name' => $nome,
+            'url' => $url,
+        ]];
+        if ($disponiveis !== []) {
+            $blocos[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'ItemList',
+                'name' => "Unidades da {$nome}",
+                'itemListElement' => array_map(fn ($u, $i) => [
+                    '@type' => 'ListItem',
+                    'position' => $i + 1,
+                    'item' => array_filter([
+                        '@type' => 'HairSalon',
+                        'name' => $u['nome'],
+                        'url' => $u['url'],
+                        'address' => $u['endereco'] ? ['@type' => 'PostalAddress', 'streetAddress' => $u['endereco'], 'addressCountry' => 'BR'] : null,
+                        'parentOrganization' => ['@id' => $url.'#rede'],
+                    ]),
+                ], $disponiveis, array_keys($disponiveis)),
+            ];
+        }
+
+        return $blocos;
+    }
+
     /** @return array<string, string>|null */
     private static function endereco(array $d): ?array
     {
