@@ -9,6 +9,7 @@ export interface UnidadeDaRede {
   matriz: boolean
   /** Endereço do painel da unidade, montado pelo servidor (nunca pelo navegador). */
   url: string
+  acesso?: { podeTrocar: boolean; perfilDestino: 'dono' | 'gerente' | null; motivo: string | null; iniciarUrl: string | null }
 }
 
 export interface UnidadesDaRede {
@@ -17,8 +18,7 @@ export interface UnidadesDaRede {
 }
 
 /**
- * Unidades da mesma rede, para o "Trocar de unidade". Só lista: abrir outra
- * unidade leva ao endereço dela, onde vale o login daquela barbearia.
+ * A lista informa vínculos explícitos; autorização efetiva é revalidada na troca.
  * Barbearia independente → `{ rede: null, unidades: [] }`.
  */
 export function useUnidadesDaRede(enabled = true) {

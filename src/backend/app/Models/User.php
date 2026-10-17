@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserType;
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\Auth\RevogacaoLoginRede;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Traits\HasRoles;
@@ -44,11 +46,21 @@ class User extends Authenticatable
      */
     public function encerrarSessoes(?int $manter = null): void
     {
-        Sanctum::personalAccessTokenModel()::query()
-            ->where('tokenable_type', $this->getMorphClass())
-            ->where('tokenable_id', (string) $this->getKey())
-            ->when($manter, fn ($q) => $q->where('id', '!=', $manter))
-            ->delete();
+        DB::transaction(function () use ($manter) {
+            if ($this->tenant_id !== null && ! $this->isPlatformAdmin()) {
+                Tenant::whereKey($this->tenant_id)->lockForUpdate()->first();
+                self::whereKey($this->id)->lockForUpdate()->first();
+                app(RevogacaoLoginRede::class)->usuario($this, 'credencial_ou_acesso_alterado');
+            }
+            $tokens = Sanctum::personalAccessTokenModel()::query()
+                ->where('tokenable_type', $this->getMorphClass())
+                ->where('tokenable_id', (string) $this->getKey());
+            if ($manter) {
+                (clone $tokens)->whereKey($manter)->update(['login_rede_blocked_at' => now()]);
+                $tokens->where('id', '!=', $manter);
+            }
+            $tokens->delete();
+        });
     }
 
     /** Remove as notificações do app ligadas nos aparelhos desta pessoa. */

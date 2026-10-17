@@ -1,10 +1,10 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError } from '@/lib/http'
-import { useAuthStore } from '@/store/auth-store'
 import { useBookingStore } from './store'
 import { CartaoPage } from './CartaoPage'
 
@@ -54,7 +54,7 @@ describe('CartaoPage — pagamento do serviço no cartão', () => {
     fx.pagar.mockReset()
     fx.toastError.mockReset()
     useBookingStore.setState({ servicoId: 's1', barbeiroId: 'b1', dia: '2026-10-01', horario: '10:00', formaPagamento: undefined })
-    useAuthStore.setState({ cliente: { id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', clienteDesde: '2023-01-01', visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0 } })
+    seedAuthState({ cliente: { id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', clienteDesde: '2023-01-01', visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0 } })
   })
   afterEach(() => vi.clearAllMocks())
 

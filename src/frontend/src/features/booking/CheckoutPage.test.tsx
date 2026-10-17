@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { CheckoutPage } from './CheckoutPage'
 
 const mocks = vi.hoisted(() => ({
@@ -58,7 +58,7 @@ describe('CheckoutPage', () => {
     mocks.cards = []
     mocks.subscriptions = []
     mocks.vinculoDeRede = null
-    useAuthStore.setState({
+    seedAuthState({
       clienteToken: 'token',
       cliente: {
         id: 'cliente-1',

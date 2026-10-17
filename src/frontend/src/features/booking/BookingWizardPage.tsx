@@ -16,7 +16,7 @@ import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { gerarDiasDisponiveis, formatarDiaLongo } from './days'
 import { calcularSlots, calcularSlotsQualquer } from './availability'
 import { useBookingStore } from './store'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, patchCliente, useAuthStore } from '@/store/auth-store'
 import { horaParaMinutos } from '@/features/agenda/constants'
 import { useMetodosPagamento } from './payment-api'
 import { ApiError } from '@/lib/http'
@@ -42,7 +42,6 @@ export function BookingWizardPage() {
   // Rota protegida por RequireCliente: sempre há um cliente logado aqui.
   const cliente = useAuthStore((s) => s.cliente)
   const clienteToken = useAuthStore((s) => s.clienteToken)
-  const setCliente = useAuthStore((s) => s.setCliente)
   const [cpf, setCpf] = useState(() => formatarCpf(cliente?.cpf ?? ''))
   const [salvandoCpf, setSalvandoCpf] = useState(false)
   const [acaoEmCurso, setAcaoEmCurso] = useState<'pix' | 'local' | 'plano' | null>(null)
@@ -275,13 +274,18 @@ export function BookingWizardPage() {
     if (!cliente?.cpf) {
       setSalvandoCpf(true)
       try {
+        const snapshot = authSnapshot('cliente')
         const atualizado = await atualizarPerfilCliente({
           nome: cliente?.nome ?? '',
           email: cliente?.email ?? '',
           telefone: cliente?.telefone || null,
           cpf: cpfDigitos(cpf),
         })
-        if (clienteToken) setCliente(clienteToken, atualizado)
+        if (!clienteToken || !await patchCliente(snapshot, atualizado)) {
+          acaoEmCursoRef.current = false
+          setAcaoEmCurso(null)
+          return
+        }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Não foi possível salvar o CPF.')
         acaoEmCursoRef.current = false

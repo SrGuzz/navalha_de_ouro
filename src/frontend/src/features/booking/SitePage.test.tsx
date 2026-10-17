@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { SitePage } from './SitePage'
 
 const cliente = {
@@ -72,7 +72,7 @@ function renderPage(responses?: {
 }
 
 describe('SitePage', () => {
-  beforeEach(() => useAuthStore.setState({ clienteToken: null, cliente: null }))
+  beforeEach(() => seedAuthState({ clienteToken: null, cliente: null }))
   afterEach(() => vi.unstubAllGlobals())
 
   it('oferece entrada na conta somente para visitante', () => {
@@ -83,7 +83,7 @@ describe('SitePage', () => {
   })
 
   it('não mostra convite de login quando o cliente já está autenticado', () => {
-    useAuthStore.setState({ clienteToken: 'token', cliente })
+    seedAuthState({ clienteToken: 'token', cliente })
     renderPage()
 
     expect(screen.getByRole('button', { name: /Minha conta/i })).toBeInTheDocument()
@@ -92,7 +92,7 @@ describe('SitePage', () => {
   })
 
   it('marca a assinatura vigente como plano atual e não oferece nova contratação', async () => {
-    useAuthStore.setState({ clienteToken: 'token', cliente })
+    seedAuthState({ clienteToken: 'token', cliente })
     renderPage({
       planos: [
         {
@@ -124,7 +124,7 @@ describe('SitePage', () => {
   })
 
   it('oferece troca, em vez de nova assinatura, nos demais planos', async () => {
-    useAuthStore.setState({ clienteToken: 'token', cliente })
+    seedAuthState({ clienteToken: 'token', cliente })
     renderPage({
       planos: [
         {

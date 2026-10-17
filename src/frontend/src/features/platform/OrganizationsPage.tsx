@@ -15,6 +15,7 @@ import {
 } from './api'
 import { EmptyState, PageHeader, StatusBadge } from './components'
 import { AcessosAoConsolidado, CopiarConfiguracoes } from './RedeConfiguracoes'
+import { LoginGestores } from './LoginGestores'
 
 const NOME_MIN = 3
 const NOME_MAX = 120
@@ -44,7 +45,7 @@ const AVISO_ENDERECO =
   'Opcional. Reserva o endereço da rede no mesmo espaço dos subdomínios das barbearias. O site da rede ainda não funciona: cada unidade continua no próprio endereço.'
 
 const AVISO_SITUACAO =
-  'Desativar só marca o cadastro da rede como desativado. Nesta fase nada muda no funcionamento nem na cobrança das unidades.'
+  'Desativar a rede encerra os acessos de troca entre unidades. A operação e a cobrança das unidades continuam independentes.'
 
 const chaveLista = ['platform', 'organizations'] as const
 const chaveDetalhe = (id: string) => ['platform', 'organization', id] as const
@@ -412,6 +413,8 @@ export function OrganizationDetailPage() {
         </div>
         <AcessosAoConsolidado key={org.id} org={org} />
       </div>
+
+      <LoginGestores key={org.id} org={org} />
 
       <ConfirmDialog
         open={tirando !== null}

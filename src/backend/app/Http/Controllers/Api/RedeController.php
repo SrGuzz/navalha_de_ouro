@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Support\Auth\LoginRede;
 use App\Support\CurrentTenant;
 use App\Support\Rede\AcessoConsolidado;
 use App\Support\Rede\ConsolidadoDaRede;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RedeController extends Controller
 {
-    public function unidades()
+    public function unidades(Request $request)
     {
         $atual = app(CurrentTenant::class)->getOrFail();
         $rede = $atual->organization;
@@ -39,13 +40,14 @@ class RedeController extends Controller
             ->where('organization_id', $rede->id)
             ->where('status', TenantStatus::Active)
             ->orderBy('nome')
-            ->get(['id', 'nome', 'subdomain'])
+            ->get()
             ->map(fn (Tenant $t) => [
                 'id' => $t->id,
                 'nome' => $t->nome,
                 'atual' => $t->id === $atual->id,
                 'matriz' => $t->id === $rede->primary_tenant_id,
                 'url' => $urls->frontend($t, '/admin'),
+                'acesso' => app(LoginRede::class)->acesso($request->user(), $atual, $t),
             ])
             ->values();
 

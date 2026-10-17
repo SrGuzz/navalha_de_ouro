@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Organization;
+use App\Support\Auth\LoginRede;
 use App\Support\Rede\SiteDaRede;
 use App\Support\Seo\ConteudoDaLanding;
 use App\Support\Seo\HtmlComSeo;
@@ -52,6 +53,26 @@ class SeoController extends Controller
         // /api/* nunca vira SPA: 404 JSON (o exceptions->shouldRenderJsonWhen cuida).
         if ($request->is('api/*')) {
             abort(404);
+        }
+
+        if ($request->is('admin/rede/*')) {
+            // Exact dynamic documents only. Network/apex/platform hosts cannot
+            // bootstrap a tenant login, and aliases never fall into an SW shell.
+            abort_unless(in_array($request->getPathInfo(), [
+                '/admin/rede/iniciar.html', '/admin/rede/autorizar.html', '/admin/rede/retorno.html',
+            ], true), 404);
+            abort_unless($this->redes->organizacaoDoHost($request->getHost()) === null
+                && $this->hosts->context($request->getHost()) === HostContext::Tenant, 404);
+            $resolution = $this->hosts->resolve($request->getHost());
+            abort_unless($resolution->tenant !== null, 404);
+            abort_unless($request->getSchemeAndHttpHost() === app(LoginRede::class)->origin($resolution->tenant), 404);
+            $spa = config('seo.spa_index') ?? public_path('index.html');
+            abort_unless(is_file($spa), 404);
+
+            return response((string) file_get_contents($spa), 200, [
+                'Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-store, private',
+                'X-Robots-Tag' => 'noindex, nofollow', 'Referrer-Policy' => 'no-referrer', 'Vary' => 'Host',
+            ]);
         }
 
         // Não transforme probes de arquivos internos em uma resposta 200 do SPA.

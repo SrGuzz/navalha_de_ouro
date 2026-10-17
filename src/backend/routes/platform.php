@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Platform\DashboardController;
 use App\Http\Controllers\Api\Platform\OrganizationConfigCopyController;
 use App\Http\Controllers\Api\Platform\OrganizationController;
+use App\Http\Controllers\Api\Platform\OrganizationLoginController;
 use App\Http\Controllers\Api\Platform\OrganizationReportAccessController;
 use App\Http\Controllers\Api\Platform\PaymentObservabilityController;
 use App\Http\Controllers\Api\Platform\PlatformAdminController;
@@ -60,6 +61,12 @@ Route::middleware(['auth:sanctum', 'platform_admin'])->group(function () {
     Route::post('/organizations/{organization}/units', [OrganizationController::class, 'attach']);
     Route::delete('/organizations/{organization}/units/{tenant}', [OrganizationController::class, 'detach']);
     Route::post('/organizations/{organization}/units/{tenant}/cobertura', [OrganizationController::class, 'cobertura']);
+    Route::get('/organizations/{organization}/login-gestores', [OrganizationLoginController::class, 'index']);
+    Route::post('/organizations/{organization}/login-gestores', [OrganizationLoginController::class, 'store']);
+    Route::get('/organizations/{organization}/login-gestores/usuarios', [OrganizationLoginController::class, 'usuarios']);
+    Route::get('/organizations/{organization}/login-gestores/{gestor}', [OrganizationLoginController::class, 'show']);
+    Route::post('/organizations/{organization}/login-gestores/{gestor}/vinculos', [OrganizationLoginController::class, 'vincular']);
+    Route::delete('/organizations/{organization}/login-gestores/{gestor}/vinculos/{vinculo}', [OrganizationLoginController::class, 'revogar']);
     // Copiar configurações da matriz para filiais (prévia ou aplicar) e acesso ao consolidado.
     Route::post('/organizations/{organization}/copiar-configuracoes', [OrganizationConfigCopyController::class, 'store'])->middleware('throttle:30,1');
     Route::get('/organizations/{organization}/acessos-consolidado', [OrganizationReportAccessController::class, 'index']);

@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,7 +9,6 @@ import { PlatformSidebar } from '@/app/layouts/PlatformSidebar'
 import { ClienteLoginPage } from '@/features/auth/ClienteLoginPage'
 import { AdminLoginPage } from '@/features/auth/AdminLoginPage'
 import { PlatformLoginPage } from '@/features/platform/PlatformLoginPage'
-import { useAuthStore } from '@/store/auth-store'
 
 // Radix (DropdownMenu) precisa destes no jsdom.
 beforeEach(() => {
@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 
 function limpar() {
-  useAuthStore.setState({
+  seedAuthState({
     adminToken: null, admin: null, clienteToken: null, cliente: null, platformToken: null, platform: null,
   })
 }
@@ -34,7 +34,7 @@ describe('Isolamento de cache entre sessões/tenants', () => {
   afterEach(limpar)
 
   it('logout do admin limpa todo o cache tenant-scoped', async () => {
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'recepcao' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'recepcao' } })
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     qc.setQueryData(['servicos'], [{ id: 's1', nome: 'Corte do Tenant A' }])
     qc.setQueryData(['clientes'], [{ id: 'c1', nome: 'Cliente A' }])
@@ -67,7 +67,7 @@ describe('Isolamento de cache entre sessões/tenants', () => {
   })
 
   it('logout do platform admin limpa o cache', async () => {
-    useAuthStore.setState({ platformToken: 't', platform: { id: 1, nome: 'Super', email: 's@x.com', tipo: 'platform_admin' } })
+    seedAuthState({ platformToken: 't', platform: { id: 1, nome: 'Super', email: 's@x.com', tipo: 'platform_admin' } })
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     qc.setQueryData(['platform', 'tenants'], [{ id: 'A' }])
 

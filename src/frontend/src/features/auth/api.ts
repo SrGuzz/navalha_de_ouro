@@ -3,6 +3,7 @@ import type { AdminUser } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
 import type { PhoneDiagnostic, PhoneVerificationConfig, VerifyResult } from '@/lib/phoneVerification'
 import { encerrarPushDaSessao } from '@/pwa/push'
+import { authSnapshot, useAuthStore } from '@/store/auth-store'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
@@ -174,11 +175,17 @@ export function salvarModoDoPainel(temaPainel: NonNullable<AdminUser['temaPainel
 
 // Antes de encerrar o token, tira as notificações do app deste aparelho.
 export async function logoutAdmin() {
-  await encerrarPushDaSessao()
-  return apiPost('/api/auth/logout', {}).catch(() => undefined)
+  const snapshot = authSnapshot('admin')
+  await useAuthStore.getState().clearAdmin(snapshot)
+  // Push cleanup is auxiliary; a stalled browser/provider must not prevent
+  // revoking the root/derived family on the server.
+  void encerrarPushDaSessao(snapshot.token)
+  if (snapshot.token) await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${snapshot.token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit' }).catch(() => undefined)
 }
 
 export async function logoutCliente() {
-  await encerrarPushDaSessao()
-  return apiPost('/api/auth/cliente/logout', {}).catch(() => undefined)
+  const snapshot = authSnapshot('cliente')
+  await useAuthStore.getState().clearCliente(snapshot)
+  await encerrarPushDaSessao(snapshot.token)
+  if (snapshot.token) await fetch(`${API_BASE}/api/auth/cliente/logout`, { method: 'POST', headers: { Authorization: `Bearer ${snapshot.token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit' }).catch(() => undefined)
 }

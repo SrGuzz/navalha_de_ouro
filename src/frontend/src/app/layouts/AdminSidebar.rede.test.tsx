@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { AdminSidebar } from './AdminSidebar'
 
 const h = vi.hoisted(() => ({ acesso: undefined as { pode: boolean } | undefined, habilitado: [] as boolean[] }))
@@ -15,7 +15,7 @@ vi.mock('@/features/rede/api', () => ({
 vi.mock('@/features/configuracoes/api', () => ({ useBarbearia: () => ({ data: { nome: 'Premium Centro' } }) }))
 
 function renderMenu(perfil: 'dono' | 'gerente') {
-  useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Ricardo', email: 'r@x.com', perfil } })
+  seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Ricardo', email: 'r@x.com', perfil } })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
@@ -30,7 +30,7 @@ beforeEach(() => {
   h.acesso = undefined
   h.habilitado = []
 })
-afterEach(() => useAuthStore.setState({ adminToken: null, admin: null }))
+afterEach(() => seedAuthState({ adminToken: null, admin: null }))
 
 describe('Menu do painel — Rede', () => {
   it('aparece para o dono com acesso liberado, logo depois de Relatórios', () => {

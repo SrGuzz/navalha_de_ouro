@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, MENSAGEM_SEM_CONEXAO, apiDelete, apiGet, apiPatch, apiPost, mensagemErro } from './http'
 import { useAuthStore } from '@/store/auth-store'
@@ -17,7 +18,7 @@ function resposta(status: number, body: unknown) {
  */
 describe('http — tratamento de 401 (sessão expirada)', () => {
   beforeEach(() => {
-    useAuthStore.setState({
+    seedAuthState({
       adminToken: 'tok-a',
       admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' },
       clienteToken: null,
@@ -53,7 +54,7 @@ describe('http — tratamento de 401 (sessão expirada)', () => {
   })
 
   it('escolhe a sessão pelo caminho: /platform limpa só o platform', async () => {
-    useAuthStore.setState({
+    seedAuthState({
       platformToken: 'tok-p',
       platform: { id: 1, nome: 'P', email: 'p@x.com', tipo: 'platform_admin' },
     })

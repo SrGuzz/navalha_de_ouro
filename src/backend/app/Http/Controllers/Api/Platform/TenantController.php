@@ -10,6 +10,7 @@ use App\Models\SaasBillingAuditLog;
 use App\Models\Tenant;
 use App\Models\TenantDomainProvisioning;
 use App\Rules\Subdomain;
+use App\Support\Auth\RevogacaoLoginRede;
 use App\Support\DomainProvisioning\ProvisioningTracking;
 use App\Support\Platform\EnderecoIndisponivel;
 use App\Support\Platform\PlatformAudit;
@@ -17,6 +18,7 @@ use App\Support\Platform\SubdomainValidator;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\SaasBilling\UsageLimitManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -164,11 +166,17 @@ class TenantController extends Controller
             ], 422);
         }
 
-        $gravar = fn () => $tenant->update(array_filter([
-            'nome' => $data['nome'] ?? null,
-            'timezone' => $data['timezone'] ?? null,
-            'subdomain' => $data['subdomain'] ?? null,
-        ], fn ($v) => $v !== null));
+        $gravar = fn () => DB::transaction(function () use ($tenant, $data) {
+            $tenant = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            if (isset($data['subdomain']) && $data['subdomain'] !== $tenant->subdomain) {
+                app(RevogacaoLoginRede::class)->tenant($tenant->id, 'endereco_alterado');
+            }
+            $tenant->update(array_filter([
+                'nome' => $data['nome'] ?? null,
+                'timezone' => $data['timezone'] ?? null,
+                'subdomain' => $data['subdomain'] ?? null,
+            ], fn ($v) => $v !== null));
+        });
         try {
             // Novo endereço: trava o nome contra uma rede pegando o mesmo agora.
             $trocaEndereco ? SubdomainValidator::reservar($data['subdomain'], $gravar, ignorarTenant: $tenant->id) : $gravar();
@@ -189,7 +197,7 @@ class TenantController extends Controller
             return response()->json(['message' => 'O domínio precisa ser provisionado antes de ativar a barbearia.'], 422);
         }
 
-        $tenant->update(['status' => TenantStatus::Active]);
+        $this->alterarStatus($tenant, TenantStatus::Active);
         PlatformAudit::log($request->user()->id, 'tenant_activated', 'tenant', $tenant->id);
 
         return response()->json($this->resumo($tenant->fresh()));
@@ -225,7 +233,7 @@ class TenantController extends Controller
             'last_error' => null,
             'failed_at' => null,
         ])->save();
-        $tenant->update(['status' => TenantStatus::Inactive]);
+        $this->alterarStatus($tenant, TenantStatus::Inactive);
 
         ProvisionTenantDomain::dispatch($tenant->id);
         PlatformAudit::log($request->user()->id, 'tenant_domain_retried', 'tenant', $tenant->id);
@@ -237,10 +245,21 @@ class TenantController extends Controller
     {
         $motivo = $request->validate(['motivo' => ['nullable', 'string', 'max:500']])['motivo'] ?? null;
 
-        $tenant->update(['status' => TenantStatus::Suspended]);
+        $this->alterarStatus($tenant, TenantStatus::Suspended);
         PlatformAudit::log($request->user()->id, 'tenant_suspended', 'tenant', $tenant->id, array_filter(['motivo' => $motivo]));
 
         return response()->json($this->resumo($tenant->fresh()));
+    }
+
+    private function alterarStatus(Tenant $tenant, TenantStatus $status): void
+    {
+        DB::transaction(function () use ($tenant, $status) {
+            $tenant = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            if ($tenant->status !== $status && $status !== TenantStatus::Active) {
+                app(RevogacaoLoginRede::class)->tenant($tenant->id, 'unidade_desativada');
+            }
+            $tenant->update(['status' => $status]);
+        });
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\SaasPlan;
 use App\Models\Tenant;
 use App\Rules\Subdomain;
+use App\Support\Auth\RevogacaoLoginRede;
 use App\Support\Platform\EnderecoIndisponivel;
 use App\Support\Platform\PlatformAudit;
 use App\Support\Platform\SubdomainValidator;
@@ -102,6 +103,10 @@ class OrganizationController extends Controller
                 $org->nome = trim($data['nome']);
             }
             if (isset($data['status'])) {
+                if ($data['status'] === Organization::STATUS_DISABLED && $org->ativa()) {
+                    Tenant::where('organization_id', $org->id)->orderBy('id')->lockForUpdate()->get();
+                    app(RevogacaoLoginRede::class)->organizacao($org->id, $this->ator($request));
+                }
                 $org->status = $data['status'];
             }
             if (array_key_exists('slug', $data)) {
@@ -169,6 +174,7 @@ class OrganizationController extends Controller
                 throw ValidationException::withMessages(['tenantId' => $motivo]);
             }
 
+            app(RevogacaoLoginRede::class)->tenant($tenant->id, 'unidade_removida', true, $this->ator($request));
             $tenant->forceFill(['organization_id' => null])->save();
             PlatformAudit::log($this->ator($request), 'organization_unit_removed', 'organization', $org->id, ['tenant' => $tenant->id]);
 

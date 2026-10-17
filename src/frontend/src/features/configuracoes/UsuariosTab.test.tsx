@@ -1,7 +1,7 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useAuthStore } from '@/store/auth-store'
 import type { Usuario } from '@/types/domain'
 import { UsuariosTab } from './UsuariosTab'
 
@@ -24,9 +24,9 @@ vi.mock('@/features/catalogo/api', () => ({ useBarbeiros: () => ({ data: [] }) }
 
 describe('UsuariosTab', () => {
   beforeEach(() => {
-    useAuthStore.setState({ admin: { id: 1, nome: 'Ricardo Amaral', email: 'ricardo@exemplo.com', perfil: 'dono' } })
+    seedAuthState({ admin: { id: 1, nome: 'Ricardo Amaral', email: 'ricardo@exemplo.com', perfil: 'dono' } })
   })
-  afterEach(() => useAuthStore.setState({ admin: null }))
+  afterEach(() => seedAuthState({ admin: null }))
 
   const tabela = () => screen.getByRole('table')
 

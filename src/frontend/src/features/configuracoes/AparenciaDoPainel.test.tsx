@@ -1,7 +1,7 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { lembrarAparencia } from '@/lib/aparencia'
-import { useAuthStore } from '@/store/auth-store'
 import { AparenciaDoPainel } from './AparenciaDoPainel'
 
 const h = vi.hoisted(() => ({ barbearia: undefined as unknown }))
@@ -12,11 +12,11 @@ const raiz = () => document.documentElement
 describe('AparenciaDoPainel — modo de quem está logado + cor do site', () => {
   beforeEach(() => {
     h.barbearia = { aparencia: { tema: 'escuro', corDestaque: '#2f6fe0' } }
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Ana', email: 'a@x.com', perfil: 'dono', temaPainel: 'claro' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Ana', email: 'a@x.com', perfil: 'dono', temaPainel: 'claro' } })
   })
   afterEach(() => {
     localStorage.clear()
-    useAuthStore.setState({ adminToken: null, admin: null })
+    seedAuthState({ adminToken: null, admin: null })
   })
 
   it('usa o modo da pessoa (não o do site) com a cor do site; ao sair, volta ao padrão', () => {
@@ -34,7 +34,7 @@ describe('AparenciaDoPainel — modo de quem está logado + cor do site', () => 
 
   it('sem o recurso no plano o site manda o dourado: o painel fica no padrão escuro', () => {
     h.barbearia = { aparencia: { tema: 'escuro', corDestaque: null } }
-    useAuthStore.setState({ admin: { id: 1, nome: 'Ana', email: 'a@x.com', perfil: 'dono', temaPainel: 'escuro' } })
+    seedAuthState({ admin: { id: 1, nome: 'Ana', email: 'a@x.com', perfil: 'dono', temaPainel: 'escuro' } })
     render(<AparenciaDoPainel />)
 
     expect(raiz().dataset.tema).toBe('escuro')
@@ -42,7 +42,7 @@ describe('AparenciaDoPainel — modo de quem está logado + cor do site', () => 
   })
 
   it('antes do login (tela de entrar) usa o que este aparelho usou por último', () => {
-    useAuthStore.setState({ adminToken: null, admin: null })
+    seedAuthState({ adminToken: null, admin: null })
     h.barbearia = undefined
     lembrarAparencia({ tema: 'claro', corDestaque: '#9b2c4a' }, 'painel')
     render(<AparenciaDoPainel />)

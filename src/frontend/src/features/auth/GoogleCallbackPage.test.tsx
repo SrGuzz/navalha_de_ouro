@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -12,7 +13,7 @@ function CurrentLocation() {
 
 describe('GoogleCallbackPage', () => {
   beforeEach(() => {
-    useAuthStore.setState({ clienteToken: null, cliente: null })
+    seedAuthState({ clienteToken: null, cliente: null })
     window.history.replaceState(null, '', '/login/google#token=segredo-oauth')
   })
 

@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -32,7 +33,7 @@ function abrir() {
 
 describe('AdminTopbar — modo do painel de cada pessoa', () => {
   beforeEach(() => {
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'gerente', temaPainel: 'escuro' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'gerente', temaPainel: 'escuro' } })
     useSessionStore.setState({ perfil: 'gerente' })
   })
   afterEach(() => vi.clearAllMocks())

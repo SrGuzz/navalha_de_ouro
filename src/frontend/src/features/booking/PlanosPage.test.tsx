@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { PlanosPage } from './PlanosPage'
 
 const cliente = {
@@ -46,7 +46,7 @@ function renderPage(responses: { planos: unknown[] | 'erro'; assinaturas?: unkno
 }
 
 describe('PlanosPage', () => {
-  beforeEach(() => useAuthStore.setState({ clienteToken: null, cliente: null }))
+  beforeEach(() => seedAuthState({ clienteToken: null, cliente: null }))
   afterEach(() => vi.unstubAllGlobals())
 
   it('lista todos os planos com serviços, ilimitado e benefícios extras', async () => {
@@ -71,7 +71,7 @@ describe('PlanosPage', () => {
   })
 
   it('mostra o plano atual primeiro e oferece troca nos demais', async () => {
-    useAuthStore.setState({ clienteToken: 'token', cliente })
+    seedAuthState({ clienteToken: 'token', cliente })
     renderPage({
       planos: [plano('p1', 'Plano Barba', 99), plano('p2', 'Plano Clube', 159), plano('p3', 'Plano Premium', 229)],
       assinaturas: [{ id: 'sub-1', clienteId: 'c1', clienteNome: 'Thiago', planoId: 'p3', planoNome: 'Plano Premium', status: 'ativo', usoCicloLabel: '', proximaCobranca: '' }],
@@ -116,13 +116,13 @@ describe('PlanosPage', () => {
     expect(screen.queryByText('Plano Ouro')).not.toBeInTheDocument()
     unmount()
 
-    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, planoId: 'p1' } as never })
+    seedAuthState({ clienteToken: 't', cliente: { ...cliente, planoId: 'p1' } as never })
     renderPage({ planos: [plano('p1', 'Plano Ouro', 89.9)], vendePlanos: false })
     expect(await screen.findByText('Plano Ouro')).toBeInTheDocument()
   })
 
   it('com plano de outra unidade da rede vinculado, não oferece assinar plano local', async () => {
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     renderPage({
       planos: [plano('p1', 'Plano Barba', 99)],
       vinculoDeRede: { origemNome: 'Unidade Centro', planoNome: 'Clube Rede', status: 'ativo', motivo: null, fimDoCicloPago: null, servicos: [] },
@@ -135,7 +135,7 @@ describe('PlanosPage', () => {
   })
 
   it('GET pendente ou 500 mantém contratação bloqueada; retry conhecido libera', async () => {
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     let responder!: (r: Response) => void
     let chamadas = 0
     renderPage({
@@ -156,7 +156,7 @@ describe('PlanosPage', () => {
   })
 
   it.each([true, false])('vínculo bloqueado respeita impedePlanoLocal=%s do servidor', async (impedePlanoLocal) => {
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     renderPage({
       planos: [plano('p1', 'Plano Barba', 99)], impedePlanoLocal,
       vinculoDeRede: { origemNome: 'Centro', planoNome: 'Clube Rede', status: 'bloqueado', motivo: 'Ciclo encerrado.', fimDoCicloPago: null, servicos: [] },

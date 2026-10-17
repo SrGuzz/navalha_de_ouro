@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -34,8 +35,8 @@ function montar(pagina: 'checkout' | 'conta') {
 }
 
 describe('Fase7: contratação exige estado conhecido da rede (hooks reais)', () => {
-  beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token', cliente: { id: 'c1', nome: 'Cliente' } as Cliente })
+  beforeEach(async () => {
+    seedAuthState({ clienteToken: 'token', cliente: { id: 'c1', nome: 'Cliente' } as Cliente })
     getRede = () => json(semVinculo)
     assinaturas = []
     origem = { disponivel: false, unidades: [] }
@@ -51,9 +52,9 @@ describe('Fase7: contratação exige estado conhecido da rede (hooks reais)', ()
     vi.stubGlobal('fetch', fetchMock)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals()
-    useAuthStore.getState().clearCliente()
+    await useAuthStore.getState().clearCliente()
   })
 
   it('Checkout: GET loading/500 não abre cartão nem contratação; retry libera após GET conhecido', async () => {

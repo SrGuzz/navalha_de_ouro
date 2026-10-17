@@ -139,6 +139,12 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurarRateLimiters(): void
     {
+        RateLimiter::for('login-rede-publico', fn (Request $r) => Limit::perMinute(10)
+            ->by(RequestIp::trusted($r).'|'.$r->getHost().'|'.$r->path()));
+        RateLimiter::for('login-rede-autorizar', fn (Request $r) => Limit::perMinute(10)
+            ->by(hash('sha256', (string) $r->bearerToken()).'|'.$r->getHost().'|'.$r->path()));
+        RateLimiter::for('login-rede-descartar', fn (Request $r) => Limit::perMinute(30)
+            ->by(hash('sha256', (string) $r->bearerToken()).'|'.$r->getHost().'|'.$r->path()));
         // Login: duas dimensões impedem tanto brute force distribuído contra uma
         // conta quanto abuso concentrado vindo de um único IP. Identificadores e
         // tokens entram nas chaves somente depois de SHA-256 (sem PII no cache).

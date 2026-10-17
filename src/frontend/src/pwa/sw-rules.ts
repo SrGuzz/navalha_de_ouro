@@ -23,6 +23,7 @@ export const SHELL_URL = '/index.html'
 // A NavigationRoute testa pathname + search, por isso o fim aceita "?" e "#".
 const FIM = '(?=[/?#]|$)'
 const CAMINHOS_PROIBIDOS: RegExp[] = [
+  /^\/admin\/rede(?=[/?#]|$)/,
   new RegExp(`^/api${FIM}`), // dados do tenant, autenticação, pagamentos, webhooks
   new RegExp(`^/sanctum${FIM}`),
   new RegExp(`^/broadcasting${FIM}`),

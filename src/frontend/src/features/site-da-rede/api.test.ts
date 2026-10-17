@@ -58,18 +58,18 @@ describe('lerDiretorio (contrato GET /api/rede)', () => {
 describe('buscarDiretorio', () => {
   const fetchMock = vi.fn()
 
-  beforeEach(() => {
+  beforeEach(async () => {
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals()
-    useAuthStore.getState().clearCliente()
+    await useAuthStore.getState().clearCliente()
   })
 
   it('pede /api/rede sem query, sem sessão e sem cookies', async () => {
     // Mesmo com um token salvo neste navegador, o diretório não o envia.
-    useAuthStore.getState().setCliente('token-secreto', { id: 'c1', nome: 'C' } as never)
+    await useAuthStore.getState().setCliente('token-secreto', { id: 'c1', nome: 'C' } as never)
     window.history.replaceState(null, '', '/?slug=outra-rede')
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ rede: { nome: 'R', slug: 'r' }, unidades: [] }), { status: 200 }))
 
@@ -88,7 +88,7 @@ describe('buscarDiretorio', () => {
     const erro = await buscarDiretorio().catch((e: unknown) => e)
     expect(redeIndisponivel(erro)).toBe(true)
 
-    useAuthStore.getState().setCliente('token', { id: 'c1', nome: 'C' } as never)
+    await useAuthStore.getState().setCliente('token', { id: 'c1', nome: 'C' } as never)
     fetchMock.mockResolvedValue(new Response('{}', { status: 401 }))
     await expect(buscarDiretorio()).rejects.toMatchObject({ status: 401 })
     expect(useAuthStore.getState().clienteToken).toBe('token')

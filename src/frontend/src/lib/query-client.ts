@@ -1,6 +1,10 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { mensagemErro } from './http'
+import { ApiError, mensagemErro } from './http'
+import { AUTH_CHANGED, authContext, authIsCurrent, authSnapshot, type AuthSnapshot } from '@/store/auth-store'
+import { useBookingStore } from '@/features/booking/store'
+
+const mutationSessions = new WeakMap<object, AuthSnapshot>()
 
 export const queryClient = new QueryClient({
   // Rede de segurança para escritas: sem isto, uma mutação que falha (422 de
@@ -8,7 +12,14 @@ export const queryClient = new QueryClient({
   // ação simplesmente parece não ter acontecido. Os call sites continuam
   // livres para tratar o erro por conta própria quando quiserem algo melhor.
   mutationCache: new MutationCache({
+    onMutate: (_variables, mutation) => { mutationSessions.set(mutation, authSnapshot(authContext())) },
+    onSuccess: (_data, _variables, _context, mutation) => {
+      const snapshot = mutationSessions.get(mutation)
+      if (snapshot && !authIsCurrent(snapshot)) throw new ApiError(409, 'A sessão mudou.', undefined, 'auth_context_changed')
+    },
     onError: (error, _vars, _ctx, mutation) => {
+      const snapshot = mutationSessions.get(mutation)
+      if ((snapshot && !authIsCurrent(snapshot)) || (error instanceof ApiError && error.code === 'auth_context_changed')) return
       // Quem já mostra o erro no próprio formulário marca `meta.erroTratado`.
       if (mutation.meta?.erroTratado) return
       // Mensagem traduzida por tipo de erro: nunca o texto cru do servidor
@@ -30,4 +41,12 @@ export const queryClient = new QueryClient({
       networkMode: 'always',
     },
   },
+})
+
+// Fires before adopting a changed identity, in this tab and through storage
+// events in other tabs. Cancelled queries cannot refill the cleared cache.
+window.addEventListener(AUTH_CHANGED, () => {
+  void queryClient.cancelQueries()
+  queryClient.clear()
+  useBookingStore.getState().reset()
 })

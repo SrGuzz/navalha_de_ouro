@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AgendamentoController;
 use App\Http\Controllers\Api\AssinanteController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AuthRedeController;
 use App\Http\Controllers\Api\AvaliacaoController;
 use App\Http\Controllers\Api\BarbeariaController;
 use App\Http\Controllers\Api\BarbeiroController;
@@ -61,6 +62,11 @@ use Illuminate\Support\Facades\Route;
 | 1) PÚBLICO (sem login)
 */
 // Autenticação do painel (equipe/dono) + recuperação de senha.
+Route::post('/auth/rede/iniciar', [AuthRedeController::class, 'iniciar'])->middleware('throttle:login-rede-publico');
+Route::post('/auth/rede/trocar', [AuthRedeController::class, 'trocar'])->middleware('throttle:login-rede-publico');
+Route::post('/auth/rede/autorizar', [AuthRedeController::class, 'autorizar'])->middleware(['auth:sanctum', 'tenant_staff:dono,gerente', 'throttle:login-rede-autorizar']);
+Route::post('/auth/rede/descartar', [AuthRedeController::class, 'descartar'])->middleware(['auth:sanctum', 'throttle:login-rede-descartar']);
+
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:login');
 Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:login');

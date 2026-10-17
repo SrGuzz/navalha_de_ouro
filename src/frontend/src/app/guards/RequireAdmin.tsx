@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, authIsCurrent, patchAdmin, useAuthStore } from '@/store/auth-store'
+import { useSessionStore } from '@/store/session-store'
 import { exchangeHandoff } from '@/features/onboarding/api'
 import { meAdminComToken } from '@/features/auth/api'
 
@@ -12,7 +13,8 @@ export function RequireAdmin() {
   const clearAdmin = useAuthStore((s) => s.clearAdmin)
   const location = useLocation()
   const [trocando, setTrocando] = useState(false)
-  const [sessaoValidada, setSessaoValidada] = useState(false)
+  const [sessaoValidada, setSessaoValidada] = useState<string | null>(null)
+  const handoff = useRef<{code: string; promise: ReturnType<typeof exchangeHandoff>} | null>(null)
 
   // Handoff do onboarding: chega a ?onboarding_handoff=CODE vindo do cadastro
   // (possivelmente de outro domínio). Troca o código pela sessão do owner aqui,
@@ -21,15 +23,20 @@ export function RequireAdmin() {
     if (admin) return
     const code = new URLSearchParams(location.search).get('onboarding_handoff')
     if (!code) return
+    const snapshot = authSnapshot('admin')
+    let ativo = true
     setTrocando(true)
-    exchangeHandoff(code)
-      .then(({ token, user }) => {
-        setAdmin(token, user)
+    // StrictMode probes effects twice; the one-use handoff has one request.
+    if (handoff.current?.code !== code) handoff.current = {code, promise: exchangeHandoff(code)}
+    handoff.current.promise
+      .then(async ({ token, user }) => {
+        if (!ativo || !await setAdmin(token, user, snapshot)) return
         // Limpa o parâmetro da URL.
         window.history.replaceState({}, '', location.pathname)
       })
       .catch(() => {})
       .finally(() => setTrocando(false))
+    return () => { ativo = false }
   }, [admin, location.pathname, location.search, setAdmin])
 
   // O usuário persistido no localStorage não prova que o token ainda é válido.
@@ -37,19 +44,24 @@ export function RequireAdmin() {
   // evitar que um painel antigo apareça por um instante e só depois receba 401.
   useEffect(() => {
     if (!admin || !adminToken) {
-      setSessaoValidada(false)
+      setSessaoValidada(null)
       return
     }
 
     let ativo = true
-    setSessaoValidada(false)
+    const snapshot = authSnapshot('admin')
+    setSessaoValidada(null)
     meAdminComToken(adminToken)
-      .then(() => {
-        if (!ativo) return
-        setSessaoValidada(true)
+      .then(async (user) => {
+        if (!ativo || !authIsCurrent(snapshot)) return
+        if (user.perfil !== admin.perfil || user.nome !== admin.nome || user.temaPainel !== admin.temaPainel) {
+          if (!await patchAdmin(snapshot, user) || !ativo) return
+        }
+        useSessionStore.getState().setPerfil(user.perfil)
+        setSessaoValidada(adminToken)
       })
       .catch(() => {
-        if (ativo) clearAdmin()
+        if (ativo) void clearAdmin(snapshot)
       })
 
     return () => {
@@ -71,7 +83,7 @@ export function RequireAdmin() {
     return <Navigate to={`/admin/login?redirect=${redirect}`} replace />
   }
 
-  if (!sessaoValidada) {
+  if (sessaoValidada !== adminToken) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Validando sua sessão…</div>
   }
 

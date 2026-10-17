@@ -1,10 +1,10 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { UnidadesDaRede } from '@/features/rede/api'
-import { useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { AdminTopbar } from './AdminTopbar'
 
@@ -47,7 +47,7 @@ const unidade = (id: string, nome: string, extra: { atual?: boolean; matriz?: bo
 
 describe('AdminTopbar — trocar de unidade', () => {
   beforeEach(() => {
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'gerente' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'gerente' } })
     useSessionStore.setState({ perfil: 'gerente' })
     vi.stubGlobal('location', { ...window.location, assign })
   })
@@ -81,7 +81,7 @@ describe('AdminTopbar — trocar de unidade', () => {
     const user = await abrirMenu()
 
     expect(screen.getByText('Trocar de unidade')).toBeInTheDocument()
-    expect(screen.getByText('Cada unidade tem o próprio login.')).toBeInTheDocument()
+    expect(screen.getByText(/A troca contínua exige contas vinculadas/)).toBeInTheDocument()
     expect(screen.getByText('Você está aqui')).toBeInTheDocument()
     expect(screen.getByText('Matriz')).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: /Navalha Sul/ })).toHaveAttribute('aria-disabled', 'true')

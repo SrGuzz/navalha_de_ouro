@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, useAuthStore } from '@/store/auth-store'
 import { loginCliente } from './api'
 import { GoogleButton } from './GoogleButton'
 import { AuthLayout } from './AuthLayout'
@@ -32,11 +32,12 @@ export function ClienteLoginPage() {
     setErro(null)
     setEnviando(true)
     try {
+      const snapshot = authSnapshot('cliente')
       const { token, cliente } = await loginCliente(identificador.trim(), senha)
       // Sessão que entra começa com cache limpo — nenhum dado de sessão/tenant
       // anterior pode aparecer (nem durante o loading). Keys não são tenant-scoped.
       qc.clear()
-      setCliente(token, cliente)
+      if (!await setCliente(token, cliente, snapshot)) throw new Error('A sessão mudou. Entre novamente.')
       navigate(params.get('redirect') || '/conta', { replace: true })
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível entrar.')

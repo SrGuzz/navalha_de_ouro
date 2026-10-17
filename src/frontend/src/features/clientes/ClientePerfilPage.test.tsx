@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { stubBrowserApis } from '@/features/landing/test-utils'
 import type { Perfil } from '@/types/domain'
 import { ClientePerfilPage } from './ClientePerfilPage'
@@ -15,7 +15,7 @@ const CLIENTE = { id: 'c1', nome: 'Thiago Prado', telefone: '(31) 99999-9999', c
 let urls: string[] = []
 
 function renderComo(perfil: Perfil) {
-  useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Equipe', email: 'e@x.com', perfil } })
+  seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Equipe', email: 'e@x.com', perfil } })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     urls.push(url)
     if (url.includes('/api/clientes/c1/extrato')) {
@@ -49,7 +49,7 @@ describe('ClientePerfilPage — extrato no painel', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
-    useAuthStore.setState({ adminToken: null, admin: null })
+    seedAuthState({ adminToken: null, admin: null })
   })
 
   it.each(['dono', 'gerente', 'recepcao'] as Perfil[])('%s vê o extrato financeiro do cliente', async (perfil) => {

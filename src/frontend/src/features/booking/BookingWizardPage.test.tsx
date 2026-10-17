@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,7 +6,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Cliente, MembershipBenefit } from '@/types/domain'
 import { ApiError } from '@/lib/http'
-import { useAuthStore } from '@/store/auth-store'
 import { useBookingStore } from './store'
 import { BookingWizardPage } from './BookingWizardPage'
 
@@ -133,7 +133,7 @@ describe('BookingWizardPage', () => {
     })
     fx.beneficioReconsultando = false
     useBookingStore.getState().reset()
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     fx.barbeirosCarregados = false
     fx.outrosBarbeiros = []
   })
@@ -336,7 +336,7 @@ describe('BookingWizardPage', () => {
   })
 
   it('bloqueia cliques repetidos e mostra feedback enquanto prepara o PIX', async () => {
-    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, cpf: '11144477735' } })
+    seedAuthState({ clienteToken: 't', cliente: { ...cliente, cpf: '11144477735' } })
     const user = userEvent.setup()
     renderWizard()
     await irAtePagamento(user)

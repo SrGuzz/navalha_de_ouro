@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { SubscriptionManagementPage } from './SubscriptionManagementPage'
 
 function json(body: unknown) {
@@ -23,7 +23,7 @@ function renderPage() {
 
 describe('SubscriptionManagementPage', () => {
   beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token-cliente', cliente: { id: 'cliente-1', nome: 'Cliente Teste' } as never })
+    seedAuthState({ clienteToken: 'token-cliente', cliente: { id: 'cliente-1', nome: 'Cliente Teste' } as never })
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = String(input)
       if (url.includes('/api/assinantes')) return json([{

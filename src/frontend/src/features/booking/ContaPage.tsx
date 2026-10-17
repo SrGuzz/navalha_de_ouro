@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { formatBRL, initials } from '@/lib/format'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { formatarTelefone, PHONE_MAX_LENGTH, telefoneDigitos, telefoneValido } from '@/lib/phone'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, patchCliente, useAuthStore } from '@/store/auth-store'
 import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
@@ -49,8 +49,6 @@ export function ContaPage() {
   const qc = useQueryClient()
   const clienteId = useAuthStore((s) => s.cliente?.id)
   const clienteToken = useAuthStore((s) => s.clienteToken)
-  const setCliente = useAuthStore((s) => s.setCliente)
-  const limparCliente = useAuthStore((s) => s.clearCliente)
   const resetBooking = useBookingStore((s) => s.reset)
 
   const { data: cliente } = useCliente(clienteId)
@@ -119,9 +117,10 @@ export function ContaPage() {
 
   const salvarDados = useMutation({
     mutationFn: atualizarPerfilCliente,
-    onSuccess: (atualizado) => {
+    onMutate: () => authSnapshot('cliente'),
+    onSuccess: async (atualizado, _variables, snapshot) => {
       // Reflete a mudança na sessão e recarrega os dados exibidos.
-      if (clienteToken) setCliente(clienteToken, atualizado)
+      if (!clienteToken || !await patchCliente(snapshot, atualizado)) return
       qc.invalidateQueries({ queryKey: ['clientes'] })
       toast.success('Dados atualizados')
       setVerificationToken(null)
@@ -182,7 +181,6 @@ export function ContaPage() {
 
   async function sair() {
     await logoutCliente()
-    limparCliente()
     // Limpa o cache do React Query (keys não são tenant-scoped) — isolamento
     // entre sessões/tenants.
     qc.clear()

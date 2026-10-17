@@ -163,12 +163,12 @@ class PasswordResetService
             $email = mb_strtolower(trim($email));
 
             DB::transaction(function () use ($tenant, $guard, $email, $token, $novaSenha) {
+                Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+                $conta = $this->encontrarConta($guard, $email, true);
                 $reset = PasswordReset::where('guard', $guard)->where('email', $email)
                     ->whereNull('consumed_at')->where('expires_at', '>', now())
                     ->orderByDesc('created_at')->lockForUpdate()->get()
                     ->first(fn (PasswordReset $pedido) => Hash::check($token, $pedido->token_hash));
-                $conta = $this->encontrarConta($guard, $email);
-
                 if (! $reset && $conta && $this->acabouDeRedefinir($guard, $email, $token, $novaSenha, $conta)) {
                     return;
                 }
@@ -212,6 +212,11 @@ class PasswordResetService
      */
     private function encerrarSessoes(Model $conta): void
     {
+        if ($conta instanceof User) {
+            $conta->encerrarSessoes();
+
+            return;
+        }
         Sanctum::personalAccessTokenModel()::query()
             ->where('tokenable_type', $conta->getMorphClass())
             ->where('tokenable_id', (string) $conta->getKey())
@@ -219,12 +224,12 @@ class PasswordResetService
     }
 
     /** Conta do guard, por e-mail (case-insensitive), já escopada ao tenant. */
-    private function encontrarConta(string $guard, string $email): ?Authenticatable
+    private function encontrarConta(string $guard, string $email, bool $lock = false): ?Authenticatable
     {
         $model = $guard === self::GUARD_USER ? User::query() : Cliente::query();
 
         /** @var Authenticatable|null $conta */
-        $conta = $model->whereRaw('LOWER(email) = ?', [$email])->first();
+        $conta = $model->whereRaw('LOWER(email) = ?', [$email])->when($lock, fn ($q) => $q->lockForUpdate())->first();
 
         return $conta;
     }

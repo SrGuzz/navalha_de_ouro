@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { PwaContext, PWA_PADRAO } from '@/pwa/context'
 import { ClientTopNav } from './ClientTopNav'
 
@@ -23,7 +23,7 @@ function renderNav() {
 }
 
 afterEach(() => {
-  act(() => useAuthStore.setState({ clienteToken: null, cliente: null }))
+  act(() => seedAuthState({ clienteToken: null, cliente: null }))
   h.emPreparacao = false
 })
 
@@ -38,7 +38,7 @@ describe('ClientTopNav (área do cliente no desktop)', () => {
   })
 
   it('cliente logado vê "Agendamentos" e "Minha conta"', () => {
-    act(() => useAuthStore.setState({ clienteToken: 't', cliente: { id: 'c1', nome: 'Thiago Prado' } as never }))
+    act(() => seedAuthState({ clienteToken: 't', cliente: { id: 'c1', nome: 'Thiago Prado' } as never }))
     renderNav()
     expect(screen.getByRole('link', { name: 'Agendamentos' })).toHaveAttribute('href', '/agendamentos')
     expect(screen.getByRole('link', { name: 'Minha conta' })).toHaveAttribute('href', '/conta')
@@ -47,7 +47,7 @@ describe('ClientTopNav (área do cliente no desktop)', () => {
 
   it('barbearia em preparação: só o Início, sem agendar, entrar ou conta', () => {
     h.emPreparacao = true
-    act(() => useAuthStore.setState({ clienteToken: 't', cliente: { id: 'c1', nome: 'Thiago Prado' } as never }))
+    act(() => seedAuthState({ clienteToken: 't', cliente: { id: 'c1', nome: 'Thiago Prado' } as never }))
     renderNav()
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
     for (const nome of ['Serviços', 'Planos', 'Agendamentos', 'Minha conta', 'Entrar']) {

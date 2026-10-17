@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
+import { authIsCurrent, authSnapshot, useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { meAdminComToken } from './api'
 
@@ -16,27 +16,34 @@ export function AdminGoogleCallbackPage() {
   const setPerfil = useSessionStore((s) => s.setPerfil)
   const qc = useQueryClient()
   const jaTratado = useRef(false)
+  const ativo = useRef(false)
 
   useEffect(() => {
-    if (jaTratado.current) return
+    ativo.current = true
+    const cleanup = () => { ativo.current = false }
+    if (jaTratado.current) return cleanup
     jaTratado.current = true
+    const snapshot = authSnapshot('admin')
 
     const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
     window.history.replaceState(null, '', window.location.pathname)
     if (!token) {
       navigate('/admin/login?erro=google', { replace: true })
-      return
+      return cleanup
     }
 
     meAdminComToken(token)
-      .then((user) => {
-        // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
+      .then(async (user) => {
+        if (!ativo.current || !authIsCurrent(snapshot)) return
+        if (!await setAdmin(token, user, snapshot, () => ativo.current)) return
+        const committed = authSnapshot('admin')
+        if (!ativo.current || committed.token !== token || committed.revision !== snapshot.revision + 1 || !authIsCurrent(committed)) return
         qc.clear()
-        setAdmin(token, user)
         setPerfil(user.perfil)
         navigate('/admin', { replace: true })
       })
-      .catch(() => navigate('/admin/login?erro=google', { replace: true }))
+      .catch(() => { if (ativo.current && authIsCurrent(snapshot)) navigate('/admin/login?erro=google', { replace: true }) })
+    return cleanup
   }, [navigate, setAdmin, setPerfil, qc])
 
   return (

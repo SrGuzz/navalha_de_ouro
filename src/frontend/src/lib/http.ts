@@ -1,4 +1,4 @@
-import { getAuthToken, useAuthStore } from '@/store/auth-store'
+import { useAuthStore, authContext, authSnapshot, authIsCurrent, type AuthSnapshot } from '@/store/auth-store'
 
 // Base da API. Vazio (padrão) = caminhos relativos interceptados pelo MSW em dev.
 // Defina VITE_API_URL (ex.: http://localhost:8000) para consumir o backend
@@ -10,8 +10,8 @@ function url(path: string): string {
 }
 
 /** Junta o header de autenticação (quando há sessão) aos headers informados. */
-function comAuth(headers: Record<string, string> = {}): Record<string, string> {
-  const token = getAuthToken()
+function comAuth(snapshot: AuthSnapshot, headers: Record<string, string> = {}): Record<string, string> {
+  const token = snapshot.token
   return token ? { ...headers, Authorization: `Bearer ${token}` } : headers
 }
 
@@ -138,13 +138,12 @@ async function toError(res: Response): Promise<ApiError> {
  * — sem navegação forçada nem loop (o próprio login usa 422, não 401). Nunca
  * mexe em sessões de outro contexto.
  */
-function limparSessaoPorContexto(): void {
-  if (typeof window === 'undefined') return
+async function limparSessaoPorContexto(snapshot: AuthSnapshot): Promise<void> {
+  if (!authIsCurrent(snapshot)) return
   const s = useAuthStore.getState()
-  const path = window.location.pathname
-  if (path.startsWith('/platform')) s.clearPlatform()
-  else if (path.startsWith('/admin')) s.clearAdmin()
-  else s.clearCliente()
+  if (snapshot.context === 'platform') await s.clearPlatform(snapshot)
+  else if (snapshot.context === 'admin') await s.clearAdmin(snapshot)
+  else await s.clearCliente(snapshot)
 }
 
 /** Avisa o painel (sem navegar daqui): ele decide entre área restrita e aviso à equipe. */
@@ -153,20 +152,25 @@ function avisarAssinaturaInativa(erro: ApiError): void {
   window.dispatchEvent(new CustomEvent(SUBSCRIPTION_INACTIVE_EVENT))
 }
 
-async function falhar(res: Response): Promise<never> {
-  if (res.status === 401) limparSessaoPorContexto()
+async function falhar(res: Response, snapshot: AuthSnapshot): Promise<never> {
+  if (res.status === 401) await limparSessaoPorContexto(snapshot)
   const erro = await toError(res)
-  avisarAssinaturaInativa(erro)
+  if (authIsCurrent(snapshot)) avisarAssinaturaInativa(erro)
   throw erro
 }
 
-async function handle<T>(res: Response): Promise<T> {
-  if (!res.ok) return falhar(res)
-  return (await res.json()) as T
+async function handle<T>(res: Response, snapshot: AuthSnapshot): Promise<T> {
+  if (!res.ok) return falhar(res, snapshot)
+  if (!authIsCurrent(snapshot)) throw new ApiError(409, 'A sessão mudou. Atualize a tela para continuar.', undefined, 'auth_context_changed')
+  if (res.status === 204) return undefined as T
+  const body = (await res.json()) as T
+  if (!authIsCurrent(snapshot)) throw new ApiError(409, 'A sessão mudou. Atualize a tela para continuar.', undefined, 'auth_context_changed')
+  return body
 }
 
 export function apiGet<T>(path: string): Promise<T> {
-  return fetch(url(path), { headers: comAuth() }).then((r) => handle<T>(r))
+  const snapshot = authSnapshot(authContext())
+  return fetch(url(path), { headers: comAuth(snapshot) }).then((r) => handle<T>(r, snapshot))
 }
 
 export const MENSAGEM_SEM_CONEXAO =
@@ -185,36 +189,41 @@ function semConexao(): ApiError | null {
 export function apiPost<T>(path: string, body: unknown): Promise<T> {
   const offline = semConexao()
   if (offline) return Promise.reject(offline)
+  const snapshot = authSnapshot(authContext())
   return fetch(url(path), {
     method: 'POST',
-    headers: comAuth({ 'Content-Type': 'application/json' }),
+    headers: comAuth(snapshot, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
-  }).then((r) => handle<T>(r))
+  }).then((r) => handle<T>(r, snapshot))
 }
 
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   const offline = semConexao()
   if (offline) return Promise.reject(offline)
+  const snapshot = authSnapshot(authContext())
   return fetch(url(path), {
     method: 'PUT',
-    headers: comAuth({ 'Content-Type': 'application/json' }),
+    headers: comAuth(snapshot, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
-  }).then((r) => handle<T>(r))
+  }).then((r) => handle<T>(r, snapshot))
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const offline = semConexao()
   if (offline) return Promise.reject(offline)
+  const snapshot = authSnapshot(authContext())
   return fetch(url(path), {
     method: 'PATCH',
-    headers: comAuth({ 'Content-Type': 'application/json' }),
+    headers: comAuth(snapshot, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
-  }).then((r) => handle<T>(r))
+  }).then((r) => handle<T>(r, snapshot))
 }
 
 export async function apiDelete(path: string): Promise<void> {
   const offline = semConexao()
   if (offline) throw offline
-  const res = await fetch(url(path), { method: 'DELETE', headers: comAuth() })
-  if (!res.ok) await falhar(res)
+  const snapshot = authSnapshot(authContext())
+  const res = await fetch(url(path), { method: 'DELETE', headers: comAuth(snapshot) })
+  if (!res.ok) await falhar(res, snapshot)
+  if (!authIsCurrent(snapshot)) throw new ApiError(409, 'A sessão mudou.', undefined, 'auth_context_changed')
 }

@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { stubBrowserApis } from '@/features/landing/test-utils'
 import { ExtratoPage } from './ExtratoPage'
 import type { Lancamento } from './api'
@@ -51,7 +51,7 @@ describe('ExtratoPage', () => {
   beforeEach(() => {
     stubBrowserApis({ reducedMotion: true })
     urls = []
-    useAuthStore.setState({ clienteToken: 'c', cliente: { id: 'c1', nome: 'Thiago' } as never })
+    seedAuthState({ clienteToken: 'c', cliente: { id: 'c1', nome: 'Thiago' } as never })
     window.history.pushState({}, '', '/conta/extrato')
   })
   afterEach(() => vi.unstubAllGlobals())

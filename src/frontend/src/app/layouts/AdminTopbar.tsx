@@ -17,7 +17,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ROLE_INFO, getNavItems, useSessionStore } from '@/store/session-store'
 import { useUIStore } from '@/store/ui-store'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, patchAdmin, useAuthStore } from '@/store/auth-store'
+import { prepareSwitch } from '@/features/auth/login-rede/protocol'
+import type { UnidadeDaRede } from '@/features/rede/api'
 import { BuscaGlobal } from '@/features/busca/BuscaGlobal'
 import { useNotificacoes } from '@/features/notificacoes/api'
 import { useUnidadesDaRede } from '@/features/rede/api'
@@ -68,12 +70,11 @@ export function AdminTopbar() {
   const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen)
   const celular = useIsMobile()
   const admin = useAuthStore((s) => s.admin)
-  const limparAdmin = useAuthStore((s) => s.clearAdmin)
   const qc = useQueryClient()
   const role = ROLE_INFO[perfil]
 
   const { data: notificacoes = [] } = useNotificacoes(!!admin)
-  const { data: rede } = useUnidadesDaRede(!!admin)
+  const { data: rede, isFetching: conferindoRede, isError: erroRede } = useUnidadesDaRede(!!admin)
   // Só faz sentido trocar quando a rede tem outra unidade além desta.
   const unidades = rede && rede.unidades.length > 1 ? rede.unidades : []
   const [lidas, setLidas] = useState<Set<string>>(() => lerLidas())
@@ -110,27 +111,30 @@ export function AdminTopbar() {
 
   /** Troca na hora e grava na conta (vale em qualquer aparelho); se falhar, volta ao anterior. */
   async function trocarModo(modo: ModoDoPainel) {
-    const { admin: atual, adminToken, setAdmin } = useAuthStore.getState()
+    const { admin: atual, adminToken } = useAuthStore.getState()
     if (!atual || !adminToken || (atual.temaPainel ?? 'escuro') === modo) return
-    setAdmin(adminToken, { ...atual, temaPainel: modo })
+    const snapshot = authSnapshot('admin')
     try {
       const user = await salvarModoDoPainel(modo)
-      const agora = useAuthStore.getState()
-      if (agora.admin && agora.adminToken) agora.setAdmin(agora.adminToken, { ...agora.admin, temaPainel: user.temaPainel ?? modo })
+      await patchAdmin(snapshot, { temaPainel: user.temaPainel ?? modo })
     } catch (e) {
-      const agora = useAuthStore.getState()
-      if (agora.admin && agora.adminToken) agora.setAdmin(agora.adminToken, { ...agora.admin, temaPainel: atual.temaPainel })
       toast.error(mensagemErro(e))
     }
   }
 
   async function sair() {
     await logoutAdmin()
-    limparAdmin()
     // Limpa o cache do React Query: as keys não são tenant-scoped, então sem
     // isto os dados desta sessão sobreviveriam para a próxima (isolamento).
     qc.clear()
     navigate('/admin/login', { replace: true })
+  }
+
+  async function trocarUnidade(unidade: UnidadeDaRede) {
+    try {
+      // No request occurs before navigation: native beforeunload stays intact.
+      window.location.assign(unidade.acesso?.podeTrocar ? await prepareSwitch(unidade) : unidade.url)
+    } catch (error) { toast.error(mensagemErro(error)) }
   }
 
   return (
@@ -268,10 +272,10 @@ export function AdminTopbar() {
               {unidades.map((u) => (
                 <DropdownMenuItem
                   key={u.id}
-                  disabled={u.atual}
+                  disabled={u.atual || conferindoRede || erroRede}
                   // Abre o endereço da outra barbearia (recarrega a página). Com
                   // alterações não salvas, o aviso do navegador continua valendo.
-                  onSelect={() => window.location.assign(u.url)}
+                  onSelect={() => trocarUnidade(u)}
                   className="justify-between text-[13px] data-[disabled]:opacity-100"
                 >
                   <span className="min-w-0">
@@ -281,11 +285,13 @@ export function AdminTopbar() {
                         {[u.matriz && 'Matriz', u.atual && 'Você está aqui'].filter(Boolean).join(' · ')}
                       </div>
                     )}
+                    {!u.atual && <div className="text-[11px] text-muted-2">{u.acesso?.podeTrocar ? `Acesso vinculado · ${u.acesso.perfilDestino === 'dono' ? 'Dono' : 'Gerente'}` : 'Login próprio da unidade'}</div>}
+                    {!u.atual && u.acesso?.motivo && <div className="text-[11px] text-muted-2">{u.acesso.motivo}</div>}
                   </span>
                   {u.atual && <Check className="size-3.5 flex-none text-gold" />}
                 </DropdownMenuItem>
               ))}
-              <p className="px-2 pt-0.5 pb-1.5 text-[11px] text-muted-2">Cada unidade tem o próprio login.</p>
+              <p className="px-2 pt-0.5 pb-1.5 text-[11px] text-muted-2">A troca contínua exige contas vinculadas pela AW Code. Sem vínculo, entre com o login próprio da unidade.</p>
             </>
           )}
           {admin?.barbeiroId && (
@@ -300,6 +306,7 @@ export function AdminTopbar() {
           <DropdownMenuItem onSelect={sair} className="text-red-soft focus:text-red-soft">
             Sair da conta
           </DropdownMenuItem>
+          <p className="px-2 pb-1.5 text-[11px] text-muted-2">Sair encerra também os acessos abertos por esta sessão nas unidades vinculadas.</p>
         </DropdownMenuContent>
       </DropdownMenu>
       {admin?.barbeiroId && <MinhaFotoDialog barbeiroId={admin.barbeiroId} open={minhaFoto} onOpenChange={setMinhaFoto} />}

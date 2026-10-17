@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -105,7 +106,7 @@ async function confirmarTelefone(user: User) {
 describe('ClienteRegisterPage', () => {
   beforeEach(() => {
     escritas = []
-    useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
+    seedAuthState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
   })
   afterEach(() => vi.unstubAllGlobals())
 

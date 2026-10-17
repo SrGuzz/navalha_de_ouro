@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Auth\LoginRede;
 use App\Support\Auth\PasswordResetService;
 use App\Support\Auth\PasswordVerifier;
 use App\Support\CurrentTenant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -19,27 +23,20 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::whereRaw('LOWER(email) = ?', [User::normalizarEmail($data['email'])])->first();
+        return DB::transaction(function () use ($data) {
+            $tenant = Tenant::whereKey(app(CurrentTenant::class)->id())->lockForUpdate()->firstOrFail();
+            abort_unless($tenant->status->podeOperar(), 403);
+            $user = User::whereRaw('LOWER(email) = ?', [User::normalizarEmail($data['email'])])->lockForUpdate()->first();
+            // Recheck the hash and roles on the locked row, after any reset commits.
+            if (! $user || ! PasswordVerifier::matches($data['password'], $user->password) || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
+                throw ValidationException::withMessages(['email' => 'Credenciais inválidas.']);
+            }
+            if ($user->disabled_at !== null) {
+                throw ValidationException::withMessages(['email' => 'Seu acesso a esta barbearia foi desativado. Fale com o dono.']);
+            }
 
-        // Conta sem perfil de equipe não entra no painel (mesma resposta da
-        // senha errada, para não revelar quem tem conta).
-        if (! PasswordVerifier::matches($data['password'], $user?->password) || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
-            throw ValidationException::withMessages([
-                'email' => 'Credenciais inválidas.',
-            ]);
-        }
-        if ($user->disabled_at !== null) {
-            throw ValidationException::withMessages([
-                'email' => 'Seu acesso a esta barbearia foi desativado. Fale com o dono.',
-            ]);
-        }
-
-        $token = $user->createToken('spa')->plainTextToken;
-
-        return response()->json([
-            'token' => $token,
-            'user' => $this->userPayload($user),
-        ]);
+            return response()->json(['token' => $user->createToken('spa')->plainTextToken, 'user' => $this->userPayload($user)]);
+        });
     }
 
     /**
@@ -115,12 +112,18 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $pat = $user->currentAccessToken();
+        if ($user instanceof User && $pat instanceof PersonalAccessToken) {
+            app(LoginRede::class)->logout($user, $pat);
+        } else {
+            $pat->delete();
+        }
 
         return response()->noContent();
     }
 
-    private function userPayload(User $user): array
+    public function userPayload(User $user): array
     {
         return [
             'id' => $user->id,

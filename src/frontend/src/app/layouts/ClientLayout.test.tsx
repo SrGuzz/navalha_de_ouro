@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { ClientLayout } from './ClientLayout'
 
 const h = vi.hoisted(() => ({ emPreparacao: false, carregando: false }))
@@ -13,7 +13,7 @@ vi.mock('@/features/booking/AparenciaDoSite', () => ({ AparenciaDoSite: () => nu
 
 function limpar() {
   act(() => {
-    useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
+    seedAuthState({ adminToken: null, admin: null, clienteToken: null, cliente: null })
   })
 }
 
@@ -81,7 +81,7 @@ describe('ClientLayout', () => {
       ok: true,
       json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
     }))
-    useAuthStore.setState({ adminToken: 'valido', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 'valido', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
     renderLayout()
 
     expect(screen.queryByRole('button', { name: /painel admin/i })).not.toBeInTheDocument()
@@ -93,7 +93,7 @@ describe('ClientLayout', () => {
       ok: true,
       json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
     }))
-    useAuthStore.setState({
+    seedAuthState({
       adminToken: 'valido',
       admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' },
       clienteToken: 'cliente-valido',

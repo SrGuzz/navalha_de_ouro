@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\Auth\RevogacaoLoginRede;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
 use App\Support\Tenant\TenantAudit;
@@ -72,6 +73,7 @@ class UserController extends Controller
         // Trava a barbearia: duas mudanças simultâneas não deixam ninguém como Dono.
         return DB::transaction(function () use ($request, $user, $data) {
             app(CurrentTenant::class)->getOrFail()->newQuery()->whereKey(app(CurrentTenant::class)->id())->lockForUpdate()->first();
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->assertNaoRemoveUltimoDono($user, $data['perfil']);
 
             return $this->aplicarAlteracoes($request, $user, $data);
@@ -82,6 +84,13 @@ class UserController extends Controller
     private function aplicarAlteracoes(Request $request, User $user, array $data): UserResource
     {
 
+        $mudouEmail = User::normalizarEmail($user->email) !== User::normalizarEmail($data['email']);
+        $resetPorOutro = filled($data['senha'] ?? null) && ! $request->user()?->is($user);
+        if ($mudouEmail || $resetPorOutro) {
+            $motivo = $mudouEmail ? 'email_alterado' : 'senha_administrativa';
+            app(RevogacaoLoginRede::class)->usuario($user, $motivo, true, (string) $request->user()->id);
+            TenantAudit::log('user_login_network_ownership_revoked', 'user', $user->id, ['motivo' => $motivo]);
+        }
         $user->update(array_filter([
             'name' => $data['nome'],
             'email' => User::normalizarEmail($data['email']),
@@ -105,7 +114,7 @@ class UserController extends Controller
 
         // Nova senha ou novo perfil valem já: as sessões abertas dessa pessoa
         // caem (quem faz a mudança mantém a própria sessão atual).
-        if ($trocouSenha || $perfilAnterior !== $data['perfil']) {
+        if ($mudouEmail || $trocouSenha || $perfilAnterior !== $data['perfil']) {
             $user->encerrarSessoes($this->sessaoAtual($request, $user));
         }
         if ($trocouSenha && ! $request->user()?->is($user)) {
@@ -133,7 +142,7 @@ class UserController extends Controller
         return DB::transaction(function () use ($user, $data) {
             // Trava a barbearia: duas desativações simultâneas não deixam ninguém como Dono.
             app(CurrentTenant::class)->getOrFail()->newQuery()->whereKey(app(CurrentTenant::class)->id())->lockForUpdate()->first();
-            $user->refresh();
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             if (! $data['ativo'] && $user->hasRole('dono')
                 && User::role('dono')->whereNull('disabled_at')->where('id', '!=', $user->id)->doesntExist()) {
                 throw ValidationException::withMessages(['ativo' => 'Este é o único Dono com acesso ativo — promova outro antes de desativar este.']);

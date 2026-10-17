@@ -29,6 +29,7 @@ export function useCurrentPath(): string {
  * nova versão espera a pessoa sair.
  */
 const FLUXOS = [
+  '/admin/rede',
   '/agendar',
   '/assinar',
   '/conta',

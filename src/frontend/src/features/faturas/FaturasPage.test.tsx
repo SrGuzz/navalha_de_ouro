@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { stubBrowserApis } from '@/features/landing/test-utils'
 import { FaturasPage } from './FaturasPage'
 
@@ -148,7 +148,7 @@ describe('FaturasPage', () => {
     disponivel = 'CREDIT_CARD'
     respostaForma = () => json({ message: 'ok', paymentMethod: OVERVIEW.paymentMethod })
     respostaPagar = () => json({ state: 'ready', message: 'ok', invoice: LISTA.data[0] })
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'D', email: 'd@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'D', email: 'd@x.com', perfil: 'dono' } })
     window.history.pushState({}, '', '/admin/faturas')
     stubFetch()
   })

@@ -1,3 +1,5 @@
+import { seedAuthState } from '@/test/auth-fixture'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -21,7 +23,7 @@ const cliente: Cliente = {
 }
 
 function limpar() {
-  useAuthStore.setState({
+  seedAuthState({
     adminToken: null,
     admin: null,
     clienteToken: null,
@@ -54,6 +56,16 @@ describe('guards de rota', () => {
     vi.unstubAllGlobals()
   })
 
+  it('StrictMode consome o handoff uma vez e valida a sessão antes do painel', async () => {
+    const user = {id: 1, nome: 'Gestor', email: 'g@test.com', perfil: 'dono'}
+    const fetch = vi.fn(async (path: string) => new Response(JSON.stringify(path.endsWith('/handoff') ? {token: 'handoff', user} : user), {headers: {'Content-Type': 'application/json'}}))
+    vi.stubGlobal('fetch', fetch)
+    render(<StrictMode><MemoryRouter initialEntries={['/admin?onboarding_handoff=one-use']}><Routes><Route element={<RequireAdmin />}><Route path="/admin" element={<div>PAINEL</div>} /></Route></Routes></MemoryRouter></StrictMode>)
+    expect(await screen.findByText('PAINEL')).toBeInTheDocument()
+    expect(fetch.mock.calls.filter(([path]) => path.endsWith('/handoff'))).toHaveLength(1)
+    expect(useAuthStore.getState().adminToken).toBe('handoff')
+  })
+
   it('RequireAdmin sem sessão → redireciona ao login do painel', () => {
     renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
     expect(screen.getByText('ADMIN_LOGIN')).toBeInTheDocument()
@@ -65,7 +77,7 @@ describe('guards de rota', () => {
       ok: true,
       json: async () => ({ id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' }),
     }))
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
     renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
     expect(screen.getByText('Validando sua sessão…')).toBeInTheDocument()
     expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
@@ -77,7 +89,7 @@ describe('guards de rota', () => {
 
   it('RequireAdmin com sessão expirada → limpa os dados e abre o login sem exibir o painel', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
-    useAuthStore.setState({ adminToken: 'expirado', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 'expirado', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
     renderRoute('/admin/agenda', <RequireAdmin />, '/admin/agenda', 'PAINEL')
 
     expect(screen.queryByText('PAINEL')).not.toBeInTheDocument()
@@ -92,7 +104,7 @@ describe('guards de rota', () => {
   })
 
   it('RequireCliente com sessão → renderiza a área', () => {
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     renderRoute('/conta-protegida', <RequireCliente />, '/conta-protegida', 'AREA_CLIENTE')
     expect(screen.getByText('AREA_CLIENTE')).toBeInTheDocument()
   })
@@ -103,14 +115,14 @@ describe('guards de rota', () => {
   })
 
   it('RequireTelefone: cliente sem telefone → manda completar na conta', () => {
-    useAuthStore.setState({ clienteToken: 't', cliente: { ...cliente, telefone: '' } })
+    seedAuthState({ clienteToken: 't', cliente: { ...cliente, telefone: '' } })
     renderRoute('/agendar', <RequireTelefone />, '/agendar', 'AGENDAR')
     expect(screen.getByText('CONTA')).toBeInTheDocument()
     expect(screen.queryByText('AGENDAR')).not.toBeInTheDocument()
   })
 
   it('RequireTelefone: cliente com telefone → deixa agendar', () => {
-    useAuthStore.setState({ clienteToken: 't', cliente })
+    seedAuthState({ clienteToken: 't', cliente })
     renderRoute('/agendar', <RequireTelefone />, '/agendar', 'AGENDAR')
     expect(screen.getByText('AGENDAR')).toBeInTheDocument()
   })

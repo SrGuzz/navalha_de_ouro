@@ -6,7 +6,7 @@ import { CLIENT_TAB_PATHS, ClientTabBar } from '@/features/booking/ClientTabBar'
 import { ClientTopNav } from '@/features/booking/ClientTopNav'
 import { useEmPreparacao } from '@/features/booking/useEmPreparacao'
 import { AparenciaDoSite } from '@/features/booking/AparenciaDoSite'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, authIsCurrent, useAuthStore } from '@/store/auth-store'
 import { meAdminComToken } from '@/features/auth/api'
 
 export function ClientLayout() {
@@ -41,14 +41,15 @@ export function ClientLayout() {
     }
 
     let ativo = true
+    const snapshot = authSnapshot('admin')
     setAdminValido(false)
     meAdminComToken(adminToken)
       .then(() => {
-        if (!ativo) return
+        if (!ativo || !authIsCurrent(snapshot)) return
         setAdminValido(true)
       })
       .catch(() => {
-        if (ativo) clearAdmin()
+        if (ativo) void clearAdmin(snapshot)
       })
 
     return () => {

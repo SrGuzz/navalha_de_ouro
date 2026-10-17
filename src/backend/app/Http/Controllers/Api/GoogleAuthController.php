@@ -13,6 +13,7 @@ use App\Support\TenantUrlGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -199,18 +200,22 @@ class GoogleAuthController extends Controller
     /** Painel: só quem já é da equipe desta barbearia com esse e-mail. Nunca cria conta. */
     private function concluirEquipe(Tenant $tenant, string $email, ?string $foto = null)
     {
-        $user = User::where('tenant_id', $tenant->id)->whereRaw('LOWER(email) = ?', [$email])->first();
-        if (! $user || $user->disabled_at !== null || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
-            return null;
-        }
+        return DB::transaction(function () use ($tenant, $email, $foto) {
+            $tenant = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            if (! $tenant->status->podeOperar()) {
+                return null;
+            }
+            $user = User::where('tenant_id', $tenant->id)->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
+            if (! $user || $user->disabled_at !== null || ! $user->hasAnyRole(User::PERFIS_EQUIPE)) {
+                return null;
+            }
+            if ($foto && $user->foto_google_url !== $foto) {
+                $user->update(['foto_google_url' => $foto]);
+            }
+            $token = $user->createToken('spa-google')->plainTextToken;
 
-        if ($foto && $user->foto_google_url !== $foto) {
-            $user->update(['foto_google_url' => $foto]);
-        }
-
-        $token = $user->createToken('spa-google')->plainTextToken;
-
-        return redirect(app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login/google').'#token='.rawurlencode($token));
+            return redirect(app(TenantUrlGenerator::class)->frontend($tenant, '/admin/login/google').'#token='.rawurlencode($token));
+        });
     }
 
     private function concluirCadastro(string $email, string $nome)

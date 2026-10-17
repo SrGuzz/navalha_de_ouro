@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Mail, MailCheck, 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, useAuthStore } from '@/store/auth-store'
 import { ApiError } from '@/lib/http'
 import { cpfDigitos, cpfValido, formatarCpf } from '@/lib/cpf'
 import { formatarTelefone, PHONE_MAX_LENGTH } from '@/lib/phone'
@@ -220,6 +220,7 @@ export function ClienteRegisterPage() {
     setEnviando(true)
     setErroGeral(null)
     try {
+      const snapshot = authSnapshot('cliente')
       const { token, cliente } = await registrarCliente({
         nome: form.nome.trim(),
         email: emailLimpo,
@@ -231,7 +232,7 @@ export function ClienteRegisterPage() {
       })
       // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
       qc.clear()
-      setCliente(token, cliente)
+      if (!await setCliente(token, cliente, snapshot)) throw new Error('A sessão mudou. Entre novamente.')
       navigate('/conta', { replace: true })
     } catch (e) {
       const porCampo: Erros = {}

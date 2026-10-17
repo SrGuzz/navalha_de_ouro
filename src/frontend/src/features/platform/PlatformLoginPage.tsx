@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, useAuthStore } from '@/store/auth-store'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { loginPlatform } from './api'
 
@@ -25,10 +25,11 @@ export function PlatformLoginPage() {
     setErro(null)
     setEnviando(true)
     try {
+      const snapshot = authSnapshot('platform')
       const { token, user } = await loginPlatform(email.trim(), senha)
       // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
       qc.clear()
-      setPlatform(token, user)
+      if (!await setPlatform(token, user, snapshot)) throw new Error('A sessão mudou. Entre novamente.')
       navigate(params.get('redirect') || '/platform', { replace: true })
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível entrar.')

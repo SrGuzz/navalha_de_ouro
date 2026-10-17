@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, SUBSCRIPTION_INACTIVE_EVENT, apiGet, assinaturaInativa, mensagemErro } from './http'
 import { useAuthStore } from '@/store/auth-store'
@@ -12,7 +13,7 @@ function resposta(status: number, body: unknown) {
  */
 describe('http — assinatura inativa', () => {
   beforeEach(() => {
-    useAuthStore.setState({ adminToken: 'tok', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 'tok', admin: { id: 1, nome: 'R', email: 'r@x.com', perfil: 'dono' } })
     window.history.pushState({}, '', '/admin/agenda')
   })
   afterEach(() => vi.unstubAllGlobals())

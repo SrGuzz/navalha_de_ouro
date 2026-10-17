@@ -1,10 +1,10 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AdminTopbar } from './AdminTopbar'
-import { useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 
 // jsdom não implementa estes; o Radix DropdownMenu usa ao abrir.
@@ -27,7 +27,7 @@ function renderTopbar() {
 
 describe('AdminTopbar — troca de perfil só em demo', () => {
   beforeEach(() => {
-    useAuthStore.setState({
+    seedAuthState({
       adminToken: 't',
       admin: { id: 1, nome: 'Camila Duarte', email: 'c@x.com', perfil: 'recepcao' },
       clienteToken: null,

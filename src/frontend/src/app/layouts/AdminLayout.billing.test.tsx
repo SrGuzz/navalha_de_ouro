@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -54,11 +55,11 @@ describe('AdminLayout — mensalidade', () => {
   beforeEach(() => {
     stubBrowserApis({ reducedMotion: true })
     chamadas = []
-    useAuthStore.setState({ adminToken: 't', admin: { id: 1, nome: 'Dono', email: 'd@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 't', admin: { id: 1, nome: 'Dono', email: 'd@x.com', perfil: 'dono' } })
   })
   afterEach(() => {
     vi.unstubAllGlobals()
-    useAuthStore.setState({ adminToken: null, admin: null })
+    seedAuthState({ adminToken: null, admin: null })
   })
 
   it('dono restrito: URL direta vai para Faturas sem montar o painel nem buscar dados dele', async () => {

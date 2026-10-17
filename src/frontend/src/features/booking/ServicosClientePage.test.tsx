@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { useBookingStore } from './store'
 import { ServicosClientePage } from './ServicosClientePage'
 
@@ -37,7 +37,7 @@ function renderPage(servicos: unknown[], maisUsados: string[] = []) {
 
 describe('ServicosClientePage', () => {
   beforeEach(() => {
-    useAuthStore.setState({ clienteToken: null, cliente: null })
+    seedAuthState({ clienteToken: null, cliente: null })
     useBookingStore.getState().reset()
   })
   afterEach(() => vi.unstubAllGlobals())

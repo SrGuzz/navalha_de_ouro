@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -39,7 +40,7 @@ function renderPage() {
 
 describe('PlatformLoginPage', () => {
   beforeEach(() =>
-    useAuthStore.setState({ adminToken: null, admin: null, clienteToken: null, cliente: null, platformToken: null, platform: null }),
+    seedAuthState({ adminToken: null, admin: null, clienteToken: null, cliente: null, platformToken: null, platform: null }),
   )
   afterEach(() => vi.unstubAllGlobals())
 

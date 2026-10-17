@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -55,9 +56,9 @@ function novoQc() {
 }
 
 describe('PlanoDeOutraUnidade (cliente na filial)', () => {
-  beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token-filial', cliente })
+  beforeEach(async () => {
     localStorage.clear()
+    seedAuthState({ clienteToken: 'token-filial', cliente })
     sessionStorage.clear()
     rotas = { 'GET /api/rede/vinculo': () => json(semVinculo) }
     fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
@@ -68,10 +69,10 @@ describe('PlanoDeOutraUnidade (cliente na filial)', () => {
     vi.stubGlobal('fetch', fetchMock)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    useAuthStore.setState({ clienteToken: null, cliente: null })
+    seedAuthState({ clienteToken: null, cliente: null })
   })
 
   it('usa o código (com ou sem hífen) e passa a mostrar só o saldo mínimo do benefício', async () => {
@@ -198,7 +199,7 @@ describe('PlanoDeOutraUnidade (cliente na filial)', () => {
     const qc = novoQc()
     render(arvore(qc))
     await user.type(await screen.findByLabelText('Código de uso único'), 'ABCD')
-    act(() => useAuthStore.setState({ clienteToken: null, cliente: null }))
+    act(() => seedAuthState({ clienteToken: null, cliente: null }))
     expect(screen.queryByDisplayValue('ABCD')).not.toBeInTheDocument()
   })
 
@@ -211,8 +212,8 @@ describe('PlanoDeOutraUnidade (cliente na filial)', () => {
     await user.type(await screen.findByLabelText('Código de uso único'), 'ABCD2345')
     await user.click(screen.getByRole('button', { name: 'Vincular plano' }))
     await waitFor(() => expect(responder).toBeDefined())
-    act(() => {
-      useAuthStore.getState().clearCliente()
+    await act(async () => {
+      await useAuthStore.getState().clearCliente()
       tela.unmount()
       qc.clear()
     })

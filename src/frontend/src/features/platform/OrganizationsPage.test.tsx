@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('./api', () => h)
+vi.mock('./LoginGestores', () => ({ LoginGestores: () => null }))
 
 function renderEm(rota: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -293,14 +294,14 @@ describe('Redes de barbearias (plataforma) — detalhe', () => {
     h.updateOrganization.mockResolvedValue(detalhe({ status: 'disabled' }))
     renderEm('/platform/redes/r1')
 
-    // Nesta fase desativar não promete desligar recursos que ainda não existem.
-    expect(await screen.findByText(/marca o cadastro da rede como desativado/)).toBeInTheDocument()
+    // A confirmação informa o efeito sobre a troca entre unidades.
+    expect(await screen.findByText(/Desativar a rede encerra os acessos de troca entre unidades/)).toBeInTheDocument()
     expect(screen.queryByText(/desliga os recursos/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Desativar rede' }))
     expect(h.updateOrganization).not.toHaveBeenCalled()
     const dialogo = await screen.findByRole('dialog')
-    expect(within(dialogo).getByText(/nada muda no funcionamento nem na cobrança das unidades/)).toBeInTheDocument()
+    expect(within(dialogo).getByText(/A operação e a cobrança das unidades continuam independentes/)).toBeInTheDocument()
     await user.click(within(dialogo).getByRole('button', { name: 'Desativar rede' }))
     await waitFor(() => expect(h.updateOrganization).toHaveBeenCalledWith('r1', { status: 'disabled' }))
   })

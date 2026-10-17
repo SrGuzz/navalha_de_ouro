@@ -1,3 +1,4 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, renderHook, screen, waitFor } from '@testing-library/react'
@@ -57,8 +58,8 @@ function montar(ui: ReactNode) {
 }
 
 describe('Fase7: benefício por data e hora local, inclusive no último dia pago', () => {
-  beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token', cliente })
+  beforeEach(async () => {
+    seedAuthState({ clienteToken: 'token', cliente })
     useBookingStore.getState().reset()
     consultas = []
     // Respostas do servidor para filial UTC−3 e origem UTC+3: às 18h da
@@ -80,9 +81,9 @@ describe('Fase7: benefício por data e hora local, inclusive no último dia pago
     }))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals()
-    useAuthStore.getState().clearCliente()
+    await useAuthStore.getState().clearCliente()
     useBookingStore.getState().reset()
   })
 

@@ -60,10 +60,12 @@ class RedeUnidadesTest extends TestCase
                     [
                         'id' => 'filial', 'nome' => 'Navalha Centro', 'atual' => false, 'matriz' => false,
                         'url' => 'https://filial.navalha.test/admin',
+                        'acesso' => ['podeTrocar' => false, 'perfilDestino' => null, 'motivo' => 'Acesso não vinculado. Fale com a AW Code.', 'iniciarUrl' => null],
                     ],
                     [
                         'id' => $this->tenant->id, 'nome' => 'Navalha Matriz', 'atual' => true, 'matriz' => true,
                         'url' => 'https://navalhadeouro.navalha.test/admin',
+                        'acesso' => ['podeTrocar' => false, 'perfilDestino' => null, 'motivo' => 'Acesso não vinculado. Fale com a AW Code.', 'iniciarUrl' => null],
                     ],
                 ],
             ]);

@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import type { PlanoAssinatura } from '@/types/domain'
 import type { PlanoNaRede } from '@/features/rede/plano-rede-api'
 import { PlanoRedeDialog } from './PlanoRedeDialog'
@@ -70,7 +70,7 @@ function renderizar(onOpenChange = vi.fn()) {
 
 describe('PlanoRedeDialog (dono da origem)', () => {
   beforeEach(() => {
-    useAuthStore.setState({ adminToken: 'token-dono', admin: { id: 1, nome: 'Dono', email: 'd@x.com', perfil: 'dono' } })
+    seedAuthState({ adminToken: 'token-dono', admin: { id: 1, nome: 'Dono', email: 'd@x.com', perfil: 'dono' } })
     rotas = {
       'GET /api/planos/p1/rede': () => json(semMapeamento),
       'PUT /api/planos/p1/rede': (init) => json({ ...semMapeamento, mapeamentos: JSON.parse(String(init?.body)).mapeamentos }),
@@ -85,7 +85,7 @@ describe('PlanoRedeDialog (dono da origem)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    useAuthStore.setState({ adminToken: null, admin: null })
+    seedAuthState({ adminToken: null, admin: null })
   })
 
   it('não deduz nada pelo nome: tudo começa desmarcado e o PUT leva exatamente o que o dono escolheu', async () => {

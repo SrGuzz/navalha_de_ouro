@@ -100,12 +100,16 @@ export async function desativarPush(): Promise<EstadoPush> {
  * inscrição era dela (o aparelho pode estar ativado por outra conta). Nunca
  * impede o logout.
  */
-export async function encerrarPushDaSessao(): Promise<void> {
+export async function encerrarPushDaSessao(token?: string | null): Promise<void> {
   try {
     if (!temApiDePush()) return
     const inscricao = await (await registro())?.pushManager.getSubscription()
     if (!inscricao) return
-    const { removida } = await apiPost<{ removida: boolean }>('/api/push/inscricoes/remover', { endpoint: inscricao.endpoint })
+    const { removida } = token === undefined
+      ? await apiPost<{ removida: boolean }>('/api/push/inscricoes/remover', { endpoint: inscricao.endpoint })
+      : token ? await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/push/inscricoes/remover`, {
+        method: 'POST', credentials: 'omit', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: inscricao.endpoint }),
+      }).then(async (r) => r.ok ? r.json() as Promise<{removida: boolean}> : { removida: false }) : { removida: false }
     if (removida) await inscricao.unsubscribe()
   } catch {
     // Sem rede ou sessão já expirada: o servidor apaga a inscrição quando o envio falhar.

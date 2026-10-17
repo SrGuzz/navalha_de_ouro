@@ -305,6 +305,7 @@ class ClienteAuthController extends Controller
 
     public function logout(Request $request)
     {
+        abort_unless($request->user() instanceof Cliente, 403, 'Acesso restrito à conta do cliente.');
         $request->user()->currentAccessToken()->delete();
 
         return response()->noContent();

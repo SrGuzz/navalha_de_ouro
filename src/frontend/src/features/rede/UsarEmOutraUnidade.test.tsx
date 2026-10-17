@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import type { Cliente } from '@/types/domain'
 import { UsarEmOutraUnidade } from './UsarEmOutraUnidade'
 import type { AssinaturaNaRede } from './plano-rede-api'
@@ -51,8 +51,8 @@ function emMinutos(min: number) {
 
 describe('UsarEmOutraUnidade (cliente na origem)', () => {
   beforeEach(() => {
-    useAuthStore.setState({ clienteToken: 'token-cliente', cliente })
     localStorage.clear()
+    seedAuthState({ clienteToken: 'token-cliente', cliente })
     sessionStorage.clear()
     rotas = {
       'GET /api/assinatura/rede': () => json(assinaturaNaRede),
@@ -73,7 +73,7 @@ describe('UsarEmOutraUnidade (cliente na origem)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
-    useAuthStore.setState({ clienteToken: null, cliente: null })
+    seedAuthState({ clienteToken: null, cliente: null })
   })
 
   it('gera código para a unidade escolhida, avisa do login próprio e nunca grava o código fora da memória', async () => {
@@ -124,7 +124,7 @@ describe('UsarEmOutraUnidade (cliente na origem)', () => {
 
     await user.click(screen.getByRole('button', { name: /Gerar código/ }))
     await screen.findByText('ABCD-2345')
-    act(() => useAuthStore.setState({ clienteToken: null, cliente: null }))
+    act(() => seedAuthState({ clienteToken: null, cliente: null }))
     expect(screen.queryByText('ABCD-2345')).not.toBeInTheDocument()
   })
 

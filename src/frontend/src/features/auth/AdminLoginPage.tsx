@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
-import { useAuthStore } from '@/store/auth-store'
+import { authSnapshot, useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { loginAdmin } from './api'
 import { AparenciaDoPainel } from '@/features/configuracoes/AparenciaDoPainel'
@@ -35,10 +35,11 @@ export function AdminLoginPage() {
     setErro(null)
     setEnviando(true)
     try {
+      const snapshot = authSnapshot('admin')
       const { token, user } = await loginAdmin(email.trim(), senha)
       // Sessão que entra começa com cache limpo (keys não são tenant-scoped).
       qc.clear()
-      setAdmin(token, user)
+      if (!await setAdmin(token, user, snapshot)) throw new Error('A sessão mudou. Entre novamente.')
       setPerfil(user.perfil)
       navigate(params.get('redirect') || '/admin', { replace: true })
     } catch (err) {

@@ -1,6 +1,6 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { useAuthStore } from '@/store/auth-store'
 import { useSessionStore } from '@/store/session-store'
 import { EquipePage } from './EquipePage'
 
@@ -22,12 +22,12 @@ vi.mock('./BarbeiroDialog', () => ({ BarbeiroDialog: () => null }))
 describe('EquipePage — comissões reais', () => {
   afterEach(() => {
     h.comissoes = null
-    useAuthStore.setState({ admin: null })
+    seedAuthState({ admin: null })
   })
 
   it('barbeiro vê a própria comissão, identificado pelo login (não pelo nome da demo)', () => {
     useSessionStore.setState({ perfil: 'barbeiro' })
-    useAuthStore.setState({ adminToken: 't', admin: { id: 9, nome: 'Bruno Reis', email: 'b@x.com', perfil: 'barbeiro', barbeiroId: 'b2' } })
+    seedAuthState({ adminToken: 't', admin: { id: 9, nome: 'Bruno Reis', email: 'b@x.com', perfil: 'barbeiro', barbeiroId: 'b2' } })
     h.comissoes = {
       periodo: { de: '2026-10-01', ate: '2026-10-09' },
       barbeiros: [{ barbeiroId: 'b2', nome: 'Bruno Reis', atendimentos: 5, avulso: 250, assinatura: 0, percentual: 40, total: 100 }],
@@ -42,7 +42,7 @@ describe('EquipePage — comissões reais', () => {
 
   it('login de barbeiro sem profissional vinculado recebe a orientação', () => {
     useSessionStore.setState({ perfil: 'barbeiro' })
-    useAuthStore.setState({ adminToken: 't', admin: { id: 9, nome: 'Novo', email: 'n@x.com', perfil: 'barbeiro', barbeiroId: null } })
+    seedAuthState({ adminToken: 't', admin: { id: 9, nome: 'Novo', email: 'n@x.com', perfil: 'barbeiro', barbeiroId: null } })
     h.comissoes = { periodo: { de: '2026-10-01', ate: '2026-10-09' }, barbeiros: [] }
     render(<EquipePage />)
 

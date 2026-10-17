@@ -64,6 +64,7 @@ const h = vi.hoisted(() => ({
   revokeConsolidatedAccess: vi.fn(),
 }))
 vi.mock('./api', () => h)
+vi.mock('./LoginGestores', () => ({ LoginGestores: () => null }))
 
 function renderDetalhe() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

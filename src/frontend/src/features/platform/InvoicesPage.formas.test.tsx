@@ -1,9 +1,9 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { useAuthStore } from '@/store/auth-store'
 import { stubBrowserApis } from '@/features/landing/test-utils'
 import { InvoicesPage } from './InvoicesPage'
 
@@ -32,7 +32,7 @@ describe('InvoicesPage — formas de pagamento', () => {
     stubBrowserApis({ reducedMotion: true })
     posts = []
     disponivel = 'CREDIT_CARD'
-    useAuthStore.setState({ platformToken: 'p', platform: { id: 'u1', name: 'Admin', email: 'a@x.com' } as never })
+    seedAuthState({ platformToken: 'p', platform: { id: 'u1', name: 'Admin', email: 'a@x.com' } as never })
     window.history.pushState({}, '', '/platform/faturas')
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {

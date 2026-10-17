@@ -4,9 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Models\Cliente;
 use App\Models\User;
+use App\Support\Auth\LoginRede;
 use App\Support\CurrentTenant;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,6 +26,21 @@ class EnsureTenantPrincipal
 
         if ($principal !== null && ! $this->permitido($principal)) {
             return response()->json(['message' => 'Sua sessão não vale para esta barbearia. Entre de novo.'], 401);
+        }
+
+        $pat = $principal?->currentAccessToken();
+        if ($principal instanceof User && $pat instanceof PersonalAccessToken && $pat->exists && $pat->login_rede_session_id !== null) {
+            $login = app(LoginRede::class);
+            if ($request->isMethod('POST') && in_array($request->getPathInfo(), [
+                '/api/auth/logout', '/api/auth/rede/descartar',
+            ], true)) {
+                // A genuine local PAT may still be destroyed when billing or
+                // another operational provenance check denies further access.
+                // This exception cannot read data, authorize or issue a token.
+                abort_unless($request->getSchemeAndHttpHost() === $login->origin(app(CurrentTenant::class)->getOrFail()), 401);
+            } else {
+                $login->validarDerivada($principal, $pat, $request);
+            }
         }
 
         return $next($request);

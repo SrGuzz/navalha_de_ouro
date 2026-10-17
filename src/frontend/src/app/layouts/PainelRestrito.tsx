@@ -15,7 +15,6 @@ const FATURAS = '/admin/faturas'
 function useSair() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const limparAdmin = useAuthStore((s) => s.clearAdmin)
   const [saindo, setSaindo] = useState(false)
 
   return {
@@ -24,7 +23,6 @@ function useSair() {
       if (saindo) return
       setSaindo(true)
       await logoutAdmin().catch(() => {})
-      limparAdmin()
       qc.clear()
       navigate('/admin/login', { replace: true })
     },

@@ -1,8 +1,8 @@
+import { seedAuthState } from '@/test/auth-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAuthStore } from '@/store/auth-store'
 import { ContaPage } from './ContaPage'
 
 const cliente = {
@@ -46,7 +46,7 @@ function renderConta() {
 }
 
 describe('ContaPage (perfil)', () => {
-  beforeEach(() => useAuthStore.setState({ clienteToken: 't', cliente }))
+  beforeEach(() => seedAuthState({ clienteToken: 't', cliente }))
   afterEach(() => vi.unstubAllGlobals())
 
   it('mostra os dados do cliente', async () => {
