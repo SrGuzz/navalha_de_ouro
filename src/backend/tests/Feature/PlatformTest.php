@@ -12,6 +12,8 @@ use App\Support\CurrentTenant;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -55,6 +57,50 @@ class PlatformTest extends TestCase
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/platform/dashboard')->assertOk()->assertJsonStructure(['tenants', 'saasPlans']);
+    }
+
+    /** Requisições independentes com PAT real, sem reaproveitar o guard Sanctum. */
+    private function platformRequest(string $method, string $path, ?string $token = null, array $body = []): TestResponse
+    {
+        app(CurrentTenant::class)->forget();
+        app('auth')->forgetGuards();
+
+        return $this->json($method, 'http://app.localhost/api/platform'.$path, $body,
+            $token === null ? [] : ['Authorization' => "Bearer {$token}"]);
+    }
+
+    public function test_logout_platform_revoga_o_pat_real_e_recusa_reutilizacao(): void
+    {
+        $this->platformAdmin();
+        $token = $this->platformRequest('POST', '/auth/login', body: [
+            'email' => 'admin@barberflow.com.br', 'password' => 'senha1234',
+        ])->assertOk()->json('token');
+
+        $this->platformRequest('GET', '/auth/me', $token)->assertOk();
+        $this->platformRequest('POST', '/auth/logout', $token)->assertNoContent();
+        $this->platformRequest('GET', '/auth/me', $token)->assertUnauthorized();
+        $this->platformRequest('POST', '/auth/logout', $token)->assertUnauthorized();
+    }
+
+    public function test_logout_platform_preserva_pat_de_outro_login_independente(): void
+    {
+        $this->platformAdmin();
+        $credentials = ['email' => 'admin@barberflow.com.br', 'password' => 'senha1234'];
+        $first = $this->platformRequest('POST', '/auth/login', body: $credentials)->assertOk()->json('token');
+        $second = $this->platformRequest('POST', '/auth/login', body: $credentials)->assertOk()->json('token');
+
+        $this->platformRequest('POST', '/auth/logout', $first)->assertNoContent();
+        $this->platformRequest('GET', '/auth/me', $first)->assertUnauthorized();
+        $this->platformRequest('GET', '/auth/me', $second)->assertOk();
+    }
+
+    public function test_logout_platform_exige_autenticacao_e_rejeita_pat_tenant(): void
+    {
+        $tenantToken = $this->usuarioTenant()->createToken('spa')->plainTextToken;
+
+        $this->platformRequest('POST', '/auth/logout')->assertUnauthorized();
+        $this->platformRequest('POST', '/auth/logout', $tenantToken)->assertForbidden();
+        $this->assertNotNull(PersonalAccessToken::findToken($tenantToken));
     }
 
     public function test_super_admin_nao_pertence_a_tenant(): void

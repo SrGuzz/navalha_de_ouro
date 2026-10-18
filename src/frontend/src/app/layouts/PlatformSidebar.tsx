@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -15,7 +16,8 @@ import {
   Network,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/store/auth-store'
+import { authIsCurrent, authSnapshot, useAuthStore } from '@/store/auth-store'
+import { logoutPlatform } from '@/features/platform/api'
 import { InstallAppButton } from '@/pwa/InstallAppButton'
 import { useUIStore } from '@/store/ui-store'
 import { MobileNavSheet } from './MobileNavSheet'
@@ -40,13 +42,28 @@ function PlatformNav({ onNavigate }: { onNavigate?: () => void }) {
   const platform = useAuthStore((s) => s.platform)
   const clearPlatform = useAuthStore((s) => s.clearPlatform)
   const qc = useQueryClient()
+  const saindo = useRef<string | null>(null)
 
-  function sair() {
-    onNavigate?.()
-    clearPlatform()
-    // Limpa o cache do React Query (keys não são tenant-scoped) — isolamento.
-    qc.clear()
-    navigate('/platform/login', { replace: true })
+  async function sair() {
+    const snapshot = authSnapshot('platform')
+    if (!snapshot.token || saindo.current === snapshot.token) return
+    saindo.current = snapshot.token
+    try {
+      // Fecha a sessão antes de aguardar rede; o POST usa sempre o PAT que saiu.
+      const cleared = await clearPlatform(snapshot).catch(() => false)
+      const revocation = logoutPlatform(snapshot.token)
+      const current = authSnapshot('platform')
+      if (cleared && current.token === null && current.revision === snapshot.revision + 1 && authIsCurrent(current)) {
+        onNavigate?.()
+        qc.clear()
+        navigate('/platform/login', { replace: true })
+      }
+      // Nenhum efeito local depende da resposta: 401/falha tardia não atinge
+      // login novo, e a indisponibilidade não agenda reenvio do PAT.
+      await revocation
+    } finally {
+      if (saindo.current === snapshot.token) saindo.current = null
+    }
   }
 
   return (

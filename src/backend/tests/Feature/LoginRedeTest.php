@@ -168,6 +168,7 @@ class LoginRedeTest extends TestCase
 
     public function test_ttl_total_nao_renova_na_autorizacao(): void
     {
+        $this->freezeTime();
         $p = $this->pending();
         $this->travel(59)->seconds();
         $r = $this->api($this->tenant, 'POST', '/api/auth/rede/autorizar', $p, $this->root)->assertOk();

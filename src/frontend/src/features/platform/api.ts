@@ -21,6 +21,15 @@ export function loginPlatform(email: string, senha: string) {
   return apiPost<{ token: string; user: PlatformUser }>('/api/platform/auth/login', { email, password: senha })
 }
 
+/** Revoga apenas o PAT capturado ao sair, sem tocar numa sessão posterior. */
+export async function logoutPlatform(token: string): Promise<void> {
+  await fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/platform/auth/logout`, {
+    method: 'POST', credentials: 'omit', cache: 'no-store',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: '{}',
+  }).catch(() => undefined)
+}
+
 // --- Dashboard ---
 export interface DashboardData {
   tenants: { total: number; ativos: number; inativos: number; suspensos: number; cancelados: number }
