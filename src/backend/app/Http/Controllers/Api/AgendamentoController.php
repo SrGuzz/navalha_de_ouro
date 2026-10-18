@@ -27,6 +27,7 @@ use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Payments\MetodosOnline;
 use App\Support\Payments\PaymentManager;
 use App\Support\Push\AvisosDeAgendamento;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\AvailabilityService;
 use App\Support\Tenant\ProtecaoFaltas;
 use App\Support\Tenant\TenantAudit;
@@ -119,7 +120,9 @@ class AgendamentoController extends Controller
             return AgendamentoOcupacaoResource::collection($query->orderBy('inicio_min')->get());
         }
 
-        // Funcionário: agenda completa, com os filtros pedidos.
+        // The persisted professional link limits a barber before applying the
+        // requested filters. A client shared with others does not broaden it.
+        $query = app(AcessoDoBarbeiro::class)->agendamentos($query, $actor);
         if ($request->filled('clienteId')) {
             $query->where('cliente_id', $request->query('clienteId'));
         }
@@ -171,6 +174,11 @@ class AgendamentoController extends Controller
             'servicosAdicionais.*.distinct' => 'O mesmo serviço foi escolhido duas vezes.',
         ]);
 
+        $actor = $request->user();
+        if ($actor instanceof User) {
+            app(AcessoDoBarbeiro::class)->exigirProfissional($actor, $data['barbeiroId']);
+        }
+
         // Serviço excluído (exclusão lógica) ou de outra barbearia não pode ser
         // agendado — a consulta respeita o tenant e ignora os excluídos.
         if (! empty($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->exists()) {
@@ -185,7 +193,6 @@ class AgendamentoController extends Controller
 
         // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
         // o próprio. A equipe (User) pode agendar para qualquer cliente.
-        $actor = $request->user();
         if ($actor instanceof Cliente) {
             // Barbearia ainda em configuração não recebe agendamento online.
             if (! TenantReadinessService::for(app(CurrentTenant::class)->getOrFail())->isBookingReady()) {
@@ -389,6 +396,9 @@ class AgendamentoController extends Controller
     {
         // O cliente só altera (cancela/remarca) OS PRÓPRIOS agendamentos.
         $actor = $request->user();
+        if ($actor instanceof User) {
+            app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $agendamento);
+        }
         if ($actor instanceof Cliente && $agendamento->cliente_id !== $actor->id) {
             abort(403, 'Você só pode alterar os seus próprios agendamentos.');
         }
@@ -475,6 +485,9 @@ class AgendamentoController extends Controller
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
             // senão o crédito voltaria em dobro e o evento/mensagem repetiria.
             $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
+            if ($actor instanceof User) {
+                app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $agendamento);
+            }
 
             // Remarcar ou reabrir um cancelado volta a ocupar horário (e, no
             // plano, um uso): revalida sob o lock do barbeiro, como na criação.
@@ -599,8 +612,10 @@ class AgendamentoController extends Controller
     }
 
     /** Histórico interno e imutável das remarcações deste agendamento. */
-    public function rescheduleHistory(Agendamento $agendamento)
+    public function rescheduleHistory(Request $request, Agendamento $agendamento)
     {
+        app(AcessoDoBarbeiro::class)->exigirAgendamento($request->user(), $agendamento);
+
         return response()->json(
             TenantAuditLog::query()
                 ->where('action', 'appointment_rescheduled')

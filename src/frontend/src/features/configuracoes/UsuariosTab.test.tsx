@@ -61,6 +61,9 @@ describe('UsuariosTab', () => {
     const acessos = screen.getByRole('list', { name: 'Acessos do perfil Recepcionista' })
     expect(within(acessos).getByText('Agenda').parentElement).toHaveTextContent('(acessa)')
     expect(within(acessos).getByText('Configurações').parentElement).toHaveTextContent('(sem acesso)')
+    await user.click(within(perfis).getByRole('button', { name: 'Barbeiro' }))
+    expect(screen.getByText('O barbeiro vê apenas os agendamentos dele, os clientes desses agendamentos e suas comissões.')).toBeInTheDocument()
+    expect(screen.queryByText(/próprios clientes/)).not.toBeInTheDocument()
   })
 
   it('desativa e reativa o acesso, sem oferecer desativar a si mesmo', async () => {

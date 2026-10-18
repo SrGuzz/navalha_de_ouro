@@ -122,7 +122,7 @@ export function UsuariosTab() {
             </ul>
             {perfilVisto === 'barbeiro' && (
               <p className="mt-2.5 text-[11.5px] leading-snug text-muted-2">
-                O barbeiro vê só a própria agenda, os próprios clientes e as comissões dele.
+                O barbeiro vê apenas os agendamentos dele, os clientes desses agendamentos e suas comissões.
               </p>
             )}
           </ResumoConfig>

@@ -102,8 +102,9 @@ class NotificacaoApiTest extends TestCase
 
     public function test_barbeiro_nao_ve_estoque_nem_inadimplencia(): void
     {
-        $this->atuarComo('barbeiro');
-        $this->agendamento(['cliente_nome' => 'Cliente do Barbeiro']);
+        $user = $this->atuarComo('barbeiro');
+        $agendamento = $this->agendamento(['cliente_nome' => 'Cliente do Barbeiro']);
+        $user->forceFill(['barbeiro_id' => $agendamento->barbeiro_id])->save();
         Produto::create(['nome' => 'Cera', 'categoria' => 'revenda', 'quantidade' => 0, 'minimo' => 3, 'custo' => 5]);
         $this->inadimplente('Devedor');
 

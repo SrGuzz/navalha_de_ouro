@@ -8,6 +8,7 @@ use App\Models\Cliente;
 use App\Models\Comanda;
 use App\Models\User;
 use App\Support\CurrentTenant;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -50,16 +51,16 @@ class BuscaController extends Controller
 
         return response()->json([
             ...$vazio,
-            'clientes' => $this->clientes($texto, $telefone),
+            'clientes' => $this->clientes($user, $texto, $telefone),
             'agendamentos' => $this->agendamentos($user, $texto),
             'comandas' => $user->hasAnyRole(['dono', 'gerente', 'recepcao']) ? $this->comandas($texto, $digitos) : [],
         ]);
     }
 
     /** @return list<array<string, mixed>> */
-    private function clientes(string $texto, ?string $telefone): array
+    private function clientes(User $user, string $texto, ?string $telefone): array
     {
-        return Cliente::query()
+        return app(AcessoDoBarbeiro::class)->clientes(Cliente::query(), $user)
             ->where(function (Builder $q) use ($texto, $telefone) {
                 $q->whereRaw('LOWER(nome)'.self::LIKE, [$texto])->orWhereRaw('LOWER(email)'.self::LIKE, [$texto]);
                 if ($telefone !== null) {
@@ -98,13 +99,7 @@ class BuscaController extends Controller
                 Carbon::parse($hoje)->addDays(self::DIAS_A_FRENTE)->toDateString(),
             ]);
 
-        // "Minha agenda": o barbeiro só acha os atendimentos dele.
-        if ($user->hasRole('barbeiro')) {
-            if (! $user->barbeiro_id) {
-                return [];
-            }
-            $base->where('barbeiro_id', $user->barbeiro_id);
-        }
+        $base = app(AcessoDoBarbeiro::class)->agendamentos($base, $user);
 
         $proximos = (clone $base)->where('data', '>=', $hoje)->orderBy('data')->orderBy('inicio_min')->limit(self::POR_GRUPO)->get();
         $passados = $proximos->count() < self::POR_GRUPO

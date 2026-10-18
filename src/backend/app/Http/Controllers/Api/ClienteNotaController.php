@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\ClienteNota;
 use App\Models\User;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 
@@ -18,6 +19,7 @@ class ClienteNotaController extends Controller
 {
     public function index(Request $request, Cliente $cliente)
     {
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
         $user = $request->user();
 
         return ClienteNota::where('cliente_id', $cliente->id)
@@ -29,6 +31,7 @@ class ClienteNotaController extends Controller
 
     public function store(Request $request, Cliente $cliente)
     {
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
         $data = $this->validar($request, criar: true);
         $user = $request->user();
 
@@ -46,6 +49,7 @@ class ClienteNotaController extends Controller
 
     public function update(Request $request, Cliente $cliente, ClienteNota $nota)
     {
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
         $user = $request->user();
         $this->daCliente($cliente, $nota);
         abort_unless($nota->user_id === $user->id, 403, 'Só quem escreveu a nota pode alterá-la.');
@@ -62,6 +66,7 @@ class ClienteNotaController extends Controller
 
     public function destroy(Request $request, Cliente $cliente, ClienteNota $nota)
     {
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
         $user = $request->user();
         $this->daCliente($cliente, $nota);
         abort_unless($this->podeApagar($nota, $user), 403, 'Você não pode apagar esta nota.');

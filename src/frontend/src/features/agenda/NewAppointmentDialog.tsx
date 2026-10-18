@@ -24,6 +24,7 @@ import { mensagemErro } from '@/lib/http'
 import { diaDaSemanaISO, janelaDoDia, slotsDaJanela, minutosAgora, DIAS_LONGOS } from '@/lib/expediente'
 import { cn } from '@/lib/utils'
 import { useMembershipBenefit } from '@/features/assinaturas/api'
+import { useAuthStore } from '@/store/auth-store'
 
 const schema = z.object({
   clienteId: z.string().min(1, 'Selecione um cliente'),
@@ -48,7 +49,12 @@ export function NewAppointmentDialog({
 }) {
   const { data: clientes = [] } = useClientes()
   const { data: servicos = [] } = useServicos()
-  const { data: barbeiros = [] } = useBarbeiros()
+  const { data: todosBarbeiros = [], isLoading: carregandoBarbeiros } = useBarbeiros()
+  const admin = useAuthStore((s) => s.admin)
+  const apenasProprio = admin?.perfil === 'barbeiro'
+  const meuBarbeiroId = admin?.barbeiroId ?? ''
+  const barbeiros = apenasProprio ? todosBarbeiros.filter((b) => b.id === meuBarbeiroId && b.ativo) : todosBarbeiros
+  const vinculoValido = !apenasProprio || barbeiros.length > 0
   const { data: barbearia } = useBarbearia()
   const criar = useCreateAgendamento()
   const criarPix = useCreatePixPayment()
@@ -67,6 +73,7 @@ export function NewAppointmentDialog({
     handleSubmit,
     reset,
     setValue,
+    setError,
     watch,
     formState: { errors },
   } = useForm<FormValues>({
@@ -75,14 +82,18 @@ export function NewAppointmentDialog({
       data: dataPadrao,
       adicionais: [],
       formaPagamento: 'antecipado',
+      barbeiroId: apenasProprio ? meuBarbeiroId : undefined,
     },
   })
 
   // Ao abrir, sincroniza a data com o dia que está sendo visto na agenda, para
   // que o novo agendamento apareça onde o usuário está olhando.
   useEffect(() => {
-    if (open) setValue('data', dataPadrao)
-  }, [open, dataPadrao, setValue])
+    if (open) {
+      setValue('data', dataPadrao)
+      if (apenasProprio) setValue('barbeiroId', meuBarbeiroId)
+    }
+  }, [open, dataPadrao, setValue, apenasProprio, meuBarbeiroId])
 
   const formaPagamento = watch('formaPagamento')
   const dataSelecionada = watch('data')
@@ -187,6 +198,10 @@ export function NewAppointmentDialog({
   }, [horarioSelecionado, slots, setValue])
 
   function onSubmit(values: FormValues) {
+    if (apenasProprio && (!vinculoValido || values.barbeiroId !== meuBarbeiroId)) {
+      setError('barbeiroId', { type: 'validate', message: 'Selecione seu profissional vinculado para criar o agendamento.' })
+      return
+    }
     if (values.formaPagamento === 'plano' && !planoDisponivel) return
     const cliente = clientes.find((c) => c.id === values.clienteId)
     const servico = servicos.find((s) => s.id === values.servicoId)
@@ -303,7 +318,7 @@ export function NewAppointmentDialog({
                 control={control}
                 name="barbeiroId"
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value} disabled={!vinculoValido}>
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Selecione" />
                     </SelectTrigger>
@@ -318,6 +333,9 @@ export function NewAppointmentDialog({
                 )}
               />
               {errors.barbeiroId && <p className="mt-1 text-xs text-red-soft">{errors.barbeiroId.message}</p>}
+              {!vinculoValido && !carregandoBarbeiros && (
+                <p role="alert" className="mt-1 text-xs text-red-soft">Seu usuário precisa estar vinculado a um profissional ativo para criar agendamentos. Peça ao responsável pela barbearia para ajustar seu acesso.</p>
+              )}
             </div>
             <div>
               <Label htmlFor="agendamento-data" className="mb-1.5 text-xs font-semibold">
@@ -469,7 +487,7 @@ export function NewAppointmentDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={criar.isPending || criarPix.isPending || slots.length === 0}>
+            <Button type="submit" disabled={criar.isPending || criarPix.isPending || slots.length === 0 || !vinculoValido}>
               {formaPagamento === 'antecipado'
                 ? 'Agendar e enviar link'
                 : formaPagamento === 'plano'

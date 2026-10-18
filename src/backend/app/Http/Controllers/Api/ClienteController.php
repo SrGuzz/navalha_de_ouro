@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\TenantAudit;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
@@ -23,9 +24,10 @@ class ClienteController extends Controller
      */
     private const CAMPOS_DA_EQUIPE = ['observacoes', 'preferencias', 'planoId', 'fidelidadeSelos', 'creditos'];
 
-    public function index()
+    public function index(Request $request)
     {
-        return ClienteResource::collection(Cliente::with('foto')->orderBy('nome')->get());
+        return ClienteResource::collection(app(AcessoDoBarbeiro::class)
+            ->clientes(Cliente::with('foto'), $request->user())->orderBy('nome')->get());
     }
 
     public function show(Request $request, Cliente $cliente)
@@ -36,15 +38,11 @@ class ClienteController extends Controller
     }
 
     /**
-     * Cliente só acessa a PRÓPRIA ficha; funcionário (User) acessa qualquer uma
-     * do tenant. (index/store são staff-only pela rota.)
+     * Cliente só acessa a própria ficha; barbeiro, quem tem agendamento com ele.
      */
     private function assertPodeAcessar(Request $request, Cliente $cliente): void
     {
-        $actor = $request->user();
-        if ($actor instanceof Cliente && $actor->id !== $cliente->id) {
-            abort(403, 'Você só pode acessar a sua própria conta.');
-        }
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
     }
 
     /** Clientes cadastrados x limite do plano (para o aviso na lista). */

@@ -9,6 +9,7 @@ use App\Models\Assinatura;
 use App\Models\Produto;
 use App\Support\CurrentTenant;
 use App\Support\SaasBilling\UsageLimitManager;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\TenantReadinessService;
 use Illuminate\Http\Request;
 
@@ -31,9 +32,7 @@ class NotificacaoController extends Controller
             ->where('created_at', '>=', now()->subDays(2))
             ->whereIn('status', ['agendado', 'aguardando_pagamento', 'confirmado']);
 
-        if ($user->barbeiro_id) {
-            $query->where('barbeiro_id', $user->barbeiro_id);
-        }
+        $query = app(AcessoDoBarbeiro::class)->agendamentos($query, $user);
 
         foreach ($query->latest('created_at')->limit(12)->get() as $a) {
             $aguardando = $a->status === 'aguardando_pagamento';

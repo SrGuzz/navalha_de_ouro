@@ -7,6 +7,7 @@ use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Foto;
 use App\Models\User;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -125,11 +126,10 @@ class FotoController extends Controller
         };
     }
 
-    /** Equipe mexe em qualquer cliente; o cliente, só na própria foto. */
+    /** A foto segue a autorização da ficha; o cliente altera a própria. */
     private function podeMexerNoCliente(Request $request, Cliente $cliente): void
     {
-        $ator = $request->user();
-        abort_unless($ator instanceof User || ($ator instanceof Cliente && $ator->id === $cliente->id), 403);
+        app(AcessoDoBarbeiro::class)->exigirCliente($request->user(), $cliente);
     }
 
     /** Dono e gerente mexem em qualquer profissional; o profissional, na própria foto. */

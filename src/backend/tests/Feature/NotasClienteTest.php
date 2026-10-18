@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agendamento;
 use App\Models\Cliente;
 use App\Models\ClienteNota;
 use App\Models\TenantAuditLog;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -21,6 +23,18 @@ class NotasClienteTest extends TestCase
     use RefreshDatabase;
 
     private Cliente $cliente;
+
+    private function barbeiroComAgendamento(): User
+    {
+        $this->garantirBarbeiro('b-notas');
+        $user = $this->atuarComo('barbeiro');
+        $user->forceFill(['barbeiro_id' => 'b-notas'])->save();
+        Agendamento::create(['cliente_id' => $this->cliente->id, 'barbeiro_id' => 'b-notas',
+            'servico_nome' => 'Corte', 'data' => now()->subDay()->toDateString(),
+            'inicio_min' => 600, 'duracao_min' => 30, 'status' => 'concluido']);
+
+        return $user;
+    }
 
     protected function setUp(): void
     {
@@ -55,7 +69,7 @@ class NotasClienteTest extends TestCase
 
     public function test_nota_privada_so_o_autor_ve(): void
     {
-        $barbeiro = $this->atuarComo('barbeiro');
+        $barbeiro = $this->barbeiroComAgendamento();
         $this->postJson('/api/clientes/c1/notas', ['texto' => 'Só eu sei: gosta de futebol.', 'privada' => true])->assertCreated();
         $this->postJson('/api/clientes/c1/notas', ['texto' => 'Pede café.'])->assertCreated();
 
@@ -73,7 +87,7 @@ class NotasClienteTest extends TestCase
 
     public function test_so_o_autor_edita_e_muda_quem_ve(): void
     {
-        $this->atuarComo('barbeiro');
+        $this->barbeiroComAgendamento();
         $id = $this->postJson('/api/clientes/c1/notas', ['texto' => 'Pede café.'])->json('id');
 
         $this->patchJson("/api/clientes/c1/notas/{$id}", ['texto' => 'Pede café sem açúcar.', 'privada' => true])
@@ -87,7 +101,7 @@ class NotasClienteTest extends TestCase
 
     public function test_dono_apaga_nota_que_a_equipe_ve_e_o_autor_apaga_a_sua(): void
     {
-        $this->atuarComo('barbeiro');
+        $this->barbeiroComAgendamento();
         $daEquipe = $this->postJson('/api/clientes/c1/notas', ['texto' => 'Nota da equipe'])->json('id');
         $minha = $this->postJson('/api/clientes/c1/notas', ['texto' => 'Minha'])->json('id');
         $this->deleteJson("/api/clientes/c1/notas/{$minha}")->assertNoContent();
@@ -128,7 +142,7 @@ class NotasClienteTest extends TestCase
 
     public function test_equipe_edita_e_apaga_preferencias(): void
     {
-        $this->atuarComo('barbeiro');
+        $this->barbeiroComAgendamento();
 
         $this->patchJson('/api/clientes/c1', ['preferencias' => ['maquina' => 'Pente 1', 'estilo' => 'Degradê', 'barba' => '']])
             ->assertOk()->assertJsonPath('preferencias', ['maquina' => 'Pente 1', 'estilo' => 'Degradê']);
