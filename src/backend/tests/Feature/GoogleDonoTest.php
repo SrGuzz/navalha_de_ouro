@@ -44,7 +44,7 @@ class GoogleDonoTest extends TestCase
     {
         Http::fake([
             'oauth2.googleapis.com/token' => Http::response(['access_token' => 'at'], 200),
-            'www.googleapis.com/oauth2/v3/userinfo' => Http::response(['email' => $email, 'email_verified' => $verificado, 'name' => 'Dona Nova'], 200),
+            'www.googleapis.com/oauth2/v3/userinfo' => Http::response(['sub' => 'google-dona-nova', 'email' => $email, 'email_verified' => $verificado, 'name' => 'Dona Nova'], 200),
         ]);
     }
 

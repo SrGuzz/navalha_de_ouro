@@ -88,12 +88,12 @@ class GoogleAuthController extends Controller
         if ($perfil === null) {
             return $erro('google');
         }
-        [$email, $nome, $foto] = $perfil;
+        [$email, $nome, $foto, $subject] = $perfil;
 
         return match ($destino) {
             'cadastro' => $this->concluirCadastro($email, $nome),
             'equipe' => $this->concluirEquipe($tenant, $email, $foto) ?? $erro('google_sem_conta'),
-            default => $this->concluirCliente($tenant, $email, $nome, $foto) ?? $erro('limite_clientes'),
+            default => $this->concluirCliente($tenant, $subject, $email, $nome, $foto) ?? $erro('limite_clientes'),
         };
     }
 
@@ -135,7 +135,7 @@ class GoogleAuthController extends Controller
         return redirect('https://accounts.google.com/o/oauth2/v2/auth?'.$query);
     }
 
-    /** @return array{0: string, 1: string, 2: ?string}|null [e-mail verificado, nome, foto da conta] */
+    /** @return array{0: string, 1: string, 2: ?string, 3: string}|null [e-mail verificado, nome, foto, subject] */
     private function perfilDoGoogle(string $code): ?array
     {
         $tokenResp = Http::asForm()->post('https://oauth2.googleapis.com/token', [
@@ -154,47 +154,73 @@ class GoogleAuthController extends Controller
             ->get('https://www.googleapis.com/oauth2/v3/userinfo');
 
         $email = $perfil->json('email');
+        $subject = $perfil->json('sub');
         // Só e-mail que o Google confirmou serve para identificar a pessoa.
-        if ($perfil->failed() || ! $email || $perfil->json('email_verified') === false) {
+        if ($perfil->failed()
+            || $perfil->json('email_verified') !== true
+            || ! is_string($subject) || trim($subject) === '' || strlen($subject) > 255
+            || ! is_string($email) || strlen(trim($email)) > 120
+            || ! filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
             return null;
         }
 
         // Foto da conta Google: só um endereço https do Google (vira a foto padrão).
-        $foto = (string) ($perfil->json('picture') ?? '');
+        $foto = is_string($perfil->json('picture')) ? $perfil->json('picture') : '';
         $foto = preg_match('#^https://[a-z0-9.-]+\.(googleusercontent|google)\.com/#i', $foto) && strlen($foto) <= 500 ? $foto : null;
 
-        return [mb_strtolower((string) $email), (string) ($perfil->json('name') ?? ''), $foto];
+        $nome = is_string($perfil->json('name')) ? $perfil->json('name') : '';
+
+        // O subject é opaco: não normalizar caixa, espaços ou formato.
+        return [mb_strtolower(trim($email)), $nome, $foto, $subject];
     }
 
-    private function concluirCliente(Tenant $tenant, string $email, string $nome, ?string $foto = null)
+    private function concluirCliente(Tenant $tenant, string $subject, string $email, string $nome, ?string $foto = null)
     {
-        // Escopado automaticamente ao tenant do contexto (definido no callback).
-        $cliente = Cliente::whereRaw('LOWER(email) = ?', [$email])->first();
-
-        if (! $cliente) {
-            // Plano da barbearia sem vaga para novos clientes.
-            if (! UsageLimitManager::for($tenant)->canCreate('clients')) {
-                return null;
+        return DB::transaction(function () use ($tenant, $subject, $email, $nome, $foto) {
+            // Serializa callbacks da unidade, inclusive quando ainda não há cliente.
+            $tenant = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            $urls = app(TenantUrlGenerator::class);
+            if (! $tenant->status->podeOperar()) {
+                return redirect($urls->frontend($tenant, '/login', ['erro' => 'google']));
             }
-            $cliente = Cliente::create([
-                'nome' => $nome ?: 'Cliente Google',
-                'email' => $email,
-                'foto_google_url' => $foto,
-                // Sem telefone/senha: conta via Google; completa depois na conta.
-                'cliente_desde' => now()->toDateString(),
-                'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
-            ]);
-        }
+            // O contexto vem do state validado. E-mail editável não troca identidade.
+            $vinculados = Cliente::where('google_sub', $subject)->lockForUpdate()->get();
+            if ($vinculados->count() > 1) {
+                return redirect($urls->frontend($tenant, '/login', ['erro' => 'google_conflito_conta']));
+            }
+            $cliente = $vinculados->first();
 
-        if ($foto && $cliente->foto_google_url !== $foto) {
-            $cliente->update(['foto_google_url' => $foto]);
-        }
+            if (! $cliente) {
+                // Nunca associa ficha existente por e-mail, senha ou foto. Até o
+                // timestamp legado pode pertencer a um endereço anterior da ficha.
+                if (Cliente::whereRaw('LOWER(TRIM(email)) = ?', [$email])->exists()) {
+                    return redirect($urls->frontend($tenant, '/login', ['erro' => 'google_conflito_conta']));
+                }
+                if (! UsageLimitManager::for($tenant)->canCreate('clients')) {
+                    return null;
+                }
+                $cliente = new Cliente([
+                    'nome' => $nome ?: 'Cliente Google',
+                    'email' => $email,
+                    'email_verificado_em' => now(),
+                    'foto_google_url' => $foto,
+                    // Só a nova identidade recebe acesso; nenhuma credencial é herdada.
+                    'cliente_desde' => now()->toDateString(),
+                    'visitas' => 0, 'faltas' => 0, 'fidelidade_selos' => 0, 'creditos' => 0,
+                ]);
+                $cliente->google_sub = $subject;
+                $cliente->save();
+            }
 
-        $token = $cliente->createToken('cliente-google')->plainTextToken;
+            if ($foto && $cliente->foto_google_url !== $foto) {
+                $cliente->update(['foto_google_url' => $foto]);
+            }
 
-        // Fragmentos não são enviados ao servidor em requisições HTTP: assim o
-        // Bearer token não aparece em access logs, Referer ou query history.
-        return redirect(app(TenantUrlGenerator::class)->frontend($tenant, '/login/google').'#token='.rawurlencode($token));
+            $token = $cliente->createToken('cliente-google-v2')->plainTextToken;
+
+            // Fragmentos não vão ao servidor, aos access logs ou ao Referer.
+            return redirect($urls->frontend($tenant, '/login/google').'#token='.rawurlencode($token));
+        });
     }
 
     /** Painel: só quem já é da equipe desta barbearia com esse e-mail. Nunca cria conta. */

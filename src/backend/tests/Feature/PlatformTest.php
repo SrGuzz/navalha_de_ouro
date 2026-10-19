@@ -214,7 +214,7 @@ class PlatformTest extends TestCase
         config()->set('services.google.client_secret', 'sec');
         Http::fake([
             'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake']),
-            'www.googleapis.com/*' => Http::response(['email' => 'joao@gmail.com', 'name' => 'João']),
+            'www.googleapis.com/*' => Http::response(['sub' => 'google-joao', 'email' => 'joao@gmail.com', 'email_verified' => true, 'name' => 'João']),
         ]);
 
         app(CurrentTenant::class)->set($tenantB);
@@ -241,7 +241,7 @@ class PlatformTest extends TestCase
         config()->set('services.google.client_secret', 'sec');
         Http::fake([
             'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.fake']),
-            'www.googleapis.com/*' => Http::response(['email' => 'joao@gmail.com', 'name' => 'João']),
+            'www.googleapis.com/*' => Http::response(['sub' => 'google-joao', 'email' => 'joao@gmail.com', 'email_verified' => true, 'name' => 'João']),
         ]);
 
         $redirect = $this->get('/api/auth/google/redirect');

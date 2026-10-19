@@ -13,6 +13,7 @@ import { AuthLayout } from './AuthLayout'
 const ERROS_GOOGLE: Record<string, string> = {
   google: 'Não foi possível entrar com o Google. Tente novamente.',
   google_indisponivel: 'Login com Google ainda não está configurado.',
+  google_conflito_conta: 'Não foi possível associar esta conta Google. Entre com e-mail ou telefone e senha, ou fale com a barbearia.',
   limite_clientes: 'Esta barbearia não está aceitando novos cadastros pelo app no momento. Fale diretamente com ela.',
 }
 

@@ -29,6 +29,17 @@ class EnsureTenantPrincipal
         }
 
         $pat = $principal?->currentAccessToken();
+        if ($principal instanceof Cliente && $pat instanceof PersonalAccessToken && $pat->exists) {
+            // O emissor antigo não comprovava vínculo: nem uma emissão tardia
+            // da imagem anterior pode autenticar uma ficha criada pela nova.
+            $legado = $pat->name === 'cliente-google';
+            $semVinculo = $pat->name === 'cliente-google-v2' && blank($principal->google_sub);
+            if ($legado || $semVinculo) {
+                $pat->delete();
+
+                return response()->json(['message' => 'Sua sessão Google precisa ser renovada. Entre novamente com um acesso válido.'], 401);
+            }
+        }
         if ($principal instanceof User && $pat instanceof PersonalAccessToken && $pat->exists && $pat->login_rede_session_id !== null) {
             $login = app(LoginRede::class);
             if ($request->isMethod('POST') && in_array($request->getPathInfo(), [

@@ -31,11 +31,11 @@ function stubFetch(ok: boolean) {
   )
 }
 
-function renderPage() {
+function renderPage(path = '/login') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={[path]}>
         <ClienteLoginPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -85,6 +85,17 @@ describe('ClienteLoginPage', () => {
     renderPage()
     const link = screen.getByRole('link', { name: 'Esqueci minha senha' })
     expect(link).toHaveAttribute('href', '/recuperar-senha')
+  })
+
+  it('explica que o Google não foi associado à ficha existente e não abre sessão', () => {
+    stubFetch(true)
+    renderPage('/login?erro=google_conflito_conta')
+
+    expect(screen.getByText('Não foi possível associar esta conta Google. Entre com e-mail ou telefone e senha, ou fale com a barbearia.')).toBeInTheDocument()
+    expect(useAuthStore.getState().cliente).toBeNull()
+    expect(useAuthStore.getState().clienteToken).toBeNull()
+    expect(screen.getByLabelText('E-mail ou telefone')).toBeEnabled()
+    expect(screen.getByRole('link', { name: 'Esqueci minha senha' })).toHaveAttribute('href', '/recuperar-senha')
   })
 
   it('mostra o erro do backend e não abre sessão quando a senha é inválida', async () => {
