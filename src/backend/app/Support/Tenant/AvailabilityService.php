@@ -19,7 +19,7 @@ class AvailabilityService
     /**
      * @return list<array{inicioMin: int, hora: string}>
      */
-    public function slots(string $barbeiroId, string $data, int $duracaoMin): array
+    public function slots(string $barbeiroId, string $data, int $duracaoMin, ?string $ignoreAppointmentId = null): array
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
         $tz = $tenant->timezone ?: config('tenant.timezone');
@@ -43,6 +43,7 @@ class AvailabilityService
 
         $ocupados = Agendamento::where('barbeiro_id', $barbeiroId)
             ->whereDate('data', $data)
+            ->when($ignoreAppointmentId, fn ($q) => $q->where('id', '!=', $ignoreAppointmentId))
             ->whereNotIn('status', ['noshow', 'cancelado'])
             ->get(['inicio_min', 'duracao_min']);
 
@@ -98,9 +99,9 @@ class AvailabilityService
      * início pedido — usado quando o cliente escolhe "sem preferência". Retorna
      * null se nenhum estiver disponível.
      */
-    public function barbeiroDisponivelPara(string $data, int $inicioMin, int $duracaoMin): ?string
+    public function barbeiroDisponivelPara(string $data, int $inicioMin, int $duracaoMin, ?array $eligibleIds = null): ?string
     {
-        foreach (Barbeiro::where('ativo', true)->orderBy('id')->get(['id']) as $b) {
+        foreach (Barbeiro::where('ativo', true)->when($eligibleIds !== null, fn ($q) => $q->whereIn('id', $eligibleIds))->orderBy('id')->get(['id']) as $b) {
             foreach ($this->slots($b->id, $data, $duracaoMin) as $slot) {
                 if ($slot['inicioMin'] === $inicioMin) {
                     return $b->id;

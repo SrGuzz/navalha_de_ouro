@@ -11,6 +11,7 @@ import { useVinculoDeRede } from '@/features/rede/plano-rede-api'
 import { useAuthStore } from '@/store/auth-store'
 import { toast } from 'sonner'
 import { QueryError } from '@/components/shared/QueryError'
+import { ProfessionalRuleSummary } from '@/features/assinaturas/ProfessionalRuleSummary'
 
 export function CheckoutPage() {
   const { planoId } = useParams()
@@ -140,6 +141,8 @@ export function CheckoutPage() {
           {plano.servicosIncluidos.map((i) => (
             <div key={i.servicoId}>
               ✓ {i.quantidade === 'ilimitado' ? 'Ilimitado' : `${i.quantidade}×`} {i.servicoNome}
+              <span className="text-xs text-muted-foreground"> por ciclo</span>
+              {i.professionalRule && i.professionalRule.mode !== 'any' && <ProfessionalRuleSummary rule={i.professionalRule} />}
             </div>
           ))}
           {plano.beneficiosExtras && <div>✓ {plano.beneficiosExtras}</div>}

@@ -92,6 +92,7 @@ class ResolverIntencaoMembership extends Command
                 $locked->forceFill([
                     'membership_intent_token' => null, 'membership_intent_plano_id' => null,
                     'membership_intent_card_id' => null, 'membership_intent_started_at' => null,
+                    'membership_intent_benefit_version_id' => null,
                 ])->save();
                 TenantAudit::log('membership_intent_resolved_by_support', 'cliente', $locked->id, [
                     'motivo' => $motivo, 'provedor_ausente_ou_cancelado_confirmado' => true,

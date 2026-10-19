@@ -13,7 +13,7 @@ class Assinatura extends Model
     use HasStringId;
 
     protected $fillable = [
-        'id', 'tenant_id', 'cliente_id', 'plano_id',
+        'id', 'tenant_id', 'cliente_id', 'plano_id', 'benefit_version_id',
         'contracted_price', 'billing_cycle',
         'status', 'uso_ciclo_label', 'proxima_cobranca', 'provider',
         'provider_subscription_id', 'customer_card_id', 'next_due_date', 'canceled_at',

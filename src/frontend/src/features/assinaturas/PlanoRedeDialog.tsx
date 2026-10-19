@@ -3,7 +3,14 @@ import { toast } from 'sonner'
 import { LoaderCircle } from 'lucide-react'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { mensagemDoCampo } from '@/features/rede/plano-rede-format'
 import {
@@ -64,7 +71,11 @@ function escolhasDe(dados: PlanoNaRede, indisponiveis: Indisponivel[]): Escolhas
 function mapeamentosDe(escolhas: Escolhas): MapeamentoServico[] {
   return Object.entries(escolhas).flatMap(([unidadeId, porServico]) =>
     Object.entries(porServico).flatMap(([servicoOrigemId, locais]) =>
-      locais.map((servicoLocalId) => ({ unidadeId, servicoOrigemId, servicoLocalId })),
+      locais.map((servicoLocalId) => ({
+        unidadeId,
+        servicoOrigemId,
+        servicoLocalId,
+      })),
     ),
   )
 }
@@ -89,7 +100,10 @@ export function PlanoRedeDialog({
   const [escolhas, setEscolhas] = useState<Escolhas>({})
   const [erro, setErro] = useState<string | null>(null)
   /** Perdas a confirmar e a lista exata que será enviada depois da confirmação. */
-  const [impacto, setImpacto] = useState<{ perdas: string[]; mapeamentos: MapeamentoServico[] } | null>(null)
+  const [impacto, setImpacto] = useState<{
+    perdas: string[]
+    mapeamentos: MapeamentoServico[]
+  } | null>(null)
   const indisponiveis = data ? indisponiveisDe(data) : []
 
   useEffect(() => {
@@ -148,7 +162,10 @@ export function PlanoRedeDialog({
         )
         .map((u) => `${u.nome}: serviços retirados com ${u.vinculosAtivos} cliente(s) vinculado(s)`),
     ]
-    if (mapeamentos.length === 0) perdas.unshift('O plano deixa de valer em todas as unidades da rede, inclusive ligações antigas que não aparecem aqui.')
+    if (mapeamentos.length === 0)
+      perdas.unshift(
+        'O plano deixa de valer em todas as unidades da rede, inclusive ligações antigas que não aparecem aqui.',
+      )
     if (perdas.length > 0) setImpacto({ perdas, mapeamentos })
     else if (mapeamentos.length === 0) tirarDeTodas()
     else enviar(mapeamentos)
@@ -160,7 +177,9 @@ export function PlanoRedeDialog({
     setImpacto({
       perdas: [
         'O plano deixa de valer em todas as unidades da rede, inclusive ligações antigas que não aparecem aqui.',
-        ...data.unidades.filter((u) => u.vinculosAtivos > 0).map((u) => `${u.nome}: ${u.vinculosAtivos} cliente(s) vinculado(s)`),
+        ...data.unidades
+          .filter((u) => u.vinculosAtivos > 0)
+          .map((u) => `${u.nome}: ${u.vinculosAtivos} cliente(s) vinculado(s)`),
       ],
       mapeamentos: [],
     })
@@ -176,8 +195,8 @@ export function PlanoRedeDialog({
         <DialogHeader>
           <DialogTitle className="font-display text-lg">Unidades da rede — {plano?.nome}</DialogTitle>
           <DialogDescription>
-            Escolha, em cada unidade, o serviço de lá que corresponde a cada serviço do plano. A cobrança continua
-            aqui; duração, profissionais e horários são os da unidade.
+            Escolha, em cada unidade, o serviço de lá que corresponde a cada serviço do plano. A cobrança continua aqui;
+            duração, profissionais e horários são os da unidade.
           </DialogDescription>
         </DialogHeader>
 
@@ -195,18 +214,27 @@ export function PlanoRedeDialog({
         ) : !data?.rede ? (
           <p className="py-4 text-[12.5px] text-muted-foreground">Esta barbearia não faz parte de uma rede.</p>
         ) : data.unidades.length === 0 ? (
-          <p className="py-4 text-[12.5px] text-muted-foreground">Não há outra unidade ativa na rede {data.rede.nome}.</p>
+          <p className="py-4 text-[12.5px] text-muted-foreground">
+            Não há outra unidade ativa na rede {data.rede.nome}.
+          </p>
         ) : servicosDoPlano.length === 0 ? (
-          <p className="py-4 text-[12.5px] text-muted-foreground">Inclua serviços no plano antes de liberar outras unidades.</p>
+          <p className="py-4 text-[12.5px] text-muted-foreground">
+            Inclua serviços no plano antes de liberar outras unidades.
+          </p>
         ) : (
           <div className="flex flex-col gap-3">
             {data.unidades.map((u) => {
               const daUnidade = escolhas[u.id] ?? {}
               const usados = new Map<string, string>()
-              for (const [origemId, locais] of Object.entries(daUnidade)) for (const l of locais) usados.set(l, origemId)
+              for (const [origemId, locais] of Object.entries(daUnidade))
+                for (const l of locais) usados.set(l, origemId)
               const liberada = Object.values(daUnidade).some((l) => l.length > 0)
               return (
-                <section key={u.id} className="rounded-xl border border-border bg-surface-2 p-3.5" aria-label={`Unidade ${u.nome}`}>
+                <section
+                  key={u.id}
+                  className="rounded-xl border border-border bg-surface-2 p-3.5"
+                  aria-label={`Unidade ${u.nome}`}
+                >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div className="text-[13.5px] font-bold">{u.nome}</div>
                     <div className="text-[11px] text-muted-foreground">
@@ -222,6 +250,16 @@ export function PlanoRedeDialog({
                       return (
                         <div key={so.id}>
                           <div className="mb-1 text-[11.5px] font-semibold text-foreground/85">{so.nome} →</div>
+                          {plano?.servicosIncluidos.some(
+                            (item) =>
+                              item.servicoId === so.id && item.professionalRule && item.professionalRule.mode !== 'any',
+                          ) && (
+                            <p className="mb-2 text-xs text-muted-foreground">
+                              Benefícios com regras de profissionais não podem ser usados em outras unidades nesta
+                              versão. Ligações existentes podem ser mantidas ou removidas; novas ligações estão
+                              bloqueadas.
+                            </p>
+                          )}
                           {opcoes.length === 0 ? (
                             <p className="text-[11px] text-muted-2">Nenhum serviço ativo nesta unidade.</p>
                           ) : (
@@ -229,17 +267,29 @@ export function PlanoRedeDialog({
                               {opcoes.map((s) => {
                                 const marcado = escolhidos.includes(s.id)
                                 const emOutro = !marcado && usados.has(s.id)
+                                const regraRestrita = plano?.servicosIncluidos.some(
+                                  (item) =>
+                                    item.servicoId === so.id &&
+                                    item.professionalRule &&
+                                    item.professionalRule.mode !== 'any',
+                                )
+                                const legado = data.mapeamentos.some(
+                                  (m) =>
+                                    m.unidadeId === u.id && m.servicoOrigemId === so.id && m.servicoLocalId === s.id,
+                                )
                                 return (
                                   <button
                                     key={s.id}
                                     type="button"
                                     aria-pressed={marcado}
-                                    disabled={emOutro || salvar.isPending}
+                                    disabled={emOutro || salvar.isPending || (!!regraRestrita && !legado)}
                                     title={emOutro ? 'Já ligado a outro serviço do plano' : undefined}
                                     onClick={() => alternar(u.id, so.id, s.id)}
                                     className={cn(
                                       'rounded-full border px-2.5 py-1 text-[11.5px] disabled:opacity-45',
-                                      marcado ? 'border-gold bg-gold-soft font-semibold text-ink-gold' : 'border-border text-muted-foreground hover:border-gold',
+                                      marcado
+                                        ? 'border-gold bg-gold-soft font-semibold text-ink-gold'
+                                        : 'border-border text-muted-foreground hover:border-gold',
                                     )}
                                   >
                                     {s.nome} · {s.duracaoMin} min
@@ -281,14 +331,24 @@ export function PlanoRedeDialog({
 
         <DialogFooter className="mt-1 flex-wrap">
           {!!data?.rede && !isLoading && !isError && (
-            <Button type="button" variant="outline" className="sm:mr-auto" onClick={tirarDeTodas} disabled={salvar.isPending}>
+            <Button
+              type="button"
+              variant="outline"
+              className="sm:mr-auto"
+              onClick={tirarDeTodas}
+              disabled={salvar.isPending}
+            >
               Tirar de todas as unidades
             </Button>
           )}
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={salvar.isPending}>
             Cancelar
           </Button>
-          <Button type="button" onClick={() => confirmarOuEnviar(mapeamentosDe(escolhas))} disabled={!podeSalvar || salvar.isPending}>
+          <Button
+            type="button"
+            onClick={() => confirmarOuEnviar(mapeamentosDe(escolhas))}
+            disabled={!podeSalvar || salvar.isPending}
+          >
             {salvar.isPending ? 'Salvando…' : 'Salvar unidades'}
           </Button>
         </DialogFooter>

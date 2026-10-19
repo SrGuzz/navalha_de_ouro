@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { formatBRL } from '@/lib/format'
 import type { PlanoAssinatura } from '@/types/domain'
+import { ProfessionalRuleSummary } from '@/features/assinaturas/ProfessionalRuleSummary'
 
 interface PlanoCardProps {
   plano: PlanoAssinatura
@@ -43,6 +44,8 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
           <li key={item.servicoId}>
             <span className="text-gold">✓</span> {item.quantidade === 'ilimitado' ? 'Ilimitado' : `${item.quantidade}×`}{' '}
             {item.servicoNome}
+            <span className="text-xs text-muted-foreground"> por ciclo</span>
+            {item.professionalRule && item.professionalRule.mode !== 'any' && <ProfessionalRuleSummary rule={item.professionalRule} />}
           </li>
         ))}
         {plano.beneficiosExtras && (

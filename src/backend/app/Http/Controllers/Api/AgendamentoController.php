@@ -14,6 +14,7 @@ use App\Jobs\NotifyWaitlist;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
+use App\Models\Comanda;
 use App\Models\ListaEspera;
 use App\Models\Payment;
 use App\Models\PaymentRefundOperation;
@@ -276,8 +277,13 @@ class AgendamentoController extends Controller
                 ]);
             }
 
+            $eligibleIds = null;
+            if ($clienteDoBeneficio && ($data['formaPagamento'] ?? null) === 'plano') {
+                $preview = app(MembershipEntitlementService::class)->forService($clienteDoBeneficio, $data['servicoId'], $data['data'], false, null, (int) $data['inicioMin'], null, (int) $data['duracaoMin']);
+                $eligibleIds = collect($preview['professionals'] ?? [])->where('canUse', true)->pluck('barberId')->all();
+            }
             $escolhido = app(AvailabilityService::class)
-                ->barbeiroDisponivelPara($data['data'], $data['inicioMin'], $data['duracaoMin']);
+                ->barbeiroDisponivelPara($data['data'], $data['inicioMin'], $data['duracaoMin'], $eligibleIds);
 
             if (! $escolhido) {
                 throw ValidationException::withMessages([
@@ -309,7 +315,10 @@ class AgendamentoController extends Controller
         // assinatura (local ou, na rede, a da origem): o último uso disputado por
         // duas unidades serializa na linha da assinatura da origem.
         $agendamento = DB::transaction(function () use ($data, $clienteDoBeneficio) {
-            Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
+            $barber = Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
+            if (! $barber || ! $barber->ativo) {
+                throw ValidationException::withMessages(['barbeiroId' => 'Escolha um profissional ativo desta barbearia.']);
+            }
 
             $this->assertSemConflito(
                 $data['barbeiroId'],
@@ -326,6 +335,8 @@ class AgendamentoController extends Controller
                     true,
                     null,
                     (int) $data['inicioMin'],
+                    $data['barbeiroId'],
+                    (int) $data['duracaoMin'],
                 );
 
                 if (! ($beneficio['canUse'] ?? false)) {
@@ -343,6 +354,8 @@ class AgendamentoController extends Controller
                 // o serviço da origem (a contagem global não depende do mapeamento).
                 $data['assinaturaId'] = $beneficio['_assinaturaId'] ?? null;
                 $data['servicoOrigemId'] = $beneficio['_servicoOrigemId'] ?? null;
+                $data['benefitVersionId'] = $beneficio['_benefitVersionId'] ?? null;
+                $data['benefitGroupId'] = $beneficio['_benefitGroupId'] ?? null;
             }
 
             return Agendamento::create([
@@ -362,6 +375,8 @@ class AgendamentoController extends Controller
                 'servicos_adicionais' => $data['adicionais'] ?: null,
                 'assinatura_id' => $data['assinaturaId'] ?? null,
                 'servico_origem_id' => $data['servicoOrigemId'] ?? null,
+                'benefit_version_id' => $data['benefitVersionId'] ?? null,
+                'benefit_group_id' => $data['benefitGroupId'] ?? null,
             ]);
         });
 
@@ -413,6 +428,7 @@ class AgendamentoController extends Controller
             'duracaoMin' => ['sometimes', 'integer'],
             'data' => ['sometimes', 'date'],
             'observacoes' => ['sometimes', 'nullable', 'string'],
+            'barbeiroId' => ['sometimes', 'string'],
         ]);
 
         // O cliente só cancela ou remarca. Pagamento, forma e observações são da
@@ -432,7 +448,16 @@ class AgendamentoController extends Controller
             }
         }
 
-        $remarcando = isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin']);
+        if (isset($data['barbeiroId']) && $actor instanceof User) {
+            app(AcessoDoBarbeiro::class)->exigirProfissional($actor, $data['barbeiroId']);
+        }
+        if (($data['formaPagamento'] ?? null) === 'plano' && (! $agendamento->assinante || $agendamento->forma_pagamento !== 'plano')) {
+            throw ValidationException::withMessages(['formaPagamento' => 'Para utilizar o beneficio, crie um agendamento pelo plano.']);
+        }
+        // O binding pode ficar antigo antes do lock. Um cliente que informa o
+        // profissional sempre passa pelas políticas de remarcação.
+        $remarcando = (isset($data['barbeiroId']) && ($actor instanceof Cliente || $data['barbeiroId'] !== $agendamento->barbeiro_id))
+            || isset($data['data']) || isset($data['inicioMin']) || isset($data['duracaoMin']);
         $cancelando = ($data['status'] ?? null) === 'cancelado' && $agendamento->status !== 'cancelado';
 
         // Políticas do tenant (allow_reschedule / allow_cancellation /
@@ -470,8 +495,8 @@ class AgendamentoController extends Controller
             }
             $this->assertHorarioNaoPassou($novaData, $novoInicio);
 
-            $this->assertDentroDoExpediente($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
-            $this->assertSemExcecao($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
+            $this->assertDentroDoExpediente($data['barbeiroId'] ?? $agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
+            $this->assertSemExcecao($data['barbeiroId'] ?? $agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao);
         }
 
         // O novo status vem do payload; a TRANSIÇÃO (anterior → novo) e os efeitos
@@ -511,18 +536,32 @@ class AgendamentoController extends Controller
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
             // senão o crédito voltaria em dobro e o evento/mensagem repetiria.
             $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
+            $barbeiroAnterior = $agendamento->barbeiro_id;
+            $mudouBarbeiro = isset($data['barbeiroId']) && $data['barbeiroId'] !== $barbeiroAnterior;
             if ($actor instanceof User && $authorizedOperation === null) {
                 app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $agendamento);
+                if (isset($data['barbeiroId'])) {
+                    app(AcessoDoBarbeiro::class)->exigirProfissional($actor, $data['barbeiroId']);
+                }
             }
 
             app(PaymentRefundService::class)->assertMutable($agendamento, $authorizedOperation);
+            if ($mudouBarbeiro && Comanda::where('agendamento_id', $agendamento->id)->exists()) {
+                throw ValidationException::withMessages(['barbeiroId' => 'Este atendimento já possui comanda. Não é possível trocar o profissional.']);
+            }
+            if ($mudouBarbeiro && in_array($agendamento->status, ['andamento', 'concluido', 'noshow'], true)) {
+                throw ValidationException::withMessages(['barbeiroId' => 'Não é possível trocar o profissional de um atendimento iniciado ou encerrado.']);
+            }
+            if (($data['formaPagamento'] ?? null) === 'plano' && (! $agendamento->assinante || $agendamento->forma_pagamento !== 'plano')) {
+                throw ValidationException::withMessages(['formaPagamento' => 'Para utilizar o beneficio, crie um agendamento pelo plano.']);
+            }
 
             // Remarcar ou reabrir um cancelado volta a ocupar horário (e, no
             // plano, um uso): revalida sob o lock do barbeiro, como na criação.
             // Ordem dos locks: agendamento → barbeiro → assinatura.
             $reabrindo = $agendamento->status === 'cancelado' && $novoStatus !== null && $novoStatus !== 'cancelado';
             $usoDoPlano = null;
-            if ($remarcando || $reabrindo) {
+            if ($remarcando || $mudouBarbeiro || $reabrindo) {
                 $usoDoPlano = $this->revalidarHorarioEPlano($agendamento, $data, $novoStatus, $reabrindo);
             }
 
@@ -536,6 +575,7 @@ class AgendamentoController extends Controller
 
             $agendamento->update(array_filter([
                 'status' => $data['status'] ?? null,
+                'barbeiro_id' => $data['barbeiroId'] ?? null,
                 'pago' => array_key_exists('pago', $data) ? $data['pago'] : null,
                 'forma_pagamento' => $data['formaPagamento'] ?? null,
                 'inicio_min' => $data['inicioMin'] ?? null,
@@ -549,6 +589,8 @@ class AgendamentoController extends Controller
                 $agendamento->forceFill([
                     'assinatura_id' => $usoDoPlano['_assinaturaId'] ?? $agendamento->assinatura_id,
                     'servico_origem_id' => $usoDoPlano['_servicoOrigemId'] ?? null,
+                    'benefit_version_id' => $usoDoPlano['_benefitVersionId'] ?? null,
+                    'benefit_group_id' => $usoDoPlano['_benefitGroupId'] ?? null,
                 ])->save();
             }
 
@@ -596,14 +638,15 @@ class AgendamentoController extends Controller
                 if ($statusAnterior !== 'aguardando_pagamento') {
                     AvisosDeAgendamento::cancelado($agendamento, $actor);
                 }
-                $this->avisarListaDeEspera($agendamento, $dataAnterior);
+                $this->avisarListaDeEspera($agendamento, $dataAnterior, $barbeiroAnterior);
             }
 
             // Mudou data, horário ou duração? Reconstrói os lembretes: os antigos
             // (ainda não enviados) são cancelados e um novo é criado.
             $mudouHorario = $agendamento->data->toDateString() !== $dataAnterior
                 || (int) $agendamento->inicio_min !== $inicioAnterior
-                || (int) $agendamento->duracao_min !== $duracaoAnterior;
+                || (int) $agendamento->duracao_min !== $duracaoAnterior
+                || $mudouBarbeiro;
             if ($mudouHorario) {
                 // Trilha imutável para controle interno. O agendamento continua
                 // sendo o mesmo registro; cada mudança guarda o antes/depois e
@@ -616,11 +659,13 @@ class AgendamentoController extends Controller
                         'data' => $dataAnterior,
                         'inicioMin' => $inicioAnterior,
                         'duracaoMin' => $duracaoAnterior,
+                        ...($mudouBarbeiro ? ['barbeiroId' => $barbeiroAnterior] : []),
                     ],
                     'to' => [
                         'data' => $agendamento->data->toDateString(),
                         'inicioMin' => (int) $agendamento->inicio_min,
                         'duracaoMin' => (int) $agendamento->duracao_min,
+                        ...($mudouBarbeiro ? ['barbeiroId' => $agendamento->barbeiro_id] : []),
                     ],
                 ]);
             }
@@ -632,7 +677,7 @@ class AgendamentoController extends Controller
             }
             // O horário antigo ficou livre (o cancelamento já avisou acima).
             if ($mudouHorario && ! ($mudouStatus && $novoStatus === 'cancelado')) {
-                $this->avisarListaDeEspera($agendamento, $dataAnterior);
+                $this->avisarListaDeEspera($agendamento, $dataAnterior, $barbeiroAnterior);
             }
         });
     }
@@ -779,10 +824,11 @@ class AgendamentoController extends Controller
     }
 
     /** Liberou horário do profissional nesse dia: avisa a lista de espera (após o commit). */
-    private function avisarListaDeEspera(Agendamento $agendamento, string $data): void
+    private function avisarListaDeEspera(Agendamento $agendamento, string $data, ?string $barbeiroId = null): void
     {
-        if ($agendamento->barbeiro_id) {
-            NotifyWaitlist::dispatch($agendamento->tenant_id, $agendamento->barbeiro_id, $data)->afterCommit();
+        $barbeiroId ??= $agendamento->barbeiro_id;
+        if ($barbeiroId) {
+            NotifyWaitlist::dispatch($agendamento->tenant_id, $barbeiroId, $data)->afterCommit();
         }
     }
 
@@ -1124,11 +1170,19 @@ class AgendamentoController extends Controller
         $novoInicio = (int) ($data['inicioMin'] ?? $agendamento->inicio_min);
         $novaDuracao = (int) ($data['duracaoMin'] ?? $agendamento->duracao_min);
         $statusFinal = $novoStatus ?? $agendamento->status;
+        $barbeiroId = $data['barbeiroId'] ?? $agendamento->barbeiro_id;
+        $mudouProfissional = $barbeiroId !== $agendamento->barbeiro_id;
 
         // Cancelado e falta não seguram a vaga (mesma regra do assertSemConflito).
-        if ($agendamento->barbeiro_id && ! in_array($statusFinal, ['cancelado', 'noshow'], true)) {
-            Barbeiro::whereKey($agendamento->barbeiro_id)->lockForUpdate()->first();
-            $this->assertSemConflito($agendamento->barbeiro_id, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
+        if ($barbeiroId && ($mudouProfissional || ! in_array($statusFinal, ['cancelado', 'noshow'], true))) {
+            $barbers = Barbeiro::whereIn('id', [$agendamento->barbeiro_id, $barbeiroId])->orderBy('id')->lockForUpdate()->get();
+            $target = $barbers->firstWhere('id', $barbeiroId);
+            if (! $target || ! $target->ativo) {
+                throw ValidationException::withMessages(['barbeiroId' => 'Escolha um profissional ativo desta barbearia.']);
+            }
+            $this->assertDentroDoExpediente($barbeiroId, $novaData, $novoInicio, $novaDuracao);
+            $this->assertSemExcecao($barbeiroId, $novaData, $novoInicio, $novaDuracao);
+            $this->assertSemConflito($barbeiroId, $novaData, $novoInicio, $novaDuracao, $agendamento->id);
         }
 
         $usaPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
@@ -1136,7 +1190,7 @@ class AgendamentoController extends Controller
         $daRede = $agendamento->servico_origem_id !== null;
         $mudouHora = $novoInicio !== (int) $agendamento->inicio_min;
         $mudouDuracao = $novaDuracao !== (int) $agendamento->duracao_min;
-        if (! $usaPlano || $statusFinal === 'cancelado' || ! ($mudouDia || $reabrindo || ($daRede && ($mudouHora || $mudouDuracao)))) {
+        if (! $usaPlano || $statusFinal === 'cancelado' || ! ($mudouDia || $mudouProfissional || $reabrindo || ($daRede && ($mudouHora || $mudouDuracao)))) {
             return null;
         }
         // Reabrir um horário de data passada é correção de histórico pela equipe
@@ -1152,7 +1206,7 @@ class AgendamentoController extends Controller
         }
 
         $beneficio = app(MembershipEntitlementService::class)
-            ->forService($cliente, $agendamento->servico_id, $novaData, true, $agendamento->id, $novoInicio);
+            ->forService($cliente, $agendamento->servico_id, $novaData, true, $agendamento->id, $novoInicio, $barbeiroId, $novaDuracao);
         if (! ($beneficio['canUse'] ?? false)) {
             throw ValidationException::withMessages([
                 'formaPagamento' => $beneficio['message'] ?? 'O plano não cobre este horário.',

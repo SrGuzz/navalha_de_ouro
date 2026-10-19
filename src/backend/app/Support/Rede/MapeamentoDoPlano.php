@@ -97,6 +97,7 @@ class MapeamentoDoPlano
             // Dois salvamentos ao mesmo tempo serializam no plano.
             Plano::query()->whereKey($plano->id)->lockForUpdate()->first();
 
+            $plano->refresh();
             $unidades = $this->unidades($origem)->keyBy('id');
             $doPlano = collect($this->servicosDoPlano($plano))->pluck('id')->all();
             $linhas = [];
@@ -113,6 +114,10 @@ class MapeamentoDoPlano
                 }
                 if ($origemId === null || ! in_array($origemId, $doPlano, true)) {
                     $this->recusar('Um dos serviços escolhidos não faz parte deste plano.');
+                }
+                $item = $plano->itens()->where('servico_id', $origemId)->first();
+                if (($item?->professional_rule['mode'] ?? 'any') !== 'any' && ! PlanoServicoUnidade::where('plano_id', $plano->id)->where('tenant_id', $origem->id)->where('unidade_tenant_id', $unidadeId)->where('servico_origem_id', $origemId)->where('servico_local_id', $localId)->exists()) {
+                    $this->recusar('Beneficios com regras de profissionais da origem nao podem ser mapeados para outra unidade.');
                 }
                 $localValido = $localId !== null && app(CurrentTenant::class)->run($unidade, fn () => Servico::query()
                     ->whereKey($localId)->where('ativo', true)->exists());

@@ -1,14 +1,7 @@
 export type Perfil = 'dono' | 'gerente' | 'barbeiro' | 'recepcao' | 'cliente'
 
 export type StatusAgendamento =
-  | 'agendado'
-  | 'aguardando_pagamento'
-  | 'confirmado'
-  | 'andamento'
-  | 'concluido'
-  | 'cancelado'
-  | 'noshow'
-  | 'bloqueio'
+  'agendado' | 'aguardando_pagamento' | 'confirmado' | 'andamento' | 'concluido' | 'cancelado' | 'noshow' | 'bloqueio'
 
 // 'antecipado' = link de pagamento PIX enviado ao cliente (agendamento pelo painel);
 // o backend o trata como pagamento online pendente, igual ao 'pix'.
@@ -51,7 +44,10 @@ export interface Barbearia {
   /** Regras públicas de agendamento e cancelamento (o cliente também vê). */
   regras?: RegrasBarbearia
   /** Tema e cor de destaque do site (padrão: escuro + dourado). */
-  aparencia?: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
+  aparencia?: {
+    tema: 'escuro' | 'claro' | 'automatico'
+    corDestaque: string | null
+  }
   /** Endereço em partes (null = só o texto livre de antes, ou nenhum). */
   enderecoDetalhado?: import('@/lib/endereco').EnderecoDetalhado | null
   /** Ponto exato marcado no mapa do painel (null = o mapa localiza pelo endereço). */
@@ -192,7 +188,12 @@ export interface Agendamento extends DadosEstorno {
   observacoes?: string
   formaPagamento?: FormaPagamento
   /** Outros serviços no mesmo horário (snapshot da reserva). */
-  servicosAdicionais?: { servicoId: string; nome: string; duracaoMin: number; preco: number }[]
+  servicosAdicionais?: {
+    servicoId: string
+    nome: string
+    duracaoMin: number
+    preco: number
+  }[]
 }
 
 export interface Avaliacao {
@@ -204,10 +205,17 @@ export interface Avaliacao {
   comentario?: string
 }
 
+export interface ProfessionalRule {
+  mode: 'any' | 'selected' | 'flexible' | 'separate'
+  barberIds: string[]
+  groups: Array<{ id: string; barberIds: string[]; limit: number }>
+}
+
 export interface ItemPlano {
   servicoId: string
   servicoNome: string
   quantidade: number | 'ilimitado'
+  professionalRule?: ProfessionalRule
 }
 
 export interface PlanoAssinatura {
@@ -233,6 +241,8 @@ export interface UsoCiclo {
 }
 
 export interface Assinante {
+  contractedBenefits?: ItemPlano[]
+  benefitVersionId?: string | null
   id: string
   clienteId: string
   clienteNome: string
@@ -251,6 +261,21 @@ export interface Assinante {
 }
 
 export interface MembershipBenefit {
+  professionalRule?: ProfessionalRule | null
+  eligibleBarberIds?: string[]
+  professionals?: Array<{
+    barberId: string
+    barberName: string
+    eligible: boolean
+    canUse: boolean
+    groupId: string | null
+    limit: number | null
+    used: number
+    remaining: number | null
+    message: string | null
+  }>
+  selectedBarberId?: string | null
+  professionalMessage?: string | null
   isSubscriber: boolean
   subscriptionId: string | null
   subscriptionStatus: StatusAssinante | null

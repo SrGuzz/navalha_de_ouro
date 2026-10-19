@@ -10,8 +10,10 @@ use App\Models\PlanoServico;
 use App\Models\Servico;
 use App\Models\User;
 use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\Memberships\MembershipBillingException;
 use App\Support\Memberships\MembershipManager;
+use App\Support\Memberships\ProfessionalBenefitRule;
 use App\Support\Payments\PaymentNotConfiguredException;
 use App\Support\Tenant\TenantAudit;
 use Illuminate\Http\Request;
@@ -42,15 +44,20 @@ class PlanoController extends Controller
         $data = $this->validatePlano($request);
         $servicos = $this->validarServicos($data['servicosIncluidos'] ?? []);
 
-        $plano = Plano::create([
-            'nome' => $data['nome'],
-            'preco_mensal' => $data['precoMensal'],
-            'ciclo' => $data['ciclo'] ?? 'mensal',
-            'beneficios_extras' => $data['beneficiosExtras'] ?? null,
-            'ativo' => $data['ativo'] ?? true,
-        ]);
+        $plano = DB::transaction(function () use ($data, $servicos) {
+            $plano = Plano::create([
+                'nome' => $data['nome'],
+                'preco_mensal' => $data['precoMensal'],
+                'ciclo' => $data['ciclo'] ?? 'mensal',
+                'beneficios_extras' => $data['beneficiosExtras'] ?? null,
+                'ativo' => $data['ativo'] ?? true,
+            ]);
 
-        $this->syncItens($plano, $data['servicosIncluidos'] ?? [], $servicos);
+            $this->syncItens($plano, $data['servicosIncluidos'] ?? [], $servicos);
+            app(MembershipBenefitVersions::class)->publish($plano);
+
+            return $plano;
+        });
 
         return (new PlanoResource($plano->load(['itens', 'assinaturas'])))
             ->response()->setStatusCode(201);
@@ -84,6 +91,10 @@ class PlanoController extends Controller
 
         try {
             DB::transaction(function () use ($plano, $data, $updateExisting, $newPrice, $newCycle, $servicos) {
+                $plano = Plano::whereKey($plano->id)->lockForUpdate()->firstOrFail();
+                if (array_key_exists('servicosIncluidos', $data)) {
+                    app(MembershipBenefitVersions::class)->preserveLegacy($plano);
+                }
                 $plano->update(array_filter([
                     'nome' => $data['nome'] ?? null,
                     'preco_mensal' => $data['precoMensal'] ?? null,
@@ -95,6 +106,7 @@ class PlanoController extends Controller
                 if (array_key_exists('servicosIncluidos', $data)) {
                     $plano->itens()->delete();
                     $this->syncItens($plano, $data['servicosIncluidos'], $servicos);
+                    app(MembershipBenefitVersions::class)->publish($plano);
                 }
 
                 $subscriptionUpdates = [];
@@ -148,14 +160,15 @@ class PlanoController extends Controller
     {
         $req = $partial ? 'sometimes' : 'required';
 
-        return $request->validate([
+        $data = $request->validate([
             'nome' => [$req, 'string'],
             'precoMensal' => [$req, 'numeric', 'min:0'],
             'ciclo' => ['sometimes', 'in:mensal,trimestral,anual'],
             'beneficiosExtras' => ['sometimes', 'nullable', 'string'],
             'ativo' => ['sometimes', 'boolean'],
             'servicosIncluidos' => ['sometimes', 'array'],
-            'servicosIncluidos.*.servicoId' => ['required', 'string'],
+            'servicosIncluidos.*.servicoId' => ['required', 'string', 'distinct'],
+            'servicosIncluidos.*.professionalRule' => ['sometimes', 'nullable', 'array'],
             'servicosIncluidos.*.servicoNome' => ['nullable', 'string'],
             // Inteiro de 1 a 99 ou "ilimitado" (null também = ilimitado). Antes,
             // qualquer texto virava 0 em silêncio e o serviço ficava inutilizável.
@@ -171,6 +184,12 @@ class PlanoController extends Controller
         ], [
             'servicosIncluidos.*.servicoId.required' => 'Selecione o serviço de cada item do plano.',
         ]);
+        foreach ($data['servicosIncluidos'] ?? [] as $i => $item) {
+            $qtd = $item['quantidade'] ?? null;
+            $data['servicosIncluidos'][$i]['professionalRule'] = app(ProfessionalBenefitRule::class)->validate($item['professionalRule'] ?? null, $qtd === null || $qtd === 'ilimitado' ? null : (int) $qtd, "servicosIncluidos.{$i}.professionalRule");
+        }
+
+        return $data;
     }
 
     /**
@@ -222,6 +241,7 @@ class PlanoController extends Controller
                 // O nome vem do cadastro do serviço, não do navegador.
                 'servico_nome' => $servicos[$item['servicoId']]->nome ?? ($item['servicoNome'] ?? ''),
                 'quantidade' => ($qtd === 'ilimitado' || $qtd === null) ? null : (int) $qtd,
+                'professional_rule' => $item['professionalRule'] ?? ProfessionalBenefitRule::any(),
             ]);
         }
     }

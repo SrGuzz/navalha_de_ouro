@@ -15,6 +15,7 @@ import { ptBR } from 'date-fns/locale'
 import { situacaoPagamento } from '@/lib/pagamento'
 import { avisoCancelamento, confirmacaoCancelamento } from '@/lib/politica'
 import { useAppointmentRescheduleHistory, useUpdateAgendamento } from './api'
+import { RescheduleAppointmentDialog } from './RescheduleAppointmentDialog'
 import type { Agendamento } from '@/types/domain'
 
 export function AppointmentSidePanel({
@@ -26,6 +27,7 @@ export function AppointmentSidePanel({
 }) {
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [confirmFinalizar, setConfirmFinalizar] = useState(false)
+  const [remarcando, setRemarcando] = useState<Agendamento | null>(null)
   const navigate = useNavigate()
   const { data: cliente } = useCliente(agendamento?.clienteId)
   const { data: barbeiros = [] } = useBarbeiros()
@@ -79,7 +81,8 @@ export function AppointmentSidePanel({
   }
 
   function reagendar() {
-    toast.success('Link de reagendamento enviado por WhatsApp')
+    if (!agendamento) return
+    setRemarcando(agendamento)
     onClose()
   }
 
@@ -250,6 +253,8 @@ export function AppointmentSidePanel({
           )}
         </SheetContent>
       </Sheet>
+
+      {remarcando && <RescheduleAppointmentDialog key={remarcando.id} agendamento={remarcando} onClose={() => setRemarcando(null)} />}
 
       <ConfirmDialog
         open={confirmFinalizar}

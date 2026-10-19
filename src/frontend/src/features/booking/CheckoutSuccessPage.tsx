@@ -1,25 +1,20 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { usePlanos } from '@/features/catalogo/api'
-import { useCliente } from '@/features/clientes/api'
 import { formatBRL } from '@/lib/format'
-import { useAuthStore } from '@/store/auth-store'
 import { useAssinantes } from '@/features/assinaturas/api'
 import { useBookingStore } from './store'
 
 export function CheckoutSuccessPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { data: planos = [] } = usePlanos()
-  const clienteId = useAuthStore((s) => s.cliente?.id)
-  const { data: cliente } = useCliente(clienteId)
   const { data: assinaturas = [] } = useAssinantes()
   const resetBooking = useBookingStore((s) => s.reset)
   const assinatura = assinaturas.find((item) => item.status === 'ativo')
-  const checkoutState = location.state as { planoId?: string; trocandoPlano?: boolean } | null
-  const planoId = checkoutState?.planoId ?? assinatura?.planoId ?? cliente?.planoId
+  const checkoutState = location.state as {
+    planoId?: string
+    trocandoPlano?: boolean
+  } | null
   const trocandoPlano = checkoutState?.trocandoPlano === true
-  const plano = planos.find((p) => p.id === planoId)
 
   return (
     <div className="flex flex-col items-center px-6 pt-17.5 pb-10 text-center">
@@ -37,21 +32,23 @@ export function CheckoutSuccessPage() {
       <div className="mt-2 max-w-70 text-[13px] leading-relaxed text-muted-foreground">
         {trocandoPlano ? (
           <>
-            Sua assinatura foi atualizada para o <b className="text-ink-gold">{plano?.nome ?? 'plano'}</b>.{' '}
+            Sua assinatura foi atualizada para o <b className="text-ink-gold">{assinatura?.planoNome ?? 'plano'}</b>
+            .{' '}
           </>
         ) : (
           <>
-            Sua assinatura do <b className="text-ink-gold">{plano?.nome ?? 'plano'}</b> está ativa.{' '}
+            Sua assinatura do <b className="text-ink-gold">{assinatura?.planoNome ?? 'plano'}</b> está ativa.{' '}
           </>
         )}
-        {plano?.servicosIncluidos.map((i) => `${i.quantidade}× ${i.servicoNome}`).join(' e ')} já disponíveis no seu
-        ciclo.
+        Consulte os serviços e o saldo da sua assinatura em Minha assinatura.
       </div>
 
       <div className="mt-6 flex w-full flex-col gap-2.5 rounded-xl border border-border bg-surface-2 p-4 text-left text-[13.5px]">
         <div className="flex justify-between">
           <span className="text-muted-foreground">Próxima cobrança</span>
-          <span className="font-semibold">No próximo ciclo · {plano ? formatBRL(plano.precoMensal) : '—'}</span>
+          <span className="font-semibold">
+            No próximo ciclo · {assinatura?.contractedPrice != null ? formatBRL(assinatura.contractedPrice) : '—'}
+          </span>
         </div>
         <div className="flex justify-between">
           <span className="text-muted-foreground">Cartão</span>

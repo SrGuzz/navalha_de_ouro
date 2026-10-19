@@ -11,6 +11,7 @@ use App\Models\PlanoServicoUnidade;
 use App\Models\Servico;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Memberships\MembershipManager;
 use App\Support\Tenant\TenantAudit;
@@ -377,7 +378,7 @@ class VinculoDoPlano
 
         $servicos = app(CurrentTenant::class)->run($origem, fn () => $mapas->groupBy('servico_origem_id')
             ->map(function (Collection $grupo, string $servicoOrigemId) use ($assinatura, $ciclo, $comCiclo, $nomesLocais) {
-                $item = $assinatura->plano?->itens->first(fn (PlanoServico $i) => $i->servico_id === $servicoOrigemId);
+                $item = app(MembershipBenefitVersions::class)->items($assinatura)->first(fn (PlanoServico $i) => $i->servico_id === $servicoOrigemId);
                 if ($item === null) {
                     return null;
                 }
@@ -393,6 +394,8 @@ class VinculoDoPlano
                     'limite' => $limite,
                     'usados' => $usados,
                     'restantes' => $limite === null ? null : max(0, $limite - $usados),
+                    'disponivel' => ($item->professional_rule['mode'] ?? 'any') === 'any',
+                    'motivo' => ($item->professional_rule['mode'] ?? 'any') === 'any' ? null : 'Beneficio restrito a profissionais da origem.',
                 ];
             })->filter()->values()->all());
 
@@ -416,7 +419,9 @@ class VinculoDoPlano
         if ($this->rede->redeAtiva($origem) === null) {
             return collect();
         }
+        $allowedServices = app(MembershipBenefitVersions::class)->items($assinatura)->filter(fn (PlanoServico $item) => ($item->professional_rule['mode'] ?? 'any') === 'any')->pluck('servico_id')->filter()->all();
         $mapas = PlanoServicoUnidade::query()
+            ->whereIn('servico_origem_id', $allowedServices)
             ->where('tenant_id', $origem->id)
             ->where('plano_id', $assinatura->plano_id)
             ->orderBy('servico_origem_id')
@@ -449,7 +454,7 @@ class VinculoDoPlano
     /** @return array<string, string> nome dos serviços da origem do plano, por id */
     private function nomesDosServicosDoPlano(Assinatura $assinatura): array
     {
-        $itens = $assinatura->plano?->itens ?? collect();
+        $itens = app(MembershipBenefitVersions::class)->items($assinatura);
         $nomes = Servico::withTrashed()->whereIn('id', $itens->pluck('servico_id')->filter())->pluck('nome', 'id')->all();
 
         return $itens->filter(fn (PlanoServico $i) => $i->servico_id)

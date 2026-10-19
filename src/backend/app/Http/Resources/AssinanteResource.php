@@ -3,7 +3,9 @@
 namespace App\Http\Resources;
 
 use App\Models\Assinatura;
+use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\Memberships\MembershipEntitlementService;
+use App\Support\Memberships\ProfessionalBenefitRule;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,6 +25,12 @@ class AssinanteResource extends JsonResource
             'clienteId' => $this->cliente_id,
             'clienteNome' => $this->cliente?->nome,
             'planoId' => $this->plano_id,
+            'benefitVersionId' => $this->benefit_version_id,
+            'contractedBenefits' => app(MembershipBenefitVersions::class)->items($this->resource)->map(fn ($item) => [
+                'servicoId' => $item->servico_id, 'servicoNome' => $item->servico_nome,
+                'quantidade' => $item->quantidade === null ? 'ilimitado' : $item->quantidade,
+                'professionalRule' => $item->professional_rule ?? ProfessionalBenefitRule::any(),
+            ])->values(),
             'planoNome' => $this->plano?->nome,
             'contractedPrice' => $this->contracted_price !== null ? (float) $this->contracted_price : null,
             'billingCycle' => $this->billing_cycle,

@@ -214,6 +214,55 @@ class PlanoEmRedeTest extends TestCase
         return app(MembershipEntitlementService::class)->forService($this->titular, ($servico ?? $this->corteOrigem)->id, $data);
     }
 
+    public function test_professional_rule_is_decided_by_contracted_version_and_never_crosses_tenants(): void
+    {
+        $this->vincular($this->fichaA, $this->filialA);
+        $booking = $this->reservar($this->fichaA, $this->filialA, $this->corteA, '2026-10-20')->assertCreated()->json('id');
+        $this->comoTenant($this->tenant);
+        $this->atuarComoDono();
+        $this->patchJson('/api/planos/'.$this->plano->id, ['servicosIncluidos' => [
+            ['servicoId' => $this->corteOrigem->id, 'quantidade' => 2, 'professionalRule' => ['mode' => 'selected', 'barberIds' => ['bo']]],
+            ['servicoId' => $this->barbaOrigem->id, 'quantidade' => 1],
+        ]])->assertOk();
+        // Legacy subscription resolves v0:any, even though the current catalog is selected.
+        $this->reservar($this->fichaA, $this->filialA, $this->corteA, '2026-10-21')->assertCreated();
+        $this->comoTenant($this->tenant);
+        $this->assinatura->update(['benefit_version_id' => $this->plano->fresh()->benefit_version_id]);
+        $this->reservar($this->fichaA, $this->filialA, $this->corteA, '2026-10-22')->assertUnprocessable()->assertJsonValidationErrorFor('formaPagamento');
+        $this->getJson('/api/assinatura/beneficio?servicoId='.$this->corteA->id.'&data=2026-10-22')
+            ->assertOk()->assertJsonPath('canUse', false)->assertJsonMissing(['barberId' => 'bo']);
+        $this->atuarComoDono($this->filialA);
+        $this->patchJson('/api/agendamentos/'.$booking, ['status' => 'concluido'])->assertOk();
+        $this->patchJson('/api/agendamentos/'.$booking, ['data' => '2026-10-23'])->assertUnprocessable();
+        $this->assertDatabaseHas('agendamentos', ['id' => $booking, 'assinante' => true, 'forma_pagamento' => 'plano']);
+    }
+
+    public function test_restricted_mapping_can_be_retained_or_removed_but_not_added(): void
+    {
+        $this->plano->itens()->where('servico_id', $this->corteOrigem->id)->first()->update(['professional_rule' => ['mode' => 'selected', 'barberIds' => ['bo'], 'groups' => []]]);
+        $this->atuarComoDono();
+        $old = ['unidadeId' => $this->filialA->id, 'servicoOrigemId' => $this->corteOrigem->id, 'servicoLocalId' => $this->corteA->id];
+        $this->putJson('/api/planos/'.$this->plano->id.'/rede', ['mapeamentos' => [$old]])->assertOk();
+        $this->putJson('/api/planos/'.$this->plano->id.'/rede', ['mapeamentos' => []])->assertOk();
+        $this->putJson('/api/planos/'.$this->plano->id.'/rede', ['mapeamentos' => [$old]])->assertUnprocessable()->assertJsonValidationErrorFor('mapeamentos');
+    }
+
+    public function test_restricted_old_version_cannot_become_unrestricted_by_catalog_edit(): void
+    {
+        $this->vincular($this->fichaA, $this->filialA);
+        $this->comoTenant($this->tenant);
+        $this->plano->itens()->where('servico_id', $this->corteOrigem->id)->first()->update(['professional_rule' => ['mode' => 'selected', 'barberIds' => ['bo'], 'groups' => []]]);
+        $this->atuarComoDono();
+        $this->patchJson('/api/planos/'.$this->plano->id, ['servicosIncluidos' => [
+            ['servicoId' => $this->corteOrigem->id, 'quantidade' => 2, 'professionalRule' => ['mode' => 'any']],
+            ['servicoId' => $this->barbaOrigem->id, 'quantidade' => 1],
+        ]])->assertOk();
+        $this->reservar($this->fichaA, $this->filialA, $this->corteA, '2026-10-22')->assertUnprocessable();
+        $this->comoTenant($this->tenant);
+        $this->assertFalse(app(MembershipEntitlementService::class)->forService($this->titular, $this->corteOrigem->id, '2026-10-22', false, null, null, 'ba')['canUse']);
+        $this->assertTrue(app(MembershipEntitlementService::class)->forService($this->titular, $this->corteOrigem->id, '2026-10-22', false, null, null, 'bo')['canUse']);
+    }
+
     // ----- dono da origem: mapeamento --------------------------------------
 
     public function test_dono_da_origem_ve_unidades_da_rede_e_substitui_o_mapeamento(): void

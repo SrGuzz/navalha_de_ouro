@@ -7,6 +7,7 @@ use App\Mail\MembershipWelcomeMail;
 use App\Models\Assinatura;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
+use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -87,7 +88,7 @@ class SendMembershipEmail implements ShouldQueue
                 default => 'por mês',
             },
             'proximaCobranca' => $proxima?->format('d/m/Y'),
-            'itens' => ($plano?->itens ?? collect())->map(fn ($item) => $item->quantidade === null
+            'itens' => app(MembershipBenefitVersions::class)->items($assinatura)->map(fn ($item) => $item->quantidade === null
                 ? "{$item->servico_nome} ilimitado"
                 : "{$item->quantidade}× {$item->servico_nome}"
             )->values()->all(),

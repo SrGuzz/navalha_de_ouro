@@ -85,7 +85,8 @@ class MembershipManager
                 if ($savedCard !== null && $savedCard->cliente_id !== $cliente->id) {
                     throw new MembershipBillingException('Cartão inválido.');
                 }
-                [$intentToken, $recovering] = $this->iniciarIntencao($cliente, $plano);
+                $benefitVersionId = app(MembershipBenefitVersions::class)->currentId($plano);
+                [$intentToken, $recovering, $benefitVersionId] = $this->iniciarIntencao($cliente, $plano, $benefitVersionId);
                 $remoteMutationStarted = false;
                 try {
 
@@ -110,6 +111,7 @@ class MembershipManager
                                 $savedCard,
                                 $intentToken,
                                 $remoteMutationStarted,
+                                $benefitVersionId,
                             );
                         }
 
@@ -182,12 +184,13 @@ class MembershipManager
                     }
                     $nextDueDate = (string) data_get($remote, 'nextDueDate', now()->toDateString());
 
-                    $subscription = DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate, $intentToken) {
+                    $subscription = DB::transaction(function () use ($existing, $cliente, $plano, $card, $providerId, $nextDueDate, $intentToken, $benefitVersionId) {
                         $this->revalidarExclusividade($cliente, $existing, $intentToken);
                         $subscription = $existing ?? new Assinatura(['id' => (string) Str::ulid()]);
                         $subscription->fill([
                             'cliente_id' => $cliente->id,
                             'plano_id' => $plano->id,
+                            'benefit_version_id' => $benefitVersionId,
                             'contracted_price' => $plano->preco_mensal,
                             'billing_cycle' => $plano->ciclo,
                             'status' => 'ativo',
@@ -236,6 +239,7 @@ class MembershipManager
         ?CustomerCard $savedCard,
         string $intentToken,
         bool &$remoteMutationStarted,
+        ?int $benefitVersionId,
     ): Assinatura {
         if ($subscription->status === 'inadimplente') {
             throw new MembershipBillingException('Regularize a assinatura atual antes de trocar de plano.');
@@ -285,10 +289,11 @@ class MembershipManager
                 );
             }
 
-            DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard, $intentToken) {
+            DB::transaction(function () use ($cliente, $subscription, $plano, $targetCard, $intentToken, $benefitVersionId) {
                 $this->revalidarExclusividade($cliente, $subscription, $intentToken);
                 $subscription->update([
                     'plano_id' => $plano->id,
+                    'benefit_version_id' => $benefitVersionId,
                     'contracted_price' => $plano->preco_mensal,
                     'billing_cycle' => $plano->ciclo,
                     'customer_card_id' => $targetCard->id,
@@ -353,11 +358,11 @@ class MembershipManager
      * Uma intenção abandonada sem resultado remoto permanece bloqueada para
      * conferência: ausência numa consulta não prova que o request antigo acabou.
      *
-     * @return array{string, bool}
+     * @return array{string, bool, int|null}
      */
-    private function iniciarIntencao(Cliente $cliente, Plano $plano): array
+    private function iniciarIntencao(Cliente $cliente, Plano $plano, ?int $benefitVersionId): array
     {
-        return DB::transaction(function () use ($cliente, $plano) {
+        return DB::transaction(function () use ($cliente, $plano, $benefitVersionId) {
             $locked = Cliente::whereKey($cliente->id)->lockForUpdate()->firstOrFail();
             app(PlanoEmRede::class)->recusarSeVinculado($locked);
             $recovering = $locked->membership_intent_token !== null;
@@ -372,13 +377,15 @@ class MembershipManager
                 throw new MembershipBillingException('A troca anterior ainda está em andamento ou precisa ser conferida com o provedor. Nenhuma nova cobrança foi solicitada.');
             }
             $token = Str::random(64);
+            $benefitVersionId = $recovering ? $locked->membership_intent_benefit_version_id : $benefitVersionId;
             $locked->forceFill([
                 'membership_intent_token' => $token,
                 'membership_intent_plano_id' => $plano->id,
+                'membership_intent_benefit_version_id' => $benefitVersionId,
                 'membership_intent_started_at' => $locked->membership_intent_started_at ?? now(),
             ])->save();
 
-            return [$token, $recovering];
+            return [$token, $recovering, $benefitVersionId];
         });
     }
 
@@ -394,6 +401,7 @@ class MembershipManager
         Cliente::whereKey($cliente->id)->where('membership_intent_token', $token)->update([
             'membership_intent_token' => null,
             'membership_intent_plano_id' => null,
+            'membership_intent_benefit_version_id' => null,
             'membership_intent_card_id' => null,
             'membership_intent_started_at' => null,
         ]);

@@ -14,22 +14,78 @@ const fx = vi.hoisted(() => ({
   barbearia: {
     id: 'x',
     nome: 'Teste',
-    horarios: Array.from({ length: 7 }, () => ({ aberto: true, inicioMin: 540, fimMin: 1140 })),
-    regras: { allowNoPreference: true, allowReschedule: true, allowCancellation: true, cancellationLimitHours: 2, cancelamentoTardio: 'bloquear', whatsappAtivo: false },
+    horarios: Array.from({ length: 7 }, () => ({
+      aberto: true,
+      inicioMin: 540,
+      fimMin: 1140,
+    })),
+    regras: {
+      allowNoPreference: true,
+      allowReschedule: true,
+      allowCancellation: true,
+      cancellationLimitHours: 2,
+      cancelamentoTardio: 'bloquear',
+      whatsappAtivo: false,
+    },
   },
   barbeiro: {
-    id: 'b1', nome: 'Bruno', iniciais: 'BR', cor: '#000', especialidades: 'Corte',
-    notaMedia: 4.9, avaliacoes: 10, horario: '', diasTrabalho: [0, 1, 2, 3, 4, 5, 6],
-    inicioMin: 540, fimMin: 1140, ativo: true,
+    id: 'b1',
+    nome: 'Bruno',
+    iniciais: 'BR',
+    cor: '#000',
+    especialidades: 'Corte',
+    notaMedia: 4.9,
+    avaliacoes: 10,
+    horario: '',
+    diasTrabalho: [0, 1, 2, 3, 4, 5, 6],
+    inicioMin: 540,
+    fimMin: 1140,
+    ativo: true,
   },
-  servico: { id: 's1', nome: 'Corte', duracaoMin: 30, preco: 50, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false },
-  extras: [] as { id: string; nome: string; duracaoMin: number; preco: number; comissaoPct: number; tipo: string; ativo: boolean; cobrePorAssinatura: boolean }[],
+  servico: {
+    id: 's1',
+    nome: 'Corte',
+    duracaoMin: 30,
+    preco: 50,
+    comissaoPct: 0,
+    tipo: 'servico',
+    ativo: true,
+    cobrePorAssinatura: false,
+  },
+  extras: [] as {
+    id: string
+    nome: string
+    duracaoMin: number
+    preco: number
+    comissaoPct: number
+    tipo: string
+    ativo: boolean
+    cobrePorAssinatura: boolean
+  }[],
   /** Lista de profissionais já carregada (habilita pular o passo com um só). */
   barbeirosCarregados: false,
-  outrosBarbeiros: [] as { id: string; nome: string; iniciais: string; cor: string; especialidades: string; notaMedia: number; avaliacoes: number; horario: string; diasTrabalho: number[]; inicioMin: number; fimMin: number; ativo: boolean }[],
+  outrosBarbeiros: [] as {
+    id: string
+    nome: string
+    iniciais: string
+    cor: string
+    especialidades: string
+    notaMedia: number
+    avaliacoes: number
+    horario: string
+    diasTrabalho: number[]
+    inicioMin: number
+    fimMin: number
+    ativo: boolean
+  }[],
   mutate: vi.fn(),
   updateMutate: vi.fn(),
-  metodos: { pix: true, cartao: false } as { pix: boolean; cartao: boolean; local?: boolean; bloqueado?: boolean },
+  metodos: { pix: true, cartao: false } as {
+    pix: boolean
+    cartao: boolean
+    local?: boolean
+    bloqueado?: boolean
+  },
   atualizarPerfil: vi.fn(),
   appointmentSettings: { allowNoPreference: true },
   membershipBenefit: {
@@ -50,11 +106,15 @@ const fx = vi.hoisted(() => ({
   } as MembershipBenefit,
   /** Reconsulta do benefício em andamento (o saldo anterior não pode valer). */
   beneficioReconsultando: false,
+  beneficioErro: false,
 }))
 
 vi.mock('@/features/catalogo/api', () => ({
   useServicos: () => ({ data: [fx.servico, ...fx.extras] }),
-  useBarbeiros: () => ({ data: [fx.barbeiro, ...fx.outrosBarbeiros], isSuccess: fx.barbeirosCarregados }),
+  useBarbeiros: () => ({
+    data: [fx.barbeiro, ...fx.outrosBarbeiros],
+    isSuccess: fx.barbeirosCarregados,
+  }),
 }))
 vi.mock('@/features/configuracoes/api', () => ({
   useBarbearia: () => ({ data: fx.barbearia }),
@@ -75,7 +135,8 @@ vi.mock('@/features/assinaturas/api', () => ({
     data: fx.membershipBenefit,
     isLoading: false,
     isFetching: fx.beneficioReconsultando,
-    isError: false,
+    isError: fx.beneficioErro,
+    error: fx.beneficioErro ? new ApiError(500, 'Falha ao consultar assinatura.') : null,
     refetch: vi.fn(),
   }),
 }))
@@ -84,8 +145,15 @@ vi.mock('./payment-api', () => ({
 }))
 
 const cliente: Cliente = {
-  id: 'c1', nome: 'Cliente', telefone: '(11) 90000-0000', email: 'c@x.com',
-  clienteDesde: '2023-01-01', visitas: 0, faltas: 0, fidelidadeSelos: 0, creditos: 0,
+  id: 'c1',
+  nome: 'Cliente',
+  telefone: '(11) 90000-0000',
+  email: 'c@x.com',
+  clienteDesde: '2023-01-01',
+  visitas: 0,
+  faltas: 0,
+  fidelidadeSelos: 0,
+  creditos: 0,
 }
 
 function renderWizard() {
@@ -130,14 +198,110 @@ describe('BookingWizardPage', () => {
       cycleStartsAt: null,
       cycleEndsAt: null,
       message: 'Você não possui uma assinatura ativa.',
+      professionals: undefined,
+      professionalRule: undefined,
+      professionalMessage: undefined,
     })
     fx.beneficioReconsultando = false
+    fx.beneficioErro = false
     useBookingStore.getState().reset()
     seedAuthState({ clienteToken: 't', cliente })
     fx.barbeirosCarregados = false
     fx.outrosBarbeiros = []
   })
   afterEach(() => vi.clearAllMocks())
+
+  it('erro 500 ao consultar benefício permite pagamento avulso somente após escolha expressa', async () => {
+    fx.beneficioErro = true
+    Object.assign(fx.membershipBenefit, {isSubscriber: true, serviceCovered: true, canUse: true})
+    useBookingStore.setState({step: 4, servicoId: 's1', barbeiroId: 'b1', dia: '2099-01-01', horario: '10:00'})
+    const user = userEvent.setup(); renderWizard()
+    expect(screen.getByText('Não foi possível consultar sua assinatura.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: /Pagar na barbearia/})).not.toBeInTheDocument()
+    expect(fx.mutate).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', {name: 'Continuar com pagamento avulso'}))
+    expect(screen.queryByRole('button', {name: 'Confirmar agendamento'})).not.toBeInTheDocument()
+    expect(screen.getByText('R$ 50,00')).toBeInTheDocument()
+    expect(fx.mutate).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', {name: /Pagar na barbearia/}))
+    expect(fx.mutate).toHaveBeenCalledWith(expect.objectContaining({formaPagamento: 'local', pago: false, assinante: false}), expect.anything())
+  })
+
+  it('erro do benefício no reagendamento mantém o pagamento existente sem oferecer conversão avulsa', () => {
+    fx.beneficioErro = true
+    useBookingStore.setState({step: 4, reagendamentoId: 'a1', reagendamentoUsaPlano: true, servicoId: 's1', barbeiroId: 'b1', dia: '2099-01-01', horario: '10:00'})
+    renderWizard()
+    expect(screen.getByRole('button', {name: 'Confirmar reagendamento'})).toBeDisabled()
+    expect(screen.queryByRole('button', {name: 'Continuar com pagamento avulso'})).not.toBeInTheDocument()
+    expect(fx.updateMutate).not.toHaveBeenCalled()
+    expect(fx.mutate).not.toHaveBeenCalled()
+  })
+
+  it('sem preferência oferece somente horários de profissionais cobertos com saldo; avulso exige escolha', async () => {
+    fx.outrosBarbeiros = [{ ...fx.barbeiro, id: 'b2', nome: 'Caio', inicioMin: 1080 }]
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true,
+      serviceCovered: true,
+      canUse: true,
+      professionals: [
+        {
+          barberId: 'b1',
+          barberName: 'Bruno',
+          eligible: true,
+          canUse: false,
+          remaining: 0,
+          message: 'Cota esgotada',
+        },
+        {
+          barberId: 'b2',
+          barberName: 'Caio',
+          eligible: true,
+          canUse: true,
+          remaining: 2,
+          message: null,
+        },
+      ],
+    })
+    useBookingStore.setState({
+      step: 3,
+      servicoId: 's1',
+      barbeiroId: 'any',
+      dia: '2099-01-01',
+    })
+    const user = userEvent.setup()
+    renderWizard()
+    expect(screen.queryByRole('button', { name: '09:00' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '18:00' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: '18:00' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.getByRole('button', { name: 'Confirmar agendamento' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pagar na barbearia/ })).not.toBeInTheDocument()
+  })
+
+  it('reagendamento com plano sem cobertura mantém confirmação bloqueada e permite escolher outro profissional', async () => {
+    fx.outrosBarbeiros = [{ ...fx.barbeiro, id: 'b2', nome: 'Caio' }]
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true,
+      serviceCovered: true,
+      canUse: false,
+      message: 'Cota deste profissional esgotada.',
+    })
+    useBookingStore.getState().iniciarReagendamento({
+      id: 'a1',
+      servicoId: 's1',
+      barbeiroId: 'b1',
+      dia: '2099-01-01',
+      usaPlano: true,
+    })
+    const user = userEvent.setup()
+    renderWizard()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Profissional do reagendamento' }), 'b2')
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.getByRole('button', { name: 'Confirmar reagendamento' })).toBeDisabled()
+    expect(fx.updateMutate).not.toHaveBeenCalled()
+    expect(fx.mutate).not.toHaveBeenCalled()
+  })
 
   it('com um só profissional, pula a escolha e vai direto à data e horário', async () => {
     fx.barbeirosCarregados = true
@@ -218,7 +382,10 @@ describe('BookingWizardPage', () => {
     expect(fx.updateMutate).toHaveBeenCalledTimes(1)
     expect(fx.updateMutate.mock.calls[0][0]).toEqual({
       id: 'a1',
-      patch: expect.objectContaining({ inicioMin: expect.any(Number), duracaoMin: 30 }),
+      patch: expect.objectContaining({
+        inicioMin: expect.any(Number),
+        duracaoMin: 30,
+      }),
     })
     expect(fx.mutate).not.toHaveBeenCalled()
   })
@@ -267,7 +434,9 @@ describe('BookingWizardPage', () => {
   it('cartão aceito pela barbearia: leva à tela do cartão sem criar agendamento ainda', async () => {
     fx.metodos = { pix: true, cartao: true }
     const user = userEvent.setup()
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
     render(
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={['/agendar']}>
@@ -319,7 +488,9 @@ describe('BookingWizardPage', () => {
     await user.type(screen.getByLabelText('CPF para gerar o PIX'), '11144477735')
     await user.click(screen.getByText('Pagar agora com PIX'))
 
-    await waitFor(() => expect(fx.atualizarPerfil).toHaveBeenCalledWith(expect.objectContaining({ cpf: '11144477735' })))
+    await waitFor(() =>
+      expect(fx.atualizarPerfil).toHaveBeenCalledWith(expect.objectContaining({ cpf: '11144477735' })),
+    )
     await waitFor(() => expect(fx.mutate).toHaveBeenCalledTimes(1))
   })
 
@@ -336,12 +507,17 @@ describe('BookingWizardPage', () => {
   })
 
   it('bloqueia cliques repetidos e mostra feedback enquanto prepara o PIX', async () => {
-    seedAuthState({ clienteToken: 't', cliente: { ...cliente, cpf: '11144477735' } })
+    seedAuthState({
+      clienteToken: 't',
+      cliente: { ...cliente, cpf: '11144477735' },
+    })
     const user = userEvent.setup()
     renderWizard()
     await irAtePagamento(user)
 
-    const botaoPix = screen.getByRole('button', { name: /Pagar agora com PIX/i })
+    const botaoPix = screen.getByRole('button', {
+      name: /Pagar agora com PIX/i,
+    })
     await user.dblClick(botaoPix)
 
     expect(fx.mutate).toHaveBeenCalledTimes(1)
@@ -349,7 +525,9 @@ describe('BookingWizardPage', () => {
     expect(screen.getByRole('button', { name: /Preparando PIX/i })).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByText('Aguarde, não feche esta tela')).toBeInTheDocument()
 
-    const pagamentoLocal = screen.getByRole('button', { name: /Pagar na barbearia/i })
+    const pagamentoLocal = screen.getByRole('button', {
+      name: /Pagar na barbearia/i,
+    })
     expect(pagamentoLocal).toBeDisabled()
     await user.click(pagamentoLocal)
     expect(fx.mutate).toHaveBeenCalledTimes(1)
@@ -384,7 +562,11 @@ describe('BookingWizardPage', () => {
     expect(screen.getByText('4 de 4 uso(s) disponível(is) neste ciclo.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
 
-    const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; assinante: boolean; pago: boolean }
+    const payload = fx.mutate.mock.calls[0][0] as {
+      formaPagamento: string
+      assinante: boolean
+      pago: boolean
+    }
     expect(payload.formaPagamento).toBe('plano')
     expect(payload.assinante).toBe(false)
     expect(payload.pago).toBe(false)
@@ -435,7 +617,11 @@ describe('BookingWizardPage', () => {
 
   it('política que rejeita "sem preferência" volta à escolha do profissional', async () => {
     fx.mutate.mockImplementation((_p: unknown, opts: { onError?: (e: unknown) => void }) =>
-      opts?.onError?.(new ApiError(422, 'Escolha um profissional.', { barbeiroId: ['Escolha um profissional.'] })),
+      opts?.onError?.(
+        new ApiError(422, 'Escolha um profissional.', {
+          barbeiroId: ['Escolha um profissional.'],
+        }),
+      ),
     )
     const user = userEvent.setup()
     renderWizard()
@@ -463,15 +649,31 @@ describe('BookingWizardPage', () => {
     await user.click(screen.getByText('Pagar na barbearia'))
 
     expect(fx.mutate).toHaveBeenCalledTimes(1)
-    const payload = fx.mutate.mock.calls[0][0] as { pago: boolean; formaPagamento: string }
+    const payload = fx.mutate.mock.calls[0][0] as {
+      pago: boolean
+      formaPagamento: string
+    }
     expect(payload.pago).toBe(false)
     expect(payload.formaPagamento).toBe('local')
     // A forma precisa ir para o store, senão a tela de sucesso mente ("pago").
     expect(useBookingStore.getState().formaPagamento).toBe('local')
   })
   it('soma serviços adicionais no mesmo horário e envia os ids ao backend', async () => {
-    fx.extras = [{ id: 's2', nome: 'Barba', duracaoMin: 20, preco: 30, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false }]
-    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) => opts?.onSuccess?.({ id: 'a1' }))
+    fx.extras = [
+      {
+        id: 's2',
+        nome: 'Barba',
+        duracaoMin: 20,
+        preco: 30,
+        comissaoPct: 0,
+        tipo: 'servico',
+        ativo: true,
+        cobrePorAssinatura: false,
+      },
+    ]
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
     const user = userEvent.setup()
     renderWizard()
 
@@ -488,7 +690,11 @@ describe('BookingWizardPage', () => {
     expect(screen.getByText('50 min')).toBeInTheDocument()
     await user.click(screen.getByText('Pagar na barbearia'))
 
-    const payload = fx.mutate.mock.calls[0][0] as { servicoNome: string; servicosAdicionais: string[]; duracaoMin: number }
+    const payload = fx.mutate.mock.calls[0][0] as {
+      servicoNome: string
+      servicosAdicionais: string[]
+      duracaoMin: number
+    }
     expect(payload.servicosAdicionais).toEqual(['s2'])
     expect(payload.servicoNome).toBe('Corte + Barba')
     expect(payload.duracaoMin).toBe(50)
@@ -554,7 +760,11 @@ describe('BookingWizardPage', () => {
       expect(screen.getByText('1 de 4 uso(s) disponível(is) neste ciclo.')).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
 
-      const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; pago: boolean; servicoId: string }
+      const payload = fx.mutate.mock.calls[0][0] as {
+        formaPagamento: string
+        pago: boolean
+        servicoId: string
+      }
       expect(payload.formaPagamento).toBe('plano')
       expect(payload.pago).toBe(false)
       // Serviço LOCAL desta unidade: nada é trocado pelo da origem.
@@ -581,9 +791,14 @@ describe('BookingWizardPage', () => {
     it('durante a reconsulta do benefício não usa o saldo anterior', async () => {
       Object.assign(fx.membershipBenefit, beneficioDeRede)
       fx.beneficioReconsultando = true
-      const user = userEvent.setup()
+      useBookingStore.setState({
+        step: 4,
+        servicoId: 's1',
+        barbeiroId: 'b1',
+        dia: '2099-01-01',
+        horario: '10:00',
+      })
       renderWizard()
-      await irAtePagamento(user)
 
       expect(screen.getByText(/Consultando os benefícios do seu plano/)).toBeInTheDocument()
       expect(screen.queryByText(/Incluído no Clube Rede/)).not.toBeInTheDocument()

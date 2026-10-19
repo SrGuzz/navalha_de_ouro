@@ -22,7 +22,7 @@ class Plano extends Model
     protected $table = 'planos';
 
     protected $fillable = [
-        'id', 'tenant_id', 'nome', 'preco_mensal', 'ciclo', 'beneficios_extras', 'ativo',
+        'id', 'tenant_id', 'nome', 'preco_mensal', 'ciclo', 'beneficios_extras', 'ativo', 'benefit_version_id',
     ];
 
     protected $casts = [

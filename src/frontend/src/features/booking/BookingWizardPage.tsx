@@ -45,11 +45,13 @@ export function BookingWizardPage() {
   const [cpf, setCpf] = useState(() => formatarCpf(cliente?.cpf ?? ''))
   const [salvandoCpf, setSalvandoCpf] = useState(false)
   const [acaoEmCurso, setAcaoEmCurso] = useState<'pix' | 'local' | 'plano' | null>(null)
+  const [avulso, setAvulso] = useState(false)
   const acaoEmCursoRef = useRef(false)
 
   const {
     step,
     reagendamentoId,
+    reagendamentoUsaPlano,
     servicoId,
     adicionais,
     barbeiroId,
@@ -96,26 +98,73 @@ export function BookingWizardPage() {
   const minInicio = ehHoje ? minutosAgora() + (barbearia?.regras?.minAdvanceMinutes ?? 0) : 0
   const passo = barbearia?.regras?.slotMinutes || 30
   const duracao = selecao.duracaoMin || 30
+  const consultarPlano = !reagendando || reagendamentoUsaPlano
+  const beneficio = useMembershipBenefit(
+    consultarPlano ? servicoId : undefined,
+    consultarPlano ? diaSelecionado : undefined,
+    undefined,
+    horario ? horaParaMinutos(horario) : undefined,
+    barbeiroId,
+    duracao,
+    reagendamentoUsaPlano ? reagendamentoId : undefined,
+  )
+  const beneficioSemHora = useMembershipBenefit(
+    !reagendando && barbeiroId === 'any' ? servicoId : undefined,
+    !reagendando && barbeiroId === 'any' ? diaSelecionado : undefined,
+    undefined,
+    undefined,
+    'any',
+    duracao,
+  )
+  const rebookPlanoBloqueado =
+    !!reagendamentoUsaPlano &&
+    (beneficio.isLoading || beneficio.isFetching || beneficio.isError || !beneficio.data?.canUse)
+  const usarPlano =
+    !reagendando &&
+    !avulso &&
+    beneficio.data?.isSubscriber &&
+    beneficio.data?.serviceCovered &&
+    selecao.extras.length === 0
+  const profissionaisDoPlano = (barbeiroId === 'any' ? (beneficioSemHora.data ?? beneficio.data) : beneficio.data)
+    ?.professionals
+  const barbeirosParaAny =
+    usarPlano && profissionaisDoPlano
+      ? barbeiros.filter((b) => profissionaisDoPlano.some((p) => p.barberId === b.id && p.canUse))
+      : barbeiros
   // "Sem preferência" une a disponibilidade de todos os barbeiros; um profissional
   // específico usa a janela (barbearia ∩ escala) dele.
   // A grade sai do expediente; o servidor confirma o que está livre de fato
   // (intervalo do profissional, folgas e feriados entram só lá).
   const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, diaSelecionado, duracao)
-  const livresNoServidor = Array.isArray(disponibilidade?.slots) ? new Set(disponibilidade.slots.map((s) => s.hora)) : null
+  const livresNoServidor = Array.isArray(disponibilidade?.slots)
+    ? new Set(disponibilidade.slots.map((s) => s.hora))
+    : null
   const slots = (
     barbeiroId === 'any'
-      ? calcularSlotsQualquer(barbeiros, agendamentosDoDia, barbearia, diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')), duracao, minInicio, passo)
+      ? calcularSlotsQualquer(
+          barbeirosParaAny,
+          agendamentosDoDia,
+          barbearia,
+          diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')),
+          duracao,
+          minInicio,
+          passo,
+        )
       : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio, passo)
   ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
-  const beneficio = useMembershipBenefit(reagendando ? undefined : servicoId, reagendando ? undefined : diaSelecionado, undefined, horario ? horaParaMinutos(horario) : undefined)
   // Serviços adicionais não entram no plano (o backend recusa): paga-se o horário.
   // Durante uma reconsulta o saldo anterior não vale: espera a resposta do servidor.
-  const cobrePorAssinatura = beneficio.data?.canUse === true && !beneficio.isFetching && selecao.extras.length === 0
+  const cobrePorAssinatura =
+    !avulso && beneficio.data?.canUse === true && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
   const planoDaRede = beneficio.data?.origem === 'rede'
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
+  const profissionalSemCobertura = !!usarPlano && !!beneficio.data?.professionals && !beneficio.data?.canUse
 
-  const canNext = (step === 1 && !!servicoId) || (step === 2 && !!barbeiroId) || (step === 3 && !!horario)
+  const canNext =
+    (step === 1 && !!servicoId) ||
+    (step === 2 && !!barbeiroId && !profissionalSemCobertura && !(usarPlano && beneficio.isFetching)) ||
+    (step === 3 && !!horario && !profissionalSemCobertura && !(usarPlano && beneficio.isFetching))
   const ctaLabel = canNext
     ? 'Continuar'
     : step === 1
@@ -177,6 +226,11 @@ export function BookingWizardPage() {
       return
     }
 
+    if (e.status === 422 && (e.errors?.formaPagamento || e.errors?.assinatura)) {
+      void beneficio.refetch()
+      toast.error('A cobertura do plano mudou. Confira o profissional e o saldo antes de confirmar novamente.')
+    }
+
     if (e.status === 409 || (e.status === 422 && e.errors?.inicioMin)) {
       setHorario('')
       setStep(3)
@@ -224,7 +278,7 @@ export function BookingWizardPage() {
   }
 
   function confirmarReagendamento() {
-    if (!reagendamentoId || !servico || !horario || acaoEmCursoRef.current) return
+    if (!reagendamentoId || !servico || !horario || acaoEmCursoRef.current || rebookPlanoBloqueado) return
 
     acaoEmCursoRef.current = true
     setAcaoEmCurso('local')
@@ -232,6 +286,7 @@ export function BookingWizardPage() {
       {
         id: reagendamentoId,
         patch: {
+          barbeiroId: barbeiroId === 'any' ? undefined : barbeiroId,
           data: diaSelecionado,
           inicioMin: horaParaMinutos(horario),
           duracaoMin: selecao.duracaoMin,
@@ -281,7 +336,7 @@ export function BookingWizardPage() {
           telefone: cliente?.telefone || null,
           cpf: cpfDigitos(cpf),
         })
-        if (!clienteToken || !await patchCliente(snapshot, atualizado)) {
+        if (!clienteToken || !(await patchCliente(snapshot, atualizado))) {
           acaoEmCursoRef.current = false
           setAcaoEmCurso(null)
           return
@@ -352,10 +407,15 @@ export function BookingWizardPage() {
               Passo {passoExibido} de {totalPassos}
             </div>
           </div>
-          <div className="max-w-[120px] truncate font-display text-[13px] tracking-wide text-gold uppercase">{barbearia?.nome?.trim() ?? ''}</div>
+          <div className="max-w-[120px] truncate font-display text-[13px] tracking-wide text-gold uppercase">
+            {barbearia?.nome?.trim() ?? ''}
+          </div>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-gold transition-[width] duration-300" style={{ width: `${(passoExibido / totalPassos) * 100}%` }} />
+          <div
+            className="h-full rounded-full bg-gold transition-[width] duration-300"
+            style={{ width: `${(passoExibido / totalPassos) * 100}%` }}
+          />
         </div>
       </div>
 
@@ -410,41 +470,141 @@ export function BookingWizardPage() {
 
       {step === 2 && (
         <div className="grid grid-cols-2 gap-2.5 p-5">
+          {usarPlano && (
+            <p className="col-span-2 text-xs text-muted-foreground">
+              Usando seu plano: somente profissionais com cobertura e saldo. Sem preferência considera apenas esses
+              profissionais.
+            </p>
+          )}
+          {beneficio.isFetching && (
+            <p role="status" className="col-span-2 text-xs">
+              Consultando cobertura dos profissionais…
+            </p>
+          )}
           {[
             ...barbeiros,
             ...(barbearia?.regras?.allowNoPreference
-              ? [{ id: 'any', nome: 'Qualquer disponível', iniciais: '✦', especialidades: 'O primeiro barbeiro livre', cor: '#8d8d88', notaMedia: undefined as unknown as number }]
+              ? [
+                  {
+                    id: 'any',
+                    nome: 'Qualquer disponível',
+                    iniciais: '✦',
+                    especialidades: 'O primeiro barbeiro livre',
+                    cor: '#8d8d88',
+                    notaMedia: undefined as unknown as number,
+                  },
+                ]
               : []),
-          ].map(
-            (b) => {
-              const on = b.id === barbeiroId
-              return (
-                <button
-                  key={b.id}
-                  onClick={() => setBarbeiro(b.id)}
-                  className={cn(
-                    'rounded-xl border p-4 text-center',
-                    on ? 'border-gold bg-gold-soft' : 'border-border bg-surface-2 hover:border-gold',
-                  )}
+          ].map((b) => {
+            const on = b.id === barbeiroId
+            const cobertura = profissionaisDoPlano?.find((p) => p.barberId === b.id)
+            const indisponivelNoPlano =
+              !!usarPlano &&
+              !!profissionaisDoPlano &&
+              (b.id === 'any' ? barbeirosParaAny.length === 0 : !cobertura?.canUse)
+            return (
+              <button
+                key={b.id}
+                onClick={() => {
+                  setBarbeiro(b.id)
+                  setHorario('')
+                }}
+                disabled={indisponivelNoPlano || (!!usarPlano && beneficio.isFetching)}
+                className={cn(
+                  'rounded-xl border p-4 text-center disabled:opacity-50',
+                  on ? 'border-gold bg-gold-soft' : 'border-border bg-surface-2 hover:border-gold',
+                )}
+              >
+                <div
+                  className="mx-auto mb-2 flex size-13 items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-[15px] font-bold"
+                  style={{ borderColor: b.cor, color: b.cor }}
                 >
-                  <div
-                    className="mx-auto mb-2 flex size-13 items-center justify-center rounded-full border-[1.5px] bg-surface-3 text-[15px] font-bold"
-                    style={{ borderColor: b.cor, color: b.cor }}
-                  >
-                    <ConteudoDoAvatar fotoUrl={'fotoUrl' in b ? b.fotoUrl : null}>{b.iniciais}</ConteudoDoAvatar>
+                  <ConteudoDoAvatar fotoUrl={'fotoUrl' in b ? b.fotoUrl : null}>{b.iniciais}</ConteudoDoAvatar>
+                </div>
+                <div className="text-[13.5px] font-semibold">{b.nome}</div>
+                <div className="mt-0.5 text-[11px] text-gold">
+                  {b.notaMedia ? `★ ${formatNota(b.notaMedia)}` : 'mais horários'}
+                </div>
+                <div className="mt-0.5 text-[10.5px] leading-tight text-muted-2">{b.especialidades}</div>
+                {usarPlano && cobertura && (
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    {cobertura.canUse
+                      ? cobertura.remaining === null
+                        ? 'Incluído no plano'
+                        : `${cobertura.remaining} uso(s) disponível(is)`
+                      : (cobertura.message ?? 'Não incluído neste plano')}
                   </div>
-                  <div className="text-[13.5px] font-semibold">{b.nome}</div>
-                  <div className="mt-0.5 text-[11px] text-gold">{b.notaMedia ? `★ ${formatNota(b.notaMedia)}` : 'mais horários'}</div>
-                  <div className="mt-0.5 text-[10.5px] leading-tight text-muted-2">{b.especialidades}</div>
-                </button>
-              )
-            },
+                )}
+              </button>
+            )
+          })}
+          {usarPlano && (
+            <button type="button" className="col-span-2 text-xs underline" onClick={() => setAvulso(true)}>
+              Agendar como avulso
+            </button>
           )}
         </div>
       )}
 
       {step === 3 && (
         <div className="p-5">
+          {reagendando && (
+            <div className="mb-4 space-y-2 rounded-lg border border-border p-3 text-xs">
+              <p>
+                Você pode trocar o profissional. O plano e a disponibilidade serão revalidados; uma restrição ou cota
+                esgotada impede a alteração e preserva o agendamento atual.
+              </p>
+              <label className="block">
+                Profissional do reagendamento
+                <select
+                  aria-label="Profissional do reagendamento"
+                  className="mt-1 w-full rounded-md border border-border bg-background p-2"
+                  value={barbeiroId ?? ''}
+                  onChange={(e) => {
+                    setBarbeiro(e.target.value)
+                    setHorario('')
+                  }}
+                >
+                  {barbeiros.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          {reagendamentoUsaPlano && (
+            <p role={rebookPlanoBloqueado ? 'alert' : 'status'} className="mb-3 text-xs">
+              {beneficio.isFetching
+                ? 'Consultando a cobertura contratada…'
+                : beneficio.isError
+                  ? 'Não foi possível consultar a cobertura. Tente novamente antes de confirmar.'
+                  : (beneficio.data?.professionalMessage ??
+                    beneficio.data?.message ??
+                    'A cobertura será revalidada no envio.')}
+            </p>
+          )}
+          {usarPlano && barbeiroId === 'any' && barbeirosParaAny.length === 0 && (
+            <div className="mb-3 text-xs">
+              <p role="alert">Nenhum profissional com saldo no plano está disponível para esta seleção.</p>
+              <button type="button" className="mt-2 underline" onClick={() => setAvulso(true)}>
+                Agendar como avulso
+              </button>
+            </div>
+          )}
+          {profissionalSemCobertura && barbeiroId !== 'any' && (
+            <div className="mb-3 text-xs">
+              <p role="alert">
+                {beneficio.data?.professionalMessage ??
+                  beneficio.data?.message ??
+                  'O plano não cobre este profissional nesta seleção.'}
+              </p>
+              <button type="button" className="mt-2 underline" onClick={() => setAvulso(true)}>
+                Agendar como avulso
+              </button>
+            </div>
+          )}
           <div className="mb-3.5 flex gap-2 overflow-x-auto pb-1" aria-label="Dias disponíveis">
             {dias.map((d, i) => {
               const on = d.key === diaSelecionado
@@ -453,7 +613,10 @@ export function BookingWizardPage() {
               return (
                 <Fragment key={d.key}>
                   {novoMes && (
-                    <div aria-hidden className="flex flex-none items-center pr-0.5 pl-1 text-[10.5px] font-bold tracking-wide text-gold uppercase [writing-mode:vertical-rl] rotate-180">
+                    <div
+                      aria-hidden
+                      className="flex flex-none items-center pr-0.5 pl-1 text-[10.5px] font-bold tracking-wide text-gold uppercase [writing-mode:vertical-rl] rotate-180"
+                    >
                       {d.mes}
                     </div>
                   )}
@@ -466,10 +629,17 @@ export function BookingWizardPage() {
                       on ? 'border-gold bg-gold' : 'border-border bg-surface-2',
                     )}
                   >
-                    <div className={cn('text-[10.5px] font-semibold uppercase', on ? 'text-primary-foreground/70' : 'text-muted-2')}>
+                    <div
+                      className={cn(
+                        'text-[10.5px] font-semibold uppercase',
+                        on ? 'text-primary-foreground/70' : 'text-muted-2',
+                      )}
+                    >
                       {d.weekday}
                     </div>
-                    <div className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}>
+                    <div
+                      className={cn('mt-0.5 text-[17px] font-bold', on ? 'text-primary-foreground' : 'text-foreground')}
+                    >
                       {d.num}
                     </div>
                   </button>
@@ -545,25 +715,37 @@ export function BookingWizardPage() {
           {reagendando ? (
             <>
               <div className="mt-4 rounded-xl border border-gold/35 bg-gold-soft p-3.5 text-[12.5px] leading-relaxed text-gold-text">
-                O pagamento, o plano e o status atuais serão preservados. Somente a data e o horário deste agendamento serão alterados.
+                O pagamento, o plano e o status atuais serão preservados. A data, o horário e o profissional escolhido
+                serão revalidados antes da alteração.
               </div>
               <button
                 onClick={confirmarReagendamento}
-                disabled={processandoPagamento || !online}
+                disabled={processandoPagamento || !online || rebookPlanoBloqueado}
                 className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
               >
                 {atualizar.isPending ? 'Reagendando…' : 'Confirmar reagendamento'}
               </button>
             </>
-          ) : beneficio.isLoading || beneficio.isFetching ? (
+          ) : !avulso && (beneficio.isLoading || beneficio.isFetching) ? (
             <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 p-4 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Consultando os benefícios do seu plano…
             </div>
-          ) : beneficio.isError ? (
+          ) : !avulso && beneficio.isError ? (
             <div className="mt-4 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-left">
               <div className="text-[13px] font-semibold text-red-300">Não foi possível consultar sua assinatura.</div>
-              <button type="button" onClick={() => beneficio.refetch()} className="mt-2 text-xs font-bold text-gold hover:underline">
+              <button
+                type="button"
+                onClick={() => beneficio.refetch()}
+                className="mt-2 text-xs font-bold text-gold hover:underline"
+              >
                 Tentar novamente
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvulso(true)}
+                className="mt-3 block text-xs font-bold text-gold hover:underline"
+              >
+                Continuar com pagamento avulso
               </button>
             </div>
           ) : cobrePorAssinatura ? (
@@ -573,7 +755,9 @@ export function BookingWizardPage() {
                   ✓
                 </div>
                 <div>
-                  <div className="text-[13.5px] font-bold text-ink-gold">Incluído no {beneficio.data?.planName} — sem custo adicional</div>
+                  <div className="text-[13.5px] font-bold text-ink-gold">
+                    Incluído no {beneficio.data?.planName} — sem custo adicional
+                  </div>
                   {planoDaRede && (
                     <div className="mt-0.5 text-[11.5px] text-gold-text">
                       Plano da unidade {beneficio.data?.redeOrigemNome ?? 'de origem'}, usado nesta unidade.
@@ -600,10 +784,14 @@ export function BookingWizardPage() {
                 <div className="mt-3 rounded-xl border border-border bg-surface-2 p-3.5 text-left">
                   <div className="text-[13px] font-semibold">{beneficio.data.planName} ativo</div>
                   <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{beneficio.data.message}</div>
-                  <div className="mt-1 text-[11.5px] text-muted-2">Este agendamento será cobrado normalmente.</div>
+                  <div className="mt-1 text-[11.5px] text-muted-2">
+                    Escolha expressamente um pagamento avulso abaixo para continuar ou volte e altere o profissional.
+                  </div>
                 </div>
               )}
-              <div className="mt-4.5 mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Pagamento</div>
+              <div className="mt-4.5 mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Pagamento
+              </div>
               {!cliente?.cpf && (
                 <div className="mb-3 rounded-xl border border-gold/40 bg-gold-soft p-3.5 text-left">
                   <Label htmlFor="booking-cpf" className="mb-1.5 block text-xs font-semibold text-ink-gold">
@@ -627,30 +815,34 @@ export function BookingWizardPage() {
               {bloqueado && (
                 <div role="alert" className="rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-[13px]">
                   <div className="font-semibold text-red-300">Agendamento online indisponível para o seu cadastro.</div>
-                  <p className="mt-1 text-[12px] text-muted-foreground">Fale com a barbearia para marcar seu horário.</p>
+                  <p className="mt-1 text-[12px] text-muted-foreground">
+                    Fale com a barbearia para marcar seu horário.
+                  </p>
                 </div>
               )}
               <div className={cn('flex flex-col gap-2.5', bloqueado && 'hidden')}>
                 {pixDisponivel && (
-                <button
-                  onClick={pagarPix}
-                  disabled={processandoPagamento || !online}
-                  aria-busy={acaoEmCurso === 'pix'}
-                  className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80 disabled:cursor-wait disabled:opacity-70"
-                >
-                  <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
-                    {acaoEmCurso === 'pix' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : 'PIX'}
-                  </div>
-                  <div className="flex-1 text-left">
-                    <div className="text-sm font-bold text-ink-gold">
-                      {acaoEmCurso === 'pix' ? 'Preparando PIX…' : 'Pagar agora com PIX'}
+                  <button
+                    onClick={pagarPix}
+                    disabled={processandoPagamento || !online}
+                    aria-busy={acaoEmCurso === 'pix'}
+                    className="flex items-center gap-3 rounded-xl border-[1.5px] border-gold bg-gold-soft p-3.5 hover:bg-gold-soft/80 disabled:cursor-wait disabled:opacity-70"
+                  >
+                    <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-gold text-[11px] font-extrabold text-primary-foreground">
+                      {acaoEmCurso === 'pix' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : 'PIX'}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] text-gold-text">
-                      {acaoEmCurso === 'pix' ? 'Aguarde, não feche esta tela' : 'Garanta seu horário — confirmação imediata'}
+                    <div className="flex-1 text-left">
+                      <div className="text-sm font-bold text-ink-gold">
+                        {acaoEmCurso === 'pix' ? 'Preparando PIX…' : 'Pagar agora com PIX'}
+                      </div>
+                      <div className="mt-0.5 text-[11.5px] text-gold-text">
+                        {acaoEmCurso === 'pix'
+                          ? 'Aguarde, não feche esta tela'
+                          : 'Garanta seu horário — confirmação imediata'}
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-gold">›</div>
-                </button>
+                    <div className="text-gold">›</div>
+                  </button>
                 )}
                 {/* Cartão só quando a barbearia aceita (conta de recebimento com
                     cartão habilitado). O agendamento é criado na tela do cartão,
@@ -687,23 +879,25 @@ export function BookingWizardPage() {
                   </p>
                 )}
                 {pagarNoLocal && (
-                <button
-                  onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
-                  disabled={processandoPagamento || !online}
-                  aria-busy={acaoEmCurso === 'local'}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
-                    <Store className="size-4 text-foreground/80" strokeWidth={1.8} />
-                  </div>
-                  <div className="flex-1 text-left">
-                    <div className="text-sm font-semibold">{acaoEmCurso === 'local' ? 'Reservando horário…' : 'Pagar na barbearia'}</div>
-                    <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                      {acaoEmCurso === 'local' ? 'Aguarde, não feche esta tela' : 'Sujeito à política de no-show'}
+                  <button
+                    onClick={() => criarAgendamento('local', () => navigate('/agendar/sucesso'))}
+                    disabled={processandoPagamento || !online}
+                    aria-busy={acaoEmCurso === 'local'}
+                    className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3.5 hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <div className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-surface-3">
+                      <Store className="size-4 text-foreground/80" strokeWidth={1.8} />
                     </div>
-                  </div>
-                  <div className="text-muted-2">›</div>
-                </button>
+                    <div className="flex-1 text-left">
+                      <div className="text-sm font-semibold">
+                        {acaoEmCurso === 'local' ? 'Reservando horário…' : 'Pagar na barbearia'}
+                      </div>
+                      <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                        {acaoEmCurso === 'local' ? 'Aguarde, não feche esta tela' : 'Sujeito à política de no-show'}
+                      </div>
+                    </div>
+                    <div className="text-muted-2">›</div>
+                  </button>
                 )}
               </div>
             </>

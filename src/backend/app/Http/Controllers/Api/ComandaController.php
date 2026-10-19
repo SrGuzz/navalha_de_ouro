@@ -46,6 +46,7 @@ class ComandaController extends Controller
 
         // Uma comanda aberta por atendimento — reaproveita se já existir.
         if ($agendamento) {
+            $this->assertBeneficioReservado($agendamento);
             app(PaymentRefundService::class)->assertMutable($agendamento);
             $existente = Comanda::with('itens')->where('agendamento_id', $agendamento->id)
                 ->where('status', 'aberta')->first();
@@ -67,7 +68,11 @@ class ComandaController extends Controller
         $comanda = DB::transaction(function () use ($cliente, $barbeiro, $agendamento) {
             if ($agendamento) {
                 $agendamento = Agendamento::whereKey($agendamento->id)->lockForUpdate()->firstOrFail();
+                $this->assertBeneficioReservado($agendamento);
                 app(PaymentRefundService::class)->assertMutable($agendamento);
+                // A transfer may have committed after the preliminary lookup.
+                // Authorship follows the appointment reread under this lock.
+                $barbeiro = $agendamento->barbeiro_id ? Barbeiro::find($agendamento->barbeiro_id) : null;
             }
             $comanda = Comanda::create([
                 'numero' => (string) (Comanda::count() + 1),
@@ -118,6 +123,15 @@ class ComandaController extends Controller
         });
 
         return (new ComandaResource($comanda->fresh()->load('itens')))->response()->setStatusCode(201);
+    }
+
+    private function assertBeneficioReservado(Agendamento $agendamento): void
+    {
+        if ($agendamento->status === 'cancelado' && $agendamento->assinante && $agendamento->forma_pagamento === 'plano') {
+            throw ValidationException::withMessages([
+                'agendamentoId' => 'Este agendamento foi cancelado e seu uso do plano foi devolvido. Reabra o agendamento para revalidar o benefício antes de abrir a comanda.',
+            ]);
+        }
     }
 
     /** Lança um item (serviço ou produto). Produto baixa o estoque. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -96,16 +96,25 @@ export function NewAppointmentDialog({
   }, [open, dataPadrao, setValue, apenasProprio, meuBarbeiroId])
 
   const formaPagamento = watch('formaPagamento')
+  const escolhaPagamentoExplicita = useRef(false)
   const dataSelecionada = watch('data')
   const barbeiroId = watch('barbeiroId')
   const clienteId = watch('clienteId')
   const servicoId = watch('servicoId')
   const horarioSelecionado = watch('horario')
-  const beneficio = useMembershipBenefit(servicoId, dataSelecionada, clienteId, horarioSelecionado ? horaParaMinutos(horarioSelecionado) : undefined)
   const adicionais = watch('adicionais')
   const selecao = montarSelecao(servicos, servicoId, adicionais ?? [])
+  const beneficio = useMembershipBenefit(
+    servicoId,
+    dataSelecionada,
+    clienteId,
+    horarioSelecionado ? horaParaMinutos(horarioSelecionado) : undefined,
+    barbeiroId,
+    selecao.duracaoMin || undefined,
+  )
   // Serviços adicionais não entram no plano: com eles, o horário é pago.
-  const planoDisponivel = !!beneficio.data?.canUse && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
+  const planoDisponivel =
+    !!beneficio.data?.canUse && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
 
   const { data: metodos } = useMetodosPagamento(servicoId || undefined, selecao.adicionaisIds)
   const pixDisponivel = metodos?.pix === true
@@ -113,15 +122,16 @@ export function NewAppointmentDialog({
     if (metodos && !pixDisponivel && formaPagamento === 'antecipado') setValue('formaPagamento', 'local')
   }, [metodos, pixDisponivel, formaPagamento, setValue])
 
-  // Benefício válido é a escolha natural para assinantes. Se a seleção mudar e
-  // deixar de ter cobertura, volta ao pagamento local sem enviar um uso inválido.
+  // Uma cobertura perdida exige nova escolha expressa; nunca vira cobrança.
   useEffect(() => {
-    if (planoDisponivel) {
+    if (planoDisponivel && !escolhaPagamentoExplicita.current) {
       setValue('formaPagamento', 'plano')
-    } else if (formaPagamento === 'plano' && !beneficio.isLoading) {
-      setValue('formaPagamento', 'local')
     }
-  }, [planoDisponivel, beneficio.isLoading, formaPagamento, setValue])
+  }, [planoDisponivel, setValue])
+
+  useEffect(() => {
+    if (!open) escolhaPagamentoExplicita.current = false
+  }, [open])
 
   // Só oferece horários que a API aceitaria: interseção entre funcionamento da
   // barbearia e escala do barbeiro, já descontando a duração do serviço.
@@ -141,7 +151,9 @@ export function NewAppointmentDialog({
   // A grade sai do expediente; o servidor confirma o que está livre de fato
   // (folgas, férias, feriados e intervalo do profissional entram só lá).
   const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, dataSelecionada, duracaoAtual)
-  const livresNoServidor = Array.isArray(disponibilidade?.slots) ? new Set(disponibilidade.slots.map((s) => s.hora)) : null
+  const livresNoServidor = Array.isArray(disponibilidade?.slots)
+    ? new Set(disponibilidade.slots.map((s) => s.hora))
+    : null
   const livresNoExpediente = slotsInfo.filter((s) => !s.ocupado).map((s) => s.hora)
   const slots = livresNoServidor ? livresNoExpediente.filter((h) => livresNoServidor.has(h)) : livresNoExpediente
 
@@ -199,7 +211,10 @@ export function NewAppointmentDialog({
 
   function onSubmit(values: FormValues) {
     if (apenasProprio && (!vinculoValido || values.barbeiroId !== meuBarbeiroId)) {
-      setError('barbeiroId', { type: 'validate', message: 'Selecione seu profissional vinculado para criar o agendamento.' })
+      setError('barbeiroId', {
+        type: 'validate',
+        message: 'Selecione seu profissional vinculado para criar o agendamento.',
+      })
       return
     }
     if (values.formaPagamento === 'plano' && !planoDisponivel) return
@@ -263,7 +278,7 @@ export function NewAppointmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]">
+      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[460px]">
         <DialogHeader>
           <DialogTitle className="font-display text-lg">Novo agendamento</DialogTitle>
         </DialogHeader>
@@ -275,7 +290,11 @@ export function NewAppointmentDialog({
               name="clienteId"
               render={({ field }) => (
                 <Combobox
-                  options={clientes.map((c) => ({ value: c.id, label: c.nome, keywords: c.telefone ?? undefined }))}
+                  options={clientes.map((c) => ({
+                    value: c.id,
+                    label: c.nome,
+                    keywords: c.telefone ?? undefined,
+                  }))}
                   value={field.value}
                   onChange={field.onChange}
                   placeholder="Buscar por nome…"
@@ -326,6 +345,13 @@ export function NewAppointmentDialog({
                       {barbeiros.map((b) => (
                         <SelectItem key={b.id} value={b.id}>
                           {b.nome}
+                          {beneficio.data?.professionals?.find((p) => p.barberId === b.id) &&
+                            (() => {
+                              const cobertura = beneficio.data.professionals.find((p) => p.barberId === b.id)!
+                              return cobertura.canUse
+                                ? ` — plano: ${cobertura.remaining === null ? 'ilimitado' : `${cobertura.remaining} uso(s)`}`
+                                : ` — ${cobertura.message ?? 'sem cobertura do plano'}`
+                            })()}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -334,7 +360,10 @@ export function NewAppointmentDialog({
               />
               {errors.barbeiroId && <p className="mt-1 text-xs text-red-soft">{errors.barbeiroId.message}</p>}
               {!vinculoValido && !carregandoBarbeiros && (
-                <p role="alert" className="mt-1 text-xs text-red-soft">Seu usuário precisa estar vinculado a um profissional ativo para criar agendamentos. Peça ao responsável pela barbearia para ajustar seu acesso.</p>
+                <p role="alert" className="mt-1 text-xs text-red-soft">
+                  Seu usuário precisa estar vinculado a um profissional ativo para criar agendamentos. Peça ao
+                  responsável pela barbearia para ajustar seu acesso.
+                </p>
               )}
             </div>
             <div>
@@ -403,7 +432,11 @@ export function NewAppointmentDialog({
                     aria-labelledby="adicionais-label"
                     options={servicos
                       .filter((s) => s.ativo && s.tipo !== 'combo' && s.id !== servicoId)
-                      .map((s) => ({ value: s.id, label: s.nome, description: `+${s.duracaoMin} min · ${formatBRL(Number(s.preco))}` }))}
+                      .map((s) => ({
+                        value: s.id,
+                        label: s.nome,
+                        description: `+${s.duracaoMin} min · ${formatBRL(Number(s.preco))}`,
+                      }))}
                     value={(field.value ?? []).filter((id) => id !== servicoId)}
                     onChange={field.onChange}
                     placeholder="Nenhum (opcional)"
@@ -422,16 +455,39 @@ export function NewAppointmentDialog({
 
           <div>
             <Label className="mb-1.5 text-xs font-semibold">Pagamento</Label>
+            {(beneficio.isLoading || beneficio.isFetching) && (
+              <p role="status" className="mb-2 text-xs">
+                Consultando cobertura deste profissional…
+              </p>
+            )}
+            {beneficio.isError && (
+              <p role="alert" className="mb-2 text-xs text-red-soft">
+                Não foi possível consultar o plano.{' '}
+                <button type="button" className="underline" onClick={() => beneficio.refetch()}>
+                  Tentar novamente
+                </button>
+              </p>
+            )}
             {beneficio.data?.isSubscriber && !beneficio.data.canUse && (
               <div className="mb-2.5 rounded-lg border border-border bg-surface-2 p-2.5 text-[11.5px] text-muted-foreground">
-                <span className="font-semibold text-foreground">{beneficio.data.planName}:</span> {beneficio.data.message}
+                <span className="font-semibold text-foreground">{beneficio.data.planName}:</span>{' '}
+                {beneficio.data.message}
               </div>
+            )}
+            {formaPagamento === 'plano' && !planoDisponivel && (
+              <p role="alert" className="mb-2 text-xs text-red-soft">
+                O plano não cobre a seleção atual. Escolha outro profissional, data ou horário, ou selecione
+                expressamente um pagamento avulso para continuar.
+              </p>
             )}
             <div className="grid gap-2.5 sm:grid-cols-2">
               {planoDisponivel && beneficio.data && (
                 <button
                   type="button"
-                  onClick={() => setValue('formaPagamento', 'plano')}
+                  onClick={() => {
+                    escolhaPagamentoExplicita.current = true
+                    setValue('formaPagamento', 'plano')
+                  }}
                   className={cn(
                     'rounded-lg border p-2.5 text-left sm:col-span-2',
                     formaPagamento === 'plano' ? 'border-[1.5px] border-gold bg-gold-soft' : 'border-border',
@@ -453,23 +509,31 @@ export function NewAppointmentDialog({
                 </button>
               )}
               {pixDisponivel && (
-              <button
-                type="button"
-                onClick={() => setValue('formaPagamento', 'antecipado')}
-                className={cn(
-                  'flex-1 rounded-lg border p-2.5 text-left',
-                  formaPagamento === 'antecipado' ? 'border-[1.5px] border-gold bg-gold-soft' : 'border-border',
-                )}
-              >
-                <div className={cn('text-[13px] font-semibold', formaPagamento === 'antecipado' && 'text-ink-gold')}>
-                  Link de pagamento antecipado
-                </div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">Enviar PIX por WhatsApp — garante o horário</div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    escolhaPagamentoExplicita.current = true
+                    setValue('formaPagamento', 'antecipado')
+                  }}
+                  className={cn(
+                    'flex-1 rounded-lg border p-2.5 text-left',
+                    formaPagamento === 'antecipado' ? 'border-[1.5px] border-gold bg-gold-soft' : 'border-border',
+                  )}
+                >
+                  <div className={cn('text-[13px] font-semibold', formaPagamento === 'antecipado' && 'text-ink-gold')}>
+                    Link de pagamento antecipado
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    Enviar PIX por WhatsApp — garante o horário
+                  </div>
+                </button>
               )}
               <button
                 type="button"
-                onClick={() => setValue('formaPagamento', 'local')}
+                onClick={() => {
+                  escolhaPagamentoExplicita.current = true
+                  setValue('formaPagamento', 'local')
+                }}
                 className={cn(
                   'flex-1 rounded-lg border p-2.5 text-left',
                   formaPagamento === 'local' ? 'border-[1.5px] border-gold bg-gold-soft' : 'border-border',
@@ -487,7 +551,16 @@ export function NewAppointmentDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={criar.isPending || criarPix.isPending || slots.length === 0 || !vinculoValido}>
+            <Button
+              type="submit"
+              disabled={
+                criar.isPending ||
+                criarPix.isPending ||
+                slots.length === 0 ||
+                !vinculoValido ||
+                (formaPagamento === 'plano' && !planoDisponivel)
+              }
+            >
               {formaPagamento === 'antecipado'
                 ? 'Agendar e enviar link'
                 : formaPagamento === 'plano'

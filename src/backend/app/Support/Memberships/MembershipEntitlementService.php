@@ -40,6 +40,8 @@ class MembershipEntitlementService
         bool $lock = false,
         ?string $ignorarAgendamentoId = null,
         ?int $inicioMin = null,
+        ?string $barbeiroId = null,
+        ?int $duracaoMin = null,
     ): array {
         $assinatura = $this->assinaturaVigente($cliente, $lock);
         $rede = app(PlanoEmRede::class);
@@ -50,7 +52,7 @@ class MembershipEntitlementService
             return $this->emptyResult('Seu cadastro tem um plano desta barbearia e um plano de outra unidade da rede ao mesmo tempo. Fale com a barbearia.');
         }
         if (! $assinatura && $vinculo) {
-            return $this->forServiceNaRede($cliente, $vinculo, $servicoId, $data, $lock, $ignorarAgendamentoId, $inicioMin);
+            return $this->forServiceNaRede($cliente, $vinculo, $servicoId, $data, $lock, $ignorarAgendamentoId, $inicioMin, $barbeiroId, $duracaoMin);
         }
         if (! $assinatura) {
             return $this->emptyResult('Você não possui uma assinatura ativa.');
@@ -86,7 +88,7 @@ class MembershipEntitlementService
             return array_merge($base, ['message' => 'Serviço não encontrado.']);
         }
 
-        $item = $assinatura->plano?->itens->first(
+        $item = app(MembershipBenefitVersions::class)->items($assinatura)->first(
             fn (PlanoServico $item) => $this->itemCobreServico($item, $servico),
         );
 
@@ -121,11 +123,12 @@ class MembershipEntitlementService
         }
 
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
-        $usados = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
-            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
-            ->count();
+        $uses = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
+            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura));
+        $total = $this->saldo($item, $uses->count(), $inicio, $fim);
+        $professional = app(ProfessionalBenefitRule::class)->balance($item, $uses, $total, $assinatura->tenant_id, $barbeiroId, $data, $inicioMin, $duracaoMin ?? $servico->duracao_min, $ignorarAgendamentoId);
 
-        return array_merge($base, $this->saldo($item, $usados, $inicio, $fim));
+        return array_merge($base, $total, $professional);
     }
 
     /**
@@ -143,6 +146,8 @@ class MembershipEntitlementService
         bool $lock,
         ?string $ignorarAgendamentoId,
         ?int $inicioMin,
+        ?string $barbeiroId,
+        ?int $duracaoMin,
     ): array {
         $rede = app(PlanoEmRede::class);
         $unidade = app(CurrentTenant::class)->getOrFail();
@@ -154,7 +159,7 @@ class MembershipEntitlementService
         }
 
         return app(CurrentTenant::class)->run($origem, function () use (
-            $rede, $unidade, $tzLocal, $servico, $servicoId, $origem, $cliente, $vinculo, $data, $lock, $ignorarAgendamentoId, $inicioMin,
+            $rede, $unidade, $tzLocal, $servico, $servicoId, $origem, $cliente, $vinculo, $data, $lock, $ignorarAgendamentoId, $inicioMin, $barbeiroId, $duracaoMin,
         ) {
             $query = Assinatura::with(['plano.itens'])->whereKey($vinculo->assinatura_id);
             if ($lock) {
@@ -217,9 +222,12 @@ class MembershipEntitlementService
                 ->where('unidade_tenant_id', $unidade->id)
                 ->where('servico_local_id', $servico->id)
                 ->first();
-            $item = $mapa ? $assinatura->plano?->itens->first(fn (PlanoServico $i) => $i->servico_id === $mapa->servico_origem_id) : null;
+            $item = $mapa ? app(MembershipBenefitVersions::class)->items($assinatura)->first(fn (PlanoServico $i) => $i->servico_id === $mapa->servico_origem_id) : null;
             if (! $item) {
                 return array_merge($base, ['message' => "Este serviço não está incluído no {$planoNome} nesta unidade."]);
+            }
+            if (($item->professional_rule['mode'] ?? 'any') !== 'any') {
+                return array_merge($base, ['serviceCovered' => true, 'message' => 'Este beneficio possui regras de profissionais da origem e nao pode ser utilizado em outra unidade.']);
             }
             $base['serviceCovered'] = true;
             $base['_servicoOrigemId'] = $item->servico_id;
@@ -241,7 +249,10 @@ class MembershipEntitlementService
                 ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
                 ->count();
 
-            return array_merge($base, $this->saldo($item, $usados, $inicio, $fim));
+            $total = $this->saldo($item, $usados, $inicio, $fim);
+            $professional = app(CurrentTenant::class)->run($unidade, fn () => app(ProfessionalBenefitRule::class)->balance($item, collect(), $total, $unidade->id, $barbeiroId, $data, $inicioMin, $duracaoMin ?? $servico->duracao_min, $ignorarAgendamentoId));
+
+            return array_merge($base, $total, $professional);
         });
     }
 
@@ -459,7 +470,7 @@ class MembershipEntitlementService
         return [
             'inicio' => $inicio->toDateString(),
             'fim' => $fim->copy()->subDay()->toDateString(),
-            'itens' => $plano->itens->map(fn (PlanoServico $item) => [
+            'itens' => app(MembershipBenefitVersions::class)->items($assinatura)->map(fn (PlanoServico $item) => [
                 'servicoNome' => (string) $item->servico_nome,
                 'usados' => $agendamentos->filter(fn (Agendamento $a) => $this->itemCobreAgendamento($item, $a, $assinatura))->count(),
                 'limite' => $item->quantidade === null ? null : (int) $item->quantidade,
@@ -487,7 +498,7 @@ class MembershipEntitlementService
             ->where('forma_pagamento', 'plano')
             ->where('status', '!=', 'cancelado')
             ->when($ignorarAgendamentoId, fn ($q) => $q->where('id', '!=', $ignorarAgendamentoId));
-        $colunas = ['id', 'tenant_id', 'servico_id', 'servico_nome', 'servico_origem_id', 'data', 'inicio_min'];
+        $colunas = ['id', 'tenant_id', 'servico_id', 'servico_nome', 'servico_origem_id', 'data', 'inicio_min', 'barbeiro_id', 'benefit_version_id', 'benefit_group_id'];
 
         $naOrigem = Agendamento::withoutGlobalScope(TenantScope::class)
             ->where('tenant_id', $assinatura->tenant_id)

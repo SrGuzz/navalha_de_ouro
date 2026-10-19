@@ -10,9 +10,10 @@ class PlanoServico extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['plano_id', 'servico_id', 'servico_nome', 'quantidade'];
+    protected $fillable = ['plano_id', 'servico_id', 'servico_nome', 'quantidade', 'professional_rule', 'benefit_version_id'];
 
     protected $casts = [
         'quantidade' => 'integer',
+        'professional_rule' => 'array',
     ];
 }

@@ -31,7 +31,7 @@ class Cliente extends Authenticatable
         'bloqueado_em', 'bloqueio_motivo',
     ];
 
-    protected $hidden = ['password', 'google_sub', 'membership_intent_token', 'membership_intent_plano_id', 'membership_intent_card_id', 'membership_intent_started_at'];
+    protected $hidden = ['password', 'google_sub', 'membership_intent_token', 'membership_intent_plano_id', 'membership_intent_card_id', 'membership_intent_started_at', 'membership_intent_benefit_version_id'];
 
     protected $casts = [
         'cliente_desde' => 'date:Y-m-d',

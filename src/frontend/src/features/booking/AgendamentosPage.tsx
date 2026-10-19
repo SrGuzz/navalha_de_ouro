@@ -88,6 +88,7 @@ export function AgendamentosPage() {
       adicionais: a.servicosAdicionais?.map((s) => s.servicoId) ?? [],
       barbeiroId: a.barbeiroId,
       dia: a.data,
+      usaPlano: a.formaPagamento === 'plano',
     })
     navigate('/agendar')
   }

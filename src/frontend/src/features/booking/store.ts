@@ -4,6 +4,7 @@ import type { FormaPagamento } from '@/types/domain'
 interface BookingState {
   step: 1 | 2 | 3 | 4
   reagendamentoId?: string
+  reagendamentoUsaPlano?: boolean
   servicoId?: string
   /** Serviços adicionais no mesmo horário (ex.: barba junto do corte). */
   adicionais: string[]
@@ -26,6 +27,7 @@ interface BookingState {
     adicionais?: string[]
     barbeiroId: string
     dia: string
+    usaPlano?: boolean
   }) => void
   /** Volta à tela do PIX de um agendamento já reservado (Meus agendamentos). */
   retomarPagamento: (dados: {
@@ -42,6 +44,7 @@ interface BookingState {
 const initial = {
   step: 1 as const,
   reagendamentoId: undefined,
+  reagendamentoUsaPlano: undefined,
   servicoId: undefined,
   adicionais: [] as string[],
   barbeiroId: undefined,
@@ -63,10 +66,11 @@ export const useBookingStore = create<BookingState>((set) => ({
   setHorario: (horario) => set({ horario }),
   setFormaPagamento: (formaPagamento) => set({ formaPagamento }),
   setAgendamentoCriadoId: (agendamentoCriadoId) => set({ agendamentoCriadoId }),
-  iniciarReagendamento: ({ id, servicoId, adicionais = [], barbeiroId, dia }) => set({
+  iniciarReagendamento: ({ id, servicoId, adicionais = [], barbeiroId, dia, usaPlano }) => set({
     ...initial,
     step: 3,
     reagendamentoId: id,
+    reagendamentoUsaPlano: usaPlano,
     servicoId,
     adicionais,
     barbeiroId,

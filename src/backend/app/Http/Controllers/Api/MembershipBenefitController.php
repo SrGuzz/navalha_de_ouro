@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Agendamento;
 use App\Models\Cliente;
+use App\Models\User;
 use App\Support\Memberships\MembershipEntitlementService;
+use App\Support\Tenant\AcessoDoBarbeiro;
 use Illuminate\Http\Request;
 
 class MembershipBenefitController extends Controller
@@ -17,6 +20,9 @@ class MembershipBenefitController extends Controller
             'servicoId' => ['nullable', 'string'],
             'data' => ['nullable', 'date'],
             'clienteId' => ['nullable', 'string'],
+            'barbeiroId' => ['nullable', 'string'],
+            'agendamentoId' => ['nullable', 'string'],
+            'duracaoMin' => ['nullable', 'integer', 'min:1', 'max:1440'],
             // Hora escolhida (minutos do dia, fuso da barbearia): na rede, decide a data no fuso da origem.
             'inicioMin' => ['nullable', 'integer', 'min:0', 'max:1439'],
         ]);
@@ -25,14 +31,32 @@ class MembershipBenefitController extends Controller
             ? $actor
             : (! empty($data['clienteId']) ? Cliente::find($data['clienteId']) : null);
         abort_unless($cliente, 422, 'Selecione um cliente para consultar os benefícios do plano.');
+        if ($actor instanceof User) {
+            app(AcessoDoBarbeiro::class)->exigirCliente($actor, $cliente);
+        }
+
+        $ignore = null;
+        if (! empty($data['agendamentoId'])) {
+            $appointment = Agendamento::findOrFail($data['agendamentoId']);
+            if ($actor instanceof User) {
+                app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $appointment);
+            }
+            abort_unless($appointment->cliente_id === $cliente->id, 403);
+            abort_unless($appointment->servico_id === ($data['servicoId'] ?? null), 422, 'Consulte o serviço do agendamento.');
+            if ($appointment->assinante && $appointment->forma_pagamento === 'plano') {
+                $ignore = $appointment->id;
+            }
+        }
 
         $beneficio = $entitlements->forService(
             $cliente,
             $data['servicoId'] ?? null,
             $data['data'] ?? null,
             false,
-            null,
+            $ignore,
             isset($data['inicioMin']) ? (int) $data['inicioMin'] : null,
+            ($data['barbeiroId'] ?? null) === 'any' ? null : ($data['barbeiroId'] ?? null),
+            isset($data['duracaoMin']) ? (int) $data['duracaoMin'] : null,
         );
 
         // Chaves internas (assinatura/serviço da origem do uso) não saem na API.

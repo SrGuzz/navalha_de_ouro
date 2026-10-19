@@ -8,6 +8,7 @@ use App\Models\CustomerCard;
 use App\Models\PaymentAccount;
 use App\Models\Plano;
 use App\Models\TenantAuditLog;
+use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\Memberships\MembershipBillingException;
 use App\Support\Memberships\MembershipManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,6 +77,44 @@ class MembershipIntentRecoveryTest extends TestCase
         $this->assertSame('129.90', $result->contracted_price);
         $this->assertNull($this->cliente->fresh()->membership_intent_token);
         $this->assertSame(1, $puts);
+    }
+
+    public function test_uncertain_create_retry_keeps_original_benefit_version_after_plan_edit(): void
+    {
+        $versions = app(MembershipBenefitVersions::class);
+        $versions->publish($this->novo);
+        $originalVersion = $this->novo->benefit_version_id;
+        $customer = Cliente::factory()->create();
+        $card = $this->card->replicate();
+        $card->id = (string) Str::ulid();
+        $card->cliente_id = $customer->id;
+        $card->save();
+        $remoteCreated = false;
+        $creates = 0;
+        Http::fake(function (Request $request) use (&$remoteCreated, &$creates) {
+            if ($request->method() === 'GET' && str_contains($request->url(), '/subscriptions?')) {
+                return Http::response(['data' => $remoteCreated ? [['id' => 'sub_uncertain_version', 'status' => 'ACTIVE']] : []]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/subscriptions')) {
+                $remoteCreated = true;
+                $creates++;
+
+                return Http::response([], 503);
+            }
+
+            return Http::response(['id' => 'cus_version']);
+        });
+        try {
+            MembershipManager::for($this->tenant)->subscribe($customer, $this->novo, null, '127.0.0.1', $card);
+            $this->fail('Expected uncertain remote response.');
+        } catch (MembershipBillingException) {
+            $this->assertNotNull($customer->fresh()->membership_intent_token);
+        }
+        $versions->publish($this->novo);
+        $this->assertNotSame($originalVersion, $this->novo->benefit_version_id);
+        $result = MembershipManager::for($this->tenant)->subscribe($customer, $this->novo, null, '127.0.0.1', $card);
+        $this->assertSame($originalVersion, $result->benefit_version_id);
+        $this->assertSame(1, $creates);
     }
 
     public function test_put_incerto_com_compensacao_confirmada_libera_intencao_e_cartao_criado(): void

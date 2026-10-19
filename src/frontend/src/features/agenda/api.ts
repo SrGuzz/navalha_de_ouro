@@ -93,7 +93,7 @@ export function useCreateAgendamento() {
   })
 }
 
-export function useUpdateAgendamento() {
+export function useUpdateAgendamento(options?: {erroTratado?: boolean}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<Agendamento> }) =>
@@ -101,7 +101,12 @@ export function useUpdateAgendamento() {
     // onSettled: cancelar/remarcar/editar que o backend recusa (403/422 por
     // regra do tenant, ou conflito de concorrência) re-sincroniza a agenda —
     // sem alteração local fantasma (não há update otimista).
-    onSettled: () => qc.invalidateQueries({ queryKey: ['agendamentos'] }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['agendamentos'] })
+      qc.invalidateQueries({ queryKey: ['membership-benefit'] })
+      qc.invalidateQueries({ queryKey: ['rede', 'vinculo'] })
+    },
+    meta: options?.erroTratado ? {erroTratado: true} : undefined,
   })
 }
 
