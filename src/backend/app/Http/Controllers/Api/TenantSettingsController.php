@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\DepositType;
 use App\Enums\WhatsAppMessageStatus;
 use App\Enums\WhatsAppMode;
 use App\Http\Controllers\Controller;
@@ -163,10 +164,15 @@ class TenantSettingsController extends Controller
 
     public function atualizarPagamento(Request $request)
     {
+        // Compatibilidade com versões do painel que enviavam o alias antigo.
+        if ($request->input('depositType') === 'percent') {
+            $request->merge(['depositType' => DepositType::Percentage->value]);
+        }
+
         $data = $request->validate([
             'onlinePaymentEnabled' => ['sometimes', 'boolean'],
             'requireDeposit' => ['sometimes', 'boolean'],
-            'depositType' => ['sometimes', 'in:fixed,percent'],
+            'depositType' => ['sometimes', Rule::enum(DepositType::class)],
             'depositValue' => ['sometimes', 'numeric', 'min:0'],
             'autoConfirmAfterPayment' => ['sometimes', 'boolean'],
             'paymentExpirationMinutes' => ['sometimes', 'integer', 'min:5', 'max:1440'],

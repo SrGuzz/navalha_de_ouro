@@ -63,7 +63,7 @@ export function ProtecaoFaltasTab() {
   if (!cfg || !atual || !sinal) return <CarregandoConfig />
 
   const online = cfg.pagamentoOnlineAtivo
-  const percentual = (sinal.depositType ?? 'fixed') === 'percent'
+  const percentual = (sinal.depositType ?? 'fixed') === 'percentage'
   const valorSinal = Number(sinal.depositValue)
   const cobraSinal = online && atual.sinalObrigatorio !== 'nao'
   const erroFaltasSinal = atual.sinalObrigatorio === 'faltosos' && !inteiroEntre(atual.faltasParaSinal, 1, 10) ? 'Use de 1 a 10 faltas.' : null
@@ -224,12 +224,12 @@ export function ProtecaoFaltasTab() {
                     <select
                       aria-label="Tipo do sinal"
                       value={sinal.depositType ?? 'fixed'}
-                      onChange={(e) => setSinal({ depositType: e.target.value as 'fixed' | 'percent' })}
+                      onChange={(e) => setSinal({ depositType: e.target.value as 'fixed' | 'percentage' })}
                       disabled={salvando}
                       className="h-9 rounded-lg border border-border bg-surface-3 px-2.5 outline-none focus:border-gold"
                     >
                       <option value="fixed">Valor fixo (R$)</option>
-                      <option value="percent">Porcentagem (%)</option>
+                      <option value="percentage">Porcentagem (%)</option>
                     </select>
                     <div className="relative">
                       <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-2">{percentual ? '%' : 'R$'}</span>

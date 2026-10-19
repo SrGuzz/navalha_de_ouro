@@ -48,14 +48,14 @@ describe('ProtecaoFaltasTab', () => {
     fireEvent.click(screen.getByRole('radio', { name: /só de quem já faltou/i }))
     fireEvent.change(screen.getByLabelText('Faltas para exigir sinal'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('switch', { name: /cobrar só uma parte/i }))
-    fireEvent.change(screen.getByLabelText('Tipo do sinal'), { target: { value: 'percent' } })
+    fireEvent.change(screen.getByLabelText('Tipo do sinal'), { target: { value: 'percentage' } })
     fireEvent.change(screen.getByLabelText('Valor do sinal'), { target: { value: '30' } })
     fireEvent.click(screen.getByRole('radio', { name: /permitir e reter o sinal/i }))
     fireEvent.click(screen.getByRole('switch', { name: /bloquear automaticamente/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar políticas' }))
 
     await waitFor(() => expect(h.salvarProtecao).toHaveBeenCalled())
-    expect(h.salvarPagamento).toHaveBeenCalledWith({ requireDeposit: true, depositType: 'percent', depositValue: '30' })
+    expect(h.salvarPagamento).toHaveBeenCalledWith({ requireDeposit: true, depositType: 'percentage', depositValue: '30' })
     expect(h.salvarProtecao).toHaveBeenCalledWith(
       expect.objectContaining({ sinalObrigatorio: 'faltosos', faltasParaSinal: 2, cancelamentoTardio: 'reter_sinal', faltasParaBloqueio: 3 }),
     )

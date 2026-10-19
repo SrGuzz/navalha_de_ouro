@@ -131,7 +131,7 @@ const paymentSettings = {
   onlinePaymentEnabled: false,
   onlinePaymentAllowedByPlan: true,
   requireDeposit: false,
-  depositType: 'fixed' as 'fixed' | 'percent',
+  depositType: 'fixed' as 'fixed' | 'percentage',
   depositValue: '0',
   autoConfirmAfterPayment: false,
   paymentExpirationMinutes: 30,

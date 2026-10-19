@@ -229,7 +229,7 @@ export function useUpdateAppointmentSettings() {
 export interface PaymentSettings {
   onlinePaymentEnabled: boolean
   requireDeposit: boolean
-  depositType: 'fixed' | 'percent' | null
+  depositType: 'fixed' | 'percentage' | null
   depositValue: string
   autoConfirmAfterPayment: boolean
   paymentExpirationMinutes: number
