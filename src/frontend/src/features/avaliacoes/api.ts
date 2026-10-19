@@ -21,13 +21,12 @@ export function useAvaliacoesDestaque() {
 export function useAvaliacoesDoCliente(clienteId: string | undefined) {
   return useQuery({
     queryKey: ['avaliacoes', clienteId],
-    queryFn: () => apiGet<Avaliacao[]>(`/api/avaliacoes?clienteId=${clienteId}`),
+    queryFn: () => apiGet<Avaliacao[]>('/api/avaliacoes'),
     enabled: !!clienteId,
   })
 }
 
 export interface NovaAvaliacao {
-  clienteId: string
   agendamentoId: string
   estrelas: number
   comentario?: string
@@ -36,7 +35,11 @@ export interface NovaAvaliacao {
 export function useCreateAvaliacao() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: NovaAvaliacao) => apiPost<{ id: string }>('/api/avaliacoes', payload),
+    mutationFn: (payload: NovaAvaliacao) => apiPost<{ id: string }>('/api/avaliacoes', {
+      agendamentoId: payload.agendamentoId,
+      estrelas: payload.estrelas,
+      comentario: payload.comentario,
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['avaliacoes'] })
       qc.invalidateQueries({ queryKey: ['barbeiros'] }) // a reputação do barbeiro muda

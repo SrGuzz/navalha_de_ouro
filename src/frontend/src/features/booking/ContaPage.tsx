@@ -164,7 +164,6 @@ export function ContaPage() {
     if (stars === 0 || !atendimentoParaAvaliar || !clienteId) return
     criarAvaliacao.mutate(
       {
-        clienteId,
         agendamentoId: atendimentoParaAvaliar.id,
         estrelas: stars,
         comentario: comentario.trim() || undefined,

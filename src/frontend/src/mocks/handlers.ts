@@ -1276,7 +1276,8 @@ export const handlers = [
 
   http.get('/api/avaliacoes', async ({ request }) => {
     await delay()
-    const clienteId = new URL(request.url).searchParams.get('clienteId')
+    const clienteId = request.headers.get('Authorization')?.replace(/^Bearer mock-cliente-/, '')
+    if (!clienteId || !clientes.some((c) => c.id === clienteId)) return new HttpResponse(null, { status: 401 })
     return HttpResponse.json(
       avaliacoes
         .filter((a) => a.clienteId === clienteId)
@@ -1292,20 +1293,21 @@ export const handlers = [
 
   http.post('/api/avaliacoes', async ({ request }) => {
     await delay()
+    const clienteId = request.headers.get('Authorization')?.replace(/^Bearer mock-cliente-/, '')
+    if (!clienteId || !clientes.some((c) => c.id === clienteId)) return new HttpResponse(null, { status: 401 })
     const body = (await request.json()) as {
-      clienteId?: string
       agendamentoId?: string
       estrelas?: number
       comentario?: string
     }
     const ag = agendamentos.find((a) => a.id === body.agendamentoId)
-    if (!ag || ag.clienteId !== body.clienteId) return erro422('Atendimento não encontrado para este cliente.')
+    if (!ag || ag.clienteId !== clienteId) return erro422('Atendimento não encontrado para este cliente.')
     if (ag.status !== 'concluido') return erro422('Só é possível avaliar um atendimento concluído.')
     if (avaliacoes.some((a) => a.agendamentoId === ag.id)) return erro422('Este atendimento já foi avaliado.')
 
     const nova = {
       id: `av${avaliacoes.length + 1}`,
-      clienteId: body.clienteId ?? '',
+      clienteId,
       agendamentoId: ag.id,
       barbeiroId: ag.barbeiroId,
       estrelas: body.estrelas ?? 5,

@@ -114,10 +114,10 @@ Route::get('/fotos/{foto}', [FotoController::class, 'show'])->middleware('thrott
 // Notificações do app: chave pública para o navegador se inscrever.
 Route::get('/push/chave', [PushController::class, 'chave'])->middleware('throttle:60,1');
 
-// Avaliações: vitrine (destaques/lista) e envio pelo cliente.
+// Avaliações: destaques públicos; lista e envio restritos ao cliente autenticado.
 Route::get('/avaliacoes/destaques', [AvaliacaoController::class, 'destaques']);
-Route::get('/avaliacoes', [AvaliacaoController::class, 'index']);
-Route::post('/avaliacoes', [AvaliacaoController::class, 'store']);
+Route::get('/avaliacoes', [AvaliacaoController::class, 'index'])->middleware('auth:sanctum');
+Route::post('/avaliacoes', [AvaliacaoController::class, 'store'])->middleware('auth:sanctum');
 
 /*
 | 2) AUTENTICADO (Sanctum) — cliente OU funcionário
