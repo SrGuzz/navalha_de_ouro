@@ -9,6 +9,7 @@ import { useAddCustomerCard, useCustomerCards } from '@/features/assinaturas/api
 import { horaParaMinutos } from '@/features/agenda/constants'
 import { mensagemErro } from '@/lib/http'
 import { formatBRL } from '@/lib/format'
+import { situacaoEstorno } from '@/lib/estorno'
 import { cn } from '@/lib/utils'
 import { CartaoVisual } from '@/components/shared/CartaoVisual'
 import { useAuthStore } from '@/store/auth-store'
@@ -40,7 +41,7 @@ const campo = 'w-full rounded-lg border border-border bg-surface-3 px-3 py-2.5 t
  * na hora de pagar: se o cartão for recusado, o backend libera o horário e o
  * cliente tenta outro cartão aqui mesmo, com a mesma escolha de horário. O cartão
  * novo é salvo na carteira (tokenizado no Asaas) — o dado cru não vai para a
- * cobrança. Se o agendamento for cancelado, o valor é estornado no cartão.
+ * cobrança. O estorno solicitado após cancelamento depende da confirmação do provedor.
  */
 export function CartaoPage() {
   const navigate = useNavigate()
@@ -126,7 +127,11 @@ export function CartaoPage() {
           try {
             const pagamento = await pagarAgendamentoComCartao(agendamento.id, cartaoId)
             setAgendamentoCriadoId(agendamento.id)
-            if (pagamento.status === 'paid') {
+            const estorno = situacaoEstorno(pagamento, pagamento.status)
+            if (estorno) {
+              toast.info(`${estorno.rotulo}. ${estorno.descricao}`)
+              navigate('/conta/extrato')
+            } else if (pagamento.status === 'paid') {
               navigate('/agendar/sucesso')
             } else {
               toast.success('Pagamento em análise pela operadora. Você recebe a confirmação em instantes.')
@@ -273,8 +278,8 @@ export function CartaoPage() {
         )}
       </button>
       <p className="mt-3 text-center text-[11.5px] leading-relaxed text-muted-foreground">
-        Pagamento à vista no crédito, sem parcelamento. Se o agendamento for cancelado, o valor é estornado
-        automaticamente no seu cartão.
+        Pagamento à vista no crédito, sem parcelamento. Se o agendamento for cancelado, o estorno será solicitado
+        no seu cartão. A conclusão depende da confirmação do provedor.
       </p>
     </div>
   )

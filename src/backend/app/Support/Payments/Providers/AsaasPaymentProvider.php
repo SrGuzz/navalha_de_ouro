@@ -153,7 +153,7 @@ class AsaasPaymentProvider implements PaymentProvider
                 return $this->falhaHttp($resp);
             }
 
-            return PaymentResult::ok($providerPaymentId, (string) data_get($resp->json(), 'status'));
+            return PaymentResult::ok($providerPaymentId, data_get($resp->json(), 'status'), refunds: (array) data_get($resp->json(), 'refunds', []));
         } catch (\Throwable $e) {
             return PaymentResult::fail('http_exception', $e->getMessage());
         }
@@ -178,7 +178,7 @@ class AsaasPaymentProvider implements PaymentProvider
             $resp = $this->client($creds)->post("/payments/{$providerPaymentId}/refund");
 
             return $resp->successful()
-                ? PaymentResult::ok($providerPaymentId, (string) data_get($resp->json(), 'status', 'REFUNDED'))
+                ? PaymentResult::ok($providerPaymentId, data_get($resp->json(), 'status'), refunds: (array) data_get($resp->json(), 'refunds', []))
                 : $this->falhaHttp($resp);
         } catch (\Throwable $e) {
             return PaymentResult::fail('http_exception', $e->getMessage());
@@ -197,6 +197,6 @@ class AsaasPaymentProvider implements PaymentProvider
         $codigo = (string) data_get($resp->json(), 'errors.0.code', (string) $resp->status());
         $mensagem = (string) data_get($resp->json(), 'errors.0.description');
 
-        return PaymentResult::fail($codigo, $mensagem);
+        return PaymentResult::fail($codigo, $mensagem, httpStatus: $resp->status());
     }
 }

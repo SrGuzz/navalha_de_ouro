@@ -66,6 +66,8 @@ class PaymentManager
 
             // Payment + estado de reserva do agendamento numa transação.
             $payment = DB::transaction(function () use ($agendamento, $conta, $valor, $policy) {
+                $agendamento = Agendamento::whereKey($agendamento->id)->lockForUpdate()->firstOrFail();
+                app(PaymentRefundService::class)->assertMutable($agendamento);
                 $payment = Payment::create([
                     'agendamento_id' => $agendamento->id,
                     'cliente_id' => $agendamento->cliente_id,
@@ -196,6 +198,8 @@ class PaymentManager
             $valor = number_format($valorCents / 100, 2, '.', '');
 
             $payment = DB::transaction(function () use ($agendamento, $conta, $valor, $policy) {
+                $agendamento = Agendamento::whereKey($agendamento->id)->lockForUpdate()->firstOrFail();
+                app(PaymentRefundService::class)->assertMutable($agendamento);
                 $payment = Payment::create([
                     'agendamento_id' => $agendamento->id,
                     'cliente_id' => $agendamento->cliente_id,
@@ -265,30 +269,24 @@ class PaymentManager
 
     /**
      * Estorno integral de um pagamento online — PIX ou cartão (cancelamento do agendamento).
-     * Só marca como estornado se o provider aceitar; o webhook PAYMENT_REFUNDED
-     * posterior é idempotente.
+     * Apenas envia o pedido: aceite não comprova devolução. O serviço de
+     * estorno persiste a intenção antes desta chamada e confirma os fatos depois.
      */
-    public function refundPayment(Payment $payment): bool
+    public function submitRefund(Payment $payment): PaymentResult
     {
         return app(CurrentTenant::class)->run($this->tenant, function () use ($payment) {
-            $conta = ($payment->payment_account_id ? PaymentAccount::find($payment->payment_account_id) : null) ?? $this->contaAtiva();
-            $resultado = $this->provider($payment->provider)->refundPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
+            $conta = PaymentAccount::whereKey($payment->payment_account_id)->firstOrFail();
 
-            if (! $resultado->success) {
-                Log::warning('Estorno recusado pelo provider', [
-                    'tenant_id' => $this->tenant->id,
-                    'payment_id' => $payment->id,
-                    'code' => $resultado->errorCode,
-                    'message' => $resultado->errorMessage,
-                ]);
-
-                return false;
-            }
-
-            $payment->update(['status' => PaymentStatus::Refunded, 'refunded_at' => now()]);
-
-            return true;
+            return $this->provider($payment->provider)->refundPayment($this->credenciais($conta), (string) $payment->provider_payment_id);
         });
+    }
+
+    /** Cancellation effects consume an already committed provider acceptance; never POST here. */
+    public function refundPayment(Payment $payment): bool
+    {
+        $operation = $payment->refundOperation;
+
+        return $operation && ($operation->accepted_at !== null || $operation->status === 'completed') && $operation->status !== 'failed';
     }
 
     /** Cobrança online ainda pendente (PIX não pago / cartão em análise): cancela no provider (best effort) para não ser paga depois. */
@@ -359,6 +357,8 @@ class PaymentManager
     private function falharELiberarReserva(Payment $payment, Agendamento $agendamento): Payment
     {
         DB::transaction(function () use ($payment, $agendamento) {
+            $agendamento = Agendamento::whereKey($agendamento->id)->lockForUpdate()->firstOrFail();
+            $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             $payment->update(['status' => PaymentStatus::Failed]);
 
             if ($agendamento->fresh()?->status === 'aguardando_pagamento') {

@@ -25,7 +25,7 @@ class AsaasStatusMapper
             'PENDING', 'AWAITING_RISK_ANALYSIS' => PaymentStatus::Pending,
             'RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH' => PaymentStatus::Paid,
             'OVERDUE' => PaymentStatus::Expired,
-            'REFUNDED', 'REFUND_REQUESTED' => PaymentStatus::Refunded,
+            'REFUNDED' => PaymentStatus::Refunded,
             'DELETED' => PaymentStatus::Cancelled,
             default => null,
         };

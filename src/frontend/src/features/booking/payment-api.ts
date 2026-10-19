@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/lib/http'
+import type { DadosEstorno } from '@/types/domain'
 
 export type PixPaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired' | 'refunded'
 
 /** Cobrança PIX (cliente → barbearia). Espelha o PaymentResource do backend. */
-export interface PixPayment {
+export interface PixPayment extends DadosEstorno {
   id: string
   agendamentoId: string
   status: PixPaymentStatus
@@ -59,7 +60,7 @@ export function useMetodosPagamento(servicoId?: string, adicionais: string[] = [
 /**
  * Paga o agendamento À VISTA no cartão com um cartão da carteira do cliente. O
  * backend autoriza no Asaas e confirma; recusa vem como 422 com o motivo (e o
- * horário já foi liberado). Cancelamento posterior estorna automaticamente.
+ * horário já foi liberado). Estorno posterior depende da confirmação do provedor.
  */
 export function pagarAgendamentoComCartao(agendamentoId: string, cardId: string) {
   return apiPost<PixPayment>(`/api/agendamentos/${agendamentoId}/pagamentos/cartao`, { cardId })

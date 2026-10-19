@@ -13,6 +13,7 @@ use App\Models\ComandaItem;
 use App\Models\Produto;
 use App\Models\Servico;
 use App\Support\Payments\ComandaPagaPeloSite;
+use App\Support\Payments\PaymentRefundService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -45,6 +46,7 @@ class ComandaController extends Controller
 
         // Uma comanda aberta por atendimento — reaproveita se já existir.
         if ($agendamento) {
+            app(PaymentRefundService::class)->assertMutable($agendamento);
             $existente = Comanda::with('itens')->where('agendamento_id', $agendamento->id)
                 ->where('status', 'aberta')->first();
             if ($existente) {
@@ -63,6 +65,10 @@ class ComandaController extends Controller
         $barbeiro = $barbeiroId && $barbeiroId !== 'any' ? Barbeiro::find($barbeiroId) : null;
 
         $comanda = DB::transaction(function () use ($cliente, $barbeiro, $agendamento) {
+            if ($agendamento) {
+                $agendamento = Agendamento::whereKey($agendamento->id)->lockForUpdate()->firstOrFail();
+                app(PaymentRefundService::class)->assertMutable($agendamento);
+            }
             $comanda = Comanda::create([
                 'numero' => (string) (Comanda::count() + 1),
                 'cliente_id' => $cliente->id,

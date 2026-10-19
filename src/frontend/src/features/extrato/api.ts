@@ -1,12 +1,13 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/http'
+import type { DadosEstorno } from '@/types/domain'
 
 export type TipoLancamento = 'servico' | 'assinatura' | 'presencial' | 'estorno'
 export type StatusLancamento = 'pago' | 'pendente' | 'vencido' | 'expirado' | 'recusado' | 'cancelado' | 'estornado'
 export type MetodoLancamento = 'pix' | 'cartao' | 'boleto' | 'dinheiro' | 'credito' | 'misto' | null
 export type FiltroExtrato = 'todos' | 'servicos' | 'assinatura' | 'presencial' | 'estornos'
 
-export interface Lancamento {
+export interface Lancamento extends DadosEstorno {
   id: string
   tipo: TipoLancamento
   titulo: string

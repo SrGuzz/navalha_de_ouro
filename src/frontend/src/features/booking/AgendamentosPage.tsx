@@ -66,8 +66,10 @@ export function AgendamentosPage() {
 
   function cancelar() {
     if (!aCancelar) return
-    const mensagem = confirmacaoCancelamento(aCancelar, barbearia?.regras)
-    atualizar.mutate({ id: aCancelar.id, patch: { status: 'cancelado' } }, { onSuccess: () => toast.success(mensagem) })
+    const original = aCancelar
+    atualizar.mutate({ id: original.id, patch: { status: 'cancelado' } }, {
+      onSuccess: (resposta) => toast.success(confirmacaoCancelamento({...original, ...resposta}, barbearia?.regras)),
+    })
   }
 
   function verLocal() {

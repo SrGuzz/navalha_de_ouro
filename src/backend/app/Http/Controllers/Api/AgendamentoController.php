@@ -16,6 +16,7 @@ use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\ListaEspera;
 use App\Models\Payment;
+use App\Models\PaymentRefundOperation;
 use App\Models\ScheduleException;
 use App\Models\Servico;
 use App\Models\Tenant;
@@ -26,6 +27,7 @@ use App\Support\Expediente;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Payments\MetodosOnline;
 use App\Support\Payments\PaymentManager;
+use App\Support\Payments\PaymentRefundService;
 use App\Support\Push\AvisosDeAgendamento;
 use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\AvailabilityService;
@@ -422,7 +424,8 @@ class AgendamentoController extends Controller
                     'status' => 'Pelo site você pode cancelar ou remarcar o horário. As outras mudanças são feitas pela barbearia.',
                 ]);
             }
-            if ($data !== [] && ! in_array($agendamento->status, self::STATUS_EM_ABERTO, true)) {
+            $repetindoCancelamento = $data === ['status' => 'cancelado'] && $agendamento->status === 'cancelado';
+            if ($data !== [] && ! $repetindoCancelamento && ! in_array($agendamento->status, self::STATUS_EM_ABERTO, true)) {
                 throw ValidationException::withMessages([
                     'status' => 'Este horário não pode mais ser alterado pelo site. Fale com a barbearia.',
                 ]);
@@ -479,15 +482,40 @@ class AgendamentoController extends Controller
         // Agendamento e lembretes mudam de forma consistente (mesma transação): o
         // Listener de reagendamento roda síncrono aqui dentro, então nunca fica
         // "agendamento novo + lembretes antigos ativos + novos ausentes".
-        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor, $retemSinal, $remarcando) {
+        $refunds = app(PaymentRefundService::class);
+        if (($data['status'] ?? null) === 'cancelado' && ! $retemSinal && $refunds->online($agendamento)) {
+            if (array_diff(array_keys($data), ['status']) !== []) {
+                throw ValidationException::withMessages(['status' => 'Envie o cancelamento do pagamento online separadamente das outras alterações.']);
+            }
+            $operation = $refunds->request($agendamento, [
+                'purpose' => 'cancel', 'data' => $data, 'retemSinal' => false,
+                'actorType' => $actor instanceof Cliente ? 'cliente' : 'equipe',
+                'actorId' => (string) $actor->id, 'actorName' => $actor->nome,
+                'snapshot' => PaymentRefundService::fingerprint($agendamento),
+            ]);
+            $refunds->finalize($operation);
+
+            return new AgendamentoResource($agendamento->fresh());
+        }
+        $this->applyUpdate($agendamento, $data, $actor, $retemSinal, $remarcando);
+
+        return new AgendamentoResource($agendamento->fresh());
+    }
+
+    private function applyUpdate(Agendamento $agendamento, array $data, $actor, bool $retemSinal, bool $remarcando, ?string $authorizedOperation = null): void
+    {
+        $novoStatus = $data['status'] ?? null;
+        DB::transaction(function () use ($agendamento, $data, $novoStatus, $actor, $retemSinal, $remarcando, $authorizedOperation) {
             // Trava a linha e relê o estado ATUAL. Updates concorrentes do mesmo
             // agendamento (duplo-clique/retry de cancelamento) serializam aqui: o
             // segundo já vê o novo status e NÃO reprocessa os efeitos colaterais —
             // senão o crédito voltaria em dobro e o evento/mensagem repetiria.
             $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
-            if ($actor instanceof User) {
+            if ($actor instanceof User && $authorizedOperation === null) {
                 app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $agendamento);
             }
+
+            app(PaymentRefundService::class)->assertMutable($agendamento, $authorizedOperation);
 
             // Remarcar ou reabrir um cancelado volta a ocupar horário (e, no
             // plano, um uso): revalida sob o lock do barbeiro, como na criação.
@@ -607,8 +635,35 @@ class AgendamentoController extends Controller
                 $this->avisarListaDeEspera($agendamento, $dataAnterior);
             }
         });
+    }
 
-        return new AgendamentoResource($agendamento->fresh());
+    /** Internal capability: only a stored, previously authorized intent can reach this method. */
+    public function finalizeRefund(PaymentRefundOperation $operation): void
+    {
+        DB::transaction(function () use ($operation) {
+            $appointment = Agendamento::whereKey($operation->agendamento_id)->lockForUpdate()->first();
+            Payment::whereKey($operation->payment_id)->lockForUpdate()->firstOrFail();
+            $operation = PaymentRefundOperation::whereKey($operation->id)->lockForUpdate()->firstOrFail();
+            if ($operation->finalized_at || ! $operation->intent || (! $operation->accepted_at && $operation->status !== 'completed') || $operation->status === 'failed') {
+                return;
+            }
+            if (! $appointment) {
+                $operation->update(['finalized_at' => now()]);
+
+                return;
+            }
+            $intent = $operation->intent;
+            $actor = ($intent['actorType'] ?? null) === 'cliente' ? new Cliente : new User;
+            $actor->forceFill(['id' => $intent['actorId'], 'nome' => $intent['actorName'] ?? null]);
+            // Authorization and the time-dependent policy were evaluated before the committed claim.
+            // All incompatible writes are blocked until this exact intent has been finalized.
+            if (($intent['purpose'] ?? null) === 'delete') {
+                $this->applyDelete($appointment, $operation->id);
+            } else {
+                $this->applyUpdate($appointment, ['status' => 'cancelado'], $actor, false, false, $operation->id);
+            }
+            $operation->update(['finalized_at' => now()]);
+        });
     }
 
     /** Histórico interno e imutável das remarcações deste agendamento. */
@@ -639,8 +694,29 @@ class AgendamentoController extends Controller
     {
         // Sob lock e com o status relido: um cancelamento ou conclusão ao mesmo
         // tempo não repete devolução nem apaga um uso do plano recém-consumido.
-        $agendamento = DB::transaction(function () use ($agendamento) {
+        $refunds = app(PaymentRefundService::class);
+        if (! in_array($agendamento->status, ['cancelado', 'concluido', 'noshow'], true) && $refunds->online($agendamento)) {
+            if ($agendamento->assinante && $agendamento->forma_pagamento === 'plano' && $agendamento->status === 'andamento') {
+                throw ValidationException::withMessages(['agendamento' => 'Este horário já usou o plano do cliente e não pode ser excluído.']);
+            }
+            $actor = request()->user();
+            $operation = $refunds->request($agendamento, [
+                'purpose' => 'delete', 'actorType' => 'equipe', 'actorId' => (string) $actor->id,
+                'actorName' => $actor->nome, 'snapshot' => PaymentRefundService::fingerprint($agendamento),
+            ]);
+            $refunds->finalize($operation);
+        } else {
+            $this->applyDelete($agendamento);
+        }
+
+        return response()->noContent();
+    }
+
+    private function applyDelete(Agendamento $agendamento, ?string $authorizedOperation = null): void
+    {
+        $agendamento = DB::transaction(function () use ($agendamento, $authorizedOperation) {
             $agendamento = Agendamento::whereKey($agendamento->getKey())->lockForUpdate()->firstOrFail();
+            app(PaymentRefundService::class)->assertMutable($agendamento, $authorizedOperation);
 
             // Atendimento feito ou falta pelo plano já consumiu o uso: apagar
             // devolveria o uso sem registro. O caminho é corrigir o status.
@@ -676,7 +752,6 @@ class AgendamentoController extends Controller
             $this->avisarListaDeEspera($agendamento, $agendamento->data->toDateString());
         }
 
-        return response()->noContent();
     }
 
     /**
@@ -714,9 +789,9 @@ class AgendamentoController extends Controller
     /**
      * Política de reembolso de horário pago que não será prestado:
      *  - pago ONLINE (PIX ou cartão) → estorno automático e integral pelo Asaas
-     *    (PIX volta para a conta do pagador; cartão, para a fatura). Se o
-     *    estorno falhar, o cancelamento é recusado (nunca "cancelado sem
-     *    devolver"); roda dentro da transação do cancelamento;
+     *    (PIX volta para a conta do pagador; cartão, para a fatura). Consome
+     *    o aceite já persistido antes desta transação. Só a confirmação
+     *    efetiva do provedor preenche devolvido_em;
      *  - cobrança online ainda pendente (PIX não pago / cartão em análise) →
      *    cancelada no provider, para não poder ser paga depois;
      *  - pago fora do sistema (ex.: marcado como pago no balcão) → crédito
@@ -724,15 +799,10 @@ class AgendamentoController extends Controller
      */
     private function devolverCreditoSePago(Agendamento $agendamento, bool $retemSinal = false): void
     {
-        // O valor já voltou ao cliente (reaberto e cancelado de novo): não devolve outra vez.
-        if ($agendamento->devolvido_em !== null) {
-            return;
-        }
-
         $online = Payment::where('agendamento_id', $agendamento->id)
             ->whereIn('method', [PaymentMethod::CreditCard, PaymentMethod::Pix])
-            ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Pending])
-            ->latest()
+            ->whereIn('status', [PaymentStatus::Paid, PaymentStatus::Pending, PaymentStatus::Refunded])
+            ->latest()->orderByDesc('id')
             ->first();
 
         if ($online) {
@@ -742,6 +812,10 @@ class AgendamentoController extends Controller
                 // para o QR (ou a cobrança) não poder mais ser paga depois.
                 $pagamentos->cancelPendingPayment($online);
 
+                return;
+            }
+            // An earlier refund does not prevent cancelling a newly issued pending charge.
+            if ($agendamento->devolvido_em !== null && $online->status === PaymentStatus::Refunded) {
                 return;
             }
             if ($retemSinal) {
@@ -758,12 +832,14 @@ class AgendamentoController extends Controller
                     'pagamento' => "Não foi possível estornar o pagamento no {$meio} agora. O agendamento não foi cancelado — tente novamente em instantes.",
                 ]);
             }
-            $agendamento->forceFill(['devolvido_em' => now()])->save();
+            if ($online->fresh()->status === PaymentStatus::Refunded) {
+                $agendamento->forceFill(['devolvido_em' => $online->fresh()->refunded_at, 'pago' => false])->save();
+            }
 
             return; // estorno automático substitui o crédito
         }
 
-        if (! $agendamento->pago || ! $agendamento->cliente_id || ! $agendamento->servico_id) {
+        if ($agendamento->devolvido_em !== null || ! $agendamento->pago || ! $agendamento->cliente_id || ! $agendamento->servico_id) {
             return;
         }
         if ($retemSinal) {

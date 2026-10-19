@@ -2,10 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Agendamento;
+use App\Support\Payments\RefundView;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Agendamento */
+/** @mixin Agendamento */
 class AgendamentoResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -26,6 +28,6 @@ class AgendamentoResource extends JsonResource
             'assinante' => $this->assinante,
             'observacoes' => $this->observacoes,
             'formaPagamento' => $this->forma_pagamento,
-        ], fn ($v) => $v !== null);
+        ], fn ($v) => $v !== null) + RefundView::forAppointment($this->resource);
     }
 }

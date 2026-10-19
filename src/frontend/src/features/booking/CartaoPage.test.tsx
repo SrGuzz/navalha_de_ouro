@@ -28,7 +28,7 @@ vi.mock('./payment-api', () => ({
   useMetodosPagamento: () => ({ data: fx.metodos }),
   pagarAgendamentoComCartao: (...args: unknown[]) => fx.pagar(...args),
 }))
-vi.mock('sonner', () => ({ toast: { error: fx.toastError, success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: fx.toastError, success: vi.fn(), info: vi.fn() } }))
 
 const cartaoSalvo = { id: 'card1', brand: 'Visa', lastFour: '4444', expiryMonth: 5, expiryYear: 2030, holderName: 'CLIENTE', isDefault: true }
 
@@ -40,6 +40,7 @@ function renderPage() {
         <Routes>
           <Route path="/agendar/cartao" element={<CartaoPage />} />
           <Route path="/agendar/sucesso" element={<div>tela de sucesso</div>} />
+          <Route path="/conta/extrato" element={<div>extrato do cliente</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -62,6 +63,7 @@ describe('CartaoPage — pagamento do serviço no cartão', () => {
     fx.pagar.mockResolvedValue({ id: 'p1', status: 'paid' })
     const user = userEvent.setup()
     renderPage()
+    expect(screen.getByText(/o estorno será solicitado no seu cartão.*conclusão depende da confirmação do provedor/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Pagar R\$/ }))
 
@@ -81,6 +83,17 @@ describe('CartaoPage — pagamento do serviço no cartão', () => {
     await waitFor(() => expect(fx.toastError).toHaveBeenCalledWith('Pagamento recusado: Transação não autorizada. Tente outro cartão.'))
     expect(screen.queryByText('tela de sucesso')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Pagar R\$/ })).toBeEnabled()
+  })
+
+  it.each(['requested', 'pending', 'completed', 'failed', undefined])('estorno %s não é sucesso de reserva nem nova cobrança', async (refundStatus) => {
+    fx.pagar.mockResolvedValue({ id: 'p1', status: refundStatus ? 'paid' : 'refunded', refundStatus })
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByRole('button', { name: /Pagar R\$/ }))
+    expect(await screen.findByText('extrato do cliente')).toBeInTheDocument()
+    expect(screen.queryByText('tela de sucesso')).not.toBeInTheDocument()
+    expect(fx.pagar).toHaveBeenCalledTimes(1)
+    expect(fx.criar).toHaveBeenCalledTimes(1)
   })
 
   it('sem cartão salvo: pede o cartão e não deixa pagar antes de salvar', () => {

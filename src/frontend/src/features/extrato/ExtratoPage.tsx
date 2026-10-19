@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowDownLeft, ArrowLeft, ChevronDown, Crown, Loader2, ReceiptText, Scissors, Store } from 'lucide-react'
 import { QueryError } from '@/components/shared/QueryError'
 import { cn } from '@/lib/utils'
+import { situacaoEstorno } from '@/lib/estorno'
 import { useExtrato, type FiltroExtrato, type Lancamento, type MetodoLancamento, type StatusLancamento, type TipoLancamento } from './api'
 
 const FILTROS: { valor: FiltroExtrato; rotulo: string }[] = [
@@ -70,8 +71,8 @@ function rotuloMes(chave: string): string {
 
 /** Valor como no extrato: saída paga com "−", estorno com "+", não pago esmaecido. */
 function Valor({ l }: { l: Lancamento }) {
-  const efetivo = l.status === 'pago' || l.status === 'estornado'
-  const entrada = l.sentido === 'entrada'
+  const entrada = l.sentido === 'entrada' && !!situacaoEstorno(l, l.status)?.confirmado
+  const efetivo = l.sentido === 'saida' && (l.status === 'pago' || l.status === 'estornado')
   return (
     <span
       className={cn(
@@ -89,7 +90,9 @@ function Valor({ l }: { l: Lancamento }) {
 function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAlternar: () => void }) {
   const reduzir = useReducedMotion()
   const Icone = ICONE[l.tipo]
-  const status = STATUS[l.status]
+  const estorno = situacaoEstorno(l, l.status)
+  const entradaConfirmada = l.sentido === 'entrada' && !!estorno?.confirmado
+  const status = estorno && (l.sentido === 'entrada' || l.status === 'estornado') ? estorno : STATUS[l.status]
   const metodo = l.metodo ? METODO[l.metodo] : null
   const idDetalhe = `lanc-${l.id}`
 
@@ -105,7 +108,7 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
         <span
           className={cn(
             'flex size-9 flex-none items-center justify-center rounded-full border',
-            l.sentido === 'entrada' ? 'border-green/40 bg-green/10 text-green' : 'border-border bg-surface-3 text-gold',
+            entradaConfirmada ? 'border-green/40 bg-green/10 text-green' : 'border-border bg-surface-3 text-gold',
           )}
           aria-hidden
         >
@@ -116,7 +119,7 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
           <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-muted-foreground">
             <span>{data(l.data, { day: '2-digit', month: 'short' })}</span>
             {metodo && <span>· {metodo}</span>}
-            {l.status !== 'pago' && <span className={cn('rounded-full px-1.5 py-px text-[10.5px] font-semibold', status.classe)}>{status.rotulo}</span>}
+            {(estorno || l.status !== 'pago') && <span className={cn('rounded-full px-1.5 py-px text-[10.5px] font-semibold', (estorno ?? status).classe)}>{(estorno ?? status).rotulo}</span>}
           </span>
         </span>
         <Valor l={l} />
@@ -149,9 +152,20 @@ function Linha({ l, aberto, onAlternar }: { l: Lancamento; aberto: boolean; onAl
                 <dd><span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', status.classe)}>{status.rotulo}</span></dd>
               </div>
               <div className="flex justify-between gap-3 py-1">
-                <dt className="text-muted-foreground">{l.sentido === 'entrada' ? 'Devolvido em' : l.status === 'pago' ? 'Pago em' : 'Data'}</dt>
+                <dt className="text-muted-foreground">{entradaConfirmada ? 'Devolvido em' : l.status === 'pago' ? 'Pago em' : 'Data'}</dt>
                 <dd className="text-right text-ink">{data(l.data, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '—'}</dd>
               </div>
+              {estorno && (
+                <>
+                  <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Estorno</dt><dd className="text-right">{estorno.rotulo}</dd></div>
+                  <p className="py-1 text-muted-foreground">{estorno.descricao}</p>
+                  {l.refundAmount != null && <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Valor solicitado do estorno</dt><dd>{brl(l.refundAmount)}</dd></div>}
+                  {Number(l.refundConfirmedAmount) > 0 && <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Valor confirmado do estorno</dt><dd>{brl(l.refundConfirmedAmount!)}</dd></div>}
+                  {l.refundRequestedAt && <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Solicitado em</dt><dd>{data(l.refundRequestedAt, {day: '2-digit', month: '2-digit', year: 'numeric'})}</dd></div>}
+                  {l.refundAcceptedAt && <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Aceito pelo provedor em</dt><dd>{data(l.refundAcceptedAt, {day: '2-digit', month: '2-digit', year: 'numeric'})}</dd></div>}
+                  {l.refundCompletedAt && estorno.confirmado && <div className="flex justify-between gap-3 py-1"><dt className="text-muted-foreground">Confirmado em</dt><dd>{data(l.refundCompletedAt, {day: '2-digit', month: '2-digit', year: 'numeric'})}</dd></div>}
+                </>
+              )}
               {l.vencimento && (
                 <div className="flex justify-between gap-3 py-1">
                   <dt className="text-muted-foreground">{l.tipo === 'servico' ? 'Válido até' : 'Vencimento'}</dt>
@@ -222,6 +236,7 @@ export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: stri
 
   const resumo = data?.pages[0]?.resumo
   const lancamentos = useMemo(() => data?.pages.flatMap((p) => p.data) ?? [], [data])
+  const temVerificacao = lancamentos.some((l) => situacaoEstorno(l, l.status)?.emVerificacao)
   const meses = useMemo(() => {
     const grupos: { chave: string; itens: Lancamento[] }[] = []
     for (const l of lancamentos) {
@@ -250,8 +265,8 @@ export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: stri
               <div className="font-semibold text-ink tabular-nums">{brl(resumo.pago)}</div>
             </div>
             <div className="rounded-xl bg-[var(--scrim-soft)] px-2.5 py-2">
-              <div className="text-muted-foreground">Estornos</div>
-              <div className="font-semibold text-green tabular-nums">{brl(resumo.estornado)}</div>
+              <div className="text-muted-foreground">{temVerificacao ? 'Estornos registrados' : 'Estornos'}</div>
+              <div className={cn('font-semibold tabular-nums', temVerificacao ? 'text-ink' : 'text-green')}>{brl(resumo.estornado)}</div>
             </div>
             <div className="rounded-xl bg-[var(--scrim-soft)] px-2.5 py-2">
               <div className="text-muted-foreground">Em aberto</div>
@@ -264,6 +279,12 @@ export function ExtratoCliente({ clienteId, painel = false }: { clienteId?: stri
       ) : isLoading ? (
         <div className="mb-4 h-[132px] animate-pulse rounded-2xl border border-border bg-surface-2" aria-hidden />
       ) : null}
+
+      {temVerificacao && (
+        <p role="status" className="mb-4 rounded-xl border border-gold/30 p-3 text-xs text-gold">
+          Há valores históricos de estorno em verificação. O histórico não comprova a devolução; aguarde a confirmação do provedor.
+        </p>
+      )}
 
       <div
         role="tablist"

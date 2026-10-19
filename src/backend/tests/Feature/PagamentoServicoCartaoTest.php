@@ -11,11 +11,11 @@ use App\Models\CustomerPaymentProfile;
 use App\Models\Payment;
 use App\Models\PaymentAccount;
 use App\Models\Servico;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CommittedDatabase;
 use Tests\TestCase;
 
 /**
@@ -25,7 +25,7 @@ use Tests\TestCase;
  */
 class PagamentoServicoCartaoTest extends TestCase
 {
-    use RefreshDatabase;
+    use CommittedDatabase;
 
     private Cliente $cliente;
 
@@ -198,7 +198,7 @@ class PagamentoServicoCartaoTest extends TestCase
         $this->atuarComoDono();
         $this->patchJson("/api/agendamentos/{$this->agendamento->id}", ['status' => 'cancelado'])
             ->assertUnprocessable()
-            ->assertJsonPath('errors.pagamento.0', 'Não foi possível estornar o pagamento no PIX agora. O agendamento não foi cancelado — tente novamente em instantes.');
+            ->assertJsonPath('errors.pagamento.0', 'O provedor recusou este pedido de estorno. Um novo pedido de cancelamento permite outra tentativa.');
 
         $this->assertSame('confirmado', $this->agendamento->fresh()->status);
         $this->assertSame(PaymentStatus::Paid, $pix->fresh()->status);

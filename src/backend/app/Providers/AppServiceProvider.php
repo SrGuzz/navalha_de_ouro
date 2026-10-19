@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\Tenant;
 use App\Support\CurrentTenant;
 use App\Support\Payments\ComandaPagaPeloSite;
+use App\Support\Payments\PaymentRefundService;
 use App\Support\PhoneVerification\PhoneVerificationManager;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use App\Support\Push\AvisosDeAgendamento;
@@ -87,11 +88,14 @@ class AppServiceProvider extends ServiceProvider
             if ($tenant) {
                 app(CurrentTenant::class)->run($tenant, function () use ($e) {
                     $payment = Payment::find($e->paymentId);
-                    $agendamento = $payment?->agendamento_id ? Agendamento::find($payment->agendamento_id) : null;
-                    if ($agendamento && $payment->method === PaymentMethod::Pix
-                        && ! in_array($agendamento->status, ['cancelado', 'concluido', 'noshow'], true)) {
-                        AvisosDeAgendamento::pago($agendamento);
-                    }
+                    DB::transaction(function () use ($payment) {
+                        $agendamento = $payment?->agendamento_id ? Agendamento::whereKey($payment->agendamento_id)->lockForUpdate()->first() : null;
+                        $payment = $payment ? Payment::whereKey($payment->id)->lockForUpdate()->first() : null;
+                        if ($agendamento && $payment && ! app(PaymentRefundService::class)->blocksPaidEffects($payment) && $payment->method === PaymentMethod::Pix
+                            && ! in_array($agendamento->status, ['cancelado', 'concluido', 'noshow'], true)) {
+                            AvisosDeAgendamento::pago($agendamento);
+                        }
+                    });
                 });
             }
         });

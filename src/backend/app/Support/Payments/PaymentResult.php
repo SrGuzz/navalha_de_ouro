@@ -21,6 +21,8 @@ class PaymentResult
         public readonly ?string $expiresAt = null,
         public readonly ?string $errorCode = null,
         public readonly ?string $errorMessage = null,
+        public readonly array $refunds = [],
+        public readonly ?int $httpStatus = null,
     ) {}
 
     public static function ok(
@@ -29,8 +31,9 @@ class PaymentResult
         ?string $pixPayload = null,
         ?string $pixEncodedImage = null,
         ?string $expiresAt = null,
+        array $refunds = [],
     ): self {
-        return new self(true, $providerPaymentId, $providerStatus, $pixPayload, $pixEncodedImage, $expiresAt);
+        return new self(true, $providerPaymentId, $providerStatus, $pixPayload, $pixEncodedImage, $expiresAt, refunds: $refunds);
     }
 
     public static function fail(
@@ -38,14 +41,15 @@ class PaymentResult
         ?string $errorMessage = null,
         ?string $providerPaymentId = null,
         ?string $providerStatus = null,
-    ): self
-    {
+        ?int $httpStatus = null,
+    ): self {
         return new self(
             false,
             providerPaymentId: $providerPaymentId,
             providerStatus: $providerStatus,
             errorCode: $errorCode,
             errorMessage: $errorMessage,
+            httpStatus: $httpStatus,
         );
     }
 }

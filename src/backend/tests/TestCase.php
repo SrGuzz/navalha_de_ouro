@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\CurrentTenant;
 use App\Support\Expediente;
 use Database\Factories\AgendamentoFactory;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Laravel\Sanctum\Sanctum;
@@ -28,7 +29,7 @@ abstract class TestCase extends BaseTestCase
         // Só quando o teste toca o banco (RefreshDatabase). Cria um tenant e o
         // define como contexto — o ResolveTenant respeita um contexto já setado,
         // então as requisições HTTP dos testes rodam sob este tenant.
-        if (in_array(RefreshDatabase::class, class_uses_recursive($this), true)) {
+        if (in_array(RefreshDatabase::class, class_uses_recursive($this), true) || in_array(DatabaseMigrations::class, class_uses_recursive($this), true)) {
             $this->tenant = $this->criarTenant(config('tenant.default_id'), 'navalhadeouro');
             app(CurrentTenant::class)->set($this->tenant);
         }

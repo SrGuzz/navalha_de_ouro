@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Jobs\ExpirePixPayment;
+use App\Jobs\ReconcilePaymentRefund;
 use App\Jobs\ReconcilePixPayment;
 use App\Models\Payment;
 use App\Models\Scopes\TenantScope;
@@ -42,6 +43,15 @@ class ReconcilePendingPixPayments extends Command
                 ? ExpirePixPayment::dispatch($payment->tenant_id, $payment->id)
                 : ReconcilePixPayment::dispatch($payment->tenant_id, $payment->id);
         }
+
+        // Refund recovery has no 24h window and includes card payments. It never resubmits POST.
+        Payment::withoutGlobalScope(TenantScope::class)
+            ->whereNotNull('provider_payment_id')
+            ->where(function ($q) {
+                $q->whereHas('refundOperation', fn ($q) => $q->whereIn('status', ['requested', 'pending'])
+                    ->orWhere(fn ($q) => $q->whereNotNull('intent')->whereNotNull('accepted_at')->whereNull('finalized_at')))
+                    ->orWhere(fn ($q) => $q->where('status', PaymentStatus::Refunded)->whereDoesntHave('refundOperation'));
+            })->each(fn ($payment) => ReconcilePaymentRefund::dispatch($payment->tenant_id, $payment->id));
 
         $this->info("Reconciliações despachadas: {$pendentes->count()}");
 

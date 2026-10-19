@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasStringId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Pagamento do fluxo cliente → barbearia. Isolado por tenant. O ciclo de vida
@@ -39,6 +40,11 @@ class Payment extends Model
         'cancelled_at' => 'datetime',
         'refunded_at' => 'datetime',
     ];
+
+    public function refundOperation(): HasOne
+    {
+        return $this->hasOne(PaymentRefundOperation::class);
+    }
 
     public function agendamento(): BelongsTo
     {

@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Models\Agendamento;
 use App\Models\Comanda;
 use App\Models\Payment;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Horário pago pelo site (PIX ou cartão na hora de marcar): os serviços dele
@@ -19,12 +20,14 @@ final class ComandaPagaPeloSite
     /** Pagamento online confirmado do horário, sem estorno. */
     public static function pagamentoDo(Agendamento $agendamento): ?Payment
     {
-        return Payment::query()
+        $payment = Payment::query()
             ->where('agendamento_id', $agendamento->id)
             ->where('status', PaymentStatus::Paid)
-            ->whereNull('refunded_at')
+            ->whereNull('refunded_at')->whereDoesntHave('refundOperation', fn ($q) => $q->where('status', '!=', 'failed')->orWhere('confirmed_amount', '>', 0))
             ->latest('paid_at')
             ->first();
+
+        return $payment && ! app(PaymentRefundService::class)->blocksPaidEffects($payment) ? $payment : null;
     }
 
     /**
@@ -62,12 +65,16 @@ final class ComandaPagaPeloSite
         if (! $payment->agendamento_id) {
             return;
         }
-        $agendamento = Agendamento::find($payment->agendamento_id);
-        $comanda = $agendamento
-            ? Comanda::where('agendamento_id', $agendamento->id)->where('status', 'aberta')->first()
-            : null;
-        if ($agendamento && $comanda) {
-            self::marcar($comanda, $agendamento, $payment);
-        }
+        DB::transaction(function () use ($payment) {
+            $agendamento = Agendamento::whereKey($payment->agendamento_id)->lockForUpdate()->first();
+            $payment = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (! $agendamento || ! $payment || app(PaymentRefundService::class)->blocksPaidEffects($payment)) {
+                return;
+            }
+            $comanda = Comanda::where('agendamento_id', $agendamento->id)->where('status', 'aberta')->first();
+            if ($comanda) {
+                self::marcar($comanda, $agendamento, $payment);
+            }
+        });
     }
 }

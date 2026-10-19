@@ -33,6 +33,7 @@ function renderPix() {
         <Route path="/agendar/pix" element={<PixPage />} />
         <Route path="/agendar/sucesso" element={<div>SUCESSO</div>} />
         <Route path="/agendar" element={<div>WIZARD</div>} />
+        <Route path="/conta/extrato" element={<div>EXTRATO</div>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -58,6 +59,7 @@ describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
     const img = await screen.findByAltText('QR Code do PIX')
     expect(img.getAttribute('src')).toContain('data:image/png;base64,QRBASE64')
     expect(screen.getByText('00020126-copia-e-cola-real')).toBeInTheDocument()
+    expect(screen.getByText(/o estorno será solicitado via PIX.*conclusão depende da confirmação do provedor/)).toBeInTheDocument()
   })
 
   it('produção: pending continua aguardando; não navega', async () => {
@@ -86,6 +88,37 @@ describe('PixPage — QR real do backend, sem escrita de pagamento', () => {
     expect(screen.getByRole('button', { name: 'Voltar e escolher um horário' })).toBeInTheDocument()
     expect(screen.queryByText('Gerando cobrança PIX…')).toBeNull()
     expect(screen.queryByAltText('QR Code do PIX')).toBeNull()
+  })
+
+  it.each([
+    ['requested', 'Estorno solicitado'],
+    ['pending', 'Aguardando confirmação do estorno'],
+    ['completed', 'Estorno concluído'],
+    ['failed', 'Estorno falhou'],
+    [undefined, 'Estorno em verificação'],
+  ] as const)('pagamento com estorno %s não confirma reserva nem oferece pagar novamente', async (refundStatus, label) => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    const payment = pay({ status: refundStatus ? 'paid' : 'refunded', ...{ refundStatus } })
+    h.createMutate.mockImplementation((_id: string, opts: { onSuccess: (p: PixPayment) => void }) => opts.onSuccess(payment))
+    const user = userEvent.setup()
+    renderPix()
+    expect(await screen.findByText(label)).toBeInTheDocument()
+    expect(screen.queryByText('SUCESSO')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('QR Code do PIX')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copiar' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/reservado até o fim do tempo/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Acompanhar no extrato' }))
+    expect(await screen.findByText('EXTRATO')).toBeInTheDocument()
+    expect(h.createMutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('needsVerification prevalece sobre completed e paid enquanto o provedor é verificado', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.exemplo')
+    h.status.current = pay({status: 'paid', refundStatus: 'completed', refundNeedsVerification: true})
+    renderPix()
+    expect(await screen.findByText('Estorno em verificação')).toBeInTheDocument()
+    expect(screen.queryByText('SUCESSO')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('QR Code do PIX')).not.toBeInTheDocument()
   })
 
   it('produção: cobrança expirada mostra estado de expiração', async () => {

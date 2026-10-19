@@ -6,6 +6,7 @@ import { useServicos } from '@/features/catalogo/api'
 import { mensagemErro } from '@/lib/http'
 import { formatBRL } from '@/lib/format'
 import { formatarTempoRestante } from '@/lib/pagamento'
+import { situacaoEstorno } from '@/lib/estorno'
 import { formatarDiaLongo } from './days'
 import { useBookingStore } from './store'
 import { montarSelecao } from './selecao'
@@ -66,11 +67,13 @@ export function PixPage() {
     refetchInterval: !demo && payment?.status === 'pending' ? 5000 : false,
   })
   const atual = statusAtual ?? payment
+  const estorno = situacaoEstorno(atual, atual?.status)
+  const temEstorno = !!estorno
 
   // Avança para o sucesso SOMENTE quando o backend confirma o pagamento.
   useEffect(() => {
-    if (atual?.status === 'paid') navigate('/agendar/sucesso', { replace: true })
-  }, [atual?.status, navigate])
+    if (atual?.status === 'paid' && !temEstorno) navigate('/agendar/sucesso', { replace: true })
+  }, [atual?.status, temEstorno, navigate])
 
   // Tempo para pagar: conta até a validade da cobrança (não um valor fixo), para
   // continuar certo quando o cliente volta à tela depois.
@@ -175,6 +178,14 @@ export function PixPage() {
             </button>
           </div>
         </div>
+      ) : estorno ? (
+        <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-6" role="status">
+          <div className="text-sm font-semibold text-ink">{estorno.rotulo}</div>
+          <p className="text-[12.5px] text-muted-foreground">{estorno.descricao}</p>
+          <button onClick={() => navigate('/conta/extrato')} className="rounded-lg bg-gold px-4 py-2 text-sm font-bold text-primary-foreground">
+            Acompanhar no extrato
+          </button>
+        </div>
       ) : expirado ? (
         <div className="my-6 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-2 p-6">
           <TriangleAlert className="size-7 text-muted-foreground" />
@@ -217,7 +228,7 @@ export function PixPage() {
       )}
 
       {/* Timer + aviso só quando há uma cobrança ativa (ou demo). */}
-      {(demo || (atual && !expirado && !erroCobranca)) && (
+      {(demo || (atual && !estorno && !expirado && !erroCobranca)) && (
         <div className="mt-5 flex flex-col items-center gap-1.5">
           <div className={`text-3xl font-extrabold tabular-nums ${segundos < 120 ? 'text-red' : 'text-ink'}`}>
             {tempoRestante}
@@ -233,7 +244,7 @@ export function PixPage() {
             </div>
           )}
           <div className="max-w-65 text-[11.5px] leading-relaxed text-muted-2">
-            Se o agendamento for cancelado, o valor é estornado automaticamente via PIX.
+            Se o agendamento for cancelado, o estorno será solicitado via PIX. A conclusão depende da confirmação do provedor.
           </div>
         </div>
       )}

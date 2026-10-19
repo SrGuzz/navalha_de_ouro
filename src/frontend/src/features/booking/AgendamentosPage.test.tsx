@@ -7,6 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AgendamentosPage } from './AgendamentosPage'
 import { useBookingStore } from './store'
 
+const h = vi.hoisted(() => ({success: vi.fn()}))
+vi.mock('sonner', () => ({toast: {success: h.success, info: vi.fn()}}))
+
 const cliente = { id: 'c1', nome: 'Thiago Prado', telefone: '(11) 98712-4432', clienteDesde: '2023-01-01', visitas: 3, faltas: 0, fidelidadeSelos: 2, creditos: 0 }
 const base = { clienteId: 'c1', clienteNome: 'Thiago Prado', servicoId: 's1', barbeiroId: 'b1', duracaoMin: 30, status: 'agendado', pago: false, assinante: false }
 
@@ -39,6 +42,7 @@ function renderPage() {
 
 describe('AgendamentosPage', () => {
   beforeEach(() => {
+    h.success.mockReset()
     seedAuthState({ clienteToken: 't', cliente })
     useBookingStore.getState().reset()
   })
@@ -64,6 +68,19 @@ describe('AgendamentosPage', () => {
     await waitFor(() => expect(patchCount).toBe(1))
     expect(await screen.findByText('Corte')).toBeInTheDocument()
     expect(screen.queryByText('Cancelado')).toBeNull()
+  })
+
+  it.each([
+    ['requested', 'Estorno solicitado'], ['pending', 'Aguardando confirmação do estorno'],
+    ['completed', 'Estorno concluído'], ['failed', 'Estorno falhou'],
+  ])('cancelamento usa o estado %s retornado pelo servidor', async (refundStatus, label) => {
+    const a = {...base, id: 'a1', servicoNome: 'Corte', data: '2099-01-01', inicioMin: 600, pago: true, formaPagamento: 'pix'}
+    vi.stubGlobal('fetch', fakeFetch([a], () => json({...a, status: 'cancelado', refundStatus})))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', {name: 'Cancelar'}))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Cancelar'}))
+    await waitFor(() => expect(h.success).toHaveBeenCalledWith(expect.stringContaining(label)))
   })
 
   it('cancela qualquer futuro direto (não só o mais próximo)', async () => {

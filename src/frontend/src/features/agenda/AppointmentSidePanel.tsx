@@ -13,6 +13,7 @@ import { formatMinutesToTime, initials } from '@/lib/format'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { situacaoPagamento } from '@/lib/pagamento'
+import { avisoCancelamento, confirmacaoCancelamento } from '@/lib/politica'
 import { useAppointmentRescheduleHistory, useUpdateAgendamento } from './api'
 import type { Agendamento } from '@/types/domain'
 
@@ -29,7 +30,8 @@ export function AppointmentSidePanel({
   const { data: cliente } = useCliente(agendamento?.clienteId)
   const { data: barbeiros = [] } = useBarbeiros()
   const { data: servicos = [] } = useServicos()
-  const configFidelidade = fidelidadeDa(useBarbearia().data)
+  const { data: barbearia } = useBarbearia()
+  const configFidelidade = fidelidadeDa(barbearia)
   // Selo só com o programa ligado e se o serviço conta selo.
   const creditaSelo =
     configFidelidade.ativa && (servicos.find((s) => s.id === agendamento?.servicoId)?.contaFidelidade ?? true)
@@ -88,10 +90,8 @@ export function AppointmentSidePanel({
     atualizar.mutate(
       { id: agendamento.id, patch: { status: 'cancelado' } },
       {
-        onSuccess: () => {
-          toast.success(
-            `Agendamento cancelado — crédito de R$ ${agendamento.pago ? '55' : '0'} lançado na conta do cliente`,
-          )
+        onSuccess: (resposta) => {
+          toast.success(confirmacaoCancelamento({...agendamento, ...resposta}, barbearia?.regras))
           onClose()
         },
       },
@@ -277,7 +277,7 @@ export function AppointmentSidePanel({
         onConfirm={cancelar}
       >
         <div className="rounded-lg border border-gold/35 bg-gold-soft p-3 text-[12.5px] leading-relaxed text-ink-gold">
-          Política de reembolso: cancelamento com +2h de antecedência gera <b>crédito integral</b> na conta do cliente.
+          {agendamento ? avisoCancelamento(agendamento, barbearia?.regras) : ''}{' '}
           O agendamento continua visível na agenda marcado como cancelado, e o horário volta a ficar livre.
         </div>
       </ConfirmDialog>

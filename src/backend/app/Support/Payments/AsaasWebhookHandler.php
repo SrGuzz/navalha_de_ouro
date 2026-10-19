@@ -44,6 +44,7 @@ class AsaasWebhookHandler
         $providerEventId = data_get($payload, 'id'); // pode não existir
 
         $novoStatus = AsaasStatusMapper::fromEvent($evento);
+        $isRefundEvent = in_array($evento, ['PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS'], true);
         // Cobranças de assinatura: além do status da assinatura, o histórico da
         // cobrança (extrato do cliente) acompanha criação, atualização e estorno.
         $isMembershipEvent = $providerSubscriptionId && in_array($evento, [
@@ -51,12 +52,12 @@ class AsaasWebhookHandler
             'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
             'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS',
         ], true);
-        if (($novoStatus === null && ! $isMembershipEvent) || ! $providerPaymentId) {
+        if (($novoStatus === null && ! $isMembershipEvent && ! $isRefundEvent) || ! $providerPaymentId) {
             return; // evento irrelevante ao ciclo básico
         }
 
         // Chave de deduplicação: id do evento (se houver) ou hash do conteúdo.
-        $dedupKey = $providerEventId ?: hash('sha256', "asaas|{$evento}|{$providerPaymentId}|{$providerStatus}");
+        $dedupKey = $providerEventId ?: hash('sha256', "asaas|{$evento}|{$providerPaymentId}|{$providerStatus}|".json_encode(data_get($payload, 'payment.refunds', [])));
         if ($conta) {
             // Por conta: um evento enviado à URL de uma barbearia não "gasta" a
             // deduplicação do mesmo evento na URL de outra.
@@ -82,7 +83,16 @@ class AsaasWebhookHandler
 
         if ($payment) {
             // Regra central (idempotente, com lock e guarda de estado).
-            $this->synchronizer->sync($payment->id, $novoStatus);
+            if ($isRefundEvent || data_get($payload, 'payment.refunds')) {
+                $tenant = Tenant::findOrFail($payment->tenant_id);
+                app(CurrentTenant::class)->run($tenant, function () use ($payment, $payload, $evento, $providerStatus) {
+                    $service = app(PaymentRefundService::class);
+                    $service->observe($payment, PaymentResult::ok((string) $payment->provider_payment_id, $providerStatus, refunds: (array) data_get($payload, 'payment.refunds', [])), 'webhook', event: $evento);
+                    $service->finalize($payment->fresh()->refundOperation);
+                });
+            } elseif ($novoStatus !== null) {
+                $this->synchronizer->sync($payment->id, $novoStatus);
+            }
         }
 
         // Uma cobrança gerada por assinatura do Plano Clube não possui registro

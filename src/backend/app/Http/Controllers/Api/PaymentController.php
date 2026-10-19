@@ -17,6 +17,7 @@ use App\Support\Payments\PaymentDeclinedException;
 use App\Support\Payments\PaymentManager;
 use App\Support\Payments\PaymentNeedsDocumentException;
 use App\Support\Payments\PaymentNotConfiguredException;
+use App\Support\Payments\PaymentRefundService;
 use App\Support\Tenant\ProtecaoFaltas;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -145,6 +146,17 @@ class PaymentController extends Controller
 
     public function show(Payment $payment)
     {
+        $operation = $payment->refundOperation;
+        if (($operation && ($operation->needs_verification || ($operation->intent && ! $operation->finalized_at)))
+            || (! $operation && $payment->status === PaymentStatus::Refunded)) {
+            try {
+                app(PaymentRefundService::class)->reconcile($payment);
+            } catch (\Throwable $e) {
+                report($e); // A lookup failure never proves a failed or completed refund.
+            }
+            $payment = $payment->fresh();
+        }
+
         return new PaymentResource($payment);
     }
 }

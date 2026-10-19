@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/http'
 import type { PlatformUser } from '@/store/auth-store'
+import type { DadosEstorno } from '@/types/domain'
 import type { AvailableMethod, BillingType as SaasBillingType, InvoiceEvent, PaymentInstructions } from '@/features/faturas/api'
 
 /** Estrutura do paginador do Laravel. */
@@ -366,7 +367,7 @@ export function offerInvoiceMethod(id: string, method: 'PIX' | 'BOLETO') {
 }
 
 // --- Client payments (observability) ---
-export interface PaymentRow {
+export interface PaymentRow extends DadosEstorno {
   id: string
   tenantId: string
   tenantNome: string | null

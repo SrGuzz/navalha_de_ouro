@@ -69,11 +69,11 @@ final class Recebimentos
                 ]);
             });
 
-        $site = Payment::query()->toBase()
+        $site = Payment::query()->with('refundOperation.movements')
             ->whereIn('method', array_keys(self::FORMA_ONLINE))
             ->whereIn('status', [PaymentStatus::Paid->value, PaymentStatus::Refunded->value])
             ->whereNotNull('paid_at')
-            ->where(fn ($q) => $q->whereBetween('paid_at', [$deUtc, $ateUtc])->orWhereBetween('refunded_at', [$deUtc, $ateUtc]))
+            ->where(fn ($q) => $q->whereBetween('paid_at', [$deUtc, $ateUtc])->orWhereBetween('refunded_at', [$deUtc, $ateUtc])->orWhereHas('refundOperation.movements', fn ($q) => $q->whereBetween('observed_at', [$deUtc, $ateUtc])))
             ->get(['id', 'amount', 'method', 'paid_at', 'refunded_at', 'cliente_id', 'agendamento_id']);
         $legado = self::horariosCobradosNaComanda($site->pluck('agendamento_id')->filter()->unique()->values()->all());
         foreach ($site as $p) {
@@ -81,12 +81,19 @@ final class Recebimentos
                 continue;
             }
             $extra = ['clienteId' => $p->cliente_id, 'agendamentoId' => $p->agendamento_id];
-            $forma = self::FORMA_ONLINE[$p->method] ?? 'pix';
+            $forma = self::FORMA_ONLINE[$p->method->value] ?? 'pix';
             if ($noPeriodo($p->paid_at)) {
                 $itens[] = $linha($p->paid_at, (float) $p->amount, self::SITE, $forma, false, $extra);
             }
-            if ($noPeriodo($p->refunded_at)) {
-                $itens[] = $linha($p->refunded_at, (float) $p->amount, self::SITE, $forma, true, $extra);
+            $operation = $p->refundOperation;
+            $baseline = $operation ? (float) $operation->legacy_accounted_amount : (float) $p->amount;
+            if ($baseline > 0 && $noPeriodo($p->refunded_at)) {
+                $itens[] = $linha($p->refunded_at, $baseline, self::SITE, $forma, true, $extra);
+            }
+            foreach ($operation?->movements ?? [] as $movement) {
+                if ($noPeriodo($movement->observed_at)) {
+                    $itens[] = $linha($movement->observed_at, (float) $movement->amount, self::SITE, $forma, true, $extra);
+                }
             }
         }
 

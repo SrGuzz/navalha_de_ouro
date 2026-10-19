@@ -165,7 +165,18 @@ export interface Cliente {
   bloqueioMotivo?: string
 }
 
-export interface Agendamento {
+/** Estado de estorno confirmado pelo servidor; opcional em respostas antigas. */
+export interface DadosEstorno {
+  refundStatus?: 'requested' | 'pending' | 'completed' | 'failed' | null
+  refundAmount?: string | null
+  refundConfirmedAmount?: string
+  refundRequestedAt?: string | null
+  refundAcceptedAt?: string | null
+  refundCompletedAt?: string | null
+  refundNeedsVerification?: boolean
+}
+
+export interface Agendamento extends DadosEstorno {
   id: string
   clienteId: string
   clienteNome: string

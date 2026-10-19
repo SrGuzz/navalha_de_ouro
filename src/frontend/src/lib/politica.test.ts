@@ -22,10 +22,12 @@ describe('textos de cancelamento a partir das regras', () => {
   })
 
   it('no prazo: estorno para pagamento online, crédito para pagamento na barbearia', () => {
-    expect(avisoCancelamento({ ...longe, pago: true, formaPagamento: 'pix' }, regras(), AGORA)).toMatch(/estornado/)
+    expect(avisoCancelamento({ ...longe, pago: true, formaPagamento: 'pix' }, regras(), AGORA)).toMatch(/estorno será solicitado/)
+    expect(avisoCancelamento({ ...longe, pago: true, formaPagamento: 'pix' }, regras(), AGORA)).toMatch(/conclusão depende da confirmação do provedor/)
     expect(avisoCancelamento({ ...longe, pago: true, formaPagamento: 'dinheiro' }, regras(), AGORA)).toMatch(/crédito/)
     expect(avisoCancelamento(longe, regras(), AGORA)).toBe('Nada foi cobrado: o horário só será liberado.')
-    expect(confirmacaoCancelamento({ ...longe, pago: true, formaPagamento: 'cartao' }, regras(), AGORA)).toMatch(/estorno/)
+    expect(confirmacaoCancelamento({ ...longe, pago: true, formaPagamento: 'cartao' }, regras(), AGORA)).toMatch(/estorno foi solicitado/)
+    expect(confirmacaoCancelamento({ ...longe, pago: true, formaPagamento: 'cartao' }, regras(), AGORA)).toMatch(/conclusão depende da confirmação do provedor/)
   })
 
   it('fora do prazo: avisa que não cancela ou que o sinal fica retido', () => {

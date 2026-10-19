@@ -8,6 +8,7 @@ use App\Models\AssinaturaCobranca;
 use App\Models\Cliente;
 use App\Models\Comanda;
 use App\Models\Payment;
+use App\Support\Payments\RefundView;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -68,7 +69,7 @@ class ExtratoClienteController extends Controller
                 'servicos' => $l['tipo'] === 'servico',
                 'assinatura' => $l['tipo'] === 'assinatura',
                 'presencial' => $l['tipo'] === 'presencial',
-                'estornos' => $l['tipo'] === 'estorno',
+                'estornos' => $l['tipo'] === 'estorno' || (($l['_refundOperation'] ?? false) && in_array($l['refundStatus'] ?? null, ['requested', 'pending', 'failed'], true)),
                 default => true,
             })
             ->sortByDesc(fn (array $l) => $l['data'].'|'.$l['id'])
@@ -79,7 +80,7 @@ class ExtratoClienteController extends Controller
 
         return response()->json([
             'resumo' => $resumo,
-            'data' => $filtrados->forPage($pagina, self::POR_PAGINA)->values()->map(fn (array $l) => array_diff_key($l, ['_estorno' => 1])),
+            'data' => $filtrados->forPage($pagina, self::POR_PAGINA)->values()->map(fn (array $l) => array_diff_key($l, ['_estorno' => 1, '_refundMovements' => 1, '_estornoValor' => 1, '_refundOperation' => 1]) + RefundView::forPayment(null)),
             'meta' => [
                 'currentPage' => $pagina,
                 'lastPage' => max(1, (int) ceil($total / self::POR_PAGINA)),
@@ -93,7 +94,7 @@ class ExtratoClienteController extends Controller
     private function servicos(Cliente $cliente): Collection
     {
         return Payment::where('cliente_id', $cliente->id)
-            ->with(['agendamento' => fn ($q) => $q->with('barbeiro:id,nome')])
+            ->with(['agendamento' => fn ($q) => $q->with('barbeiro:id,nome'), 'refundOperation.movements'])
             ->latest()
             ->limit(self::MAX_POR_FONTE)
             ->get()
@@ -113,8 +114,11 @@ class ExtratoClienteController extends Controller
                     'data' => ($p->paid_at ?? $p->created_at)?->toIso8601String(),
                     'vencimento' => $p->status === PaymentStatus::Pending ? $p->expires_at?->toIso8601String() : null,
                     'partes' => [],
-                    '_estorno' => $p->status === PaymentStatus::Refunded ? ($p->refunded_at ?? $p->updated_at)?->toIso8601String() : null,
-                ];
+                    '_estorno' => $p->status === PaymentStatus::Refunded && (! $p->refundOperation || (float) $p->refundOperation->legacy_accounted_amount > 0) ? ($p->refunded_at ?? $p->updated_at)?->toIso8601String() : null,
+                    '_estornoValor' => $p->refundOperation?->legacy_accounted_amount ?? $p->amount,
+                    '_refundOperation' => $p->refundOperation !== null,
+                    '_refundMovements' => $p->refundOperation?->movements->map(fn ($m) => ['id' => $m->id, 'amount' => $m->amount, 'at' => $m->observed_at->toIso8601String()])->all() ?? [],
+                ] + RefundView::forPayment($p);
             });
     }
 
@@ -180,23 +184,19 @@ class ExtratoClienteController extends Controller
     /** Cada cobrança estornada gera um lançamento de ENTRADA na data do estorno. */
     private function estornos(Collection $lancamentos): Collection
     {
-        return $lancamentos
-            ->filter(fn (array $l) => $l['_estorno'] !== null)
-            ->map(fn (array $l) => [
-                'id' => 'est_'.$l['id'],
-                'tipo' => 'estorno',
-                'titulo' => 'Estorno · '.$l['titulo'],
-                'detalhe' => 'Valor devolvido pela forma de pagamento original.',
-                'valor' => $l['valor'],
-                'sentido' => 'entrada',
-                'status' => 'estornado',
-                'metodo' => $l['metodo'],
-                'data' => $l['_estorno'],
-                'vencimento' => null,
-                'partes' => [],
-                '_estorno' => null,
-            ])
-            ->values();
+        return $lancamentos->flatMap(function (array $l) {
+            $facts = $l['_refundMovements'] ?? [];
+            if ($l['_estorno'] !== null) {
+                $facts[] = ['id' => 'legacy', 'amount' => $l['_estornoValor'] ?? $l['valor'], 'at' => $l['_estorno'], 'legacy' => true];
+            }
+
+            return collect($facts)->map(fn ($fact) => [
+                'id' => 'est_'.$l['id'].'_'.$fact['id'], 'tipo' => 'estorno', 'titulo' => 'Estorno - '.$l['titulo'],
+                'detalhe' => 'Valor devolvido pela forma de pagamento original.', 'valor' => $fact['amount'],
+                'sentido' => 'entrada', 'status' => 'estornado', 'metodo' => $l['metodo'], 'data' => $fact['at'],
+                'vencimento' => null, 'partes' => [], '_estorno' => null,
+            ] + (empty($fact['legacy']) ? ['refundStatus' => 'completed', 'refundAmount' => $fact['amount'], 'refundConfirmedAmount' => $fact['amount'], 'refundCompletedAt' => $fact['at'], 'refundNeedsVerification' => false] : []) + array_intersect_key($l, array_flip(['refundStatus', 'refundAmount', 'refundConfirmedAmount', 'refundRequestedAt', 'refundAcceptedAt', 'refundCompletedAt', 'refundNeedsVerification'])));
+        })->values();
     }
 
     /** @return array<string, mixed> */
