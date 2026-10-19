@@ -2,14 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\ComandaController;
 use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Comanda;
+use App\Models\ComandaPagamento;
 use App\Models\Produto;
 use App\Models\Servico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Tests\TestCase;
 
 class ComandaApiTest extends TestCase
@@ -226,5 +232,165 @@ class ComandaApiTest extends TestCase
 
         $this->assertSame('aberta', $comanda->fresh()->status);
         $this->assertEquals(10.0, (float) $c->fresh()->creditos);
+    }
+
+    public function test_binding_lido_antes_do_pagamento_nao_permite_liquidar_duas_vezes(): void
+    {
+        $cliente = $this->cliente(['creditos' => 50]);
+        $comanda = $this->comandaComTotal($cliente, 24.56);
+        // Simula a segunda requisição já resolvida enquanto a primeira ainda paga.
+        $bindingAntigo = Comanda::findOrFail($comanda->id);
+        $pagamentos = [['forma' => 'credito', 'valor' => 24.56]];
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", compact('pagamentos'))->assertOk();
+
+        try {
+            app(ComandaController::class)->pagar(Request::create('/', 'POST', compact('pagamentos')), $bindingAntigo);
+            $this->fail('A segunda liquidação deve recusar a comanda já fechada.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('comanda', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('comanda_pagamentos', 1);
+        $this->assertSame('fechada', $comanda->fresh()->status);
+        $this->assertEquals(25.44, (float) $cliente->fresh()->creditos);
+    }
+
+    public function test_retry_http_preserva_pagamento_dividido_com_centavos(): void
+    {
+        $comanda = $this->comandaComTotal($this->cliente(), 24.56);
+        $pagamentos = [['forma' => 'dinheiro', 'valor' => 10], ['forma' => 'pix', 'valor' => 14.56]];
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", compact('pagamentos'))->assertOk();
+        $fechadaEm = $comanda->fresh()->fechada_em;
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", compact('pagamentos'))
+            ->assertUnprocessable()->assertJsonValidationErrorFor('comanda');
+
+        $this->assertDatabaseCount('comanda_pagamentos', 2);
+        $this->assertEqualsWithDelta(24.56, $comanda->pagamentos()->sum('valor'), 0.00001);
+        $this->assertTrue($fechadaEm->equalTo($comanda->fresh()->fechada_em));
+        $this->assertDatabaseHas('comanda_pagamentos', ['comanda_id' => $comanda->id, 'forma' => 'dinheiro', 'valor' => 10, 'caixa_id' => null]);
+        $this->assertDatabaseHas('comanda_pagamentos', ['comanda_id' => $comanda->id, 'forma' => 'pix', 'valor' => 14.56]);
+    }
+
+    public function test_duas_comandas_nao_reutilizam_creditos_ja_gastos(): void
+    {
+        $cliente = $this->cliente(['creditos' => 40]);
+        $primeira = $this->comandaComTotal($cliente, 30);
+        $segunda = $this->comandaComTotal($cliente, 30);
+        $pagamentos = [['forma' => 'credito', 'valor' => 30]];
+
+        $this->postJson("/api/comandas/{$primeira->id}/pagar", compact('pagamentos'))->assertOk();
+        $this->postJson("/api/comandas/{$segunda->id}/pagar", compact('pagamentos'))
+            ->assertUnprocessable()->assertJsonValidationErrorFor('pagamentos');
+
+        $this->assertSame('aberta', $segunda->fresh()->status);
+        $this->assertDatabaseCount('comanda_pagamentos', 1);
+        $this->assertEquals(10, (float) $cliente->fresh()->creditos);
+    }
+
+    public function test_falha_apos_primeiro_pagamento_reverte_liquidacao_inteira(): void
+    {
+        $cliente = $this->cliente(['creditos' => 20]);
+        $comanda = $this->comandaComTotal($cliente, 24.56);
+        $dispatcher = ComandaPagamento::getEventDispatcher();
+        ComandaPagamento::setEventDispatcher(clone $dispatcher);
+        ComandaPagamento::created(function () {
+            throw new RuntimeException('Falha após inserir pagamento');
+        });
+
+        try {
+            app(ComandaController::class)->pagar(Request::create('/', 'POST', [
+                'pagamentos' => [['forma' => 'credito', 'valor' => 20], ['forma' => 'pix', 'valor' => 4.56]],
+            ]), $comanda);
+            $this->fail('A falha simulada deve interromper a liquidação.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Falha após inserir pagamento', $exception->getMessage());
+        } finally {
+            ComandaPagamento::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertDatabaseCount('comanda_pagamentos', 0);
+        $this->assertSame('aberta', $comanda->fresh()->status);
+        $this->assertNull($comanda->fresh()->fechada_em);
+        $this->assertEquals(20, (float) $cliente->fresh()->creditos);
+    }
+
+    public function test_falha_apos_debitar_creditos_reverte_pagamentos_saldo_e_fechamento(): void
+    {
+        $cliente = $this->cliente(['creditos' => 30]);
+        $comanda = $this->comandaComTotal($cliente, 24.56);
+        $dispatcher = Comanda::getEventDispatcher();
+        Comanda::setEventDispatcher(clone $dispatcher);
+        Comanda::updating(function (Comanda $comanda) use ($cliente) {
+            $this->assertEqualsWithDelta(5.44, (float) $cliente->fresh()->creditos, 0.00001);
+            $this->assertSame(1, $comanda->pagamentos()->count());
+            throw new RuntimeException('Falha após debitar créditos');
+        });
+
+        try {
+            app(ComandaController::class)->pagar(Request::create('/', 'POST', [
+                'pagamentos' => [['forma' => 'credito', 'valor' => 24.56]],
+            ]), $comanda);
+            $this->fail('A falha simulada deve interromper a liquidação.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Falha após debitar créditos', $exception->getMessage());
+        } finally {
+            Comanda::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertDatabaseCount('comanda_pagamentos', 0);
+        $this->assertSame('aberta', $comanda->fresh()->status);
+        $this->assertNull($comanda->fresh()->fechada_em);
+        $this->assertEquals(30, (float) $cliente->fresh()->creditos);
+    }
+
+    public function test_liquidacao_sem_pagamentos_exige_itens_cobertos(): void
+    {
+        $comanda = $this->comandaAberta($this->cliente());
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", ['pagamentos' => []])
+            ->assertUnprocessable()->assertJsonValidationErrorFor('pagamentos');
+
+        $item = $comanda->itens()->create([
+            'nome' => 'Corte pelo plano', 'tipo' => 'servico', 'quantidade' => 1, 'valor' => 55, 'coberto' => true,
+        ]);
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", ['pagamentos' => []])->assertOk();
+
+        $this->assertSame('fechada', $comanda->fresh()->status);
+        $this->assertDatabaseCount('comanda_pagamentos', 0);
+        $this->assertTrue($item->fresh()->coberto);
+    }
+
+    public function test_cliente_nao_pode_liquidar_comanda_pelo_painel(): void
+    {
+        $cliente = $this->cliente(['creditos' => 50]);
+        $comanda = $this->comandaComTotal($cliente, 24.56);
+        Sanctum::actingAs($cliente);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", [
+            'pagamentos' => [['forma' => 'credito', 'valor' => 24.56]],
+        ])->assertForbidden();
+
+        $this->assertSame('aberta', $comanda->fresh()->status);
+        $this->assertDatabaseCount('comanda_pagamentos', 0);
+        $this->assertEquals(50, (float) $cliente->fresh()->creditos);
+    }
+
+    public function test_nao_liquida_comanda_de_outro_tenant(): void
+    {
+        $outroTenant = $this->criarTenant('outro-pdv', 'outropdv');
+        $this->comoTenant($outroTenant);
+        $cliente = $this->cliente(['creditos' => 50]);
+        $comanda = $this->comandaComTotal($cliente, 24.56);
+        $this->comoTenant($this->tenant);
+
+        $this->postJson("/api/comandas/{$comanda->id}/pagar", [
+            'pagamentos' => [['forma' => 'credito', 'valor' => 24.56]],
+        ])->assertNotFound();
+
+        $this->comoTenant($outroTenant);
+        $this->assertSame('aberta', $comanda->fresh()->status);
+        $this->assertDatabaseCount('comanda_pagamentos', 0);
+        $this->assertEquals(50, (float) $cliente->fresh()->creditos);
     }
 }

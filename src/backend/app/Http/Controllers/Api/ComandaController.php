@@ -203,8 +203,6 @@ class ComandaController extends Controller
      */
     public function pagar(Request $request, Comanda $comanda)
     {
-        $this->assertAberta($comanda);
-
         // Sem pagamentos só quando não há nada a cobrar (tudo pelo plano ou pago pelo site).
         $data = $request->validate([
             'pagamentos' => ['present', 'array'],
@@ -212,35 +210,41 @@ class ComandaController extends Controller
             'pagamentos.*.valor' => ['required', 'numeric', 'min:0.01'],
         ]);
 
-        $comanda->load('itens');
-        // Itens cobertos pelo plano ou pagos pelo site não entram no valor a pagar.
-        $total = round($comanda->itens->sum(fn ($i) => $i->coberto || $i->payment_id ? 0 : $i->valor * $i->quantidade), 2);
-        $soma = round(collect($data['pagamentos'])->sum('valor'), 2);
+        $comanda = DB::transaction(function () use ($comanda, $data) {
+            // O binding pode ter sido lido antes de outra requisição fechar a comanda.
+            $comanda = Comanda::whereKey($comanda->id)->lockForUpdate()->firstOrFail();
+            $this->assertAberta($comanda);
+            $comanda->load('itens');
+            // Itens cobertos pelo plano ou pagos pelo site não entram no valor a pagar.
+            $total = round($comanda->itens->sum(fn ($i) => $i->coberto || $i->payment_id ? 0 : $i->valor * $i->quantidade), 2);
+            $soma = round(collect($data['pagamentos'])->sum('valor'), 2);
 
-        if ($comanda->itens->isEmpty()) {
-            throw ValidationException::withMessages(['pagamentos' => 'Lance ao menos um item antes de fechar a comanda.']);
-        }
-        if (abs($soma - $total) > 0.001) {
-            throw ValidationException::withMessages([
-                'pagamentos' => 'A soma dos pagamentos deve ser igual ao total da comanda.',
-            ]);
-        }
-
-        $creditoUsado = round(collect($data['pagamentos'])->where('forma', 'credito')->sum('valor'), 2);
-        $cliente = $comanda->cliente_id ? Cliente::find($comanda->cliente_id) : null;
-        if ($creditoUsado > 0) {
-            if (! $cliente) {
-                throw ValidationException::withMessages(['pagamentos' => 'Comanda sem cliente vinculado para usar créditos.']);
+            if ($comanda->itens->isEmpty()) {
+                throw ValidationException::withMessages(['pagamentos' => 'Lance ao menos um item antes de fechar a comanda.']);
             }
-            if (round((float) $cliente->creditos, 2) + 0.001 < $creditoUsado) {
-                throw ValidationException::withMessages(['pagamentos' => 'Créditos insuficientes do cliente.']);
+            if (abs($soma - $total) > 0.001) {
+                throw ValidationException::withMessages([
+                    'pagamentos' => 'A soma dos pagamentos deve ser igual ao total da comanda.',
+                ]);
             }
-        }
 
-        // Vincula o recebimento ao caixa aberto (se houver), para os totais do dia.
-        $caixaId = Caixa::where('status', 'aberto')->latest('aberto_em')->value('id');
+            $creditoUsado = round(collect($data['pagamentos'])->where('forma', 'credito')->sum('valor'), 2);
+            $cliente = null;
+            if ($creditoUsado > 0) {
+                // Trava o saldo antes dos inserts: duas comandas do mesmo cliente
+                // precisam validar créditos em sequência, sem upgrade de lock da FK.
+                $cliente = $comanda->cliente_id ? Cliente::whereKey($comanda->cliente_id)->lockForUpdate()->first() : null;
+                if (! $cliente) {
+                    throw ValidationException::withMessages(['pagamentos' => 'Comanda sem cliente vinculado para usar créditos.']);
+                }
+                if (round((float) $cliente->creditos, 2) + 0.001 < $creditoUsado) {
+                    throw ValidationException::withMessages(['pagamentos' => 'Créditos insuficientes do cliente.']);
+                }
+            }
 
-        DB::transaction(function () use ($comanda, $data, $creditoUsado, $cliente, $caixaId) {
+            // Vincula o recebimento ao caixa aberto (se houver), para os totais do dia.
+            $caixaId = Caixa::where('status', 'aberto')->latest('aberto_em')->value('id');
+
             foreach ($data['pagamentos'] as $p) {
                 $comanda->pagamentos()->create(['forma' => $p['forma'], 'valor' => $p['valor'], 'caixa_id' => $caixaId]);
             }
@@ -248,6 +252,8 @@ class ComandaController extends Controller
                 $cliente->decrement('creditos', $creditoUsado);
             }
             $comanda->update(['status' => 'fechada', 'fechada_em' => now()]);
+
+            return $comanda;
         });
 
         return new ComandaResource($comanda->fresh()->load('itens'));
