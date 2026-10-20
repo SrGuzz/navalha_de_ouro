@@ -82,7 +82,7 @@ export function AdminLoginPage() {
           type="button"
           variant="outline"
           onClick={() => navigate('/')}
-          className="mt-3 h-11 w-full hover:border-gold hover:text-gold"
+          className="mt-3 h-auto min-h-11 w-full whitespace-normal text-center hover:border-gold hover:text-gold"
         >
           Ver página pública da barbearia
         </Button>

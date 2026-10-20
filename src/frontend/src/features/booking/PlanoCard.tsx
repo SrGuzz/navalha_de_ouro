@@ -32,9 +32,9 @@ export function PlanoCard({ plano, atual, popular, temAssinaturaAtual, verifican
           {atual ? 'SEU PLANO ATUAL' : 'MAIS POPULAR'}
         </div>
       )}
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="text-sm font-bold text-ink-gold">{plano.nome}</div>
-        <div className="flex-none">
+        <div className="ml-auto flex-none">
           <span className="text-lg font-bold text-ink">{formatBRL(plano.precoMensal)}</span>
           <span className="text-[11.5px] text-muted-foreground">/mês</span>
         </div>

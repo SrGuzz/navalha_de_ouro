@@ -19,7 +19,7 @@ function LegalPage({ eyebrow, title, description, children }: LegalPageProps) {
   return (
     <div className="min-h-screen bg-surface-1 text-foreground">
       <header className="border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-5 py-4">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-y-3 px-5 py-4">
           <a
             href="/"
             className="flex items-center gap-3"
@@ -41,7 +41,7 @@ function LegalPage({ eyebrow, title, description, children }: LegalPageProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-5 py-12 sm:py-16">
+      <main className="mx-auto max-w-4xl wrap-break-word px-5 py-12 sm:py-16">
         <div className="mb-10 border-b border-border pb-8">
           <p className="mb-3 text-xs font-semibold tracking-[0.18em] text-gold uppercase">
             {eyebrow}
