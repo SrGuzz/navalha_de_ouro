@@ -127,14 +127,15 @@ class MultiServicoAgendamentoTest extends TestCase
         $this->assertDatabaseCount('agendamentos', 0);
     }
 
-    public function test_recusa_adicional_inexistente_repetido_ou_com_plano(): void
+    public function test_recusa_adicional_inexistente_repetido_ou_plano_sem_assinatura(): void
     {
         $this->atuarComoDono();
 
         $this->agendar(['servicosAdicionais' => ['nao-existe']])->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
         $this->agendar(['servicosAdicionais' => ['corte']])->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
         $this->agendar(['servicosAdicionais' => ['barba', 'barba']])->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais.0');
-        $this->agendar(['formaPagamento' => 'plano'])->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
+        // Sem assinatura, o plano é recusado (com extras, o plano cobre os que estiverem nele).
+        $this->agendar(['formaPagamento' => 'plano'])->assertStatus(422)->assertJsonValidationErrorFor('formaPagamento');
         $this->assertSame(0, Agendamento::count());
     }
 

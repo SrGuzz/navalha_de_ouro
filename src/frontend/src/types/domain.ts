@@ -261,6 +261,8 @@ export interface Assinante {
 }
 
 export interface MembershipBenefit {
+  /** Extras do mesmo horário consultados: quais o plano cobriria (o servidor decide de novo na reserva). */
+  adicionais?: Array<{ servicoId: string; coberto: boolean }>
   professionalRule?: ProfessionalRule | null
   eligibleBarberIds?: string[]
   professionals?: Array<{

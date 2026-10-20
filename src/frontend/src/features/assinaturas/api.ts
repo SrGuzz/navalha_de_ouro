@@ -18,17 +18,19 @@ export function useMembershipBenefit(
   barbeiroId?: string,
   duracaoMin?: number,
   agendamentoId?: string,
+  adicionais: string[] = [],
 ) {
+  const adicionaisQuery = adicionais.map((id) => `&adicionais[]=${encodeURIComponent(id)}`).join('')
   const clienteQuery = clienteId ? `&clienteId=${encodeURIComponent(clienteId)}` : ''
   const horarioQuery = inicioMin === undefined ? '' : `&inicioMin=${inicioMin}`
   const profissionalQuery = barbeiroId ? `&barbeiroId=${encodeURIComponent(barbeiroId)}` : ''
   const duracaoQuery = duracaoMin === undefined ? '' : `&duracaoMin=${duracaoMin}`
   const agendamentoQuery = agendamentoId ? `&agendamentoId=${encodeURIComponent(agendamentoId)}` : ''
   return useQuery({
-    queryKey: ['membership-benefit', servicoId, data, clienteId, inicioMin, barbeiroId, duracaoMin, agendamentoId],
+    queryKey: ['membership-benefit', servicoId, data, clienteId, inicioMin, barbeiroId, duracaoMin, agendamentoId, ...(adicionais.length ? [adicionais.join(',')] : [])],
     queryFn: () =>
       apiGet<MembershipBenefit>(
-        `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}${horarioQuery}${profissionalQuery}${duracaoQuery}${agendamentoQuery}`,
+        `/api/assinatura/beneficio?servicoId=${encodeURIComponent(servicoId ?? '')}&data=${encodeURIComponent(data ?? '')}${clienteQuery}${horarioQuery}${profissionalQuery}${duracaoQuery}${agendamentoQuery}${adicionaisQuery}`,
       ),
     enabled: !!servicoId && !!data && (clienteId === undefined || !!clienteId),
     // Saldo do plano (local ou de rede) sempre do servidor: revogação, estorno ou

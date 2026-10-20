@@ -249,18 +249,25 @@ class RelatoriosDeAssinaturas extends RelatorioDoPainel
         $porCliente = $ativas->keyBy('cliente_id');
         $usos = Agendamento::query()->where('assinante', true)->where('forma_pagamento', 'plano')
             ->whereIn('status', ['concluido', 'noshow'])->whereBetween('data', [$this->de, HistoricoDeClientes::fimDoDia($this->ate)])
-            ->whereIn('cliente_id', $porCliente->keys())->get(['cliente_id', 'servico_id', 'status']);
+            ->whereIn('cliente_id', $porCliente->keys())->get(['cliente_id', 'servico_id', 'servicos_adicionais', 'status']);
 
         $porAssinante = [];
         foreach ($usos as $u) {
-            $s = $this->servicos()->get($u->servico_id ?? '');
-            $preco = (float) ($s?->preco ?? 0);
-            $l = &$porAssinante[$u->cliente_id];
-            $l['usos'] = ($l['usos'] ?? 0) + 1;
-            $l['usado'] = ($l['usado'] ?? 0) + $preco;
-            // Falta conta como uso do plano, mas não gera comissão.
-            $l['comissao'] = ($l['comissao'] ?? 0) + ($u->status === 'concluido' ? $preco * (float) ($s?->comissao_pct ?? 0) / 100 : 0);
-            unset($l);
+            // Principal e os extras que o plano cobriu na reserva (cada um é um uso).
+            $cobertos = [
+                ['servicoId' => $u->servico_id, 'preco' => null],
+                ...array_filter($u->adicionais(), fn ($e) => ($e['plano'] ?? false) === true),
+            ];
+            foreach ($cobertos as $c) {
+                $s = $this->servicos()->get($c['servicoId'] ?? '');
+                $preco = (float) ($c['preco'] ?? $s?->preco ?? 0);
+                $l = &$porAssinante[$u->cliente_id];
+                $l['usos'] = ($l['usos'] ?? 0) + 1;
+                $l['usado'] = ($l['usado'] ?? 0) + $preco;
+                // Falta conta como uso do plano, mas não gera comissão.
+                $l['comissao'] = ($l['comissao'] ?? 0) + ($u->status === 'concluido' ? $preco * (float) ($s?->comissao_pct ?? 0) / 100 : 0);
+                unset($l);
+            }
         }
 
         $planos = $ativas->groupBy('plano_id')->map(function (Collection $deste) use ($porAssinante) {

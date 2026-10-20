@@ -123,9 +123,10 @@ class MembershipEntitlementService
         }
 
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
-        $uses = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
-            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura));
-        $total = $this->saldo($item, $uses->count(), $inicio, $fim);
+        $todos = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId);
+        // Grupos de profissionais contam só o serviço principal (extras não usam itens com grupos).
+        $uses = $todos->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura));
+        $total = $this->saldo($item, $this->vezesDoItem($item, $todos, $assinatura), $inicio, $fim);
         $professional = app(ProfessionalBenefitRule::class)->balance($item, $uses, $total, $assinatura->tenant_id, $barbeiroId, $data, $inicioMin, $duracaoMin ?? $servico->duracao_min, $ignorarAgendamentoId);
 
         return array_merge($base, $total, $professional);
@@ -245,9 +246,7 @@ class MembershipEntitlementService
                 ]);
             }
 
-            $usados = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId)
-                ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
-                ->count();
+            $usados = $this->vezesDoItem($item, $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId), $assinatura);
 
             $total = $this->saldo($item, $usados, $inicio, $fim);
             $professional = app(CurrentTenant::class)->run($unidade, fn () => app(ProfessionalBenefitRule::class)->balance($item, collect(), $total, $unidade->id, $barbeiroId, $data, $inicioMin, $duracaoMin ?? $servico->duracao_min, $ignorarAgendamentoId));
@@ -262,9 +261,7 @@ class MembershipEntitlementService
      */
     public function usosDoItem(Assinatura $assinatura, PlanoServico $item, Carbon $inicio, Carbon $fim): int
     {
-        return $this->usosNoCiclo($assinatura, $inicio, $fim)
-            ->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura))
-            ->count();
+        return $this->vezesDoItem($item, $this->usosNoCiclo($assinatura, $inicio, $fim), $assinatura);
     }
 
     /** @return array<string, mixed> */
@@ -472,7 +469,7 @@ class MembershipEntitlementService
             'fim' => $fim->copy()->subDay()->toDateString(),
             'itens' => app(MembershipBenefitVersions::class)->items($assinatura)->map(fn (PlanoServico $item) => [
                 'servicoNome' => (string) $item->servico_nome,
-                'usados' => $agendamentos->filter(fn (Agendamento $a) => $this->itemCobreAgendamento($item, $a, $assinatura))->count(),
+                'usados' => $this->vezesDoItem($item, $agendamentos, $assinatura),
                 'limite' => $item->quantidade === null ? null : (int) $item->quantidade,
             ])->values()->all(),
         ];
@@ -498,7 +495,7 @@ class MembershipEntitlementService
             ->where('forma_pagamento', 'plano')
             ->where('status', '!=', 'cancelado')
             ->when($ignorarAgendamentoId, fn ($q) => $q->where('id', '!=', $ignorarAgendamentoId));
-        $colunas = ['id', 'tenant_id', 'servico_id', 'servico_nome', 'servico_origem_id', 'data', 'inicio_min', 'barbeiro_id', 'benefit_version_id', 'benefit_group_id'];
+        $colunas = ['id', 'tenant_id', 'servico_id', 'servico_nome', 'servico_origem_id', 'servicos_adicionais', 'data', 'inicio_min', 'barbeiro_id', 'benefit_version_id', 'benefit_group_id'];
 
         $naOrigem = Agendamento::withoutGlobalScope(TenantScope::class)
             ->where('tenant_id', $assinatura->tenant_id)
@@ -590,7 +587,110 @@ class MembershipEntitlementService
             return true;
         }
 
-        return $this->legacyNameMatch((string) $item->servico_nome, (string) $agendamento->servico_nome);
+        return $this->legacyNameMatch((string) $item->servico_nome, $this->nomeDoPrincipal($agendamento));
+    }
+
+    /**
+     * Quantos usos do item o conjunto de horários consome: o serviço principal
+     * e, na barbearia da assinatura, cada serviço extra marcado como coberto
+     * pelo plano na reserva (`plano: true` no snapshot).
+     *
+     * @param  Collection<int, Agendamento>  $agendamentos
+     */
+    private function vezesDoItem(PlanoServico $item, Collection $agendamentos, Assinatura $assinatura): int
+    {
+        return (int) $agendamentos->sum(fn (Agendamento $a) => ($this->itemCobreAgendamento($item, $a, $assinatura) ? 1 : 0)
+            + ($a->tenant_id === $assinatura->tenant_id
+                ? collect($a->adicionais())->filter(fn (array $extra) => ($extra['plano'] ?? false) === true
+                    && $this->itemCobreExtra($item, $extra))->count()
+                : 0));
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function itemCobreExtra(PlanoServico $item, array $extra): bool
+    {
+        if ($item->servico_id && $item->servico_id === ($extra['servicoId'] ?? null)) {
+            return true;
+        }
+
+        return $this->legacyNameMatch((string) $item->servico_nome, (string) ($extra['nome'] ?? ''));
+    }
+
+    /** Nome do serviço principal: com extras, servico_nome é "Corte + Barba". */
+    private function nomeDoPrincipal(Agendamento $agendamento): string
+    {
+        $nome = (string) $agendamento->servico_nome;
+        $extras = array_filter(array_map(fn (array $e) => (string) ($e['nome'] ?? ''), $agendamento->adicionais()));
+        $sufixo = $extras === [] ? '' : ' + '.implode(' + ', $extras);
+
+        return $sufixo !== '' && str_ends_with($nome, $sufixo) ? substr($nome, 0, -strlen($sufixo)) : $nome;
+    }
+
+    /**
+     * Serviços extras de um horário pelo plano: cada um que o plano cobre (e
+     * ainda tem saldo no ciclo, contando o principal e os extras anteriores do
+     * mesmo horário) entra como `plano: true`; os demais, pagos na barbearia.
+     *
+     * Chame dentro da transação da reserva, depois do forService com lock (a
+     * assinatura já está travada). Só o plano desta barbearia cobre extras; no
+     * plano da rede e em itens com grupos de profissionais, o extra é pago.
+     *
+     * @param  list<array<string, mixed>>  $adicionais
+     * @return list<array<string, mixed>>
+     */
+    public function cobrirAdicionais(Cliente $cliente, string $servicoPrincipalId, array $adicionais, string $data, ?string $barbeiroId, ?string $ignorarAgendamentoId = null): array
+    {
+        $marcar = fn (array $extra, bool $coberto) => [...$extra, 'plano' => $coberto];
+        if ($adicionais === []) {
+            return [];
+        }
+        $assinatura = $this->assinaturaVigente($cliente, false);
+        $principal = Servico::withTrashed()->find($servicoPrincipalId);
+        if (! $assinatura || ! $principal) {
+            return array_map(fn (array $e) => $marcar($e, false), $adicionais);
+        }
+
+        $tz = app(CurrentTenant::class)->timezone();
+        $alvo = Carbon::parse($data, $tz)->startOfDay();
+        [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
+        $usos = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId);
+        $itens = app(MembershipBenefitVersions::class)->items($assinatura)->values();
+        $consumo = [];
+        $usados = function (int $i) use (&$consumo, $itens, $usos, $assinatura) {
+            return $consumo[$i] ??= $this->vezesDoItem($itens[$i], $usos, $assinatura);
+        };
+
+        $doPrincipal = $itens->search(fn (PlanoServico $item) => $this->itemCobreServico($item, $principal));
+        if ($doPrincipal !== false) {
+            $consumo[$doPrincipal] = $usados($doPrincipal) + 1;
+        }
+
+        return array_map(function (array $extra) use ($itens, $usados, &$consumo, $barbeiroId, $marcar) {
+            $servico = Servico::withTrashed()->find($extra['servicoId'] ?? null);
+            $i = $servico ? $itens->search(fn (PlanoServico $item) => $this->itemCobreServico($item, $servico)) : false;
+            if ($i === false || ! $this->regraPermiteExtra($itens[$i], $barbeiroId)) {
+                return $marcar($extra, false);
+            }
+            $limite = $itens[$i]->quantidade === null ? null : (int) $itens[$i]->quantidade;
+            if ($limite !== null && $usados($i) >= $limite) {
+                return $marcar($extra, false);
+            }
+            $consumo[$i] = $usados($i) + 1;
+
+            return $marcar($extra, true);
+        }, $adicionais);
+    }
+
+    /** Extra só usa item sem grupos de profissionais (qualquer um, ou só os escolhidos). */
+    private function regraPermiteExtra(PlanoServico $item, ?string $barbeiroId): bool
+    {
+        $regra = $item->professional_rule ?? ProfessionalBenefitRule::any();
+
+        return match ($regra['mode'] ?? 'any') {
+            'any' => true,
+            'selected' => $barbeiroId !== null && in_array($barbeiroId, $regra['barberIds'] ?? [], true),
+            default => false,
+        };
     }
 
     private function itemCobreServico(PlanoServico $item, Servico $servico): bool

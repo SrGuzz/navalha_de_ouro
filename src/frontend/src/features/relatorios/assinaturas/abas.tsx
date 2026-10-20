@@ -225,7 +225,7 @@ export function Rentabilidade({ dados }: { dados: DadosRentabilidade }) {
       </Cartao>
       <Regra>
         Valor usado = preço avulso dos serviços que o plano cobriu (a falta conta como uso, sem comissão). Sobra = mensalidade − comissão desses atendimentos, antes
-        das demais despesas. Os serviços adicionais não entram, porque são pagos à parte.
+        das demais despesas. Serviços extras do horário entram quando o plano os cobriu; os pagos à parte, não.
       </Regra>
     </div>
   )

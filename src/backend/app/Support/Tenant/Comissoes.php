@@ -43,7 +43,12 @@ class Comissoes
             [$valor, $comissao] = self::valorEComissao($a, $servicos);
             $linha = &$linhas[$a->barbeiro_id];
             $linha['atendimentos']++;
-            $linha[$a->assinante ? 'assinatura' : 'avulso'] += $valor;
+            // Pelo plano, só o que o plano cobriu vai para "assinatura"; extras pagos são avulsos.
+            $avulsoDoPlano = $a->assinante
+                ? array_sum(array_map(fn ($e) => ($e['plano'] ?? false) === true ? 0 : (float) ($e['preco'] ?? 0), $a->adicionais()))
+                : 0.0;
+            $linha['assinatura'] += $a->assinante ? $valor - $avulsoDoPlano : 0;
+            $linha['avulso'] += $a->assinante ? $avulsoDoPlano : $valor;
             $linha['total'] += $comissao;
             unset($linha);
         }

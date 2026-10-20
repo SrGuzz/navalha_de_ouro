@@ -70,12 +70,6 @@ class AgendamentoController extends Controller
         if (in_array($data['servicoId'], $ids, true)) {
             throw ValidationException::withMessages(['servicosAdicionais' => 'O mesmo serviço foi escolhido duas vezes.']);
         }
-        if ($ids !== [] && ($data['formaPagamento'] ?? null) === 'plano') {
-            throw ValidationException::withMessages([
-                'servicosAdicionais' => 'Serviços adicionais não entram no plano. Agende o serviço do plano sozinho.',
-            ]);
-        }
-
         $principal = Servico::whereKey($data['servicoId'])->where('ativo', true)->first();
         if (! $principal) {
             throw ValidationException::withMessages(['servicoId' => 'Este serviço não está mais disponível.']);
@@ -428,6 +422,11 @@ class AgendamentoController extends Controller
                 $data['servicoOrigemId'] = $beneficio['_servicoOrigemId'] ?? null;
                 $data['benefitVersionId'] = $beneficio['_benefitVersionId'] ?? null;
                 $data['benefitGroupId'] = $beneficio['_benefitGroupId'] ?? null;
+                // Extras do mesmo horário: cada um que o plano cobre (com saldo)
+                // gasta o próprio uso; os demais são pagos na barbearia.
+                $data['adicionais'] = app(MembershipEntitlementService::class)->cobrirAdicionais(
+                    $clienteDoBeneficio, $data['servicoId'], $data['adicionais'], $data['data'], $data['barbeiroId'],
+                );
             }
 
             return Agendamento::create([
@@ -664,6 +663,10 @@ class AgendamentoController extends Controller
                     'benefit_version_id' => $usoDoPlano['_benefitVersionId'] ?? null,
                     'benefit_group_id' => $usoDoPlano['_benefitGroupId'] ?? null,
                 ])->save();
+                // Na nova data, cada extra é conferido de novo (saldo do ciclo).
+                if (array_key_exists('_adicionais', $usoDoPlano)) {
+                    $agendamento->forceFill(['servicos_adicionais' => $usoDoPlano['_adicionais'] ?: null])->save();
+                }
             }
 
             // Ao concluir, conta a visita e — se a barbearia tem o programa de
@@ -1283,6 +1286,11 @@ class AgendamentoController extends Controller
             throw ValidationException::withMessages([
                 'formaPagamento' => $beneficio['message'] ?? 'O plano não cobre este horário.',
             ]);
+        }
+        if ($agendamento->adicionais() !== []) {
+            $extras = array_map(fn (array $e) => array_diff_key($e, ['plano' => true]), $agendamento->adicionais());
+            $beneficio['_adicionais'] = app(MembershipEntitlementService::class)
+                ->cobrirAdicionais($cliente, $agendamento->servico_id, $extras, $novaData, $barbeiroId, $agendamento->id);
         }
 
         return $beneficio;

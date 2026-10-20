@@ -207,6 +207,7 @@ describe('BookingWizardPage', () => {
       professionals: undefined,
       professionalRule: undefined,
       professionalMessage: undefined,
+      adicionais: undefined,
     })
     fx.beneficioReconsultando = false
     fx.beneficioErro = false
@@ -706,6 +707,40 @@ describe('BookingWizardPage', () => {
     // A forma precisa ir para o store, senão a tela de sucesso mente ("pago").
     expect(useBookingStore.getState().formaPagamento).toBe('local')
   })
+  it('pelo plano com extras: o coberto entra no plano e o resto fica para pagar na barbearia', async () => {
+    const extra = (id: string, nome: string, duracaoMin: number, preco: number) => ({
+      id, nome, duracaoMin, preco, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false,
+    })
+    fx.extras = [extra('s2', 'Barba', 20, 30), extra('s3', 'Sobrancelha', 10, 15)]
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true, subscriptionId: 'as1', subscriptionStatus: 'ativo', planId: 'p2', planName: 'Plano Clube',
+      serviceCovered: true, canUse: true, unlimited: true, limit: null, used: 0, remaining: null, message: null,
+      adicionais: [{ servicoId: 's2', coberto: true }, { servicoId: 's3', coberto: false }],
+    })
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a1' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('checkbox', { name: /Barba/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Sobrancelha/ }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText('Pelo Plano Clube: Corte, Barba')).toBeInTheDocument()
+    expect(screen.getByText(/A pagar na barbearia: Sobrancelha · R\$\s15,00/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+    const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; servicosAdicionais: string[] }
+    expect(payload.formaPagamento).toBe('plano')
+    expect(payload.servicosAdicionais).toEqual(['s2', 's3'])
+  })
+
   it('soma serviços adicionais no mesmo horário e envia os ids ao backend', async () => {
     fx.extras = [
       {

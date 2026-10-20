@@ -109,7 +109,9 @@ class ComandaController extends Controller
                         'quantidade' => 1,
                         'servico_id' => $extra['servicoId'],
                         'valor' => $extra['preco'],
-                        'coberto' => false,
+                        // Extra coberto pelo plano na reserva também entra sem cobrar.
+                        'coberto' => $pagoPeloPlano && ($extra['plano'] ?? false) === true,
+                        'observacao' => $pagoPeloPlano && ($extra['plano'] ?? false) === true ? 'Incluído no plano' : null,
                     ]);
                 }
 

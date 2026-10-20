@@ -111,10 +111,14 @@ export function NewAppointmentDialog({
     horarioSelecionado ? horaParaMinutos(horarioSelecionado) : undefined,
     barbeiroId,
     selecao.duracaoMin || undefined,
+    undefined,
+    selecao.adicionaisIds,
   )
-  // Serviços adicionais não entram no plano: com eles, o horário é pago.
-  const planoDisponivel =
-    !!beneficio.data?.canUse && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
+  const planoDisponivel = !!beneficio.data?.canUse && !beneficio.isFetching && !beneficio.isError
+  // Extras que o plano não cobre (ou sem saldo) ficam para pagar na barbearia.
+  const extrasAPagar = selecao.extras.filter(
+    (s) => !beneficio.data?.adicionais?.some((a) => a.servicoId === s.id && a.coberto),
+  )
 
   const { data: metodos } = useMetodosPagamento(servicoId || undefined, selecao.adicionaisIds)
   const pixDisponivel = metodos?.pix === true
@@ -506,6 +510,13 @@ export function NewAppointmentDialog({
                       ? 'Serviço incluído — uso ilimitado no ciclo'
                       : `Serviço incluído — ${beneficio.data.remaining} uso(s) restante(s)`}
                   </div>
+                  {selecao.extras.length > 0 && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {extrasAPagar.length === 0
+                        ? 'Os extras do horário também entram no plano.'
+                        : `A pagar na barbearia: ${extrasAPagar.map((s) => s.nome).join(', ')} · ${formatBRL(extrasAPagar.reduce((t, s) => t + Number(s.preco ?? 0), 0))}`}
+                    </div>
+                  )}
                 </button>
               )}
               {pixDisponivel && (

@@ -107,6 +107,7 @@ export function BookingWizardPage() {
     barbeiroId,
     duracao,
     reagendamentoUsaPlano ? reagendamentoId : undefined,
+    reagendando ? [] : selecao.adicionaisIds,
   )
   const beneficioSemHora = useMembershipBenefit(
     !reagendando && barbeiroId === 'any' ? servicoId : undefined,
@@ -123,8 +124,7 @@ export function BookingWizardPage() {
     !reagendando &&
     !avulso &&
     beneficio.data?.isSubscriber &&
-    beneficio.data?.serviceCovered &&
-    selecao.extras.length === 0
+    beneficio.data?.serviceCovered
   const profissionaisDoPlano = (barbeiroId === 'any' ? (beneficioSemHora.data ?? beneficio.data) : beneficio.data)
     ?.professionals
   const barbeirosParaAny =
@@ -161,10 +161,15 @@ export function BookingWizardPage() {
     return livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s
   })
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
-  // Serviços adicionais não entram no plano (o backend recusa): paga-se o horário.
   // Durante uma reconsulta o saldo anterior não vale: espera a resposta do servidor.
-  const cobrePorAssinatura =
-    !avulso && beneficio.data?.canUse === true && !beneficio.isFetching && !beneficio.isError && selecao.extras.length === 0
+  const cobrePorAssinatura = !avulso && beneficio.data?.canUse === true && !beneficio.isFetching && !beneficio.isError
+  // Extras do horário: os que o plano cobre (com saldo) saem de graça; os demais
+  // são pagos na barbearia. Sem resposta do servidor, nenhum conta como coberto.
+  const extrasPeloPlano = selecao.extras.filter((s) =>
+    beneficio.data?.adicionais?.some((a) => a.servicoId === s.id && a.coberto),
+  )
+  const extrasAPagar = selecao.extras.filter((s) => !extrasPeloPlano.includes(s))
+  const valorAPagarNoPlano = extrasAPagar.reduce((t, s) => t + Number(s.preco ?? 0), 0)
   const planoDaRede = beneficio.data?.origem === 'rede'
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
   const profissionalSemCobertura = !!usarPlano && !!beneficio.data?.professionals && !beneficio.data?.canUse
@@ -715,7 +720,7 @@ export function BookingWizardPage() {
             <div className="flex items-baseline justify-between border-t border-border pt-2.5">
               <span className="text-muted-foreground">{reagendando ? 'Valor preservado' : 'Total'}</span>
               <span className={cn('text-[19px] font-bold', cobrePorAssinatura ? 'text-gold' : 'text-ink')}>
-                {cobrePorAssinatura ? 'R$ 0,00' : formatBRL(selecao.preco)}
+                {cobrePorAssinatura ? formatBRL(valorAPagarNoPlano) : formatBRL(selecao.preco)}
               </span>
             </div>
           </div>
@@ -764,8 +769,15 @@ export function BookingWizardPage() {
                 </div>
                 <div>
                   <div className="text-[13.5px] font-bold text-ink-gold">
-                    Incluído no {beneficio.data?.planName} — sem custo adicional
+                    {extrasAPagar.length === 0
+                      ? `Incluído no ${beneficio.data?.planName} — sem custo adicional`
+                      : `Pelo ${beneficio.data?.planName}: ${[servico.nome, ...extrasPeloPlano.map((s) => s.nome)].join(', ')}`}
                   </div>
+                  {extrasAPagar.length > 0 && (
+                    <div className="mt-0.5 text-xs text-gold-text">
+                      A pagar na barbearia: {extrasAPagar.map((s) => s.nome).join(', ')} · {formatBRL(valorAPagarNoPlano)}
+                    </div>
+                  )}
                   {planoDaRede && (
                     <div className="mt-0.5 text-[11.5px] text-gold-text">
                       Plano da unidade {beneficio.data?.redeOrigemNome ?? 'de origem'}, usado nesta unidade.
