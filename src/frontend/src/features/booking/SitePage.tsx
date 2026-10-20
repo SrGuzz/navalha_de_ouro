@@ -109,8 +109,8 @@ export function SitePage() {
             onClick={() => navigate('/conta')}
             className="absolute top-4 right-4 z-10 flex items-center md:hidden gap-2 rounded-full border border-gold/50 bg-scrim py-1 pr-3 pl-1 backdrop-blur-sm hover:border-gold"
           >
-            <span className="flex size-8 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 text-[11px] font-bold text-gold">
-              {initials(cliente.nome)}
+            <span className="flex size-8 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-gold bg-surface-1 text-[11px] font-bold text-gold">
+              <ConteudoDoAvatar fotoUrl={cliente.fotoUrl}>{initials(cliente.nome)}</ConteudoDoAvatar>
             </span>
             <span className="text-[12.5px] font-semibold text-ink">Minha conta</span>
           </button>

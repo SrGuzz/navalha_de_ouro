@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/format'
+import { ConteudoDoAvatar } from '@/components/shared/FotoAvatar'
 import { useAuthStore } from '@/store/auth-store'
 import { usePwa } from '@/pwa/context'
 import { useBookingStore } from './store'
@@ -113,8 +114,8 @@ export function ClientTopNav() {
                   )
                 }
               >
-                <span className="flex size-7 items-center justify-center rounded-full border-[1.5px] border-gold bg-surface-1 text-[10.5px] font-bold text-gold">
-                  {initials(cliente.nome)}
+                <span className="flex size-7 items-center justify-center overflow-hidden rounded-full border-[1.5px] border-gold bg-surface-1 text-[10.5px] font-bold text-gold">
+                  <ConteudoDoAvatar fotoUrl={cliente.fotoUrl}>{initials(cliente.nome)}</ConteudoDoAvatar>
                 </span>
                 <span className="hidden lg:inline">Minha conta</span>
               </NavLink>
