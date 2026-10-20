@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -40,6 +40,7 @@ export function AssinaturasPage() {
   const [planoEditando, setPlanoEditando] = useState<PlanoAssinatura | undefined>(undefined)
   const [planoAExcluir, setPlanoAExcluir] = useState<PlanoAssinatura | null>(null)
   const [planoNaRede, setPlanoNaRede] = useState<PlanoAssinatura | null>(null)
+  const planoNaRedeAcionador = useRef<HTMLButtonElement>(null)
   // Só o dono configura em quais unidades da rede o plano vale (o servidor confere de novo).
   const dono = useAuthStore((s) => s.admin?.perfil === 'dono')
   const { data: rede } = useUnidadesDaRede(dono)
@@ -140,7 +141,10 @@ export function AssinaturasPage() {
               {emRede && (
                 <button
                   type="button"
-                  onClick={() => setPlanoNaRede(p)}
+                  onClick={(event) => {
+                    planoNaRedeAcionador.current = event.currentTarget
+                    setPlanoNaRede(p)
+                  }}
                   aria-label={`Unidades da rede do ${p.nome}`}
                   className="rounded-md border border-border px-2.5 py-1 text-[11.5px] text-muted-foreground hover:border-gold hover:text-gold"
                 >
@@ -229,6 +233,7 @@ export function AssinaturasPage() {
           if (!aberto) setPlanoNaRede(null)
         }}
         plano={planoNaRede}
+        returnFocusRef={planoNaRedeAcionador}
       />
     </div>
   )

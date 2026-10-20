@@ -1,4 +1,5 @@
 import { seedAuthState } from '@/test/auth-fixture'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -65,10 +66,21 @@ function renderizar(onOpenChange = vi.fn(), planoExibido = plano) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <PlanoRedeDialog open onOpenChange={onOpenChange} plano={planoExibido} />
+      <PlanoRedeDialog open onOpenChange={onOpenChange} plano={planoExibido} returnFocusRef={{ current: null }} />
     </QueryClientProvider>,
   )
   return onOpenChange
+}
+
+function AcionadorComDialog() {
+  const [open, setOpen] = useState(false)
+  const returnFocusRef = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button ref={returnFocusRef} type="button" onClick={() => setOpen(true)}>Unidades da rede</button>
+      <PlanoRedeDialog open={open} onOpenChange={setOpen} plano={plano} returnFocusRef={returnFocusRef} />
+    </>
+  )
 }
 
 describe('PlanoRedeDialog (dono da origem)', () => {
@@ -91,6 +103,45 @@ describe('PlanoRedeDialog (dono da origem)', () => {
       return rota ? rota(init) : json({ message: 'Não encontrado' }, 404)
     })
     vi.stubGlobal('fetch', fetchMock)
+  })
+
+  it('devolve o foco ao botão acionador ao fechar por Escape', async () => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AcionadorComDialog />
+      </QueryClientProvider>,
+    )
+    const acionador = screen.getByRole('button', { name: 'Unidades da rede' })
+
+    await user.click(acionador)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(acionador).toHaveFocus())
+  })
+
+  it('devolve o foco ao acionador ao cancelar e ao salvar', async () => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AcionadorComDialog />
+      </QueryClientProvider>,
+    )
+    const acionador = screen.getByRole('button', { name: 'Unidades da rede' })
+
+    await user.click(acionador)
+    expect(await screen.findByRole('region', { name: 'Unidade Unidade Norte' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(acionador).toHaveFocus())
+
+    await user.click(acionador)
+    const unidade = await screen.findByRole('region', { name: 'Unidade Unidade Norte' })
+    await user.click(within(unidade).getAllByRole('button', { name: /Corte/ })[0])
+    await user.click(screen.getByRole('button', { name: 'Salvar unidades' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(acionador).toHaveFocus())
   })
 
   afterEach(() => {

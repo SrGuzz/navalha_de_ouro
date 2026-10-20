@@ -90,10 +90,12 @@ export function PlanoRedeDialog({
   open,
   onOpenChange,
   plano,
+  returnFocusRef,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   plano: PlanoAssinatura | null
+  returnFocusRef: { current: HTMLButtonElement | null }
 }) {
   const { data, isLoading, isError, refetch } = usePlanoNaRede(plano?.id, open)
   const salvar = useSalvarPlanoNaRede()
@@ -191,7 +193,15 @@ export function PlanoRedeDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !salvar.isPending && onOpenChange(v)}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[560px]">
+      <DialogContent
+        className="max-h-[88vh] overflow-y-auto sm:max-w-[560px]"
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef.current) {
+            event.preventDefault()
+            returnFocusRef.current.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="font-display text-lg">Unidades da rede — {plano?.nome}</DialogTitle>
           <DialogDescription>
