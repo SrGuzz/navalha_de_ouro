@@ -153,4 +153,16 @@ class PlanoComAdicionaisTest extends TestCase
 
         $this->assertSame([false], array_column(Agendamento::findOrFail($id)->adicionais(), 'plano'));
     }
+
+    public function test_assinatura_cancelada_dentro_do_periodo_pago_mostra_o_uso(): void
+    {
+        $this->assinatura->update(['status' => 'cancelado', 'ciclo_pago_ate' => '2026-07-15']);
+
+        $uso = collect($this->getJson('/api/assinantes')->assertOk()->json())->firstWhere('id', $this->assinatura->id)['usoCiclo'];
+        $this->assertNotNull($uso);
+
+        // Depois do período pago, não há mais uso a mostrar.
+        $this->assinatura->update(['ciclo_pago_ate' => '2026-06-30']);
+        $this->assertNull(collect($this->getJson('/api/assinantes')->json())->firstWhere('id', $this->assinatura->id)['usoCiclo']);
+    }
 }

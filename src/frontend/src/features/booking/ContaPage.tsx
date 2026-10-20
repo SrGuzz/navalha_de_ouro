@@ -6,7 +6,7 @@ import { CreditCard, ChevronRight, ReceiptText, Star } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { useCliente, useFotoCliente } from '@/features/clientes/api'
-import { useAssinantes } from '@/features/assinaturas/api'
+import { assinaturaVigente, useAssinantes } from '@/features/assinaturas/api'
 import { useAvaliacoesDoCliente, useCreateAvaliacao } from '@/features/avaliacoes/api'
 import { useAgendamentosDoCliente } from '@/features/agenda/api'
 import { useBarbeiros } from '@/features/catalogo/api'
@@ -63,7 +63,7 @@ export function ContaPage() {
   const [comentario, setComentario] = useState('')
 
   const hojeISO = format(new Date(), 'yyyy-MM-dd')
-  const assinatura = assinantes.find((a) => a.clienteId === clienteId)
+  const assinatura = assinaturaVigente(assinantes, clienteId)
 
   // Avaliação é vinculada ao atendimento: mapeia o que já foi avaliado e escolhe
   // o concluído mais recente ainda sem avaliação.

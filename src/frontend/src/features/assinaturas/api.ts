@@ -10,6 +10,18 @@ export function useAssinantes(options?: { enabled?: boolean }) {
   })
 }
 
+/**
+ * Assinatura que vale para o cliente: quem trocou de plano tem a antiga
+ * (cancelada) e a nova na lista — a ativa vem antes da inadimplente, e a
+ * cancelada só quando não há outra (ainda vale até o fim do período pago).
+ */
+export function assinaturaVigente(assinaturas: Assinante[], clienteId?: string | null): Assinante | undefined {
+  const ordem: Record<string, number> = { ativo: 0, inadimplente: 1, cancelado: 2 }
+  return assinaturas
+    .filter((a) => a.clienteId === clienteId)
+    .sort((a, b) => (ordem[a.status] ?? 3) - (ordem[b.status] ?? 3))[0]
+}
+
 export function useMembershipBenefit(
   servicoId?: string,
   data?: string,

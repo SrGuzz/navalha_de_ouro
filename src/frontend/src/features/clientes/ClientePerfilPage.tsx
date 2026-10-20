@@ -7,7 +7,7 @@ import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente, useFotoCliente } from './api'
 import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
 import { usePlanos, useServicos } from '@/features/catalogo/api'
-import { useAssinantes } from '@/features/assinaturas/api'
+import { assinaturaVigente, useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
 import { formatBRL, formatDateShort, initials } from '@/lib/format'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -37,7 +37,7 @@ export function ClientePerfilPage() {
   if (!cliente) return <EmptyState title="Cliente não encontrado" />
 
   const plano = planos.find((p) => p.id === cliente.planoId)
-  const assinatura = assinantes.find((a) => a.clienteId === cliente.id)
+  const assinatura = assinaturaVigente(assinantes, cliente.id)
   const historico = agendamentosHoje
     .filter((a) => a.clienteId === cliente.id)
     .map((a) => ({

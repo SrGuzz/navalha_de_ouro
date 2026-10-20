@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Assinatura;
+use App\Support\CurrentTenant;
 use App\Support\Memberships\MembershipBenefitVersions;
 use App\Support\Memberships\MembershipEntitlementService;
 use App\Support\Memberships\ProfessionalBenefitRule;
@@ -16,8 +17,11 @@ class AssinanteResource extends JsonResource
     {
         // Uso REAL do ciclo, calculado agora (a coluna uso_ciclo_label era um
         // texto fixo gravado na contratação e nunca atualizado).
-        $resumo = in_array($this->status, ['ativo', 'inadimplente'], true)
-            ? app(MembershipEntitlementService::class)->resumoDoCiclo($this->resource)
+        // Cancelada ainda dentro do período pago continua valendo: mostra o uso.
+        $servico = app(MembershipEntitlementService::class);
+        $fimPago = $this->status === 'cancelado' ? $servico->fimDoCicloPago($this->resource, app(CurrentTenant::class)->timezone()) : null;
+        $resumo = in_array($this->status, ['ativo', 'inadimplente'], true) || ($fimPago !== null && $fimPago->isFuture())
+            ? $servico->resumoDoCiclo($this->resource)
             : null;
 
         return [
