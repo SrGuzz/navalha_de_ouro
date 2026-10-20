@@ -185,7 +185,7 @@ class AgendamentoController extends Controller
         $data = $request->validate([
             'clienteId' => ['nullable', 'string'],
             'clienteNome' => ['nullable', 'string'],
-            'servicoId' => ['nullable', 'string'],
+            'servicoId' => [Rule::requiredIf($request->user() instanceof Cliente), 'nullable', 'string'],
             'servicoNome' => ['required', 'string'],
             'barbeiroId' => ['required', 'string'],
             'data' => ['required', 'date'],
@@ -199,6 +199,7 @@ class AgendamentoController extends Controller
             'servicosAdicionais' => ['nullable', 'array', 'max:'.self::MAX_ADICIONAIS],
             'servicosAdicionais.*' => ['string', 'distinct'],
         ], [
+            'servicoId.required' => 'Escolha um serviço do catálogo.',
             'servicosAdicionais.max' => 'Escolha até '.self::MAX_ADICIONAIS.' serviços adicionais.',
             'servicosAdicionais.*.distinct' => 'O mesmo serviço foi escolhido duas vezes.',
         ]);

@@ -380,7 +380,7 @@ class AgendamentoApiTest extends TestCase
         Sanctum::actingAs($semTelefone, ['*']);
 
         $this->postJson('/api/agendamentos', [
-            'clienteId' => 'cg', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'clienteId' => 'cg', 'servicoId' => 's1', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
             'data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45,
         ])
             ->assertStatus(422)
@@ -395,7 +395,7 @@ class AgendamentoApiTest extends TestCase
         Sanctum::actingAs(Cliente::find('c1'), ['*']);
 
         $this->postJson('/api/agendamentos', [
-            'clienteId' => 'c1', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
+            'clienteId' => 'c1', 'servicoId' => 's1', 'servicoNome' => 'Corte', 'barbeiroId' => 'b1',
             'data' => '2026-07-07', 'inicioMin' => 600, 'duracaoMin' => 45,
         ])->assertCreated();
     }

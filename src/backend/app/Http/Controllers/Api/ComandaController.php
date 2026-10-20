@@ -91,6 +91,13 @@ class ComandaController extends Controller
                 // Agendamento pago pelo plano: o uso já foi validado e contado na
                 // reserva — o serviço entra coberto (R$ 0,00), sem cobrar de novo.
                 $pagoPeloPlano = $agendamento->assinante && $agendamento->forma_pagamento === 'plano';
+                $pagamento = ComandaPagaPeloSite::pagamentoDo($agendamento);
+                // Legado/encaixe sem preço conhecido não é serviço gratuito.
+                // Deixa a comanda aberta e vazia para a equipe lançar um item;
+                // cobertura de plano ou quitação confirmada continuam válidas.
+                if (! $servico && ! $pagoPeloPlano && ! $pagamento) {
+                    return $comanda;
+                }
                 $adicionais = $agendamento->adicionais();
                 $comanda->itens()->create([
                     // Com adicionais, servico_nome é "Corte + Barba": cada um vira um item.
@@ -116,7 +123,7 @@ class ComandaController extends Controller
                 }
 
                 // Pago pelo site na hora de marcar: os serviços entram quitados.
-                if ($pagamento = ComandaPagaPeloSite::pagamentoDo($agendamento)) {
+                if ($pagamento) {
                     ComandaPagaPeloSite::marcar($comanda, $agendamento, $pagamento);
                 }
             }
