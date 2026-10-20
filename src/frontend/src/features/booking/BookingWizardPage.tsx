@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useOnline } from '@/pwa/context'
 import { useNavigate } from 'react-router-dom'
-import { CreditCard, Loader2, Store } from 'lucide-react'
+import { Check, Clock, CreditCard, Loader2, Plus, Store } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBarbeiros, useServicos } from '@/features/catalogo/api'
 import { useBarbearia } from '@/features/configuracoes/api'
@@ -947,34 +947,84 @@ function AdicionaisDoHorario({
   const cheio = escolhidos.length >= MAX_ADICIONAIS
 
   return (
-    <fieldset className="mt-2 rounded-xl border border-border bg-surface-2 p-3.5">
-      <legend className="px-1 text-[12.5px] font-semibold">Quer fazer mais algum serviço no mesmo horário?</legend>
-      <div className="mt-1 flex flex-col gap-1.5">
+    <fieldset className="mt-3 min-w-0">
+      <legend className="sr-only">Serviços extras no mesmo horário</legend>
+      <div className="mb-2.5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[14px] font-bold">Quer aproveitar o horário?</div>
+          <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+            Feitos em sequência pelo mesmo profissional. Escolha até {MAX_ADICIONAIS}.
+          </div>
+        </div>
+        <span
+          className={cn(
+            'flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+            escolhidos.length > 0 ? 'bg-gold-soft text-gold' : 'bg-surface-3 text-muted-foreground',
+          )}
+        >
+          {escolhidos.length}/{MAX_ADICIONAIS}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-2">
         {opcoes.map((s) => {
           const marcado = escolhidos.includes(s.id)
+          const bloqueado = !marcado && cheio
           return (
             <label
               key={s.id}
-              className={cn('flex items-center gap-2.5 text-[13px]', !marcado && cheio && 'opacity-50')}
+              className={cn(
+                'flex min-w-0 items-center gap-3 rounded-xl border p-3 transition-colors',
+                'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold has-[:focus-visible]:ring-offset-1',
+                marcado ? 'border-gold bg-gold-soft' : 'border-border bg-surface-2',
+                bloqueado ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+                !marcado && !bloqueado && 'hover:border-gold',
+              )}
             >
               <input
                 type="checkbox"
-                className="size-4 accent-[var(--color-gold,#c9a227)]"
+                className="sr-only"
                 checked={marcado}
-                disabled={!marcado && cheio}
+                disabled={bloqueado}
                 onChange={() => onToggle(s.id)}
               />
-              <span className="flex-1">{s.nome}</span>
-              <span className="text-[11.5px] text-muted-foreground">+{s.duracaoMin} min</span>
-              <span className="w-20 text-right font-semibold">{formatBRL(Number(s.preco))}</span>
+              <span
+                aria-hidden
+                className={cn(
+                  'flex size-5 flex-none items-center justify-center rounded-[5px] border-[1.5px] transition-colors',
+                  marcado ? 'border-gold bg-gold text-primary-foreground' : 'border-line-strong',
+                )}
+              >
+                {marcado && <Check className="size-3.5" strokeWidth={3} />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-semibold break-words">{s.nome}</span>
+                <span className="mt-0.5 flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                  <Clock className="size-3" aria-hidden />+{s.duracaoMin} min
+                </span>
+              </span>
+              <span className="flex-none text-[13.5px] font-bold whitespace-nowrap text-ink-gold">
+                <Plus className="mr-0.5 inline size-3 align-[-1px]" aria-hidden />
+                {formatBRL(Number(s.preco))}
+              </span>
             </label>
           )
         })}
       </div>
+
+      {cheio && (
+        <p className="mt-2 text-[11.5px] text-muted-foreground">Limite de {MAX_ADICIONAIS} serviços extras atingido.</p>
+      )}
+
       {escolhidos.length > 0 && (
-        <div className="mt-2.5 flex justify-between border-t border-border pt-2 text-[12.5px]" aria-live="polite">
-          <span className="text-muted-foreground">Total do horário · {total.duracaoMin} min</span>
-          <span className="font-bold">{formatBRL(total.preco)}</span>
+        <div
+          className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-gold/40 bg-surface-2 px-3.5 py-3"
+          aria-live="polite"
+        >
+          <span className="min-w-0 text-[12.5px] text-muted-foreground">
+            Total do horário · {total.duracaoMin} min
+          </span>
+          <span className="flex-none text-[15px] font-bold text-ink-gold">{formatBRL(total.preco)}</span>
         </div>
       )}
     </fieldset>
