@@ -119,6 +119,17 @@ describe('Relatórios › Clientes', () => {
     }
   })
 
+  it('prepara o CSV do ranking de clientes para o exportador compartilhado', async () => {
+    const { user, onCsv } = abrir()
+    await user.click(aba('Melhores clientes'))
+
+    expect(onCsv).toHaveBeenLastCalledWith(expect.objectContaining({
+      nome: 'clientes-melhores',
+      cabecalho: expect.arrayContaining(['Cliente']),
+      linhas: expect.any(Array),
+    }))
+  })
+
   it('Segmentos: escolher um grupo mostra quem está nele', async () => {
     const { user } = abrir()
     await user.click(aba('Segmentos'))

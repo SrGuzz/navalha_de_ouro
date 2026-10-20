@@ -3,7 +3,11 @@
  * os acentos e aspas em volta de cada campo (com as aspas internas dobradas).
  */
 export function baixarCsv(nomeArquivo: string, cabecalho: string[], linhas: (string | number | null | undefined)[][]): void {
-  const campo = (v: string | number | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const campo = (v: string | number | null | undefined) => {
+    const texto = String(v ?? '')
+    const seguro = typeof v === 'string' && (/^[\s]*[=+\-@]/.test(v) || /^[\t\r\n]/.test(v)) ? `'${v}` : texto
+    return `"${seguro.replace(/"/g, '""')}"`
+  }
   const texto = [cabecalho, ...linhas].map((l) => l.map(campo).join(';')).join('\r\n')
   const blob = new Blob(['﻿' + texto], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
