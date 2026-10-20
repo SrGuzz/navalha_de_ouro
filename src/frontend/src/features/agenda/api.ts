@@ -24,12 +24,12 @@ export function useAgendamentos(data: string, enabled = true) {
  * profissional, folgas/feriados, agendamentos e antecedência). A chave começa
  * com 'agendamentos' para as mutações da agenda e das folgas invalidarem.
  */
-export function useDisponibilidade(barbeiroId: string | undefined, data: string, duracaoMin: number) {
+export function useDisponibilidade(barbeiroId: string | undefined, data: string, duracaoMin: number, agendamentoId?: string) {
   return useQuery({
-    queryKey: ['agendamentos', 'disponibilidade', barbeiroId, data, duracaoMin],
+    queryKey: ['agendamentos', 'disponibilidade', barbeiroId, data, duracaoMin, agendamentoId],
     queryFn: () =>
       apiGet<{ slots: { inicioMin: number; hora: string }[] }>(
-        `/api/agendamentos/disponibilidade?barbeiroId=${encodeURIComponent(barbeiroId ?? 'any')}&data=${data}&duracaoMin=${duracaoMin}`,
+        `/api/agendamentos/disponibilidade?barbeiroId=${encodeURIComponent(barbeiroId ?? 'any')}&data=${data}&duracaoMin=${duracaoMin}${agendamentoId ? `&agendamentoId=${encodeURIComponent(agendamentoId)}` : ''}`,
       ),
     enabled: !!barbeiroId && !!data,
   })

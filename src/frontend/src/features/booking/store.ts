@@ -75,8 +75,7 @@ export const useBookingStore = create<BookingState>((set) => ({
     adicionais,
     barbeiroId,
     dia,
-    // Obriga a escolha consciente de um novo horário. O horário atual continua
-    // ocupado na grade até o PATCH ser confirmado, como deve ser.
+    // Exige escolher o novo horário; a reserva original só muda após o PATCH.
     horario: undefined,
   }),
   retomarPagamento: ({ id, servicoId, adicionais = [], barbeiroId, dia, horario }) => set({

@@ -135,7 +135,10 @@ export function BookingWizardPage() {
   // específico usa a janela (barbearia ∩ escala) dele.
   // A grade sai do expediente; o servidor confirma o que está livre de fato
   // (intervalo do profissional, folgas e feriados entram só lá).
-  const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, diaSelecionado, duracao)
+  const { data: disponibilidade } = useDisponibilidade(barbeiroId || undefined, diaSelecionado, duracao, reagendamentoId || undefined)
+  const ocupacaoDoDia = reagendando
+    ? agendamentosDoDia.filter((a) => a.id !== reagendamentoId)
+    : agendamentosDoDia
   const livresNoServidor = Array.isArray(disponibilidade?.slots)
     ? new Set(disponibilidade.slots.map((s) => s.hora))
     : null
@@ -143,15 +146,20 @@ export function BookingWizardPage() {
     barbeiroId === 'any'
       ? calcularSlotsQualquer(
           barbeirosParaAny,
-          agendamentosDoDia,
+          ocupacaoDoDia,
           barbearia,
           diaDaSemanaISO(diaSelecionado || format(new Date(), 'yyyy-MM-dd')),
           duracao,
           minInicio,
           passo,
         )
-      : calcularSlots(barbeiroId, agendamentosDoDia, janela, duracao, minInicio, passo)
-  ).map((s) => (livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s))
+      : calcularSlots(barbeiroId, ocupacaoDoDia, janela, duracao, minInicio, passo)
+  ).map((s) => {
+    // A ocupação pública não contém IDs. Ao reagendar, o servidor já excluiu
+    // somente a reserva autorizada e revalidou os conflitos de terceiros.
+    if (reagendando && livresNoServidor) return { ...s, ocupado: !livresNoServidor.has(s.hora) }
+    return livresNoServidor && !livresNoServidor.has(s.hora) ? { ...s, ocupado: true } : s
+  })
   const nomeBarbeiro = barbeiroId === 'any' ? 'Qualquer disponível' : (barbeiro?.nome ?? '—')
   // Serviços adicionais não entram no plano (o backend recusa): paga-se o horário.
   // Durante uma reconsulta o saldo anterior não vale: espera a resposta do servidor.

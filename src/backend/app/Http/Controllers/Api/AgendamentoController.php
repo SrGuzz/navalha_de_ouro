@@ -143,13 +143,26 @@ class AgendamentoController extends Controller
             'barbeiroId' => ['nullable', 'string'],
             'data' => ['required', 'date'],
             'duracaoMin' => ['required', 'integer', 'min:1'],
+            'agendamentoId' => ['nullable', 'string', 'max:191'],
         ]);
+
+        $ignoreAppointmentId = $data['agendamentoId'] ?? null;
+        if ($ignoreAppointmentId !== null) {
+            $actor = $request->user('sanctum');
+            abort_unless($actor instanceof Cliente || $actor instanceof User, 401);
+            $agendamento = Agendamento::findOrFail($ignoreAppointmentId);
+            if ($actor instanceof Cliente) {
+                abort_unless($agendamento->cliente_id === $actor->id, 403);
+            } else {
+                app(AcessoDoBarbeiro::class)->exigirAgendamento($actor, $agendamento);
+            }
+        }
 
         // Sem barbeiro (ou "any") = sem preferência → união dos barbeiros ativos.
         $barbeiroId = $data['barbeiroId'] ?? null;
         $slots = ($barbeiroId === null || $barbeiroId === 'any')
-            ? $availability->slotsQualquer($data['data'], $data['duracaoMin'])
-            : $availability->slots($barbeiroId, $data['data'], $data['duracaoMin']);
+            ? $availability->slotsQualquer($data['data'], $data['duracaoMin'], $ignoreAppointmentId)
+            : $availability->slots($barbeiroId, $data['data'], $data['duracaoMin'], $ignoreAppointmentId);
 
         return response()->json(['slots' => $slots]);
     }

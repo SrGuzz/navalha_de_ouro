@@ -81,11 +81,11 @@ class AvailabilityService
      *
      * @return list<array{inicioMin: int, hora: string}>
      */
-    public function slotsQualquer(string $data, int $duracaoMin): array
+    public function slotsQualquer(string $data, int $duracaoMin, ?string $ignoreAppointmentId = null): array
     {
         $porInicio = [];
         foreach (Barbeiro::where('ativo', true)->get(['id']) as $b) {
-            foreach ($this->slots($b->id, $data, $duracaoMin) as $slot) {
+            foreach ($this->slots($b->id, $data, $duracaoMin, $ignoreAppointmentId) as $slot) {
                 $porInicio[$slot['inicioMin']] = $slot;
             }
         }

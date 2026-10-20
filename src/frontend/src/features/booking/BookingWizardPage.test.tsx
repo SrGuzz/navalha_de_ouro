@@ -1,10 +1,11 @@
 import { seedAuthState } from '@/test/auth-fixture'
+import { format } from 'date-fns'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Cliente, MembershipBenefit } from '@/types/domain'
+import type { Agendamento, Cliente, MembershipBenefit } from '@/types/domain'
 import { ApiError } from '@/lib/http'
 import { useBookingStore } from './store'
 import { BookingWizardPage } from './BookingWizardPage'
@@ -78,6 +79,8 @@ const fx = vi.hoisted(() => ({
     fimMin: number
     ativo: boolean
   }[],
+  agendamentos: [] as Agendamento[],
+  disponibilidade: undefined as {slots: {inicioMin: number; hora: string}[]} | undefined,
   mutate: vi.fn(),
   updateMutate: vi.fn(),
   metodos: { pix: true, cartao: false } as {
@@ -121,9 +124,9 @@ vi.mock('@/features/configuracoes/api', () => ({
   useAppointmentSettings: () => ({ data: fx.appointmentSettings }),
 }))
 vi.mock('@/features/agenda/api', () => ({
-  useAgendamentos: () => ({ data: [] }),
+  useAgendamentos: () => ({ data: fx.agendamentos }),
   // Sem resposta do servidor ainda: a grade local (expediente) decide.
-  useDisponibilidade: () => ({ data: undefined }),
+  useDisponibilidade: () => ({ data: fx.disponibilidade }),
   useCreateAgendamento: () => ({ mutate: fx.mutate, isPending: false }),
   useUpdateAgendamento: () => ({ mutate: fx.updateMutate, isPending: false }),
 }))
@@ -178,6 +181,9 @@ describe('BookingWizardPage', () => {
   beforeEach(() => {
     fx.mutate.mockReset()
     fx.extras = []
+    fx.agendamentos = []
+    fx.disponibilidade = undefined
+    fx.servico.duracaoMin = 30
     fx.updateMutate.mockReset()
     fx.atualizarPerfil.mockReset()
     fx.atualizarPerfil.mockResolvedValue({ ...cliente, cpf: '11144477735' })
@@ -210,6 +216,48 @@ describe('BookingWizardPage', () => {
     fx.outrosBarbeiros = []
   })
   afterEach(() => vi.clearAllMocks())
+
+  it('reagendar ignora só a própria reserva de 45min e mantém o conflito de terceiros', async () => {
+    fx.servico.duracaoMin = 45
+    const dia = format(new Date(Date.now() + 3 * 86400000), 'yyyy-MM-dd')
+    fx.agendamentos = [
+      {id: 'minha', clienteId: 'c1', clienteNome: 'Cliente', servicoId: 's1', servicoNome: 'Corte', barbeiroId: 'b1', data: dia, inicioMin: 720, duracaoMin: 45, status: 'confirmado', pago: false, assinante: false},
+      {id: 'terceiro', clienteId: 'c2', clienteNome: 'Outro', servicoId: 's1', servicoNome: 'Corte', barbeiroId: 'b1', data: dia, inicioMin: 840, duracaoMin: 45, status: 'confirmado', pago: false, assinante: false},
+    ]
+    useBookingStore.getState().iniciarReagendamento({id: 'minha', servicoId: 's1', barbeiroId: 'b1', dia})
+    const user = userEvent.setup()
+    renderWizard()
+    expect(screen.getByRole('button', {name: '12:30'})).toBeEnabled()
+    expect(screen.getByRole('button', {name: '13:30'})).toBeDisabled()
+    await user.click(screen.getByRole('button', {name: '12:30'}))
+    await user.click(screen.getByRole('button', {name: 'Continuar'}))
+    await user.click(screen.getByRole('button', {name: 'Confirmar reagendamento'}))
+    expect(fx.updateMutate).toHaveBeenCalledWith({id: 'minha', patch: expect.objectContaining({inicioMin: 750, duracaoMin: 45})}, expect.anything())
+    expect(fx.mutate).not.toHaveBeenCalled()
+  })
+
+  it('reagendamento usa a disponibilidade autorizada quando a ocupação não expõe IDs', () => {
+    fx.servico.duracaoMin = 45
+    const dia = format(new Date(Date.now() + 3 * 86400000), 'yyyy-MM-dd')
+    fx.agendamentos = [
+      {barbeiroId: 'b1', inicioMin: 720, duracaoMin: 45, status: 'confirmado'},
+      {barbeiroId: 'b1', inicioMin: 840, duracaoMin: 45, status: 'confirmado'},
+    ] as Agendamento[]
+    fx.disponibilidade = {slots: [{inicioMin: 750, hora: '12:30'}]}
+    useBookingStore.getState().iniciarReagendamento({id: 'minha', servicoId: 's1', barbeiroId: 'b1', dia})
+    renderWizard()
+    expect(screen.getByRole('button', {name: '12:30'})).toBeEnabled()
+    expect(screen.getByRole('button', {name: '13:30'})).toBeDisabled()
+  })
+
+  it('agendamento novo mantém a ocupação redigida enquanto aguarda o servidor', () => {
+    fx.servico.duracaoMin = 45
+    const dia = format(new Date(Date.now() + 3 * 86400000), 'yyyy-MM-dd')
+    fx.agendamentos = [{barbeiroId: 'b1', inicioMin: 720, duracaoMin: 45, status: 'confirmado'}] as Agendamento[]
+    useBookingStore.setState({step: 3, servicoId: 's1', barbeiroId: 'b1', dia})
+    renderWizard()
+    expect(screen.getByRole('button', {name: '12:30'})).toBeDisabled()
+  })
 
   it('erro 500 ao consultar benefício permite pagamento avulso somente após escolha expressa', async () => {
     fx.beneficioErro = true
