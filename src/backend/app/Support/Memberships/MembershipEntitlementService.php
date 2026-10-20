@@ -124,8 +124,9 @@ class MembershipEntitlementService
 
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
         $todos = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId);
-        // Grupos de profissionais contam só o serviço principal (extras não usam itens com grupos).
-        $uses = $todos->filter(fn (Agendamento $agendamento) => $this->itemCobreAgendamento($item, $agendamento, $assinatura));
+        // Um horário aparece uma vez por uso do item (principal e extras cobertos):
+        // as cotas por grupo de profissionais contam os extras também.
+        $uses = $this->usosDoItemPorHorario($item, $todos, $assinatura);
         $total = $this->saldo($item, $this->vezesDoItem($item, $todos, $assinatura), $inicio, $fim);
         $professional = app(ProfessionalBenefitRule::class)->balance($item, $uses, $total, $assinatura->tenant_id, $barbeiroId, $data, $inicioMin, $duracaoMin ?? $servico->duracao_min, $ignorarAgendamentoId);
 
@@ -606,6 +607,18 @@ class MembershipEntitlementService
                 : 0));
     }
 
+    /**
+     * Cada horário repetido tantas vezes quantas usa o item (principal + extras
+     * cobertos) — base das cotas por grupo de profissionais.
+     *
+     * @param  Collection<int, Agendamento>  $agendamentos
+     * @return Collection<int, Agendamento>
+     */
+    private function usosDoItemPorHorario(PlanoServico $item, Collection $agendamentos, Assinatura $assinatura): Collection
+    {
+        return $agendamentos->flatMap(fn (Agendamento $a) => array_fill(0, $this->vezesDoItem($item, collect([$a]), $assinatura), $a))->values();
+    }
+
     /** @param  array<string, mixed>  $extra */
     private function itemCobreExtra(PlanoServico $item, array $extra): bool
     {
@@ -632,8 +645,9 @@ class MembershipEntitlementService
      * mesmo horário) entra como `plano: true`; os demais, pagos na barbearia.
      *
      * Chame dentro da transação da reserva, depois do forService com lock (a
-     * assinatura já está travada). Só o plano desta barbearia cobre extras; no
-     * plano da rede e em itens com grupos de profissionais, o extra é pago.
+     * assinatura já está travada). Só o plano desta barbearia cobre extras (no
+     * plano da rede, o extra é pago). Itens com grupos de profissionais usam a
+     * cota do grupo do profissional do horário.
      *
      * @param  list<array<string, mixed>>  $adicionais
      * @return list<array<string, mixed>>
@@ -655,40 +669,59 @@ class MembershipEntitlementService
         [$inicio, $fim] = $this->cicloDaData($assinatura, $alvo);
         $usos = $this->usosNoCiclo($assinatura, $inicio, $fim, $ignorarAgendamentoId);
         $itens = app(MembershipBenefitVersions::class)->items($assinatura)->values();
-        $consumo = [];
-        $usados = function (int $i) use (&$consumo, $itens, $usos, $assinatura) {
-            return $consumo[$i] ??= $this->vezesDoItem($itens[$i], $usos, $assinatura);
+        // Usos já no ciclo (por item e no grupo do profissional) + os deste horário.
+        $noCiclo = [];
+        $noGrupo = [];
+        $neste = [];
+        $total = function (int $i) use (&$noCiclo, &$neste, $itens, $usos, $assinatura) {
+            return ($noCiclo[$i] ??= $this->vezesDoItem($itens[$i], $usos, $assinatura)) + ($neste[$i] ?? 0);
+        };
+        $doGrupo = function (int $i, array $grupo) use (&$noGrupo, &$neste, $itens, $usos, $assinatura) {
+            $noGrupo[$i] ??= $this->usosDoItemPorHorario($itens[$i], $usos, $assinatura)
+                ->filter(fn (Agendamento $a) => $a->tenant_id === $assinatura->tenant_id && in_array($a->barbeiro_id, $grupo['barberIds'], true))
+                ->count();
+
+            return $noGrupo[$i] + ($neste[$i] ?? 0);
         };
 
         $doPrincipal = $itens->search(fn (PlanoServico $item) => $this->itemCobreServico($item, $principal));
         if ($doPrincipal !== false) {
-            $consumo[$doPrincipal] = $usados($doPrincipal) + 1;
+            $neste[$doPrincipal] = 1;
         }
 
-        return array_map(function (array $extra) use ($itens, $usados, &$consumo, $barbeiroId, $marcar) {
+        return array_map(function (array $extra) use ($itens, $total, $doGrupo, &$neste, $barbeiroId, $marcar) {
             $servico = Servico::withTrashed()->find($extra['servicoId'] ?? null);
             $i = $servico ? $itens->search(fn (PlanoServico $item) => $this->itemCobreServico($item, $servico)) : false;
-            if ($i === false || ! $this->regraPermiteExtra($itens[$i], $barbeiroId)) {
+            if ($i === false || ! $this->temSaldoParaExtra($itens[$i], $barbeiroId, $total($i), fn (array $g) => $doGrupo($i, $g))) {
                 return $marcar($extra, false);
             }
-            $limite = $itens[$i]->quantidade === null ? null : (int) $itens[$i]->quantidade;
-            if ($limite !== null && $usados($i) >= $limite) {
-                return $marcar($extra, false);
-            }
-            $consumo[$i] = $usados($i) + 1;
+            $neste[$i] = ($neste[$i] ?? 0) + 1;
 
             return $marcar($extra, true);
         }, $adicionais);
     }
 
-    /** Extra só usa item sem grupos de profissionais (qualquer um, ou só os escolhidos). */
-    private function regraPermiteExtra(PlanoServico $item, ?string $barbeiroId): bool
+    /**
+     * O extra cabe no plano com este profissional: dentro do total do item e,
+     * quando o item tem grupos, na cota do grupo dele (no modo "separado", só
+     * quem está num grupo usa; no "flexível", quem não está usa o total).
+     *
+     * @param  callable(array<string, mixed>): int  $usadosNoGrupo
+     */
+    private function temSaldoParaExtra(PlanoServico $item, ?string $barbeiroId, int $usados, callable $usadosNoGrupo): bool
     {
+        $limite = $item->quantidade === null ? null : (int) $item->quantidade;
+        if ($limite !== null && $usados >= $limite) {
+            return false;
+        }
         $regra = $item->professional_rule ?? ProfessionalBenefitRule::any();
+        $grupo = $barbeiroId === null ? null : collect($regra['groups'] ?? [])->first(fn ($g) => in_array($barbeiroId, $g['barberIds'] ?? [], true));
 
         return match ($regra['mode'] ?? 'any') {
             'any' => true,
             'selected' => $barbeiroId !== null && in_array($barbeiroId, $regra['barberIds'] ?? [], true),
+            'flexible' => $grupo === null ? $barbeiroId !== null : $usadosNoGrupo($grupo) < (int) $grupo['limit'],
+            'separate' => $grupo !== null && $usadosNoGrupo($grupo) < (int) $grupo['limit'],
             default => false,
         };
     }

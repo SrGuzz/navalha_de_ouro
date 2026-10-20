@@ -165,4 +165,37 @@ class PlanoComAdicionaisTest extends TestCase
         $this->assinatura->update(['ciclo_pago_ate' => '2026-06-30']);
         $this->assertNull(collect($this->getJson('/api/assinantes')->json())->firstWhere('id', $this->assinatura->id)['usoCiclo']);
     }
+
+    public function test_extra_com_cota_por_grupo_usa_a_cota_do_profissional(): void
+    {
+        Barbeiro::create([
+            'id' => 'b2', 'nome' => 'Bruno', 'iniciais' => 'BR', 'cor' => '#111', 'especialidades' => 'x',
+            'nota_media' => 0, 'avaliacoes' => 0, 'horario' => '—', 'ativo' => true,
+            'dias_trabalho' => [2, 3, 4, 5, 6], 'inicio_min' => 540, 'fim_min' => 1140,
+        ]);
+        // Barba: 3 no ciclo; com o Rafael (b1), no máximo 1 (modo flexível).
+        $this->assinatura->plano->itens()->where('servico_id', 'barba')->update([
+            'quantidade' => 3,
+            'professional_rule' => json_encode(['mode' => 'flexible', 'barberIds' => [], 'groups' => [['id' => 'g1', 'barberIds' => ['b1'], 'limit' => 1]]]),
+        ]);
+
+        $primeiro = $this->agendarPeloPlano(['barba'])->assertCreated()->json('id');
+        $segundo = $this->agendarPeloPlano(['barba'], 720)->assertCreated()->json('id');
+        $comOutro = $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Ana', 'servicoId' => 'corte', 'servicoNome' => 'x',
+            'barbeiroId' => 'b2', 'data' => self::TERCA, 'inicioMin' => 600, 'duracaoMin' => 30,
+            'servicosAdicionais' => ['barba'], 'formaPagamento' => 'plano',
+        ])->assertCreated()->json('id');
+
+        $this->assertSame([true], array_column(Agendamento::findOrFail($primeiro)->adicionais(), 'plano'));
+        $this->assertSame([false], array_column(Agendamento::findOrFail($segundo)->adicionais(), 'plano'));
+        $this->assertSame([true], array_column(Agendamento::findOrFail($comOutro)->adicionais(), 'plano'));
+        $this->assertSame(2, $this->usados()['Barba']);
+
+        // A barba como serviço principal com o Rafael também vê a cota do grupo já usada pelo extra.
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Ana', 'servicoId' => 'barba', 'servicoNome' => 'Barba',
+            'barbeiroId' => 'b1', 'data' => self::TERCA, 'inicioMin' => 900, 'duracaoMin' => 20, 'formaPagamento' => 'plano',
+        ])->assertStatus(422)->assertJsonValidationErrorFor('formaPagamento');
+    }
 }
