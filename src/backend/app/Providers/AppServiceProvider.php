@@ -197,10 +197,13 @@ class AppServiceProvider extends ServiceProvider
 
     private function loginIdentifierHash(Request $request): string
     {
-        $identifier = mb_strtolower(trim((string) $request->input(
+        $rawIdentifier = $request->input(
             'email',
             $request->input('identificador', 'unknown')
-        )));
+        );
+        $identifier = is_string($rawIdentifier)
+            ? mb_strtolower(trim($rawIdentifier))
+            : 'unknown';
 
         return hash('sha256', $identifier);
     }
