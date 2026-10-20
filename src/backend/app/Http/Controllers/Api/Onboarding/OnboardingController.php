@@ -156,7 +156,8 @@ class OnboardingController extends Controller
     /** Disponibilidade do subdomínio (apenas UX — a garantia é o UNIQUE no banco). */
     public function checkSubdomain(Request $request)
     {
-        $normalizado = SubdomainValidator::normalize((string) $request->input('subdomain', ''));
+        $subdomain = $request->validate(['subdomain' => ['required', 'string']])['subdomain'];
+        $normalizado = SubdomainValidator::normalize($subdomain);
         $reason = SubdomainValidator::unavailableReason($normalizado);
 
         return response()->json([
@@ -217,7 +218,7 @@ class OnboardingController extends Controller
     public function register(Request $request, TenantProvisioningService $provisioning)
     {
         $owner = $request->input('owner', []);
-        if (is_array($owner) && PhoneNumber::isValid($owner['telefone'] ?? null)) {
+        if (is_array($owner) && is_string($owner['telefone'] ?? null) && PhoneNumber::isValid($owner['telefone'])) {
             $owner['telefone'] = PhoneNumber::format($owner['telefone']);
             $request->merge(['owner' => $owner]);
         }

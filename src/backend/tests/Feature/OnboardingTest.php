@@ -19,6 +19,7 @@ use App\Support\Onboarding\EmailVerification;
 use App\Support\Platform\TenantProvisioningService;
 use App\Support\TenantUrlGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -38,7 +39,7 @@ class OnboardingTest extends TestCase
         parent::setUp();
         // Rate limiting é validado por rota (route:list) — aqui focamos na lógica;
         // o throttle compartilha estado entre os testes e geraria 429 espúrios.
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
         // O onboarding é testado com o fluxo de OTP por WhatsApp — fixa esse
         // provider (o padrão da app é 'firebase').
         config()->set('phone_verification.provider', 'whatsapp');
@@ -209,6 +210,14 @@ class OnboardingTest extends TestCase
     {
         $this->postJson('/api/onboarding/subdomain/check', ['subdomain' => 'MinhaBarbearia'])
             ->assertOk()->assertJson(['subdomain' => 'minhabarbearia', 'available' => true]);
+    }
+
+    public function test_check_subdomain_rejeita_valores_que_nao_sao_strings(): void
+    {
+        foreach ([['array'], (object) ['value' => 'barbearia'], null] as $value) {
+            $this->postJson('/api/onboarding/subdomain/check', ['subdomain' => $value])
+                ->assertStatus(422)->assertJsonValidationErrorFor('subdomain');
+        }
     }
 
     public function test_subdominio_duplicado_rejeitado(): void
@@ -521,6 +530,35 @@ class OnboardingTest extends TestCase
         $this->assertSame($tenant->id, $sub->tenant_id);
         $this->assertSame($plano->id, $sub->saas_plan_id);
         $this->assertSame(SaasSubscriptionStatus::Trialing, $sub->status);
+    }
+
+    public function test_register_rejeita_telefone_owner_que_nao_e_string_sem_criar_tenant(): void
+    {
+        $plano = $this->plano();
+        $values = [
+            ['array', ['11999990000']],
+            ['objeto', (object) ['number' => '11999990000']],
+            ['null', null],
+        ];
+
+        foreach ($values as [$suffix, $telefone]) {
+            $email = 'owner-'.$suffix.'@nova.com';
+            $subdomain = 'telefone-'.$suffix;
+            $payload = $this->payloadBase([
+                'owner' => [
+                    'email' => $email,
+                    'telefone' => $telefone,
+                ],
+                'barbearia' => ['subdomain' => $subdomain],
+                'saasPlanId' => $plano->id,
+                'verificationToken' => $this->verificarTelefone('11999990000'),
+                'emailVerificationToken' => $this->verificarEmail($email),
+            ]);
+
+            $this->postJson('/api/onboarding/register', $payload)
+                ->assertStatus(422)->assertJsonValidationErrorFor('owner.telefone');
+            $this->assertDatabaseMissing('tenants', ['subdomain' => $subdomain]);
+        }
     }
 
     // --- Termos ---
