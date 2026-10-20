@@ -24,6 +24,12 @@ class Foto extends Model
     /** Maior foto aceita (já reduzida pelo navegador). */
     public const MAX_BYTES = 400 * 1024;
 
+    /** O frontend reduz para 320 px; 1024 px por lado dá margem para telas densas. */
+    public const MAX_DIMENSION = 1024;
+
+    /** Limita o buffer RGBA do decoder GD a aproximadamente 4 MiB por imagem. */
+    public const MAX_PIXELS = 1024 * 1024;
+
     public const TIPOS = ['image/jpeg', 'image/png', 'image/webp'];
 
     protected $table = 'fotos';

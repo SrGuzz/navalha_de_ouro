@@ -82,13 +82,7 @@ class FotoController extends Controller
         ]);
 
         $bytes = $this->decodificar($data['imagem']);
-        $mime = $this->tipoReal($bytes);
-        if ($mime === null) {
-            throw ValidationException::withMessages(['imagem' => 'Use uma foto em JPG, PNG ou WebP.']);
-        }
-        if (strlen($bytes) > Foto::MAX_BYTES) {
-            throw ValidationException::withMessages(['imagem' => 'A foto é grande demais. Use uma imagem menor.']);
-        }
+        $mime = $this->validarImagem($bytes);
 
         return DB::transaction(function () use ($tipo, $donoId, $bytes, $mime) {
             Foto::where('dono_tipo', $tipo)->where('dono_id', $donoId)->lockForUpdate()->delete();
@@ -115,15 +109,66 @@ class FotoController extends Controller
         return $bytes;
     }
 
-    /** Tipo pelo conteúdo (assinatura do arquivo), não pelo que o navegador diz. */
-    private function tipoReal(string $bytes): ?string
+    /** Confere tamanho, dimensões, MIME real e decodificação integral antes de gravar. */
+    private function validarImagem(string $bytes): string
     {
-        return match (true) {
-            str_starts_with($bytes, "\xFF\xD8\xFF") => 'image/jpeg',
-            str_starts_with($bytes, "\x89PNG\r\n\x1A\n") => 'image/png',
-            str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP' => 'image/webp',
-            default => null,
-        };
+        if (strlen($bytes) > Foto::MAX_BYTES) {
+            throw ValidationException::withMessages(['imagem' => 'A foto é grande demais. Use uma imagem menor.']);
+        }
+
+        $info = @getimagesizefromstring($bytes);
+        if (! is_array($info)) {
+            throw ValidationException::withMessages(['imagem' => 'Use uma foto em JPG, PNG ou WebP.']);
+        }
+
+        $mime = $info['mime'] ?? null;
+        if (! in_array($mime, Foto::TIPOS, true)) {
+            throw ValidationException::withMessages(['imagem' => 'Use uma foto em JPG, PNG ou WebP.']);
+        }
+
+        $largura = $info[0] ?? 0;
+        $altura = $info[1] ?? 0;
+        if ($largura < 1 || $altura < 1
+            || $largura > Foto::MAX_DIMENSION || $altura > Foto::MAX_DIMENSION
+            || $largura * $altura > Foto::MAX_PIXELS) {
+            throw ValidationException::withMessages([
+                'imagem' => 'A imagem tem resolução alta demais. Use até 1024 px por lado e 1 megapixel.',
+            ]);
+        }
+
+        if (! $this->decodificaImagemCompleta($bytes)) {
+            throw ValidationException::withMessages(['imagem' => 'Use uma foto em JPG, PNG ou WebP.']);
+        }
+
+        return $mime;
+    }
+
+    /** GD deve consumir a imagem completa; qualquer warning invalida arquivos truncados/malformados. */
+    private function decodificaImagemCompleta(string $bytes): bool
+    {
+        $avisos = [];
+        $imagem = false;
+        set_error_handler(static function (int $severidade, string $mensagem) use (&$avisos): bool {
+            if (error_reporting() & $severidade) {
+                $avisos[] = $mensagem;
+            }
+
+            return true;
+        });
+
+        try {
+            $imagem = imagecreatefromstring($bytes);
+        } catch (\Throwable) {
+            $imagem = false;
+        } finally {
+            restore_error_handler();
+        }
+
+        $valida = $imagem instanceof \GdImage && $avisos === [];
+        // GdImage libera o buffer ao perder a última referência; imagedestroy() é deprecated no PHP 8.5.
+        $imagem = null;
+
+        return $valida;
     }
 
     /** A foto segue a autorização da ficha; o cliente altera a própria. */

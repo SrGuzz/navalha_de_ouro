@@ -21,6 +21,8 @@ class AcessoFichaClienteTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const PNG_VALIDO = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
     private Cliente $deOutro;
 
     protected function setUp(): void
@@ -190,7 +192,7 @@ class AcessoFichaClienteTest extends TestCase
         $this->patchJson($base, ['preferencias' => ['estilo' => 'Degradê']])->assertOk();
         $this->postJson($base.'/notas', ['texto' => 'Nota privada', 'privada' => true])->assertCreated();
         $this->getJson($base.'/notas')->assertOk()->assertJsonCount(1)->assertJsonPath('0.minha', true);
-        $this->postJson($base.'/foto', ['imagem' => 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1A\n")])
+        $this->postJson($base.'/foto', ['imagem' => 'data:image/png;base64,'.self::PNG_VALIDO])
             ->assertOk()->assertJsonPath('fotoPropria', true);
         $this->deleteJson($base.'/foto')->assertOk();
     }

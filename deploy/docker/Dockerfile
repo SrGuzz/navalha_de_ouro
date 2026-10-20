@@ -54,8 +54,8 @@ RUN npm run build -- --emptyOutDir   # → /spa/dist
 # ---- Stage 2: runtime PHP (FrankenPHP, modo clássico) ----------------------
 FROM dunglas/frankenphp:1-php8.4 AS app
 
-# Extensões PHP necessárias (Postgres/Neon, filas, i18n, performance).
-RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath redis
+# GD valida a decodificação completa das fotos; as demais extensões atendem Postgres/Neon, filas e runtime.
+RUN install-php-extensions pdo_pgsql pgsql pcntl intl opcache zip bcmath redis gd
 
 WORKDIR /app
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
