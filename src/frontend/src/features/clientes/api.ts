@@ -105,3 +105,35 @@ export function useCliente(id: string | undefined) {
     enabled: !!id,
   })
 }
+
+export interface AjusteCredito {
+  operacao: 'adicionar' | 'remover' | null
+  valor: number
+  saldo: number
+  motivo: string | null
+  por: string | null
+  em: string | null
+}
+
+/** Últimos ajustes manuais de crédito (dono e gerente). */
+export function useHistoricoCreditos(id: string, enabled = true) {
+  return useQuery({
+    queryKey: ['clientes', id, 'creditos'],
+    queryFn: () => apiGet<AjusteCredito[]>(`/api/clientes/${id}/creditos`),
+    enabled: !!id && enabled,
+  })
+}
+
+/** Adiciona ou remove crédito do cliente, com motivo (dono e gerente). */
+export function useAjustarCreditos(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { operacao: 'adicionar' | 'remover'; valor: number; motivo: string }) =>
+      apiPost<Cliente>(`/api/clientes/${id}/creditos`, payload),
+    onSuccess: (cliente) => {
+      qc.setQueryData(['clientes', id], cliente)
+      qc.invalidateQueries({ queryKey: ['clientes'] })
+    },
+    meta: { erroTratado: true },
+  })
+}

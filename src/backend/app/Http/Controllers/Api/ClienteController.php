@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
+use App\Models\TenantAuditLog;
 use App\Models\User;
 use App\Rules\BrazilianPhone;
 use App\Support\CurrentTenant;
@@ -13,6 +14,7 @@ use App\Support\Tenant\AcessoDoBarbeiro;
 use App\Support\Tenant\TenantAudit;
 use App\Support\WhatsApp\PhoneNumber;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -120,7 +122,6 @@ class ClienteController extends Controller
             'preferencias.barbeiroPreferidoId' => ['nullable', 'string', 'max:40'],
             'planoId' => ['sometimes', 'nullable', 'string'],
             'fidelidadeSelos' => ['sometimes', 'integer'],
-            'creditos' => ['sometimes', 'numeric'],
         ], [
             'preferencias.*.max' => 'Use até 80 caracteres em cada preferência.',
         ]);
@@ -142,8 +143,8 @@ class ClienteController extends Controller
             'email' => $data['email'] ?? null,
             'plano_id' => $data['planoId'] ?? null,
             'fidelidade_selos' => $data['fidelidadeSelos'] ?? null,
-            'creditos' => $data['creditos'] ?? null,
         ], fn ($v) => $v !== null));
+        // Créditos mudam só por ajustarCreditos (dono/gerente, com motivo e auditoria).
 
         // Preferências aceitam ser apagadas (null), por isso ficam fora do
         // filtro acima. Só a equipe chega aqui com esse campo. As notas internas
@@ -157,6 +158,66 @@ class ClienteController extends Controller
         }
 
         return new ClienteResource($cliente->fresh());
+    }
+
+    /**
+     * Dono/gerente: adiciona ou remove crédito do cliente, com motivo. O saldo
+     * nunca fica negativo; cada ajuste vai para a auditoria (antes/depois).
+     */
+    public function ajustarCreditos(Request $request, Cliente $cliente)
+    {
+        $data = $request->validate([
+            'operacao' => ['required', Rule::in(['adicionar', 'remover'])],
+            'valor' => ['required', 'numeric', 'min:0.01', 'max:100000'],
+            'motivo' => ['required', 'string', 'min:3', 'max:200'],
+        ], [
+            'operacao.*' => 'Escolha adicionar ou remover.',
+            'valor.required' => 'Informe o valor.',
+            'valor.min' => 'Informe um valor maior que zero.',
+            'valor.max' => 'O valor máximo por ajuste é R$ 100.000,00.',
+            'motivo.required' => 'Explique o motivo do ajuste (fica no histórico).',
+            'motivo.min' => 'Explique o motivo com um pouco mais de detalhe.',
+            'motivo.max' => 'Use até 200 caracteres no motivo.',
+        ]);
+        $valor = round((float) $data['valor'], 2);
+
+        $cliente = DB::transaction(function () use ($cliente, $data, $valor) {
+            $atual = Cliente::whereKey($cliente->id)->lockForUpdate()->firstOrFail();
+            $antes = round((float) $atual->creditos, 2);
+            $depois = round($data['operacao'] === 'adicionar' ? $antes + $valor : $antes - $valor, 2);
+            if ($depois < 0) {
+                throw ValidationException::withMessages([
+                    'valor' => 'O saldo é de R$ '.number_format($antes, 2, ',', '.').'. Não dá para remover mais que isso.',
+                ]);
+            }
+            $atual->forceFill(['creditos' => $depois])->save();
+            TenantAudit::log('client_credit_adjusted', 'cliente', $atual->id, [
+                'operacao' => $data['operacao'], 'valor' => $valor, 'antes' => $antes, 'depois' => $depois,
+                'motivo' => trim($data['motivo']),
+            ]);
+
+            return $atual;
+        });
+
+        return new ClienteResource($cliente->fresh());
+    }
+
+    /** Dono/gerente: últimos ajustes manuais de crédito do cliente. */
+    public function historicoCreditos(Cliente $cliente)
+    {
+        $ajustes = TenantAuditLog::query()
+            ->where('action', 'client_credit_adjusted')->where('target_type', 'cliente')->where('target_id', $cliente->id)
+            ->latest('created_at')->orderByDesc('id')->limit(20)->get();
+        $nomes = User::whereIn('id', $ajustes->pluck('actor_user_id')->filter()->unique())->pluck('name', 'id');
+
+        return response()->json($ajustes->map(fn (TenantAuditLog $l) => [
+            'operacao' => $l->metadata['operacao'] ?? null,
+            'valor' => (float) ($l->metadata['valor'] ?? 0),
+            'saldo' => (float) ($l->metadata['depois'] ?? 0),
+            'motivo' => $l->metadata['motivo'] ?? null,
+            'por' => $nomes[$l->actor_user_id] ?? null,
+            'em' => $l->created_at?->toIso8601String(),
+        ])->values());
     }
 
     /** Equipe: bloqueia/desbloqueia o agendamento online do cliente. */

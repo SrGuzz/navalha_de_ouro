@@ -6,6 +6,7 @@ import { useBarbearia } from '@/features/configuracoes/api'
 import { fidelidadeDa, mostrarCartao, selosNoCartao } from '@/lib/fidelidade'
 import { useCliente, useFotoCliente } from './api'
 import { BloqueioCliente, NotasCliente, PreferenciasClienteCard } from './FichaCliente'
+import { CreditosCliente } from './CreditosCliente'
 import { usePlanos, useServicos } from '@/features/catalogo/api'
 import { assinaturaVigente, useAssinantes } from '@/features/assinaturas/api'
 import { useAgendamentos } from '@/features/agenda/api'
@@ -163,6 +164,7 @@ export function ClientePerfilPage() {
               </div>
             </div>
           )}
+          {(perfil === 'dono' || perfil === 'gerente') && <CreditosCliente cliente={cliente} />}
         </div>
       </div>
 

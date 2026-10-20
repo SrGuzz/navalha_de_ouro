@@ -231,6 +231,9 @@ Route::middleware(['auth:sanctum', 'tenant_staff'])->group(function () {
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente,barbeiro'])->get('/comissoes', [ComissaoController::class, 'index']);
 
 Route::middleware(['auth:sanctum', 'tenant_staff:dono,gerente'])->group(function () {
+    // Créditos do cliente: ajuste manual com motivo (auditado) e histórico.
+    Route::post('/clientes/{cliente}/creditos', [ClienteController::class, 'ajustarCreditos'])->middleware('throttle:30,1');
+    Route::get('/clientes/{cliente}/creditos', [ClienteController::class, 'historicoCreditos']);
     // Excluir agendamento é ação de gestão (a equipe e o cliente cancelam via PATCH).
     Route::delete('/agendamentos/{agendamento}', [AgendamentoController::class, 'destroy']);
     Route::get('/dashboard', [DashboardController::class, 'index']);

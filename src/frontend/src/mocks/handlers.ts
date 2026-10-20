@@ -34,6 +34,7 @@ import type { PedidoEspera, PeriodoEspera, StatusEspera } from '@/features/lista
 // mutable in-memory copies so writes persist for the session
 const barbeiros = barbeirosSeed.map((b) => ({ ...b }))
 // Aparência do site na demo (o site lê de /api/barbearia).
+const ajustesDeCreditoDemo: { clienteId: string; operacao: 'adicionar' | 'remover'; valor: number; saldo: number; motivo: string; por: string; em: string }[] = []
 const aparenciaDemo: { tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null } = { tema: 'escuro', corDestaque: null }
 type TemaDemo = { id: string; nome: string; tema: 'escuro' | 'claro' | 'automatico'; corDestaque: string | null }
 // Galeria de temas da demo: salvar não publica; aplicar copia para aparenciaDemo (o que o site lê).
@@ -1014,6 +1015,23 @@ export const handlers = [
     if (idx === -1) return new HttpResponse(null, { status: 404 })
     const patch = (await request.json()) as Partial<Cliente>
     clientes[idx] = { ...clientes[idx], ...patch }
+    return HttpResponse.json(clientes[idx])
+  }),
+
+  // Ajuste manual de créditos (dono/gerente): histórico só em memória na demo.
+  http.get('/api/clientes/:id/creditos', async ({ params }) => {
+    await delay()
+    return HttpResponse.json(ajustesDeCreditoDemo.filter((a) => a.clienteId === params.id).map(({ clienteId: _c, ...a }) => a))
+  }),
+  http.post('/api/clientes/:id/creditos', async ({ params, request }) => {
+    await delay()
+    const idx = clientes.findIndex((c) => c.id === params.id)
+    if (idx === -1) return new HttpResponse(null, { status: 404 })
+    const body = (await request.json()) as { operacao: 'adicionar' | 'remover'; valor: number; motivo: string }
+    const depois = Math.round((clientes[idx].creditos + (body.operacao === 'adicionar' ? body.valor : -body.valor)) * 100) / 100
+    if (depois < 0) return erro422('O saldo não pode ficar negativo.')
+    clientes[idx] = { ...clientes[idx], creditos: depois }
+    ajustesDeCreditoDemo.unshift({ clienteId: String(params.id), operacao: body.operacao, valor: body.valor, saldo: depois, motivo: body.motivo, por: 'Demo', em: new Date().toISOString() })
     return HttpResponse.json(clientes[idx])
   }),
 
