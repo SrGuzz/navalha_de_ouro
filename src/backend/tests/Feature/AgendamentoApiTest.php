@@ -7,6 +7,7 @@ use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Servico;
 use App\Models\TenantAuditLog;
+use App\Support\CurrentTenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
@@ -70,6 +71,99 @@ class AgendamentoApiTest extends TestCase
             ->assertJsonFragment(['barbeiroId' => 'b1', 'inicioMin' => 600]);
 
         $this->assertDatabaseHas('agendamentos', ['barbeiro_id' => 'b1', 'inicio_min' => 600]);
+    }
+
+    private function criarServicoDeOutroTenant(string $id): Servico
+    {
+        $tenant = $this->criarTenant('tenant-foreign', 'barbearia-externa');
+
+        return app(CurrentTenant::class)->run($tenant, fn () => Servico::create([
+            'id' => $id, 'nome' => 'Serviço externo', 'duracao_min' => 45, 'preco' => 65,
+            'comissao_pct' => 45, 'tipo' => 'servico', 'ativo' => true,
+        ]));
+    }
+
+    public function test_recusa_novo_agendamento_para_servico_principal_inativo(): void
+    {
+        $this->patchJson('/api/servicos/s1', ['ativo' => false])->assertOk();
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => '2026-07-07',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_cliente_autenticado_recebe_erro_de_servico_antes_da_prontidao(): void
+    {
+        $this->patchJson('/api/servicos/s1', ['ativo' => false])->assertOk();
+        Sanctum::actingAs(Cliente::findOrFail('c1'), ['*']);
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => '2026-07-07',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_disponibilidade_rejeita_servico_inativo_quando_id_e_informado(): void
+    {
+        $url = '/api/agendamentos/disponibilidade?barbeiroId=b1&data=2026-07-07&duracaoMin=45';
+
+        $this->getJson($url)->assertOk();
+        $this->getJson($url.'&servicoId=s1')->assertOk();
+        $this->patchJson('/api/servicos/s1', ['ativo' => false])->assertOk();
+
+        $this->getJson($url.'&servicoId=s1')
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->patchJson('/api/servicos/s1', ['ativo' => true])->assertOk();
+        $this->deleteJson('/api/servicos/s1')->assertNoContent();
+        $this->getJson($url.'&servicoId=s1')
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+    }
+
+    public function test_servico_de_outro_tenant_nao_pode_ser_agendado_nem_usado_na_disponibilidade(): void
+    {
+        $foreign = $this->criarServicoDeOutroTenant('foreign-s1');
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => $foreign->id,
+            'servicoNome' => $foreign->nome, 'barbeiroId' => 'b1', 'data' => '2026-07-07',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->getJson('/api/agendamentos/disponibilidade?barbeiroId=b1&data=2026-07-07&duracaoMin=45&servicoId='.$foreign->id)
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_servico_inativado_e_excluido_preserva_agendamento_historico(): void
+    {
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => '2026-07-07',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertCreated();
+
+        $this->patchJson('/api/servicos/s1', ['ativo' => false])->assertOk();
+        $this->deleteJson('/api/servicos/s1')->assertNoContent();
+
+        $this->postJson('/api/agendamentos', [
+            'clienteId' => 'c1', 'clienteNome' => 'Thiago Prado', 'servicoId' => 's1',
+            'servicoNome' => 'Corte', 'barbeiroId' => 'b1', 'data' => '2026-07-08',
+            'inicioMin' => 600, 'duracaoMin' => 45,
+        ])->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->assertDatabaseHas('agendamentos', [
+            'servico_id' => 's1', 'servico_nome' => 'Corte', 'duracao_min' => 45,
+        ]);
+        $this->assertDatabaseCount('agendamentos', 1);
     }
 
     public function test_recusa_agendamento_em_data_passada(): void

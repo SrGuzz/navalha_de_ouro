@@ -6,6 +6,7 @@ use App\Models\Agendamento;
 use App\Models\Barbeiro;
 use App\Models\Cliente;
 use App\Models\Servico;
+use App\Support\CurrentTenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
@@ -52,6 +53,16 @@ class MultiServicoAgendamentoTest extends TestCase
         ]);
     }
 
+    private function criarServicoDeOutroTenant(string $id): Servico
+    {
+        $tenant = $this->criarTenant('tenant-foreign', 'barbearia-externa');
+
+        return app(CurrentTenant::class)->run($tenant, fn () => Servico::create([
+            'id' => $id, 'nome' => 'Serviço externo', 'duracao_min' => 20, 'preco' => 30,
+            'comissao_pct' => 40, 'tipo' => 'servico', 'ativo' => true,
+        ]));
+    }
+
     public function test_soma_duracao_e_nome_e_guarda_os_adicionais(): void
     {
         $this->atuarComoDono();
@@ -76,6 +87,44 @@ class MultiServicoAgendamentoTest extends TestCase
 
         // 18h30 + 60 min passa do fim do expediente (19h).
         $this->agendar(['inicioMin' => 1110])->assertStatus(422)->assertJsonValidationErrorFor('inicioMin');
+    }
+
+    public function test_adicionais_inativos_ou_excluidos_nao_podem_ser_agendados(): void
+    {
+        $this->atuarComoDono();
+
+        Servico::findOrFail('barba')->update(['ativo' => false]);
+        $this->agendar(['servicosAdicionais' => ['barba']])
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
+
+        $barba = Servico::findOrFail('barba');
+        $barba->update(['ativo' => true]);
+        $barba->delete();
+        $this->agendar(['servicosAdicionais' => ['barba']])
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_servico_principal_inativo_com_adicionais_nao_pode_ser_agendado(): void
+    {
+        $this->atuarComoDono();
+        Servico::findOrFail('corte')->update(['ativo' => false]);
+
+        $this->agendar()->assertStatus(422)->assertJsonValidationErrorFor('servicoId');
+
+        $this->assertDatabaseCount('agendamentos', 0);
+    }
+
+    public function test_adicional_de_outro_tenant_nao_pode_ser_agendado(): void
+    {
+        $this->atuarComoDono();
+        $foreign = $this->criarServicoDeOutroTenant('foreign-barba');
+
+        $this->agendar(['servicosAdicionais' => [$foreign->id]])
+            ->assertStatus(422)->assertJsonValidationErrorFor('servicosAdicionais');
+
+        $this->assertDatabaseCount('agendamentos', 0);
     }
 
     public function test_recusa_adicional_inexistente_repetido_ou_com_plano(): void

@@ -74,7 +74,10 @@ class AgendamentoController extends Controller
             ]);
         }
 
-        $principal = Servico::findOrFail($data['servicoId']);
+        $principal = Servico::whereKey($data['servicoId'])->where('ativo', true)->first();
+        if (! $principal) {
+            throw ValidationException::withMessages(['servicoId' => 'Este serviço não está mais disponível.']);
+        }
         $servicos = Servico::whereIn('id', $ids)->where('ativo', true)->get()->keyBy('id');
         if ($servicos->count() !== count($ids)) {
             throw ValidationException::withMessages(['servicosAdicionais' => 'Um dos serviços escolhidos não está mais disponível.']);
@@ -144,7 +147,14 @@ class AgendamentoController extends Controller
             'data' => ['required', 'date'],
             'duracaoMin' => ['required', 'integer', 'min:1'],
             'agendamentoId' => ['nullable', 'string', 'max:191'],
+            'servicoId' => ['sometimes', 'required', 'string'],
         ]);
+
+        if (isset($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->where('ativo', true)->exists()) {
+            throw ValidationException::withMessages([
+                'servicoId' => 'Este serviço não está mais disponível.',
+            ]);
+        }
 
         $ignoreAppointmentId = $data['agendamentoId'] ?? null;
         if ($ignoreAppointmentId !== null) {
@@ -195,9 +205,9 @@ class AgendamentoController extends Controller
             app(AcessoDoBarbeiro::class)->exigirProfissional($actor, $data['barbeiroId']);
         }
 
-        // Serviço excluído (exclusão lógica) ou de outra barbearia não pode ser
-        // agendado — a consulta respeita o tenant e ignora os excluídos.
-        if (! empty($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->exists()) {
+        // Serviço inativo, excluído ou de outra barbearia não pode ser agendado.
+        // A consulta respeita o tenant e ignora os excluídos.
+        if (! empty($data['servicoId']) && ! Servico::whereKey($data['servicoId'])->where('ativo', true)->exists()) {
             throw ValidationException::withMessages([
                 'servicoId' => 'Este serviço não está mais disponível.',
             ]);
@@ -331,6 +341,34 @@ class AgendamentoController extends Controller
             $barber = Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
             if (! $barber || ! $barber->ativo) {
                 throw ValidationException::withMessages(['barbeiroId' => 'Escolha um profissional ativo desta barbearia.']);
+            }
+
+            // Ordem global: barbeiro, serviços por id, assinatura. Desativação
+            // só atualiza/soft-delete a linha do serviço. Revalidar sob lock
+            // impede reservar serviço desativado durante a criação.
+            $serviceIds = array_values(array_unique(array_filter([
+                $data['servicoId'] ?? null,
+                ...($data['servicosAdicionais'] ?? []),
+            ], fn ($id) => $id !== null && $id !== '')));
+            if ($serviceIds !== []) {
+                $lockedServices = Servico::whereIn('id', $serviceIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                $mainServiceId = $data['servicoId'] ?? null;
+                if ($mainServiceId !== null && (! $lockedServices->has($mainServiceId) || ! $lockedServices[$mainServiceId]->ativo)) {
+                    throw ValidationException::withMessages(['servicoId' => 'Este serviço não está mais disponível.']);
+                }
+
+                foreach ($data['servicosAdicionais'] ?? [] as $additionalId) {
+                    if (! $lockedServices->has($additionalId) || ! $lockedServices[$additionalId]->ativo) {
+                        throw ValidationException::withMessages([
+                            'servicosAdicionais' => 'Um dos serviços escolhidos não está mais disponível.',
+                        ]);
+                    }
+                }
             }
 
             $this->assertSemConflito(
