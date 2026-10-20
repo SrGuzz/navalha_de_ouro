@@ -11,7 +11,6 @@ import { Badge } from '@/components/ui/badge'
 import { createPlan, listPlans, togglePlan, updatePlan, type PlanRow } from './api'
 import { PageHeader, StatusBadge, Money, EmptyState } from './components'
 import { QueryError } from '@/components/shared/QueryError'
-import { cn } from '@/lib/utils'
 
 interface FormState {
   nome: string; preco: string; priceOnRequest: boolean; billingInterval: string; trialDays: string
@@ -164,7 +163,7 @@ function CardPlano({ plano: p, onEditar, onAlternar }: { plano: PlanRow; onEdita
   ]
 
   return (
-    <article className={cn('flex flex-col rounded-xl border border-border bg-surface-2 p-5', !p.ativo && 'opacity-70')}>
+    <article className="flex flex-col rounded-xl border border-border bg-surface-2 p-5">
       <div className="flex items-start justify-between gap-3">
         <h2 className="font-display text-xl text-ink">{p.nome}</h2>
         <StatusBadge status={p.ativo ? 'active' : 'inactive'} />

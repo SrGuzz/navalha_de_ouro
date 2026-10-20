@@ -143,8 +143,8 @@
   --foreground: #ececea;
   --ink: #f3eedf;
   --ink-gold: #f0e4bc;
-  --muted-2: #77776f;
-  --faint: #6c6c72;
+  --muted-2: #8a8a82;
+  --faint: #88888e;
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
   --muted: var(--surface-2);
@@ -217,7 +217,7 @@
   --status-noshow-text: #e79490;
   --status-bloqueio-bg: #1c1c1c;
   --status-bloqueio-border: #3a3a3a;
-  --status-bloqueio-text: #77776f;
+  --status-bloqueio-text: #8a8a82;
 }
 
 @layer base {

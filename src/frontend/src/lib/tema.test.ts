@@ -27,6 +27,9 @@ const MODOS: ModoTema[] = ['escuro', 'claro']
 
 const menor = (cor: string, modo: ModoTema, extras: string[] = []) => Math.min(...[...FUNDOS[modo], ...extras].map((f) => contraste(cor, f)))
 
+const SUPERFICIES_TEMA = ['--background', '--surface-1', '--surface-2', '--surface-3', '--popover', '--site-backdrop', '--site-surface'] as const
+const TEXTOS_SECUNDARIOS = ['--muted-2', '--faint', '--muted-foreground'] as const
+
 describe('cor de destaque: nunca ilegível', () => {
   for (const modo of MODOS) {
     for (const cor of CORES) {
@@ -55,6 +58,29 @@ describe('tema claro: textos legíveis em todas as superfícies', () => {
   for (const nome of TEXTOS_DO_TEMA_CLARO) {
     it(nome, () => {
       expect(menor(TEMA_CLARO[nome], 'claro')).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})
+
+describe('contraste WCAG de textos secundários nas superfícies reais', () => {
+  for (const [nome, tema] of [
+    ['escuro', TEMA_ESCURO],
+    ['claro', TEMA_CLARO],
+  ] as const) {
+    it(`mantém muted-2, faint, muted-foreground e bloqueio legíveis no tema ${nome}`, () => {
+      const falhas: string[] = []
+
+      for (const texto of TEXTOS_SECUNDARIOS) {
+        for (const fundo of SUPERFICIES_TEMA) {
+          const razao = contraste(tema[texto], tema[fundo])
+          if (razao < 4.5) falhas.push(`${texto} sobre ${fundo}: ${razao.toFixed(4)}:1`)
+        }
+      }
+
+      const bloqueio = contraste(tema['--status-bloqueio-text'], tema['--status-bloqueio-bg'])
+      if (bloqueio < 4.5) falhas.push(`--status-bloqueio-text sobre --status-bloqueio-bg: ${bloqueio.toFixed(4)}:1`)
+
+      expect(falhas, `falhas de contraste no tema ${nome}`).toEqual([])
     })
   }
 })

@@ -112,8 +112,8 @@ export const TEMA_ESCURO: Record<string, string> = {
   '--popover': '#1d1d1d',
   '--foreground': '#ececea',
   '--ink': '#f3eedf',
-  '--muted-2': '#77776f',
-  '--faint': '#6c6c72',
+  '--muted-2': '#8a8a82',
+  '--faint': '#88888e',
   '--muted-foreground': '#8d8d88',
   '--border': '#2e2e2e',
   '--input': '#2e2e2e',
@@ -155,7 +155,7 @@ export const TEMA_ESCURO: Record<string, string> = {
   '--status-noshow-text': '#e79490',
   '--status-bloqueio-bg': '#1c1c1c',
   '--status-bloqueio-border': '#3a3a3a',
-  '--status-bloqueio-text': '#77776f',
+  '--status-bloqueio-text': '#8a8a82',
 }
 
 /** Variáveis de texto do tema claro (verificadas contra os fundos nos testes). */

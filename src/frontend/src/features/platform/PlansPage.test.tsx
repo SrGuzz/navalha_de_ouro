@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PlansPage } from './PlansPage'
 
-const h = vi.hoisted(() => ({ update: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), includeInactive: false }))
 
 vi.mock('./api', () => ({
   listPlans: async () => [
@@ -18,6 +18,13 @@ vi.mock('./api', () => ({
       maxBarbers: null, maxUsers: null, maxClients: null, maxWhatsappMessages: null, allowCustomWhatsapp: true, allowOnlinePayments: true,
       features: [], ativo: true,
     },
+    ...(h.includeInactive
+      ? [{
+          id: 'paused', nome: 'Plano pausado', slug: 'plano-pausado', preco: '49.90', priceOnRequest: false,
+          billingInterval: 'monthly', trialDays: 0, maxBarbers: 3, maxUsers: 4, maxClients: 200,
+          maxWhatsappMessages: 500, allowCustomWhatsapp: false, allowOnlinePayments: false, features: [], ativo: false,
+        }]
+      : []),
   ],
   updatePlan: (id: string, body: unknown) => h.update(id, body),
   createPlan: vi.fn(),
@@ -32,10 +39,22 @@ function renderPage() {
 beforeEach(() => {
   Element.prototype.hasPointerCapture = vi.fn() as unknown as Element['hasPointerCapture']
   h.update.mockResolvedValue({})
+  h.includeInactive = false
 })
 afterEach(() => vi.clearAllMocks())
 
 describe('PlansPage', () => {
+  it('mantém o texto do plano inativo legível e sinaliza o estado pelo badge', async () => {
+    h.includeInactive = true
+    renderPage()
+
+    const titulo = await screen.findByRole('heading', { name: 'Plano pausado' })
+    const card = titulo.closest('article') as HTMLElement
+    expect(within(card).getByText('Inativo')).toBeInTheDocument()
+    expect(within(card).getByText(/Sem trial/)).toHaveClass('text-muted-foreground')
+    expect(card).not.toHaveClass('opacity-70')
+  })
+
   it('não oferece recursos que o sistema não aplica e preserva os gravados', async () => {
     const user = userEvent.setup()
     renderPage()

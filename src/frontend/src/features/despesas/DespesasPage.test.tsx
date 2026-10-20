@@ -95,6 +95,7 @@ describe('Despesas', () => {
 
     expect(screen.getByText('Lançada')).toBeInTheDocument()
     expect(screen.getByText('Pausada')).toBeInTheDocument()
+    expect(screen.getByText('Pausada').closest('li')).not.toHaveClass('opacity-60')
     await user.click(screen.getByRole('button', { name: `Lançar Contador em ${NOME}` }))
     expect(h.lancar).toHaveBeenLastCalledWith({ mes: MES, ids: ['df3'] }, expect.anything())
 

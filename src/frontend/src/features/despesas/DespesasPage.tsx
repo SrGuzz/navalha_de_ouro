@@ -207,7 +207,7 @@ export function DespesasPage() {
                 ) : (
                   <ul className="divide-y divide-border/60">
                     {dados.fixas.map((f) => (
-                      <li key={f.id} className={`flex items-center gap-2.5 px-4 py-2.5 ${f.ativa ? '' : 'opacity-60'}`}>
+                      <li key={f.id} className="flex items-center gap-2.5 px-4 py-2.5">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-semibold text-ink">{f.descricao}</div>
                           <div className="text-[11.5px] text-muted-2">

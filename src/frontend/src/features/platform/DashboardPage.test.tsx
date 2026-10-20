@@ -50,6 +50,14 @@ describe('PlatformDashboardPage — indicadores em gráficos', () => {
     expect(screen.getAllByText(/Histórico registrado desde 14\/10\/2026/).length).toBeGreaterThan(0)
   })
 
+  it('usa os tokens secundários medidos no título e no detalhe dos cartões', async () => {
+    renderPage()
+
+    const tenants = await screen.findByRole('region', { name: 'Tenants' })
+    expect(within(tenants).getByRole('heading', { name: 'Tenants' })).toHaveClass('text-muted-2')
+    expect(within(tenants).getByText('2 ativos')).toHaveClass('text-muted-2')
+  })
+
   it('alterna para por mês', async () => {
     const user = userEvent.setup()
     renderPage()
