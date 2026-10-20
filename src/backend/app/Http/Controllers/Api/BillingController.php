@@ -216,8 +216,9 @@ class BillingController extends Controller
     public function updateProfile(Request $request)
     {
         $tenant = app(CurrentTenant::class)->getOrFail();
-        if (PhoneNumber::isValid($request->input('phone'))) {
-            $request->merge(['phone' => PhoneNumber::format($request->input('phone'))]);
+        $phone = $request->input('phone');
+        if (is_string($phone) && PhoneNumber::isValid($phone)) {
+            $request->merge(['phone' => PhoneNumber::format($phone)]);
         }
         $dados = $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:120'],

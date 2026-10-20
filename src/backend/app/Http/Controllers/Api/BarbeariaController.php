@@ -26,8 +26,9 @@ class BarbeariaController extends Controller
 
     public function update(Request $request)
     {
-        if ($request->filled('whatsapp') && PhoneNumber::isValid($request->input('whatsapp'))) {
-            $request->merge(['whatsapp' => PhoneNumber::format($request->input('whatsapp'))]);
+        $whatsapp = $request->input('whatsapp');
+        if ($request->filled('whatsapp') && is_string($whatsapp) && PhoneNumber::isValid($whatsapp)) {
+            $request->merge(['whatsapp' => PhoneNumber::format($whatsapp)]);
         }
 
         $data = $request->validate([

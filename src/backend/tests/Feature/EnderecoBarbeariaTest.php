@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -29,6 +30,42 @@ class EnderecoBarbeariaTest extends TestCase
         parent::setUp();
         config()->set('services.viacep.url', 'https://viacep.test/ws');
         Cache::flush();
+    }
+
+    #[DataProvider('valoresWhatsappNaoStrings')]
+    public function test_patch_barbearia_rejeita_whatsapp_que_nao_pode_ser_normalizado(mixed $whatsapp): void
+    {
+        $this->atuarComoDono();
+        $this->tenant->update(['whatsapp' => '(11) 98712-4432']);
+        $whatsappAntes = $this->tenant->fresh()->whatsapp;
+
+        $response = $this->patchJson('/api/barbearia', ['whatsapp' => $whatsapp]);
+
+        $this->assertSame($whatsappAntes, $this->tenant->fresh()->whatsapp);
+        $response->assertStatus(422)->assertJsonValidationErrorFor('whatsapp');
+    }
+
+    public static function valoresWhatsappNaoStrings(): array
+    {
+        return [
+            'array' => [['valor' => '(11) 90000-0000']],
+            'objeto' => [(object) ['valor' => '(11) 90000-0000']],
+            'string invalida' => ['(10) 1234-5678'],
+        ];
+    }
+
+    public function test_patch_barbearia_preserva_nullable_e_telefone_string_valida(): void
+    {
+        $this->atuarComoDono();
+        $this->tenant->update(['whatsapp' => '(11) 98712-4432']);
+
+        $this->patchJson('/api/barbearia', ['whatsapp' => null])
+            ->assertOk()->assertJsonPath('whatsapp', '(11) 98712-4432');
+        $this->assertSame('(11) 98712-4432', $this->tenant->fresh()->whatsapp);
+
+        $this->patchJson('/api/barbearia', ['whatsapp' => '11912345678'])
+            ->assertOk()->assertJsonPath('whatsapp', '(11) 91234-5678');
+        $this->assertSame('(11) 91234-5678', $this->tenant->fresh()->whatsapp);
     }
 
     public function test_salva_o_endereco_em_partes_e_monta_a_linha_do_site(): void

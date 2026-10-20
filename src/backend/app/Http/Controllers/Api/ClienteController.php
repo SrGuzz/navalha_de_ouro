@@ -178,8 +178,9 @@ class ClienteController extends Controller
 
     private function normalizarTelefone(Request $request): void
     {
-        if ($request->has('telefone') && PhoneNumber::isValid($request->input('telefone'))) {
-            $request->merge(['telefone' => PhoneNumber::format($request->input('telefone'))]);
+        $telefone = $request->input('telefone');
+        if ($request->has('telefone') && is_string($telefone) && PhoneNumber::isValid($telefone)) {
+            $request->merge(['telefone' => PhoneNumber::format($telefone)]);
         }
     }
 }

@@ -28,7 +28,9 @@ class ClienteAuthController extends Controller
      */
     public function registrar(Request $request)
     {
-        $this->normalizarTelefone($request);
+        if (is_string($request->input('telefone'))) {
+            $this->normalizarTelefone($request);
+        }
 
         $unicoNaUnidade = fn (string $coluna) => Rule::unique('clientes', $coluna)->where(
             fn ($query) => $query->where('tenant_id', app(CurrentTenant::class)->id()),

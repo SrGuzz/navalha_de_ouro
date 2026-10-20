@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -129,6 +130,32 @@ class SaasBillingSelfServiceTest extends TestCase
     }
 
     /* ------------------------- dados de cobrança ------------------------- */
+
+    #[DataProvider('valoresPhoneNaoStrings')]
+    public function test_perfil_de_cobranca_rejeita_phone_que_nao_pode_ser_normalizado(mixed $phone): void
+    {
+        $this->asaas([]);
+        $this->atuarComoDono();
+        $perfisAntes = DB::table('saas_billing_profiles')->where('tenant_id', $this->tenant->id)->count();
+
+        $response = $this->putJson('/api/billing/profile', [
+            'name' => 'Dono Teste', 'email' => 'dono@teste.com', 'cpfCnpj' => '52998224725',
+            'postalCode' => '30130000', 'addressNumber' => '100', 'phone' => $phone,
+        ]);
+
+        $this->assertSame($perfisAntes, DB::table('saas_billing_profiles')->where('tenant_id', $this->tenant->id)->count());
+        $response->assertStatus(422)->assertJsonValidationErrorFor('phone');
+    }
+
+    public static function valoresPhoneNaoStrings(): array
+    {
+        return [
+            'array' => [['valor' => '31999998888']],
+            'objeto' => [(object) ['valor' => '31999998888']],
+            'null' => [null],
+            'string invalida' => ['123'],
+        ];
+    }
 
     public function test_dados_de_cobranca_validam_documento_e_nao_o_expoem(): void
     {

@@ -6,6 +6,7 @@ use App\Models\Cliente;
 use App\Support\PhoneVerification\PhoneVerificationProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Concerns\ConfirmaEmailCliente;
 use Tests\TestCase;
 
@@ -129,6 +130,26 @@ class ClienteAuthTest extends TestCase
         $payload['emailVerificationToken'] ??= $this->tokenEmailCliente($payload['email']);
 
         return $payload;
+    }
+
+    #[DataProvider('valoresTelefoneNaoStrings')]
+    public function test_registrar_rejeita_telefone_que_nao_pode_ser_normalizado(mixed $telefone): void
+    {
+        $payload = $this->payloadCadastro(['telefone' => $telefone]);
+        $response = $this->postJson('/api/auth/cliente/registrar', $payload);
+
+        $this->assertDatabaseCount('clientes', 0);
+        $response->assertStatus(422)->assertJsonValidationErrorFor('telefone');
+    }
+
+    public static function valoresTelefoneNaoStrings(): array
+    {
+        return [
+            'array' => [['valor' => '(11) 90000-0000']],
+            'objeto' => [(object) ['valor' => '(11) 90000-0000']],
+            'null' => [null],
+            'string invalida' => ['(10) 1234-5678'],
+        ];
     }
 
     public function test_registrar_cria_conta_e_ja_loga(): void

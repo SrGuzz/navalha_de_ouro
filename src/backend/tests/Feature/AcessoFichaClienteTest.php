@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\CurrentTenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -24,6 +25,16 @@ class AcessoFichaClienteTest extends TestCase
     private const PNG_VALIDO = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
     private Cliente $deOutro;
+
+    public static function valoresTelefoneNaoStrings(): array
+    {
+        return [
+            'array' => [['valor' => '(11) 90000-0000']],
+            'objeto' => [(object) ['valor' => '(11) 90000-0000']],
+            'null' => [null],
+            'string invalida' => ['(10) 1234-5678'],
+        ];
+    }
 
     protected function setUp(): void
     {
@@ -241,5 +252,42 @@ class AcessoFichaClienteTest extends TestCase
         $id = $response->json('id');
         $this->getJson('/api/clientes/'.$id)->assertForbidden();
         $this->getJson('/api/clientes')->assertOk()->assertJsonCount(0);
+    }
+
+    #[DataProvider('valoresTelefoneNaoStrings')]
+    public function test_cadastro_cliente_rejeita_telefone_que_nao_pode_ser_normalizado(mixed $telefone): void
+    {
+        $this->atuarComoDono();
+        $clientesAntes = Cliente::count();
+
+        $response = $this->postJson('/api/clientes', [
+            'nome' => 'Novo cadastro', 'telefone' => $telefone,
+        ]);
+
+        $this->assertSame($clientesAntes, Cliente::count());
+        $response->assertStatus(422)->assertJsonValidationErrorFor('telefone');
+    }
+
+    #[DataProvider('valoresTelefoneNaoStrings')]
+    public function test_edicao_cliente_rejeita_telefone_que_nao_pode_ser_normalizado(mixed $telefone): void
+    {
+        $this->atuarComoDono();
+        $this->deOutro->update(['telefone' => '(11) 98712-4432']);
+        $telefoneAntes = $this->deOutro->fresh()->telefone;
+
+        $response = $this->patchJson('/api/clientes/'.$this->deOutro->id, ['telefone' => $telefone]);
+
+        $this->assertSame($telefoneAntes, $this->deOutro->fresh()->telefone);
+        $response->assertStatus(422)->assertJsonValidationErrorFor('telefone');
+    }
+
+    public function test_edicao_cliente_continua_aceitando_telefone_string_valida(): void
+    {
+        $this->atuarComoDono();
+        $this->deOutro->update(['telefone' => '(11) 98712-4432']);
+
+        $this->patchJson('/api/clientes/'.$this->deOutro->id, ['telefone' => '11912345678'])
+            ->assertOk()->assertJsonPath('telefone', '(11) 91234-5678');
+        $this->assertSame('(11) 91234-5678', $this->deOutro->fresh()->telefone);
     }
 }
