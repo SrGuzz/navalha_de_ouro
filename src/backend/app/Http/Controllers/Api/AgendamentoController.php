@@ -37,6 +37,7 @@ use App\Support\Tenant\TenantAudit;
 use App\Support\Tenant\TenantReadinessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -52,14 +53,15 @@ class AgendamentoController extends Controller
     /**
      * Valida os serviços adicionais e devolve o snapshot de cada um. Ajusta
      * `servicoNome` ("Corte + Barba") e `duracaoMin` (soma) no payload.
+     * No autoagendamento, também aplica o catálogo ao serviço único.
      *
      * @param  array<string, mixed>  $data
      * @return list<array{servicoId: string, nome: string, duracaoMin: int, preco: float}>
      */
-    private function servicosAdicionais(array &$data): array
+    private function servicosAdicionais(array &$data, bool $principalDoCatalogo = false): array
     {
         $ids = array_values(array_filter($data['servicosAdicionais'] ?? []));
-        if ($ids === []) {
+        if ($ids === [] && (! $principalDoCatalogo || empty($data['servicoId']))) {
             return [];
         }
         if (empty($data['servicoId'])) {
@@ -68,7 +70,7 @@ class AgendamentoController extends Controller
         if (in_array($data['servicoId'], $ids, true)) {
             throw ValidationException::withMessages(['servicosAdicionais' => 'O mesmo serviço foi escolhido duas vezes.']);
         }
-        if (($data['formaPagamento'] ?? null) === 'plano') {
+        if ($ids !== [] && ($data['formaPagamento'] ?? null) === 'plano') {
             throw ValidationException::withMessages([
                 'servicosAdicionais' => 'Serviços adicionais não entram no plano. Agende o serviço do plano sozinho.',
             ]);
@@ -83,6 +85,13 @@ class AgendamentoController extends Controller
             throw ValidationException::withMessages(['servicosAdicionais' => 'Um dos serviços escolhidos não está mais disponível.']);
         }
 
+        return $this->snapshotServicos($data, $principal, $servicos);
+    }
+
+    /** @return list<array{servicoId: string, nome: string, duracaoMin: int, preco: float}> */
+    private function snapshotServicos(array &$data, Servico $principal, Collection $servicos): array
+    {
+        $ids = array_values(array_filter($data['servicosAdicionais'] ?? []));
         $adicionais = array_map(fn (string $id) => [
             'servicoId' => $id,
             'nome' => (string) $servicos[$id]->nome,
@@ -201,6 +210,7 @@ class AgendamentoController extends Controller
         ]);
 
         $actor = $request->user();
+        $principalDoCatalogo = $actor instanceof Cliente;
         if ($actor instanceof User) {
             app(AcessoDoBarbeiro::class)->exigirProfissional($actor, $data['barbeiroId']);
         }
@@ -215,7 +225,9 @@ class AgendamentoController extends Controller
 
         // Vários serviços no mesmo horário: duração, nome e valor saem do
         // catálogo (nunca do navegador) e o horário precisa caber inteiro.
-        $data['adicionais'] = $this->servicosAdicionais($data);
+        // No autoagendamento, até o serviço único usa o snapshot do catálogo.
+        // A equipe conserva o ajuste manual de nome/duração do serviço único.
+        $data['adicionais'] = $this->servicosAdicionais($data, $principalDoCatalogo);
 
         // O cliente só agenda PARA SI: ignora qualquer clienteId do payload e usa
         // o próprio. A equipe (User) pode agendar para qualquer cliente.
@@ -337,7 +349,7 @@ class AgendamentoController extends Controller
         // é rejeitada — sem dupla marcação. Pelo plano, a ordem segue barbeiro →
         // assinatura (local ou, na rede, a da origem): o último uso disputado por
         // duas unidades serializa na linha da assinatura da origem.
-        $agendamento = DB::transaction(function () use ($data, $clienteDoBeneficio) {
+        $agendamento = DB::transaction(function () use ($data, $clienteDoBeneficio, $principalDoCatalogo) {
             $barber = Barbeiro::where('id', $data['barbeiroId'])->lockForUpdate()->first();
             if (! $barber || ! $barber->ativo) {
                 throw ValidationException::withMessages(['barbeiroId' => 'Escolha um profissional ativo desta barbearia.']);
@@ -368,6 +380,15 @@ class AgendamentoController extends Controller
                             'servicosAdicionais' => 'Um dos serviços escolhidos não está mais disponível.',
                         ]);
                     }
+                }
+
+                if ($principalDoCatalogo || $data['adicionais'] !== []) {
+                    // O catálogo pode ter mudado após a prévia/seleção de "any".
+                    // Refaça o snapshot com as linhas travadas antes de validar
+                    // a ocupação final e de consumir o benefício.
+                    $data['adicionais'] = $this->snapshotServicos($data, $lockedServices[$mainServiceId], $lockedServices);
+                    $this->assertDentroDoExpediente($data['barbeiroId'], $data['data'], $data['inicioMin'], $data['duracaoMin']);
+                    $this->assertSemExcecao($data['barbeiroId'], $data['data'], $data['inicioMin'], $data['duracaoMin']);
                 }
             }
 
