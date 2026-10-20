@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ClienteResource;
 use App\Models\Cliente;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Auth\GoogleClienteVinculo;
 use App\Support\CurrentTenant;
 use App\Support\Onboarding\EmailVerification;
 use App\Support\SaasBilling\UsageLimitManager;
@@ -113,6 +115,24 @@ class GoogleAuthController extends Controller
         return response()->json($dados);
     }
 
+    /** Confirmação explícita da conta local após a prova Google no callback. */
+    public function vincularCliente(Request $request, GoogleClienteVinculo $vinculo)
+    {
+        $dados = $request->validate([
+            'codigo' => ['required', 'string', 'size:48', 'regex:/\A[A-Za-z0-9]{48}\z/'],
+            'identificador' => ['required', 'string', 'max:120'],
+            'password' => ['required', 'string', 'max:1024'],
+        ]);
+        $sessao = $vinculo->confirmar(
+            app(CurrentTenant::class)->getOrFail(), $dados['codigo'], $dados['identificador'], $dados['password'],
+        );
+
+        return response()->json([
+            'token' => $sessao['token'],
+            'cliente' => new ClienteResource($sessao['cliente']),
+        ]);
+    }
+
     /* ------------------------------------------------------------------ */
 
     private function irParaGoogle(string $destino, ?Tenant $tenant, string $urlErro)
@@ -191,10 +211,17 @@ class GoogleAuthController extends Controller
             $cliente = $vinculados->first();
 
             if (! $cliente) {
-                // Nunca associa ficha existente por e-mail, senha ou foto. Até o
-                // timestamp legado pode pertencer a um endereço anterior da ficha.
-                if (Cliente::whereRaw('LOWER(TRIM(email)) = ?', [$email])->exists()) {
-                    return redirect($urls->frontend($tenant, '/login', ['erro' => 'google_conflito_conta']));
+                // A coincidência só inicia uma confirmação com a senha local.
+                // Não associa a ficha nem emite sessão antes dessa prova.
+                $candidatos = Cliente::whereRaw('LOWER(TRIM(email)) = ?', [$email])->lockForUpdate()->get();
+                if ($candidatos->isNotEmpty()) {
+                    $retorno = $urls->frontend($tenant, '/login', ['erro' => 'google_conflito_conta']);
+                    if ($candidatos->count() === 1 && $candidatos->first()->google_sub === null) {
+                        $codigo = app(GoogleClienteVinculo::class)->emitir($tenant, $candidatos->first(), $subject, $email);
+                        $retorno .= '#vinculo='.$codigo;
+                    }
+
+                    return redirect($retorno);
                 }
                 if (! UsageLimitManager::for($tenant)->canCreate('clients')) {
                     return null;

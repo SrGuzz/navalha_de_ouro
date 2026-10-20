@@ -75,6 +75,14 @@ class GoogleClienteIdentidadeTest extends TestCase
         return $fragmento['token'];
     }
 
+    private function assertConflitoComConfirmacao(TestResponse $resposta): void
+    {
+        $resposta->assertRedirect();
+        $retorno = $resposta->headers->get('Location');
+        $this->assertSame('http://localhost:5173/login?erro=google_conflito_conta', explode('#', $retorno)[0]);
+        $this->assertMatchesRegularExpression('/^vinculo=[A-Za-z0-9]{48}$/', (string) parse_url($retorno, PHP_URL_FRAGMENT));
+    }
+
     public function test_conta_nova_grava_subject_confirmado_e_emite_token_utilizavel_sem_credenciais_herdadas(): void
     {
         $token = $this->tokenDoRetorno($this->callbackGoogle($this->perfilGoogle(['email' => ' VITIMA@EXAMPLE.COM '])));
@@ -99,8 +107,7 @@ class GoogleClienteIdentidadeTest extends TestCase
         [$cliente, $token] = $this->cadastrarComEmailConfirmado();
         $antes = $cliente->fresh()->getRawOriginal();
 
-        $this->callbackGoogle($this->perfilGoogle(['email' => $cliente->email]))
-            ->assertRedirect('http://localhost:5173/login?erro=google_conflito_conta');
+        $this->assertConflitoComConfirmacao($this->callbackGoogle($this->perfilGoogle(['email' => $cliente->email])));
 
         $this->assertSame($antes, $cliente->fresh()->getRawOriginal());
         $this->assertDatabaseCount('personal_access_tokens', 1);
@@ -114,7 +121,7 @@ class GoogleClienteIdentidadeTest extends TestCase
         ]);
         $antes = $cliente->fresh()->getRawOriginal();
 
-        $this->callbackGoogle($this->perfilGoogle())->assertRedirect('http://localhost:5173/login?erro=google_conflito_conta');
+        $this->assertConflitoComConfirmacao($this->callbackGoogle($this->perfilGoogle()));
 
         $this->assertSame($antes, $cliente->fresh()->getRawOriginal());
         $this->assertDatabaseCount('personal_access_tokens', 0);
@@ -238,7 +245,7 @@ class GoogleClienteIdentidadeTest extends TestCase
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
 
-        $this->callbackGoogle($this->perfilGoogle())->assertRedirect('http://localhost:5173/login?erro=google_conflito_conta');
+        $this->assertConflitoComConfirmacao($this->callbackGoogle($this->perfilGoogle()));
 
         $this->assertDatabaseCount('personal_access_tokens', 1);
         $this->assertSame($senha, $cliente->fresh()->password);
@@ -259,7 +266,7 @@ class GoogleClienteIdentidadeTest extends TestCase
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
 
-        $this->callbackGoogle($this->perfilGoogle())->assertRedirect('http://localhost:5173/login?erro=google_conflito_conta');
+        $this->assertConflitoComConfirmacao($this->callbackGoogle($this->perfilGoogle()));
 
         $this->assertDatabaseCount('personal_access_tokens', 1);
         $this->assertSame($antes, $cliente->fresh()->getRawOriginal());

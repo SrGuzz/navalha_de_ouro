@@ -73,6 +73,7 @@ Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->m
 
 // Login e auto-cadastro da área do cliente (e-mail ou telefone + senha).
 Route::post('/auth/cliente/login', [ClienteAuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/auth/cliente/google/vincular', [GoogleAuthController::class, 'vincularCliente'])->middleware('throttle:login');
 Route::post('/auth/cliente/registrar', [ClienteAuthController::class, 'registrar'])->middleware('throttle:login');
 // Confirmação do e-mail no cadastro (RFC + DNS + já cadastrado; código de 6 dígitos).
 Route::post('/auth/cliente/email/check', [ClienteEmailVerificationController::class, 'check'])->middleware('throttle:20,1');

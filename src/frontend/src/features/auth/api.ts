@@ -50,6 +50,11 @@ export function loginCliente(identificador: string, senha: string) {
   return apiPost<ClienteLoginResposta>('/api/auth/cliente/login', { identificador, password: senha })
 }
 
+/** Confirma explicitamente o vínculo Google com a senha da conta existente. */
+export function vincularGoogleCliente(codigo: string, identificador: string, senha: string) {
+  return apiPost<ClienteLoginResposta>('/api/auth/cliente/google/vincular', { codigo, identificador, password: senha })
+}
+
 /** Checa o e-mail do cadastro (formato RFC, DNS e se já há conta nesta barbearia). 422 quando inválido. */
 export function checkEmailCliente(email: string) {
   return apiPost<{ valid: boolean }>('/api/auth/cliente/email/check', { email })
