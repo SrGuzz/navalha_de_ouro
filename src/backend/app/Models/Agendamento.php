@@ -82,6 +82,20 @@ class Agendamento extends Model
         return array_values($this->servicos_adicionais ?? []);
     }
 
+    /**
+     * Horário pelo plano: o que fica fora dele (extras que o plano não cobriu),
+     * em centavos — é o que pode ser pago online. null quando não é pelo plano.
+     */
+    public function diferencaDoPlanoCents(): ?int
+    {
+        if (! $this->assinante || $this->forma_pagamento !== 'plano') {
+            return null;
+        }
+        $fora = array_filter($this->adicionais(), fn ($s) => ($s['plano'] ?? false) !== true);
+
+        return (int) round(array_sum(array_map(fn ($s) => (float) ($s['preco'] ?? 0), $fora)) * 100);
+    }
+
     /** Valor dos serviços do horário: principal (preço atual) + adicionais (preço da reserva). */
     public function valorServicosCents(): int
     {

@@ -170,6 +170,10 @@ export function BookingWizardPage() {
   )
   const extrasAPagar = selecao.extras.filter((s) => !extrasPeloPlano.includes(s))
   const valorAPagarNoPlano = extrasAPagar.reduce((t, s) => t + Number(s.preco ?? 0), 0)
+  // A diferença pode ser paga online quando a barbearia aceita PIX ou cartão
+  // (o Asaas exige o CPF do pagador). Sem escolha, fica para pagar na barbearia.
+  const [pagarDiferenca, setPagarDiferenca] = useState<'local' | 'pix' | 'cartao'>('local')
+  const diferencaOnline = valorAPagarNoPlano > 0 && !!cliente?.cpf && (pixDisponivel || cartaoDisponivel)
   const planoDaRede = beneficio.data?.origem === 'rede'
   const processandoPagamento = acaoEmCurso !== null || salvandoCpf || criar.isPending || atualizar.isPending
   const profissionalSemCobertura = !!usarPlano && !!beneficio.data?.professionals && !beneficio.data?.canUse
@@ -790,8 +794,67 @@ export function BookingWizardPage() {
                   </div>
                 </div>
               </div>
+              {valorAPagarNoPlano > 0 && (pixDisponivel || cartaoDisponivel) && (
+                <fieldset className="mt-3 rounded-xl border border-border bg-surface-2 p-3.5">
+                  <legend className="px-1 text-[12.5px] font-semibold">Como pagar a diferença ({formatBRL(valorAPagarNoPlano)})?</legend>
+                  {!cliente?.cpf ? (
+                    <p className="mt-1 text-[12px] text-muted-foreground">
+                      Para pagar online, cadastre seu CPF em Minha conta. Sem ele, a diferença fica para pagar na barbearia.
+                    </p>
+                  ) : (
+                    <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+                      {(
+                        [
+                          ['pix', 'PIX agora', pixDisponivel],
+                          ['cartao', 'Cartão agora', cartaoDisponivel],
+                          ['local', 'Na barbearia', true],
+                        ] as const
+                      )
+                        .filter(([, , ok]) => ok)
+                        .map(([valor, rotulo]) => (
+                          <label
+                            key={valor}
+                            className={cn(
+                              'flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-[13px] font-semibold',
+                              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold',
+                              pagarDiferenca === valor ? 'border-gold bg-gold-soft text-ink-gold' : 'border-border hover:border-gold',
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="pagar-diferenca"
+                              className="sr-only"
+                              checked={pagarDiferenca === valor}
+                              onChange={() => setPagarDiferenca(valor)}
+                            />
+                            {valor === 'pix' ? (
+                              <span className="text-[10px] font-extrabold">PIX</span>
+                            ) : valor === 'cartao' ? (
+                              <CreditCard className="size-4" aria-hidden />
+                            ) : (
+                              <Store className="size-4" aria-hidden />
+                            )}
+                            {rotulo}
+                          </label>
+                        ))}
+                    </div>
+                  )}
+                </fieldset>
+              )}
               <button
-                onClick={() => criarAgendamento('plano', () => navigate('/agendar/sucesso'))}
+                onClick={() =>
+                  criarAgendamento('plano', (id) => {
+                    if (diferencaOnline && pagarDiferenca === 'pix') {
+                      setAgendamentoCriadoId(id)
+                      navigate(`/agendar/pix?agendamento=${encodeURIComponent(id)}&diferenca=1`)
+                    } else if (diferencaOnline && pagarDiferenca === 'cartao') {
+                      setAgendamentoCriadoId(id)
+                      navigate(`/agendar/cartao?diferenca=${encodeURIComponent(id)}`)
+                    } else {
+                      navigate('/agendar/sucesso')
+                    }
+                  })
+                }
                 disabled={processandoPagamento || !online}
                 className="mt-4 w-full rounded-xl bg-gold py-3.5 text-[14.5px] font-bold text-primary-foreground hover:bg-gold-hover disabled:cursor-wait disabled:opacity-70"
               >

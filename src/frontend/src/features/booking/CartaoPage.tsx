@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useOnline } from '@/pwa/context'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Check, CreditCard, Loader2 } from 'lucide-react'
 import { useServicos } from '@/features/catalogo/api'
@@ -50,7 +50,10 @@ export function CartaoPage() {
   const cliente = useAuthStore((s) => s.cliente)
   const { data: servicos = [] } = useServicos()
   const selecaoAtual = montarSelecao(servicos, servicoId, adicionais)
-  const { data: metodos } = useMetodosPagamento(servicoId, selecaoAtual.adicionaisIds)
+  // Diferença de um horário pelo plano já criado: paga só os extras, sem criar outro horário.
+  const [params] = useSearchParams()
+  const diferencaDe = params.get('diferenca') ?? undefined
+  const { data: metodos } = useMetodosPagamento(servicoId, selecaoAtual.adicionaisIds, diferencaDe)
   const { data: cartoes = [] } = useCustomerCards()
   const adicionarCartao = useAddCustomerCard()
   const criar = useCreateAgendamento()
@@ -68,7 +71,25 @@ export function CartaoPage() {
   const cartaoId = escolhido ?? cartoes.find((c) => c.isDefault)?.id ?? cartoes[0]?.id ?? null
   const mostrarFormulario = usarNovo || cartoes.length === 0
   const valor = metodos?.valor ?? selecaoAtual.preco
-  const soSinal = !!servico && metodos?.valor != null && metodos.valor < selecaoAtual.preco
+  const soSinal = !diferencaDe && !!servico && metodos?.valor != null && metodos.valor < selecaoAtual.preco
+
+  async function pagarDiferenca(agendamentoId: string, cardId: string) {
+    try {
+      const pagamento = await pagarAgendamentoComCartao(agendamentoId, cardId)
+      if (pagamento.status === 'paid') {
+        navigate('/agendar/sucesso')
+      } else {
+        toast.success('Pagamento em análise pela operadora. Você recebe a confirmação em instantes.')
+        navigate('/agendamentos')
+      }
+    } catch (e) {
+      // Recusa: o horário continua marcado pelo plano — dá para tentar outro cartão.
+      toast.error(`${mensagemErro(e)} Seu horário continua marcado pelo plano.`)
+    } finally {
+      emCurso.current = false
+      setPagando(false)
+    }
+  }
 
   function salvarCartao(event: React.FormEvent) {
     event.preventDefault()
@@ -103,6 +124,10 @@ export function CartaoPage() {
     if (!servico || !cartaoId || !horario || emCurso.current) return
     emCurso.current = true
     setPagando(true)
+    if (diferencaDe) {
+      void pagarDiferenca(diferencaDe, cartaoId)
+      return
+    }
     setFormaPagamento('cartao')
 
     criar.mutate(

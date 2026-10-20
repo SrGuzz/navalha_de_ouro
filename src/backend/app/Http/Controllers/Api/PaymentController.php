@@ -37,8 +37,11 @@ class PaymentController extends Controller
         }
 
         // Prazo vencido libera (cancela) o horário: um PIX novo seria pago sem
-        // horário nenhum. Só cobra o que ainda espera pagamento.
-        if (! in_array($agendamento->status, ['agendado', 'aguardando_pagamento'], true)) {
+        // horário nenhum. Só cobra o que ainda espera pagamento — ou a
+        // diferença de um horário pelo plano, que já está confirmado.
+        if ($this->cobraDiferencaDoPlano($agendamento)) {
+            // segue: o horário fica confirmado pelo plano, pague ou não a diferença
+        } elseif (! in_array($agendamento->status, ['agendado', 'aguardando_pagamento'], true)) {
             throw ValidationException::withMessages(['pagamento' => $agendamento->status === 'cancelado'
                 ? 'O tempo para pagar terminou e o horário foi liberado. Escolha o horário de novo.'
                 : 'Este agendamento não está aguardando pagamento.']);
@@ -94,7 +97,7 @@ class PaymentController extends Controller
         $card = CustomerCard::find($data['cardId']);
         abort_unless($card && $card->cliente_id === $cliente->id, 404);
 
-        if ($agendamento->status !== 'agendado') {
+        if (! $this->cobraDiferencaDoPlano($agendamento) && $agendamento->status !== 'agendado') {
             throw ValidationException::withMessages(['pagamento' => 'Este agendamento não está aguardando pagamento.']);
         }
 
@@ -128,6 +131,18 @@ class PaymentController extends Controller
         $resposta['local'] = ! $sinal;
         $resposta['bloqueado'] = (bool) $cliente?->estaBloqueado();
 
+        // Com ?agendamento= (do próprio cliente, pelo plano): o valor da
+        // diferença que será cobrada online — mesma regra da cobrança.
+        if (($id = $request->query('agendamento')) && $cliente) {
+            $agendamento = Agendamento::whereKey($id)->where('cliente_id', $cliente->id)->first();
+            $diferenca = $agendamento?->diferencaDoPlanoCents();
+            if ($diferenca !== null) {
+                $resposta['valor'] = $tenant->paymentPolicy()->chargeableCents($diferenca) / 100;
+
+                return response()->json($resposta);
+            }
+        }
+
         // Com ?servicoId=, informa o valor que SERÁ cobrado online (preço cheio
         // ou só o sinal, conforme a política da barbearia) — a mesma regra da
         // cobrança, para a tela nunca mostrar um valor diferente do debitado.
@@ -142,6 +157,26 @@ class PaymentController extends Controller
         }
 
         return response()->json($resposta);
+    }
+
+    /**
+     * Horário pelo plano com extras fora dele: a diferença pode ser paga
+     * online uma vez (sem outra cobrança confirmada). Sem diferença → 422.
+     */
+    private function cobraDiferencaDoPlano(Agendamento $agendamento): bool
+    {
+        $diferenca = $agendamento->diferencaDoPlanoCents();
+        if ($diferenca === null) {
+            return false;
+        }
+        if ($diferenca <= 0 || ! in_array($agendamento->status, ['agendado', 'confirmado'], true)) {
+            throw ValidationException::withMessages(['pagamento' => 'Este horário não tem valor a pagar online.']);
+        }
+        if (Payment::where('agendamento_id', $agendamento->id)->where('status', PaymentStatus::Paid)->whereNull('refunded_at')->exists()) {
+            throw ValidationException::withMessages(['pagamento' => 'A diferença deste horário já foi paga.']);
+        }
+
+        return true;
     }
 
     public function show(Payment $payment)

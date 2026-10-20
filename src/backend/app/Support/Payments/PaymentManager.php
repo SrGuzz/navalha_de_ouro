@@ -505,7 +505,8 @@ class PaymentManager
             return 0;
         }
 
-        // Inclui os serviços adicionais do mesmo horário (corte + barba).
-        return $agendamento->valorServicosCents();
+        // Pelo plano, só a diferença (extras que o plano não cobriu). Senão,
+        // inclui os serviços adicionais do mesmo horário (corte + barba).
+        return $agendamento->diferencaDoPlanoCents() ?? $agendamento->valorServicosCents();
     }
 }

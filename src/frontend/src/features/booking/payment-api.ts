@@ -46,14 +46,17 @@ export interface MetodosPagamento {
   bloqueado?: boolean
 }
 
-export function useMetodosPagamento(servicoId?: string, adicionais: string[] = []) {
+export function useMetodosPagamento(servicoId?: string, adicionais: string[] = [], agendamentoId?: string) {
   const extras = adicionais.length ? `&adicionais=${adicionais.map(encodeURIComponent).join(',')}` : ''
+  // Com o agendamento (pelo plano): o valor é só a diferença que será cobrada.
+  const consulta = agendamentoId
+    ? `?agendamento=${encodeURIComponent(agendamentoId)}`
+    : servicoId
+      ? `?servicoId=${encodeURIComponent(servicoId)}${extras}`
+      : ''
   return useQuery({
-    queryKey: ['pagamento-metodos', servicoId ?? null, adicionais.join(',')],
-    queryFn: () =>
-      apiGet<MetodosPagamento>(
-        `/api/pagamentos/metodos${servicoId ? `?servicoId=${encodeURIComponent(servicoId)}${extras}` : ''}`,
-      ),
+    queryKey: ['pagamento-metodos', servicoId ?? null, adicionais.join(','), agendamentoId ?? null],
+    queryFn: () => apiGet<MetodosPagamento>(`/api/pagamentos/metodos${consulta}`),
   })
 }
 

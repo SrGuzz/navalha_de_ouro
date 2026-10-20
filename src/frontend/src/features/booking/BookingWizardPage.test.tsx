@@ -1,7 +1,7 @@
 import { seedAuthState } from '@/test/auth-fixture'
 import { format } from 'date-fns'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -739,6 +739,65 @@ describe('BookingWizardPage', () => {
     const payload = fx.mutate.mock.calls[0][0] as { formaPagamento: string; servicosAdicionais: string[] }
     expect(payload.formaPagamento).toBe('plano')
     expect(payload.servicosAdicionais).toEqual(['s2', 's3'])
+  })
+
+  it('pelo plano, a diferença pode ser paga agora com PIX (o horário é criado pelo plano)', async () => {
+    seedAuthState({ clienteToken: 't', cliente: { ...cliente, cpf: '11144477735' } })
+    const extra = (id: string, nome: string, duracaoMin: number, preco: number) => ({
+      id, nome, duracaoMin, preco, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false,
+    })
+    fx.extras = [extra('s3', 'Sobrancelha', 10, 15)]
+    fx.metodos = { pix: true, cartao: true }
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true, subscriptionId: 'as1', subscriptionStatus: 'ativo', planId: 'p2', planName: 'Plano Clube',
+      serviceCovered: true, canUse: true, unlimited: true, limit: null, used: 0, remaining: null, message: null,
+      adicionais: [{ servicoId: 's3', coberto: false }],
+    })
+    fx.mutate.mockImplementation((_p: unknown, opts: { onSuccess?: (a: { id: string }) => void }) =>
+      opts?.onSuccess?.({ id: 'a-dif' }),
+    )
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('checkbox', { name: /Sobrancelha/ }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    const escolha = screen.getByRole('group', { name: /Como pagar a diferença/ })
+    expect(within(escolha).getByRole('radio', { name: /Na barbearia/ })).toBeChecked()
+    await user.click(within(escolha).getByRole('radio', { name: /PIX agora/ }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar agendamento' }))
+
+    expect((fx.mutate.mock.calls[0][0] as { formaPagamento: string }).formaPagamento).toBe('plano')
+    expect(useBookingStore.getState().agendamentoCriadoId).toBe('a-dif')
+  })
+
+  it('pelo plano sem CPF, a diferença fica para pagar na barbearia', async () => {
+    const extra = { id: 's3', nome: 'Sobrancelha', duracaoMin: 10, preco: 15, comissaoPct: 0, tipo: 'servico', ativo: true, cobrePorAssinatura: false }
+    fx.extras = [extra]
+    fx.metodos = { pix: true, cartao: true }
+    Object.assign(fx.membershipBenefit, {
+      isSubscriber: true, subscriptionId: 'as1', subscriptionStatus: 'ativo', planId: 'p2', planName: 'Plano Clube',
+      serviceCovered: true, canUse: true, unlimited: true, limit: null, used: 0, remaining: null, message: null,
+      adicionais: [{ servicoId: 's3', coberto: false }],
+    })
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByText('Corte'))
+    await user.click(screen.getByRole('checkbox', { name: /Sobrancelha/ }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByText('Bruno'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(primeiroSlotLivre())
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(screen.getByText(/Para pagar online, cadastre seu CPF/)).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /PIX agora/ })).not.toBeInTheDocument()
   })
 
   it('soma serviços adicionais no mesmo horário e envia os ids ao backend', async () => {
